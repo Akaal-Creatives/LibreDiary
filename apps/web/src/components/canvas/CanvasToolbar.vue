@@ -26,29 +26,64 @@ const tools: { id: ElementType | 'select'; label: string }[] = [
     >
       <!-- Select -->
       <svg v-if="tool.id === 'select'" width="18" height="18" viewBox="0 0 18 18" fill="none">
-        <path d="M4 2L14 9L9 10.5L7 15L4 2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        <path
+          d="M4 2L14 9L9 10.5L7 15L4 2Z"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linejoin="round"
+        />
       </svg>
       <!-- Sticky -->
       <svg v-else-if="tool.id === 'sticky'" width="18" height="18" viewBox="0 0 18 18" fill="none">
-        <rect x="2" y="2" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/>
-        <path d="M11 2V8L14 11H11" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-        <path d="M5 7H9M5 10H8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <rect x="2" y="2" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.5" />
+        <path
+          d="M11 2V8L14 11H11"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linejoin="round"
+        />
+        <path d="M5 7H9M5 10H8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
       </svg>
       <!-- Rectangle -->
-      <svg v-else-if="tool.id === 'rectangle'" width="18" height="18" viewBox="0 0 18 18" fill="none">
-        <rect x="2.5" y="4.5" width="13" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+      <svg
+        v-else-if="tool.id === 'rectangle'"
+        width="18"
+        height="18"
+        viewBox="0 0 18 18"
+        fill="none"
+      >
+        <rect
+          x="2.5"
+          y="4.5"
+          width="13"
+          height="9"
+          rx="1.5"
+          stroke="currentColor"
+          stroke-width="1.5"
+        />
       </svg>
       <!-- Circle -->
       <svg v-else-if="tool.id === 'circle'" width="18" height="18" viewBox="0 0 18 18" fill="none">
-        <circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.5" />
       </svg>
       <!-- Arrow -->
       <svg v-else-if="tool.id === 'arrow'" width="18" height="18" viewBox="0 0 18 18" fill="none">
-        <path d="M3 15L15 3M15 3H9M15 3V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path
+          d="M3 15L15 3M15 3H9M15 3V9"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
       </svg>
       <!-- Text -->
       <svg v-else-if="tool.id === 'text'" width="18" height="18" viewBox="0 0 18 18" fill="none">
-        <path d="M3 4H15M9 4V14M6 14H12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <path
+          d="M3 4H15M9 4V14M6 14H12"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+        />
       </svg>
     </button>
   </div>

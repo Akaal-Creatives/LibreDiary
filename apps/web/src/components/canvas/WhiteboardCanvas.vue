@@ -241,7 +241,8 @@ defineExpose({ exportAsPng });
           <v-group
             v-if="el.type === 'sticky'"
             :config="{
-              x: el.x, y: el.y,
+              x: el.x,
+              y: el.y,
               draggable: activeTool === 'select',
               rotation: el.rotation ?? 0,
             }"
@@ -250,16 +251,26 @@ defineExpose({ exportAsPng });
           >
             <v-rect
               :config="{
-                width: el.width, height: el.height,
-                fill: el.fill, stroke: el.stroke, strokeWidth: el.strokeWidth,
+                width: el.width,
+                height: el.height,
+                fill: el.fill,
+                stroke: el.stroke,
+                strokeWidth: el.strokeWidth,
                 cornerRadius: 4,
-                shadowColor: 'rgba(0,0,0,0.12)', shadowBlur: 8, shadowOffsetY: 3,
+                shadowColor: 'rgba(0,0,0,0.12)',
+                shadowBlur: 8,
+                shadowOffsetY: 3,
               }"
             />
             <v-text
               :config="{
-                text: el.text, width: el.width, height: el.height,
-                padding: 10, fontSize: 14, fill: '#374151', wrap: 'word',
+                text: el.text,
+                width: el.width,
+                height: el.height,
+                padding: 10,
+                fontSize: 14,
+                fill: '#374151',
+                wrap: 'word',
               }"
               @dblclick="(e: any) => handleTextDblClick(el.id, e)"
             />
@@ -269,9 +280,16 @@ defineExpose({ exportAsPng });
           <v-rect
             v-else-if="el.type === 'rectangle'"
             :config="{
-              x: el.x, y: el.y, width: el.width, height: el.height,
-              fill: el.fill, stroke: el.stroke, strokeWidth: el.strokeWidth,
-              cornerRadius: 4, draggable: activeTool === 'select', rotation: el.rotation ?? 0,
+              x: el.x,
+              y: el.y,
+              width: el.width,
+              height: el.height,
+              fill: el.fill,
+              stroke: el.stroke,
+              strokeWidth: el.strokeWidth,
+              cornerRadius: 4,
+              draggable: activeTool === 'select',
+              rotation: el.rotation ?? 0,
             }"
             @dragend="(e: any) => handleDragEnd(el.id, e)"
             @transformend="(e: any) => handleTransformEnd(el.id, e)"
@@ -282,9 +300,12 @@ defineExpose({ exportAsPng });
           <v-circle
             v-else-if="el.type === 'circle'"
             :config="{
-              x: el.x + el.width / 2, y: el.y + el.height / 2,
+              x: el.x + el.width / 2,
+              y: el.y + el.height / 2,
               radius: el.width / 2,
-              fill: el.fill, stroke: el.stroke, strokeWidth: el.strokeWidth,
+              fill: el.fill,
+              stroke: el.stroke,
+              strokeWidth: el.strokeWidth,
               draggable: activeTool === 'select',
             }"
             @dragend="(e: any) => handleDragEnd(el.id, e)"
@@ -296,8 +317,10 @@ defineExpose({ exportAsPng });
             v-else-if="el.type === 'arrow'"
             :config="{
               points: [el.x, el.y, el.x2 ?? el.x + 150, el.y2 ?? el.y],
-              stroke: el.stroke, strokeWidth: el.strokeWidth,
-              lineCap: 'round', lineJoin: 'round',
+              stroke: el.stroke,
+              strokeWidth: el.strokeWidth,
+              lineCap: 'round',
+              lineJoin: 'round',
               draggable: activeTool === 'select',
             }"
             @dragend="(e: any) => handleDragEnd(el.id, e)"
@@ -308,9 +331,13 @@ defineExpose({ exportAsPng });
           <v-text
             v-else-if="el.type === 'text'"
             :config="{
-              x: el.x, y: el.y, text: el.text,
-              fontSize: 16, fill: '#111827',
-              draggable: activeTool === 'select', rotation: el.rotation ?? 0,
+              x: el.x,
+              y: el.y,
+              text: el.text,
+              fontSize: 16,
+              fill: '#111827',
+              draggable: activeTool === 'select',
+              rotation: el.rotation ?? 0,
             }"
             @dragend="(e: any) => handleDragEnd(el.id, e)"
             @dblclick="(e: any) => handleTextDblClick(el.id, e)"

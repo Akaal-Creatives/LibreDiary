@@ -24,5 +24,12 @@ export const ELEMENT_DEFAULTS: Record<ElementType, Partial<CanvasElement>> = {
   rectangle: { width: 160, height: 100, fill: '#e0f2fe', stroke: '#0284c7', strokeWidth: 2 },
   circle: { width: 120, height: 120, fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2 },
   arrow: { width: 150, height: 0, fill: 'transparent', stroke: '#374151', strokeWidth: 2 },
-  text: { width: 200, height: 40, fill: 'transparent', stroke: 'transparent', strokeWidth: 0, text: 'Text' },
+  text: {
+    width: 200,
+    height: 40,
+    fill: 'transparent',
+    stroke: 'transparent',
+    strokeWidth: 0,
+    text: 'Text',
+  },
 };

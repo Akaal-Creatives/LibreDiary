@@ -29,7 +29,11 @@ export function stopAutomationScheduler() {
 async function runDateReachedAutomations(): Promise<void> {
   try {
     const automations = await prisma.automation.findMany({
-      where: { isEnabled: true, triggerType: 'DATE_REACHED', triggerConfig: { not: Prisma.JsonNull } },
+      where: {
+        isEnabled: true,
+        triggerType: 'DATE_REACHED',
+        triggerConfig: { not: Prisma.JsonNull },
+      },
     });
 
     for (const automation of automations) {

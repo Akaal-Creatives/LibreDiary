@@ -21,7 +21,7 @@ LibreDiary uses [vue-i18n](https://vue-i18n.intlify.dev/) for internationalisati
 | zh-CN | Chinese (Simplified) | 简体中文           | Skeleton |
 | ko    | Korean               | 한국어             | Skeleton |
 | ar    | Arabic               | العربية            | Skeleton |
-| hi    | Hindi                | हिन्दी             | Skeleton |
+| hi    | Hindi                | हिन्दी              | Skeleton |
 | ru    | Russian              | Русский            | Skeleton |
 | nl    | Dutch                | Nederlands         | Skeleton |
 | tr    | Turkish              | Türkçe             | Skeleton |

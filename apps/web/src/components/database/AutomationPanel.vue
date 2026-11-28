@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { useDatabasesStore } from '@/stores';
-import type { Automation, AutomationLog, AutomationTriggerType, AutomationActionType } from '@librediary/shared';
+import type {
+  Automation,
+  AutomationLog,
+  AutomationTriggerType,
+  AutomationActionType,
+} from '@librediary/shared';
 
 const databasesStore = useDatabasesStore();
 
@@ -215,11 +220,25 @@ function formatDate(iso: string) {
     <div class="ap-header">
       <button v-if="view !== 'list'" class="ap-back" @click="back">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M9 2L4 7L9 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path
+            d="M9 2L4 7L9 12"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
         </svg>
       </button>
       <span class="ap-title">
-        {{ view === 'list' ? 'Automations' : view === 'logs' ? 'Logs' : view === 'edit' ? 'Edit automation' : 'New automation' }}
+        {{
+          view === 'list'
+            ? 'Automations'
+            : view === 'logs'
+              ? 'Logs'
+              : view === 'edit'
+                ? 'Edit automation'
+                : 'New automation'
+        }}
       </span>
       <button v-if="view === 'list'" class="ap-new-btn" @click="openCreate">
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -252,14 +271,27 @@ function formatDate(iso: string) {
         <div class="ap-item-actions">
           <button class="ap-icon-btn" title="View logs" @click="openLogs(auto)">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <rect x="2" y="3" width="10" height="8" rx="1" stroke="currentColor" stroke-width="1.2" />
+              <rect
+                x="2"
+                y="3"
+                width="10"
+                height="8"
+                rx="1"
+                stroke="currentColor"
+                stroke-width="1.2"
+              />
               <path d="M4 6H10" stroke="currentColor" stroke-width="1" stroke-linecap="round" />
               <path d="M4 8.5H8" stroke="currentColor" stroke-width="1" stroke-linecap="round" />
             </svg>
           </button>
           <button class="ap-icon-btn" title="Edit" @click="openEdit(auto)">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M9.5 2.5L11.5 4.5L5 11H3V9L9.5 2.5Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+              <path
+                d="M9.5 2.5L11.5 4.5L5 11H3V9L9.5 2.5Z"
+                stroke="currentColor"
+                stroke-width="1.2"
+                stroke-linejoin="round"
+              />
             </svg>
           </button>
           <button
@@ -268,15 +300,31 @@ function formatDate(iso: string) {
             @click="toggleEnabled(auto)"
           >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <rect x="1" y="4" width="12" height="6" rx="3" :fill="auto.isEnabled ? 'var(--color-accent)' : 'var(--color-border)'" />
+              <rect
+                x="1"
+                y="4"
+                width="12"
+                height="6"
+                rx="3"
+                :fill="auto.isEnabled ? 'var(--color-accent)' : 'var(--color-border)'"
+              />
               <circle :cx="auto.isEnabled ? 10 : 4" cy="7" r="2.5" fill="white" />
             </svg>
           </button>
-          <button class="ap-icon-btn ap-icon-btn--danger" title="Delete" @click="confirmDelete(auto)">
+          <button
+            class="ap-icon-btn ap-icon-btn--danger"
+            title="Delete"
+            @click="confirmDelete(auto)"
+          >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
               <path d="M2 4H12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
               <path d="M5 4V2.5H9V4" stroke="currentColor" stroke-width="1.2" />
-              <path d="M3.5 4L4 11.5H10L10.5 4" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+              <path
+                d="M3.5 4L4 11.5H10L10.5 4"
+                stroke="currentColor"
+                stroke-width="1.2"
+                stroke-linejoin="round"
+              />
             </svg>
           </button>
         </div>
@@ -299,7 +347,9 @@ function formatDate(iso: string) {
         <select v-model="formTriggerType" class="ap-select">
           <option v-for="t in triggerOptions" :key="t.value" :value="t.value">{{ t.label }}</option>
         </select>
-        <span class="ap-hint">{{ triggerOptions.find((t) => t.value === formTriggerType)?.hint }}</span>
+        <span class="ap-hint">{{
+          triggerOptions.find((t) => t.value === formTriggerType)?.hint
+        }}</span>
       </div>
 
       <div v-if="formTriggerType === 'PROPERTY_UPDATED'" class="ap-field">
@@ -312,7 +362,12 @@ function formatDate(iso: string) {
 
       <div v-if="formTriggerType === 'PROPERTY_UPDATED' && formTriggerPropertyId" class="ap-field">
         <label class="ap-label">Only when value is</label>
-        <input v-model="formTriggerMatchValue" class="ap-input" type="text" placeholder="Leave blank to fire on any change" />
+        <input
+          v-model="formTriggerMatchValue"
+          class="ap-input"
+          type="text"
+          placeholder="Leave blank to fire on any change"
+        />
       </div>
 
       <div v-if="formTriggerType === 'DATE_REACHED'" class="ap-field">
@@ -325,7 +380,13 @@ function formatDate(iso: string) {
 
       <div v-if="formTriggerType === 'DATE_REACHED'" class="ap-field">
         <label class="ap-label">Days before date</label>
-        <input v-model.number="formTriggerDaysBefore" class="ap-input" type="number" min="0" max="365" />
+        <input
+          v-model.number="formTriggerDaysBefore"
+          class="ap-input"
+          type="number"
+          min="0"
+          max="365"
+        />
         <span class="ap-hint">0 = on the date itself</span>
       </div>
 
@@ -354,12 +415,22 @@ function formatDate(iso: string) {
 
       <div v-if="formActionType === 'SEND_NOTIFICATION'" class="ap-field">
         <label class="ap-label">Message (optional)</label>
-        <input v-model="formActionMessage" class="ap-input" type="text" placeholder="Notification message" />
+        <input
+          v-model="formActionMessage"
+          class="ap-input"
+          type="text"
+          placeholder="Notification message"
+        />
       </div>
 
       <div v-if="formActionType === 'CREATE_PAGE'" class="ap-field">
         <label class="ap-label">Page title</label>
-        <input v-model="formActionPageTitle" class="ap-input" type="text" placeholder="Automated Page" />
+        <input
+          v-model="formActionPageTitle"
+          class="ap-input"
+          type="text"
+          placeholder="Automated Page"
+        />
       </div>
 
       <div class="ap-form-actions">
@@ -378,7 +449,12 @@ function formatDate(iso: string) {
     <div v-else-if="view === 'logs'" class="ap-logs">
       <div v-if="logsLoading" class="ap-empty">Loading logs…</div>
       <div v-else-if="logs.length === 0" class="ap-empty">No logs yet for this automation.</div>
-      <div v-for="log in logs" :key="log.id" class="ap-log-row" :class="`ap-log-row--${log.status.toLowerCase()}`">
+      <div
+        v-for="log in logs"
+        :key="log.id"
+        class="ap-log-row"
+        :class="`ap-log-row--${log.status.toLowerCase()}`"
+      >
         <span class="ap-log-status">{{ formatStatus(log.status) }}</span>
         <span class="ap-log-date">{{ formatDate(log.createdAt) }}</span>
         <span v-if="log.durationMs != null" class="ap-log-duration">{{ log.durationMs }}ms</span>
@@ -418,7 +494,10 @@ function formatDate(iso: string) {
   color: var(--color-text-tertiary);
   border-radius: var(--radius-sm);
 }
-.ap-back:hover { background: var(--color-hover); color: var(--color-text-primary); }
+.ap-back:hover {
+  background: var(--color-hover);
+  color: var(--color-text-primary);
+}
 
 .ap-title {
   flex: 1;
@@ -442,10 +521,17 @@ function formatDate(iso: string) {
   cursor: pointer;
   transition: all var(--transition-fast);
 }
-.ap-new-btn:hover { background: var(--color-accent); color: var(--color-text-inverse); }
+.ap-new-btn:hover {
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+}
 
 /* LIST */
-.ap-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.ap-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
 
 .ap-empty {
   font-size: var(--text-sm);
@@ -464,13 +550,36 @@ function formatDate(iso: string) {
   border-radius: var(--radius-sm);
   gap: var(--space-2);
 }
-.ap-item--disabled { opacity: 0.55; }
+.ap-item--disabled {
+  opacity: 0.55;
+}
 
-.ap-item-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.ap-item-name { font-size: var(--text-sm); font-weight: 500; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ap-item-meta { font-size: var(--text-xs); color: var(--color-text-tertiary); }
+.ap-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.ap-item-name {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ap-item-meta {
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
 
-.ap-item-actions { display: flex; align-items: center; gap: var(--space-1); flex-shrink: 0; }
+.ap-item-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
 
 .ap-icon-btn {
   display: flex;
@@ -486,11 +595,20 @@ function formatDate(iso: string) {
   border-radius: var(--radius-sm);
   transition: all var(--transition-fast);
 }
-.ap-icon-btn:hover { background: var(--color-hover); color: var(--color-text-primary); }
-.ap-icon-btn--danger:hover { color: var(--color-error); }
+.ap-icon-btn:hover {
+  background: var(--color-hover);
+  color: var(--color-text-primary);
+}
+.ap-icon-btn--danger:hover {
+  color: var(--color-error);
+}
 
 /* FORM */
-.ap-form { display: flex; flex-direction: column; gap: var(--space-2-5); }
+.ap-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
 
 .ap-section-title {
   font-size: var(--text-xs);
@@ -501,9 +619,17 @@ function formatDate(iso: string) {
   margin-top: var(--space-1);
 }
 
-.ap-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.ap-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
 
-.ap-label { font-size: var(--text-xs); font-weight: 500; color: var(--color-text-tertiary); }
+.ap-label {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-text-tertiary);
+}
 
 .ap-input,
 .ap-select {
@@ -517,9 +643,15 @@ function formatDate(iso: string) {
   outline: none;
   transition: border-color var(--transition-fast);
 }
-.ap-input:focus, .ap-select:focus { border-color: var(--color-accent); }
+.ap-input:focus,
+.ap-select:focus {
+  border-color: var(--color-accent);
+}
 
-.ap-hint { font-size: var(--text-xs); color: var(--color-text-tertiary); }
+.ap-hint {
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
 
 .ap-error {
   padding: var(--space-2);
@@ -547,7 +679,9 @@ function formatDate(iso: string) {
   cursor: pointer;
   transition: all var(--transition-fast);
 }
-.ap-cancel-btn:hover { background: var(--color-hover); }
+.ap-cancel-btn:hover {
+  background: var(--color-hover);
+}
 
 .ap-save-btn {
   padding: var(--space-1-5) var(--space-3);
@@ -561,11 +695,20 @@ function formatDate(iso: string) {
   cursor: pointer;
   transition: background var(--transition-fast);
 }
-.ap-save-btn:hover:not(:disabled) { background: var(--color-accent-hover); }
-.ap-save-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.ap-save-btn:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+.ap-save-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 
 /* LOGS */
-.ap-logs { display: flex; flex-direction: column; gap: var(--space-1-5); }
+.ap-logs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
 
 .ap-log-row {
   display: flex;
@@ -578,16 +721,40 @@ function formatDate(iso: string) {
   background: var(--color-surface-sunken);
   border-left: 3px solid transparent;
 }
-.ap-log-row--success { border-color: var(--color-success, #22c55e); }
-.ap-log-row--failed { border-color: var(--color-error); }
-.ap-log-row--skipped { border-color: var(--color-text-tertiary); }
+.ap-log-row--success {
+  border-color: var(--color-success, #22c55e);
+}
+.ap-log-row--failed {
+  border-color: var(--color-error);
+}
+.ap-log-row--skipped {
+  border-color: var(--color-text-tertiary);
+}
 
-.ap-log-status { font-weight: 600; }
-.ap-log-row--success .ap-log-status { color: var(--color-success, #22c55e); }
-.ap-log-row--failed .ap-log-status { color: var(--color-error); }
-.ap-log-row--skipped .ap-log-status { color: var(--color-text-tertiary); }
+.ap-log-status {
+  font-weight: 600;
+}
+.ap-log-row--success .ap-log-status {
+  color: var(--color-success, #22c55e);
+}
+.ap-log-row--failed .ap-log-status {
+  color: var(--color-error);
+}
+.ap-log-row--skipped .ap-log-status {
+  color: var(--color-text-tertiary);
+}
 
-.ap-log-date { color: var(--color-text-tertiary); }
-.ap-log-duration { color: var(--color-text-tertiary); margin-left: auto; }
-.ap-log-error { width: 100%; color: var(--color-error); font-size: 11px; margin-top: 2px; }
+.ap-log-date {
+  color: var(--color-text-tertiary);
+}
+.ap-log-duration {
+  color: var(--color-text-tertiary);
+  margin-left: auto;
+}
+.ap-log-error {
+  width: 100%;
+  color: var(--color-error);
+  font-size: 11px;
+  margin-top: 2px;
+}
 </style>

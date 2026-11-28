@@ -432,7 +432,10 @@ function getInputType(): string {
         :key="opt.rule"
         class="recurrence-option"
         :class="{ selected: currentRecurrence.rule === opt.rule }"
-        @mousedown.prevent="emit('save', opt.rule); emit('cancel')"
+        @mousedown.prevent="
+          emit('save', opt.rule);
+          emit('cancel');
+        "
       >
         <span class="option-check">
           <svg
@@ -459,27 +462,39 @@ function getInputType(): string {
         <div class="recurrence-actions">
           <button
             class="recurrence-action-btn"
-            @mousedown.prevent="emit('skipRecurrence'); emit('cancel')"
+            @mousedown.prevent="
+              emit('skipRecurrence');
+              emit('cancel');
+            "
           >
             Skip next
           </button>
           <button
             v-if="currentRecurrence.status !== 'PAUSED'"
             class="recurrence-action-btn"
-            @mousedown.prevent="emit('setRecurrenceStatus', 'PAUSED'); emit('cancel')"
+            @mousedown.prevent="
+              emit('setRecurrenceStatus', 'PAUSED');
+              emit('cancel');
+            "
           >
             Pause
           </button>
           <button
             v-else
             class="recurrence-action-btn"
-            @mousedown.prevent="emit('setRecurrenceStatus', 'ACTIVE'); emit('cancel')"
+            @mousedown.prevent="
+              emit('setRecurrenceStatus', 'ACTIVE');
+              emit('cancel');
+            "
           >
             Resume
           </button>
           <button
             class="recurrence-action-btn recurrence-action-btn--danger"
-            @mousedown.prevent="emit('setRecurrenceStatus', 'CANCELLED'); emit('cancel')"
+            @mousedown.prevent="
+              emit('setRecurrenceStatus', 'CANCELLED');
+              emit('cancel');
+            "
           >
             Cancel
           </button>

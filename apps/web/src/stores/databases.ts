@@ -72,8 +72,7 @@ export const useDatabasesStore = defineStore('databases', () => {
 
     // Apply filters
     const filters = config.filters as
-      | Array<{ propertyId: string; operator: string; value: unknown }>
-      | undefined;
+      Array<{ propertyId: string; operator: string; value: unknown }> | undefined;
     if (filters && filters.length > 0) {
       result = result.filter((row) => {
         return filters.every((filter) => {
@@ -85,8 +84,7 @@ export const useDatabasesStore = defineStore('databases', () => {
 
     // Apply sorts
     const sorts = config.sorts as
-      | Array<{ propertyId: string; direction: 'asc' | 'desc' }>
-      | undefined;
+      Array<{ propertyId: string; direction: 'asc' | 'desc' }> | undefined;
     if (sorts && sorts.length > 0) {
       result = [...result].sort((a, b) => {
         for (const sort of sorts) {

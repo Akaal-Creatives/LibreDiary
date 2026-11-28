@@ -98,12 +98,7 @@ function getCellValueForProp(
   return getCellValue(row, propId);
 }
 
-async function handleSaveCell(
-  rowId: string,
-  propId: string,
-  propType: string,
-  value: unknown
-) {
+async function handleSaveCell(rowId: string, propId: string, propType: string, value: unknown) {
   if (propType === 'RECURRENCE') {
     await databasesStore.setRowRecurrence(rowId, value as string);
   } else {

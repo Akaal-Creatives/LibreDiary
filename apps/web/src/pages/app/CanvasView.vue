@@ -33,7 +33,9 @@ const {
 } = useCollaboration({
   documentName: () => documentName.value,
   enabled: () => !!documentName.value,
-  onSynced: () => { loading.value = false; },
+  onSynced: () => {
+    loading.value = false;
+  },
   onAuthenticationFailed: (reason) => {
     error.value = `Collaboration failed: ${reason}`;
     loading.value = false;
@@ -45,10 +47,13 @@ const { elements, addElement, updateElement, deleteElement } = useCanvasCollab(y
 
 onMounted(loadCanvas);
 
-watch(() => props.canvasId, (_newId, _oldId) => {
-  disconnectCollaboration();
-  loadCanvas();
-});
+watch(
+  () => props.canvasId,
+  (_newId, _oldId) => {
+    disconnectCollaboration();
+    loadCanvas();
+  }
+);
 
 onUnmounted(() => {
   disconnectCollaboration();
@@ -64,7 +69,9 @@ async function loadCanvas() {
     const page = await pagesStore.fetchPage(props.canvasId);
     canvasTitle.value = page.title;
     pagesStore.expandToPage(props.canvasId);
-    setTimeout(() => { if (loading.value) loading.value = false; }, 5000);
+    setTimeout(() => {
+      if (loading.value) loading.value = false;
+    }, 5000);
   } catch {
     error.value = 'Failed to load canvas';
     loading.value = false;
@@ -110,12 +117,9 @@ function exportPng() {
       <header class="canvas-header">
         <div class="canvas-meta">
           <span class="canvas-icon">🎨</span>
-          <h1
-            class="canvas-title"
-            contenteditable="true"
-            spellcheck="false"
-            @blur="updateTitle"
-          >{{ canvasTitle }}</h1>
+          <h1 class="canvas-title" contenteditable="true" spellcheck="false" @blur="updateTitle">
+            {{ canvasTitle }}
+          </h1>
           <div class="canvas-info">
             <span v-if="isConnected" class="collab-status">
               <span class="collab-dot" />
@@ -126,8 +130,13 @@ function exportPng() {
         <div class="canvas-actions">
           <button class="action-btn" title="Export as PNG" @click="exportPng">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-              <path d="M9 2.25v9M5.25 7.5L9 11.25l3.75-3.75M3 12.75v1.5a1.5 1.5 0 001.5 1.5h9a1.5 1.5 0 001.5-1.5v-1.5"
-                stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path
+                d="M9 2.25v9M5.25 7.5L9 11.25l3.75-3.75M3 12.75v1.5a1.5 1.5 0 001.5 1.5h9a1.5 1.5 0 001.5-1.5v-1.5"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
             </svg>
             <span>Export PNG</span>
           </button>
@@ -184,7 +193,11 @@ function exportPng() {
   animation: spin 0.8s linear infinite;
 }
 
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 .canvas-error {
   display: flex;
@@ -251,7 +264,15 @@ function exportPng() {
   animation: pulse 2s infinite;
 }
 
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
 
 .canvas-actions {
   display: flex;

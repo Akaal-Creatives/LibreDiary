@@ -218,7 +218,12 @@ function onFilterPropertyChange(index: number) {
         @click="toggleAutomationPanel"
       >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M7 1.5L8.8 5.2L13 5.8L10 8.7L10.7 13L7 11L3.3 13L4 8.7L1 5.8L5.2 5.2L7 1.5Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+          <path
+            d="M7 1.5L8.8 5.2L13 5.8L10 8.7L10.7 13L7 11L3.3 13L4 8.7L1 5.8L5.2 5.2L7 1.5Z"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+          />
         </svg>
         Automations
         <span v-if="databasesStore.automations.length > 0" class="toolbar-badge automation-badge">

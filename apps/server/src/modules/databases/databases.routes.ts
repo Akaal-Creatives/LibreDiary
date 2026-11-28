@@ -104,7 +104,8 @@ const errorMap: ErrorMap = {
   INVALID_RECURRENCE_RULE: {
     status: 400,
     code: 'INVALID_RECURRENCE_RULE',
-    message: 'Invalid recurrence rule — use FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional INTERVAL=n',
+    message:
+      'Invalid recurrence rule — use FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional INTERVAL=n',
   },
   ROW_NOT_RECURRING: {
     status: 400,
