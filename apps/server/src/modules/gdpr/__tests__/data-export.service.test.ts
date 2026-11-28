@@ -109,7 +109,9 @@ vi.mock('archiver', () => {
     on: vi.fn(),
   };
   return {
-    default: vi.fn(() => mockArchive),
+    ZipArchive: vi.fn(function ZipArchive() {
+      return mockArchive;
+    }),
     __mockArchive: mockArchive,
   };
 });

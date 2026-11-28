@@ -1,9 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { createRequire } from 'node:module';
-import type archiverModule from 'archiver';
-const archiver = createRequire(import.meta.url)('archiver') as typeof archiverModule;
+import { ZipArchive } from 'archiver';
 import { prisma } from '../../lib/prisma.js';
 import { env } from '../../config/index.js';
 import type { DataExportStatus } from '../../generated/prisma/client.js';
@@ -401,7 +399,7 @@ interface ExportData {
 function createZipArchive(outputPath: string, data: ExportData): Promise<void> {
   return new Promise((resolve, reject) => {
     const output = fs.createWriteStream(outputPath);
-    const archive = archiver('zip', { zlib: { level: 9 } });
+    const archive = new ZipArchive({ zlib: { level: 9 } });
 
     output.on('close', () => resolve());
     archive.on('error', (err) => reject(err));

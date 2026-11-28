@@ -16,7 +16,7 @@ export async function apiTokenRoutes(fastify: FastifyInstance) {
         success: false,
         error: {
           code: 'VALIDATION_ERROR',
-          message: parsed.error.errors[0]?.message ?? 'Invalid input',
+          message: parsed.error.issues[0]?.message ?? 'Invalid input',
         },
       });
     }
