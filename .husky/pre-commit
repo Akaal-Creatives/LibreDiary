@@ -1,8 +1,8 @@
 # Block commits containing sensitive path keywords
-BLOCKED_WORDS=("Anthropic" "claude")
+BLOCKED_WORDS="Anthropic claude"
 # Exclude the hook file itself so its own blocklist definition is not flagged.
 DIFF=$(git diff --cached --unified=0 -- . ':(exclude).husky/pre-commit')
-for word in "${BLOCKED_WORDS[@]}"; do
+for word in $BLOCKED_WORDS; do
   if echo "$DIFF" | grep -iq "^+.*$word"; then
     echo "COMMIT BLOCKED: staged changes contain the forbidden word \"$word\"."
     echo "Review your staged files and remove any references before committing."
