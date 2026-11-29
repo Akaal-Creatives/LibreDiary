@@ -3,7 +3,7 @@ import type { ChainedCommands } from '@tiptap/core';
 import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import type { Component } from 'vue';
 import { defineComponent, ref, watch, onMounted, h } from 'vue';
-import DOMPurify from 'dompurify';
+import { sanitiseMermaidSvg } from '@/utils/sanitise';
 
 /** Minimal Mermaid interface for dynamic import */
 interface MermaidAPI {
@@ -64,7 +64,7 @@ const MermaidNodeView = defineComponent({
         const mermaid = await loadMermaid();
         const id = `mermaid-${Date.now()}`;
         const { svg } = await mermaid.render(id, code);
-        diagramHtml.value = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true } });
+        diagramHtml.value = sanitiseMermaidSvg(svg);
         errorMsg.value = '';
       } catch (err) {
         errorMsg.value = err instanceof Error ? err.message : String(err);
