@@ -332,3 +332,5 @@ export function pick<T extends Record<string, unknown>, K extends keyof T>(
 }
 
 export * from './recurrence-rule.js';
+export * from './database-view.js';
+export * from './chart.js';

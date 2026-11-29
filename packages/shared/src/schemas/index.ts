@@ -3,6 +3,7 @@
  */
 
 import { z } from 'zod';
+import { CHART_AGGREGATIONS, CHART_TYPES } from '../utils/chart.js';
 
 // ===========================================
 // COMMON SCHEMAS
@@ -515,3 +516,36 @@ export type CreateAutomationInput = z.infer<typeof createAutomationSchema>;
 export type UpdateAutomationInput = z.infer<typeof updateAutomationSchema>;
 export type TriggerConfigInput = z.infer<typeof triggerConfigSchema>;
 export type ActionConfigInput = z.infer<typeof actionConfigSchema>;
+
+// ===========================================
+// CHART BLOCK SCHEMAS
+// ===========================================
+
+const chartIdSchema = z.string().min(1).max(100).nullable();
+
+/**
+ * Chart block node attributes. They come from the shared page document, so every
+ * client parses them before use. The block stores ids and settings only, never rows.
+ */
+export const chartBlockConfigSchema = z.object({
+  databaseId: chartIdSchema,
+  viewId: chartIdSchema,
+  chartType: z.enum(CHART_TYPES),
+  groupByPropertyId: chartIdSchema,
+  aggregation: z.enum(CHART_AGGREGATIONS),
+  valuePropertyId: chartIdSchema,
+  datePropertyId: chartIdSchema,
+});
+
+export type ChartBlockConfig = z.infer<typeof chartBlockConfigSchema>;
+
+/** A new chart block: nothing picked yet. */
+export const DEFAULT_CHART_BLOCK_CONFIG: Readonly<ChartBlockConfig> = Object.freeze({
+  databaseId: null,
+  viewId: null,
+  chartType: 'bar',
+  groupByPropertyId: null,
+  aggregation: 'count',
+  valuePropertyId: null,
+  datePropertyId: null,
+});

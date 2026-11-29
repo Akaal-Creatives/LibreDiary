@@ -409,6 +409,17 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     },
   },
   {
+    id: 'chartBlock',
+    labelKey: 'slashCommands.chartBlock',
+    descriptionKey: 'slashCommands.chartBlockDescription',
+    icon: 'M4 20h16M7 16v-5M12 16V7M17 16v-8',
+    group: 'advanced',
+    keywords: ['chart', 'graph', 'bar', 'line', 'pie', 'burndown', 'report', 'database'],
+    action: (editor) => {
+      custom(editor.chain().focus()).insertChartBlock().run();
+    },
+  },
+  {
     id: 'mathBlock',
     labelKey: 'slashCommands.mathBlock',
     descriptionKey: 'slashCommands.mathBlockDescription',

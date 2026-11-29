@@ -116,6 +116,27 @@ describe('Databases Routes', () => {
   });
 
   describe('GET /organizations/:orgId/databases/:databaseId', () => {
+    it('refuses a user outside the organisation and never reads the database', async () => {
+      // Chart blocks load rows through this route, so this check keeps chart data
+      // from page readers who are not organisation members.
+      const { requireOrgAccess } = await import('../../organizations/organizations.middleware.js');
+      vi.mocked(requireOrgAccess).mockImplementationOnce(async (_request, reply) => {
+        return reply.status(403).send({
+          success: false,
+          error: { code: 'NOT_ORG_MEMBER', message: 'You are not a member of this organization' },
+        });
+      });
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/organizations/org-123/databases/db-1',
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(JSON.parse(response.body).error.code).toBe('NOT_ORG_MEMBER');
+      expect(mockService.getDatabase).not.toHaveBeenCalled();
+    });
+
     it('should return a database with relations', async () => {
       mockService.getDatabase.mockResolvedValue({
         id: 'db-1',
