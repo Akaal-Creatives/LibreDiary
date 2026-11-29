@@ -190,7 +190,7 @@ describe('PageView — seed from htmlContent (#315)', () => {
   });
 
   it('keeps the server content when the synced doc is not empty', async () => {
-    Y.applyUpdate(ydoc, seededUpdate('<p>Server content</p>'));
+    Y.applyUpdate(ydoc, paragraphUpdate('Server content'));
 
     mountPage();
     sync();
@@ -259,12 +259,12 @@ describe('PageView — seed from htmlContent (#315)', () => {
   });
 });
 
-/** A Yjs update that holds the given HTML, as another client would write it. */
-function seededUpdate(html: string): Uint8Array {
+/** A Yjs update with one paragraph of plain text, as another client would write it. */
+function paragraphUpdate(text: string): Uint8Array {
   const other = new Y.Doc();
   const fragment = other.getXmlFragment('default');
   const para = new Y.XmlElement('paragraph');
-  para.insert(0, [new Y.XmlText(html.replace(/<[^>]+>/g, ''))]);
+  para.insert(0, [new Y.XmlText(text)]);
   fragment.insert(0, [para]);
   return Y.encodeStateAsUpdate(other);
 }
