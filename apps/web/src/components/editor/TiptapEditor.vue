@@ -26,6 +26,7 @@ import { EmbedExtension } from './extensions/EmbedExtension';
 import Typography from '@tiptap/extension-typography';
 import { FootnoteExtension } from './extensions/FootnoteExtension';
 import { MermaidExtension } from './extensions/MermaidExtension';
+import { ChartExtension } from './extensions/ChartExtension';
 import { MathBlockExtension } from './extensions/MathBlockExtension';
 import { SuperscriptMarkdown as Superscript } from './extensions/SuperSubMarkdown';
 import { SubscriptMarkdown as Subscript } from './extensions/SuperSubMarkdown';
@@ -272,6 +273,7 @@ function buildExtensions(
     Subscript,
     FootnoteExtension,
     MermaidExtension,
+    ChartExtension,
     MathBlockExtension,
     Markdown.configure({
       html: true,
@@ -1123,25 +1125,13 @@ defineExpose({
   position: relative;
 }
 
+/* Look comes from .btn-quiet (main.css); this only places it on the block. */
 .editor-content .ProseMirror .mermaid-edit-btn {
   position: absolute;
   top: var(--space-2);
   right: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  font-family: inherit;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   z-index: 1;
-}
-
-.editor-content .ProseMirror .mermaid-edit-btn:hover {
-  color: var(--color-accent);
-  border-color: var(--color-accent);
 }
 
 .editor-content .ProseMirror .mermaid-code-input {

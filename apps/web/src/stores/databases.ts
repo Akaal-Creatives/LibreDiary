@@ -10,6 +10,7 @@ import type {
   Automation,
   AutomationLog,
 } from '@librediary/shared';
+import { applyViewToRows } from '@librediary/shared';
 import { databasesService } from '@/services';
 import { getTemplate } from '@/components/database/databaseTemplates';
 import type {
@@ -62,43 +63,9 @@ export const useDatabasesStore = defineStore('databases', () => {
     return views.value.find((v) => v.id === activeViewId.value) ?? views.value[0] ?? null;
   });
 
-  const filteredAndSortedRows = computed(() => {
-    const view = activeView.value;
-    let result = sortedRows.value;
-
-    if (!view?.config) return result;
-
-    const config = view.config as Record<string, unknown>;
-
-    // Apply filters
-    const filters = config.filters as
-      Array<{ propertyId: string; operator: string; value: unknown }> | undefined;
-    if (filters && filters.length > 0) {
-      result = result.filter((row) => {
-        return filters.every((filter) => {
-          const cellValue = (row.cells as Record<string, unknown>)[filter.propertyId];
-          return applyFilter(cellValue, filter.operator, filter.value);
-        });
-      });
-    }
-
-    // Apply sorts
-    const sorts = config.sorts as
-      Array<{ propertyId: string; direction: 'asc' | 'desc' }> | undefined;
-    if (sorts && sorts.length > 0) {
-      result = [...result].sort((a, b) => {
-        for (const sort of sorts) {
-          const aVal = (a.cells as Record<string, unknown>)[sort.propertyId];
-          const bVal = (b.cells as Record<string, unknown>)[sort.propertyId];
-          const cmp = compareValues(aVal, bVal);
-          if (cmp !== 0) return sort.direction === 'asc' ? cmp : -cmp;
-        }
-        return 0;
-      });
-    }
-
-    return result;
-  });
+  const filteredAndSortedRows = computed(() =>
+    applyViewToRows(rows.value, activeView.value?.config)
+  );
 
   // ===========================================
   // HELPER FUNCTIONS
@@ -110,62 +77,6 @@ export const useDatabasesStore = defineStore('databases', () => {
       throw new Error('No organisation selected');
     }
     return authStore.currentOrganizationId;
-  }
-
-  function applyFilter(cellValue: unknown, operator: string, filterValue: unknown): boolean {
-    const str = String(cellValue ?? '').toLowerCase();
-    const filterStr = String(filterValue ?? '').toLowerCase();
-
-    switch (operator) {
-      case 'contains':
-        return str.includes(filterStr);
-      case 'equals':
-        return str === filterStr;
-      case 'not_equals':
-        return str !== filterStr;
-      case 'is_empty':
-        return !cellValue;
-      case 'is_not_empty':
-        return !!cellValue;
-      case 'gt':
-        return Number(cellValue) > Number(filterValue);
-      case 'lt':
-        return Number(cellValue) < Number(filterValue);
-      case 'gte':
-        return Number(cellValue) >= Number(filterValue);
-      case 'lte':
-        return Number(cellValue) <= Number(filterValue);
-      case 'is':
-        return cellValue === filterValue;
-      case 'is_not':
-        return cellValue !== filterValue;
-      case 'before':
-        return String(cellValue ?? '') < String(filterValue ?? '');
-      case 'after':
-        return String(cellValue ?? '') > String(filterValue ?? '');
-      case 'is_checked':
-        return cellValue === true;
-      case 'is_unchecked':
-        return cellValue !== true;
-      default:
-        return true;
-    }
-  }
-
-  function compareValues(a: unknown, b: unknown): number {
-    if (a == null && b == null) return 0;
-    if (a == null) return -1;
-    if (b == null) return 1;
-
-    if (typeof a === 'number' && typeof b === 'number') {
-      return a - b;
-    }
-
-    if (typeof a === 'boolean' && typeof b === 'boolean') {
-      return Number(a) - Number(b);
-    }
-
-    return String(a).localeCompare(String(b));
   }
 
   function setDatabaseData(db: DatabaseWithRelations) {

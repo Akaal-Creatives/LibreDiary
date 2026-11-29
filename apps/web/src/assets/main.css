@@ -118,6 +118,16 @@
   --color-info: #5A8A9A;
   --color-info-subtle: rgba(90, 138, 154, 0.1);
 
+  /* Chart series (categorical, fixed order; validated for colour-blind separation) */
+  --color-chart-1: #257DE0;
+  --color-chart-2: #F47230;
+  --color-chart-3: #00B894;
+  --color-chart-4: #F2A600;
+  --color-chart-5: #EE7FAC;
+  --color-chart-6: #008A17;
+  --color-chart-7: #6A4CE2;
+  --color-chart-8: #EC4647;
+
   /* Interactive States */
   --color-hover: rgba(44, 47, 44, 0.04);
   --color-active: rgba(44, 47, 44, 0.08);
@@ -188,6 +198,16 @@
   --color-error-subtle: rgba(212, 119, 119, 0.12);
   --color-info: #7ABAD4;
   --color-info-subtle: rgba(122, 186, 212, 0.12);
+
+  /* Chart series: same hues, stepped for the dark surface */
+  --color-chart-1: #338CED;
+  --color-chart-2: #E76624;
+  --color-chart-3: #00A888;
+  --color-chart-4: #D28E05;
+  --color-chart-5: #E24D8B;
+  --color-chart-6: #0AAC23;
+  --color-chart-7: #9887EF;
+  --color-chart-8: #EB6263;
 
   /* Interactive States */
   --color-hover: rgba(255, 255, 255, 0.04);
@@ -472,4 +492,47 @@ a:hover {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ==========================================================================
+   Quiet button: small secondary action in block toolbars and inline forms
+   ========================================================================== */
+
+.btn-quiet {
+  min-height: 28px;
+  padding: var(--space-1) var(--space-3);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.btn-quiet:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.btn-quiet:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.btn-quiet--primary,
+.btn-quiet--primary:hover:not(:disabled) {
+  color: var(--color-text-inverse);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.btn-quiet--primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
 }

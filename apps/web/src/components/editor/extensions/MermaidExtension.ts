@@ -108,7 +108,7 @@ const MermaidNodeView = defineComponent({
         h(
           'button',
           {
-            class: 'mermaid-edit-btn',
+            class: 'btn-quiet mermaid-edit-btn',
             onClick: toggleEdit,
             contenteditable: false,
           },
