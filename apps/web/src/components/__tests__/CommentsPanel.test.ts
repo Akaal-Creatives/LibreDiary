@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+// DOMPurify does not sanitise correctly under happy-dom; jsdom matches browser parsing.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import type { Comment } from '@/services/comments.service';
