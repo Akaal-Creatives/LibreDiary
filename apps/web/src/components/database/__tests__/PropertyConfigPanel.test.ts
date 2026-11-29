@@ -309,3 +309,94 @@ describe('PropertyConfigPanel', () => {
     });
   });
 });
+
+describe('PropertyConfigPanel: repeat on completion', () => {
+  const recurrenceProperty = {
+    id: 'rec',
+    databaseId: 'db-1',
+    name: 'Repeat',
+    type: 'RECURRENCE' as const,
+    position: 3,
+    config: null,
+  };
+  const doneProperty = {
+    id: 'done',
+    databaseId: 'db-1',
+    name: 'Done',
+    type: 'CHECKBOX' as const,
+    position: 1,
+    config: null,
+  };
+  const statusProperty = {
+    id: 'status',
+    databaseId: 'db-1',
+    name: 'Status',
+    type: 'SELECT' as const,
+    position: 2,
+    config: { options: [{ label: 'To do' }, { label: 'Done' }] },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setActivePinia(createPinia());
+    const store = useDatabasesStore();
+    store.currentDatabaseId = 'db-1';
+    store.properties = [doneProperty, statusProperty, recurrenceProperty];
+    mockDatabasesService.updateProperty.mockResolvedValue({ property: recurrenceProperty });
+  });
+
+  it('offers only checkbox and select properties', () => {
+    const wrapper = mount(PropertyConfigPanel, { props: { property: recurrenceProperty } });
+    const labels = wrapper
+      .find('#recurrence-completion-property')
+      .findAll('option')
+      .map((o) => o.text());
+    expect(labels).toEqual(['On a schedule', 'When "Done" is done', 'When "Status" is done']);
+  });
+
+  it('saves a checkbox completion property at once', async () => {
+    const wrapper = mount(PropertyConfigPanel, { props: { property: recurrenceProperty } });
+    await wrapper.find('#recurrence-completion-property').setValue('done');
+    await flushPromises();
+
+    expect(mockDatabasesService.updateProperty).toHaveBeenCalledWith('org-1', 'db-1', 'rec', {
+      config: { completionPropertyId: 'done' },
+    });
+  });
+
+  it('waits for the done option of a select, then saves both', async () => {
+    const wrapper = mount(PropertyConfigPanel, { props: { property: recurrenceProperty } });
+    await wrapper.find('#recurrence-completion-property').setValue('status');
+    await flushPromises();
+    expect(mockDatabasesService.updateProperty).not.toHaveBeenCalled();
+
+    await wrapper.find('#recurrence-completion-value').setValue('Done');
+    await flushPromises();
+    expect(mockDatabasesService.updateProperty).toHaveBeenCalledWith('org-1', 'db-1', 'rec', {
+      config: { completionPropertyId: 'status', completionValue: 'Done' },
+    });
+  });
+
+  it('removes the completion settings for "On a schedule"', async () => {
+    const property = {
+      ...recurrenceProperty,
+      config: { defaultRule: 'FREQ=DAILY', completionPropertyId: 'done' },
+    };
+    const wrapper = mount(PropertyConfigPanel, { props: { property } });
+    await wrapper.find('#recurrence-completion-property').setValue('');
+    await flushPromises();
+
+    expect(mockDatabasesService.updateProperty).toHaveBeenCalledWith('org-1', 'db-1', 'rec', {
+      config: { defaultRule: 'FREQ=DAILY' },
+    });
+  });
+
+  it('shows an error when the server refuses the config', async () => {
+    mockDatabasesService.updateProperty.mockRejectedValueOnce(new Error('400'));
+    const wrapper = mount(PropertyConfigPanel, { props: { property: recurrenceProperty } });
+    await wrapper.find('#recurrence-completion-property').setValue('done');
+    await flushPromises();
+
+    expect(wrapper.find('[role="alert"]').text()).toContain('Could not save');
+  });
+});

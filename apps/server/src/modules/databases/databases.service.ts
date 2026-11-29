@@ -5,6 +5,8 @@ import { triggerWebhooks } from '../webhooks/webhook-delivery.service.js';
 import { logAudit } from '../audit/audit.service.js';
 import { logger } from '../../lib/logger.js';
 import { runAutomations } from './automation-engine.js';
+import { handleRowCompletion, validateCompletionConfig } from './recurrence.service.js';
+import { findRowInOrg } from './row-lookup.js';
 
 // ===========================================
 // TYPES
@@ -237,6 +239,8 @@ export async function createProperty(
     throw new Error('DATABASE_NOT_FOUND');
   }
 
+  if (input.type === 'RECURRENCE') await validateCompletionConfig(databaseId, input.config);
+
   const position = await getNextPropertyPosition(databaseId);
 
   return prisma.databaseProperty.create({
@@ -250,12 +254,8 @@ export async function createProperty(
   });
 }
 
-export async function updateProperty(
-  orgId: string,
-  databaseId: string,
-  propertyId: string,
-  input: UpdatePropertyInput
-) {
+/** Load a property, checking that its database belongs to the organisation. */
+async function findPropertyInOrg(orgId: string, databaseId: string, propertyId: string) {
   const database = await prisma.database.findFirst({
     where: { id: databaseId, organizationId: orgId },
   });
@@ -270,6 +270,21 @@ export async function updateProperty(
 
   if (!property) {
     throw new Error('PROPERTY_NOT_FOUND');
+  }
+
+  return property;
+}
+
+export async function updateProperty(
+  orgId: string,
+  databaseId: string,
+  propertyId: string,
+  input: UpdatePropertyInput
+) {
+  const property = await findPropertyInOrg(orgId, databaseId, propertyId);
+
+  if ((input.type ?? property.type) === 'RECURRENCE' && input.config !== undefined) {
+    await validateCompletionConfig(databaseId, input.config);
   }
 
   return prisma.databaseProperty.update({
@@ -285,21 +300,7 @@ export async function updateProperty(
 }
 
 export async function deleteProperty(orgId: string, databaseId: string, propertyId: string) {
-  const database = await prisma.database.findFirst({
-    where: { id: databaseId, organizationId: orgId },
-  });
-
-  if (!database) {
-    throw new Error('DATABASE_NOT_FOUND');
-  }
-
-  const property = await prisma.databaseProperty.findFirst({
-    where: { id: propertyId, databaseId },
-  });
-
-  if (!property) {
-    throw new Error('PROPERTY_NOT_FOUND');
-  }
+  const property = await findPropertyInOrg(orgId, databaseId, propertyId);
 
   // Cannot delete the first (position 0) "Title" property
   if (property.position === 0) {
@@ -395,23 +396,7 @@ export async function createRow(
 }
 
 export async function getRow(orgId: string, databaseId: string, rowId: string) {
-  const database = await prisma.database.findFirst({
-    where: { id: databaseId, organizationId: orgId },
-  });
-
-  if (!database) {
-    throw new Error('DATABASE_NOT_FOUND');
-  }
-
-  const row = await prisma.databaseRow.findFirst({
-    where: { id: rowId, databaseId },
-  });
-
-  if (!row) {
-    throw new Error('ROW_NOT_FOUND');
-  }
-
-  return row;
+  return findRowInOrg(orgId, databaseId, rowId);
 }
 
 export async function updateRow(
@@ -420,21 +405,7 @@ export async function updateRow(
   rowId: string,
   input: UpdateRowInput
 ) {
-  const database = await prisma.database.findFirst({
-    where: { id: databaseId, organizationId: orgId },
-  });
-
-  if (!database) {
-    throw new Error('DATABASE_NOT_FOUND');
-  }
-
-  const row = await prisma.databaseRow.findFirst({
-    where: { id: rowId, databaseId },
-  });
-
-  if (!row) {
-    throw new Error('ROW_NOT_FOUND');
-  }
+  const row = await findRowInOrg(orgId, databaseId, rowId);
 
   // Merge cells: spread new values over existing
   const existingCells = (row.cells as Record<string, unknown>) ?? {};
@@ -454,25 +425,29 @@ export async function updateRow(
     void runAutomations(databaseId, 'PROPERTY_UPDATED', rowId, propId);
   }
 
+  // Repeat on completion: the next row is created before the response, so a
+  // client that reloads the rows sees it
+  if (changedPropertyIds.length > 0) {
+    try {
+      const next = await handleRowCompletion(row, existingCells, mergedCells);
+      // The done row handed the series to the new row (see completeOccurrence)
+      if (next) {
+        return { ...updated, recurrenceRule: null, recurrenceStatus: null, nextOccurrenceAt: null };
+      }
+    } catch (err) {
+      // The cell update is saved; a failed copy must not turn it into an error
+      logger.error(
+        { err, databaseId, rowId },
+        'Failed to create the next occurrence on completion'
+      );
+    }
+  }
+
   return updated;
 }
 
 export async function deleteRow(orgId: string, databaseId: string, rowId: string) {
-  const database = await prisma.database.findFirst({
-    where: { id: databaseId, organizationId: orgId },
-  });
-
-  if (!database) {
-    throw new Error('DATABASE_NOT_FOUND');
-  }
-
-  const row = await prisma.databaseRow.findFirst({
-    where: { id: rowId, databaseId },
-  });
-
-  if (!row) {
-    throw new Error('ROW_NOT_FOUND');
-  }
+  await findRowInOrg(orgId, databaseId, rowId);
 
   await prisma.databaseRow.delete({ where: { id: rowId } });
 }

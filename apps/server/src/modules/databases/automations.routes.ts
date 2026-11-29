@@ -46,6 +46,11 @@ const errorMap: ErrorMap = {
     code: 'AUTOMATION_LIMIT_REACHED',
     message: 'Database has reached the maximum number of automations (50)',
   },
+  INVALID_AUTOMATION_CONFIG: {
+    status: 422,
+    code: 'INVALID_AUTOMATION_CONFIG',
+    message: 'Assign user needs a person property of this database and a member of this workspace',
+  },
 };
 
 // ===========================================

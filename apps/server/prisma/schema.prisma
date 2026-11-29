@@ -638,6 +638,7 @@ enum AutomationActionType {
   UPDATE_PROPERTY
   SEND_NOTIFICATION
   CREATE_PAGE
+  ASSIGN_USER
 }
 
 enum AutomationLogStatus {
@@ -655,7 +656,7 @@ model Automation {
   triggerType    AutomationTriggerType
   triggerConfig  Json?                 // { propertyId?, matchValue?, daysBeforeDate? }
   actionType     AutomationActionType
-  actionConfig   Json?                 // { propertyId?, value?, message?, pageTitle? }
+  actionConfig   Json?                 // { propertyId?, value?, message?, pageTitle?, userId? }
   createdById    String
 
   // Timestamps

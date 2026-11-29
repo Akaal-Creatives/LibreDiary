@@ -217,6 +217,11 @@ export const formulaConfigSchema = z.object({
 export const recurrenceConfigSchema = z.object({
   // Default RRULE applied to new rows using this property; individual rows can override via recurrenceRule
   defaultRule: z.string().max(500).optional(),
+  // Repeat on completion: when this CHECKBOX or SELECT property reaches its done value,
+  // the next row is created. Without it, rows repeat on a timer.
+  completionPropertyId: z.string().min(1).optional(),
+  // Done option label, for a SELECT completion property
+  completionValue: z.string().min(1).max(100).optional(),
 });
 
 /** Map of property types to their config schemas. Types not listed accept no config. */
@@ -304,6 +309,7 @@ export const automationActionTypeSchema = z.enum([
   'UPDATE_PROPERTY',
   'SEND_NOTIFICATION',
   'CREATE_PAGE',
+  'ASSIGN_USER',
 ]);
 
 export const triggerConfigSchema = z.object({
@@ -317,6 +323,8 @@ export const actionConfigSchema = z.object({
   value: z.unknown().optional(),
   message: z.string().max(1000).optional(),
   pageTitle: z.string().max(200).optional(),
+  // ASSIGN_USER: the member to put in the PERSON property given by propertyId
+  userId: z.string().min(1).optional(),
 });
 
 export const createAutomationSchema = z.object({

@@ -7,6 +7,40 @@ import { Prisma } from '../../generated/prisma/client.js';
 const AUTOMATION_LIMIT = 50;
 
 // ===========================================
+// ACTION CONFIG CHECKS
+// ===========================================
+
+/**
+ * ASSIGN_USER needs a PERSON property of this database and a user who is a
+ * member of the organisation. Checked when the automation is saved, and
+ * again when it runs (the member can leave, the property can change type).
+ * Throws INVALID_AUTOMATION_CONFIG.
+ */
+export async function assertAssignUserTarget(
+  orgId: string,
+  databaseId: string,
+  actionConfig: unknown
+): Promise<{ propertyId: string; userId: string }> {
+  const ac = (actionConfig ?? {}) as Record<string, unknown>;
+  const { propertyId, userId } = ac;
+  if (typeof propertyId !== 'string' || !propertyId || typeof userId !== 'string' || !userId) {
+    throw new Error('INVALID_AUTOMATION_CONFIG');
+  }
+
+  const property = await prisma.databaseProperty.findFirst({
+    where: { id: propertyId, databaseId },
+  });
+  if (property?.type !== 'PERSON') throw new Error('INVALID_AUTOMATION_CONFIG');
+
+  const member = await prisma.organizationMember.findUnique({
+    where: { organizationId_userId: { organizationId: orgId, userId } },
+  });
+  if (!member) throw new Error('INVALID_AUTOMATION_CONFIG');
+
+  return { propertyId, userId };
+}
+
+// ===========================================
 // LIST
 // ===========================================
 
@@ -35,6 +69,10 @@ export async function createAutomation(
 
   const count = await prisma.automation.count({ where: { databaseId } });
   if (count >= AUTOMATION_LIMIT) throw new Error('AUTOMATION_LIMIT_REACHED');
+
+  if (input.actionType === 'ASSIGN_USER') {
+    await assertAssignUserTarget(orgId, databaseId, input.actionConfig);
+  }
 
   const automation = await prisma.automation.create({
     data: {
@@ -75,6 +113,13 @@ export async function updateAutomation(
     where: { id: automationId, organizationId: orgId },
   });
   if (!automation) throw new Error('AUTOMATION_NOT_FOUND');
+
+  const actionType = input.actionType ?? automation.actionType;
+  if (actionType === 'ASSIGN_USER') {
+    const actionConfig =
+      input.actionConfig !== undefined ? input.actionConfig : automation.actionConfig;
+    await assertAssignUserTarget(orgId, automation.databaseId, actionConfig);
+  }
 
   const updated = await prisma.automation.update({
     where: { id: automationId },

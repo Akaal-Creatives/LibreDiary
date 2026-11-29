@@ -105,7 +105,18 @@ const errorMap: ErrorMap = {
     status: 400,
     code: 'INVALID_RECURRENCE_RULE',
     message:
-      'Invalid recurrence rule — use FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional INTERVAL=n',
+      'Invalid recurrence rule. Use FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional INTERVAL=n (1-365), BYDAY=MO,WE,FR (daily or weekly) or BYMONTHDAY=1,15 (monthly)',
+  },
+  RECURRENCE_ON_COMPLETION: {
+    status: 409,
+    code: 'RECURRENCE_ON_COMPLETION',
+    message: 'This database repeats rows on completion. Mark the row done to create the next one',
+  },
+  INVALID_PROPERTY_CONFIG: {
+    status: 400,
+    code: 'INVALID_PROPERTY_CONFIG',
+    message:
+      'The completion property must be a checkbox, or a select with the given done option, in this database',
   },
   ROW_NOT_RECURRING: {
     status: 400,

@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue';
 import type { PropertyType, FilesCellItem, RecurrenceStatus } from '@librediary/shared';
-import { formatDuration, parseDuration } from '@librediary/shared/utils';
+import {
+  formatDuration,
+  parseDuration,
+  formatRecurrenceRule,
+  parseRecurrenceRule,
+} from '@librediary/shared/utils';
 import type { DurationConfig } from '@librediary/shared/utils';
 import { useOrganizationsStore } from '@/stores/organizations';
 import { useDatabasesStore } from '@/stores/databases';
@@ -282,6 +287,7 @@ interface RecurrenceValue {
 const recurrenceOptions: Array<{ label: string; rule: string }> = [
   { label: 'Daily', rule: 'FREQ=DAILY' },
   { label: 'Weekly', rule: 'FREQ=WEEKLY' },
+  { label: 'Weekdays (Mon to Fri)', rule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR' },
   { label: 'Every 2 weeks', rule: 'FREQ=WEEKLY;INTERVAL=2' },
   { label: 'Monthly', rule: 'FREQ=MONTHLY' },
   { label: 'Quarterly', rule: 'FREQ=MONTHLY;INTERVAL=3' },
@@ -292,6 +298,29 @@ const currentRecurrence = computed<RecurrenceValue>(() => {
   const v = props.value as RecurrenceValue | null;
   return { rule: v?.rule ?? null, status: v?.status ?? null, nextAt: v?.nextAt ?? null };
 });
+
+// A rule that is not one of the presets starts in the custom field
+const customRule = ref(
+  currentRecurrence.value.rule &&
+    !recurrenceOptions.some((o) => o.rule === currentRecurrence.value.rule)
+    ? currentRecurrence.value.rule
+    : ''
+);
+const customRuleError = ref<string | null>(null);
+
+function applyCustomRule() {
+  let rule: string;
+  try {
+    rule = formatRecurrenceRule(parseRecurrenceRule(customRule.value));
+  } catch {
+    customRuleError.value =
+      'Use FREQ=DAILY, WEEKLY, MONTHLY or YEARLY. Add INTERVAL=2, BYDAY=MO,WE,FR or BYMONTHDAY=1,15.';
+    return;
+  }
+  customRuleError.value = null;
+  emit('save', rule);
+  emit('cancel');
+}
 
 function getInputType(): string {
   switch (props.type) {
@@ -456,6 +485,34 @@ function getInputType(): string {
         </span>
         {{ opt.label }}
       </button>
+
+      <div class="recurrence-divider" />
+      <form class="recurrence-custom" @submit.prevent="applyCustomRule">
+        <label class="recurrence-section-label" for="recurrence-custom-rule">Custom rule</label>
+        <div class="recurrence-custom-row">
+          <input
+            id="recurrence-custom-rule"
+            v-model="customRule"
+            class="cell-input recurrence-custom-input"
+            placeholder="FREQ=WEEKLY;BYDAY=MO,WE,FR"
+            spellcheck="false"
+            autocomplete="off"
+            :aria-invalid="customRuleError ? 'true' : 'false'"
+            aria-describedby="recurrence-custom-error"
+            @keydown.stop
+            @keydown.esc="emit('cancel')"
+          />
+          <button type="submit" class="recurrence-action-btn">Apply</button>
+        </div>
+        <p
+          v-if="customRuleError"
+          id="recurrence-custom-error"
+          class="recurrence-custom-error"
+          role="alert"
+        >
+          {{ customRuleError }}
+        </p>
+      </form>
 
       <template v-if="currentRecurrence.rule && currentRecurrence.status !== 'CANCELLED'">
         <div class="recurrence-divider" />
@@ -1056,6 +1113,34 @@ function getInputType(): string {
 }
 
 .recurrence-action-btn--danger {
+  color: var(--color-error);
+}
+
+.recurrence-custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-1-5);
+}
+
+.recurrence-custom-row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: 0 var(--space-2);
+}
+
+.recurrence-custom-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.recurrence-custom-error {
+  margin: 0;
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
   color: var(--color-error);
 }
 

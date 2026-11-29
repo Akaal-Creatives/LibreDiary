@@ -44,7 +44,8 @@ export type PropertyType =
 export type RecurrenceStatus = 'ACTIVE' | 'PAUSED' | 'CANCELLED';
 
 export type AutomationTriggerType = 'ROW_CREATED' | 'PROPERTY_UPDATED' | 'DATE_REACHED';
-export type AutomationActionType = 'UPDATE_PROPERTY' | 'SEND_NOTIFICATION' | 'CREATE_PAGE';
+export type AutomationActionType =
+  'UPDATE_PROPERTY' | 'SEND_NOTIFICATION' | 'CREATE_PAGE' | 'ASSIGN_USER';
 export type AutomationLogStatus = 'SUCCESS' | 'FAILED' | 'SKIPPED';
 
 export type ViewType = 'TABLE' | 'KANBAN' | 'CALENDAR' | 'GALLERY';

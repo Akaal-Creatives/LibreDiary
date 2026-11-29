@@ -343,12 +343,23 @@ export const useDatabasesStore = defineStore('databases', () => {
   async function updateRow(rowId: string, input: UpdateRowServiceInput): Promise<DatabaseRow> {
     const orgId = getOrgId();
     const dbId = currentDatabaseId.value!;
+    const before = rows.value.find((r) => r.id === rowId);
     const data = await databasesService.updateRow(orgId, dbId, rowId, input);
     const idx = rows.value.findIndex((r) => r.id === rowId);
     if (idx !== -1) {
       rows.value[idx] = data.row;
     }
+    // Repeat on completion: the server made the next row and moved the series to it
+    if (before?.recurrenceRule && data.row.recurrenceRule === null) {
+      await reloadRows(dbId);
+    }
     return data.row;
+  }
+
+  /** Load the rows again without the loading state of fetchDatabase. */
+  async function reloadRows(databaseId: string): Promise<void> {
+    const data = await databasesService.getDatabase(getOrgId(), databaseId);
+    if (currentDatabaseId.value === databaseId) rows.value = data.database.rows;
   }
 
   async function updateRowCell(
