@@ -359,7 +359,9 @@
     "failedToPostReply": "Reactie plaatsen mislukt",
     "failedToUpdate": "Opmerking bijwerken mislukt",
     "failedToDelete": "Opmerking verwijderen mislukt",
-    "failedToResolve": "Opmerking oplossen mislukt"
+    "failedToResolve": "Opmerking oplossen mislukt",
+    "pdfPageOf": "Pagina {page} van {file}",
+    "onPdfPage": "Pdf-pagina {page}"
   },
   "share": {
     "title": "Delen",
@@ -917,7 +919,28 @@
     "loadFailed": "De pdf is niet geladen.",
     "retry": "Opnieuw proberen",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "De pagina kon niet worden geëxporteerd."
+    "exportFailed": "De pagina kon niet worden geëxporteerd.",
+    "highlightColour": "Markeerkleur",
+    "highlightIn": "Markeren in {colour}",
+    "highlightLabel": "Markering: {text}",
+    "highlightNote": "Notitie",
+    "deleteHighlight": "Markering verwijderen",
+    "done": "Klaar",
+    "marginNote": "Kanttekening {n}",
+    "deleteMarginNote": "Notitie verwijderen",
+    "addMarginNote": "Notitie toevoegen",
+    "commentOnPage": "Reageren op pagina",
+    "pageComments": "Reacties op pagina {page}: {count}",
+    "bold": "Vet",
+    "italic": "Cursief",
+    "bulletList": "Opsomming",
+    "colours": {
+      "yellow": "geel",
+      "green": "groen",
+      "blue": "blauw",
+      "pink": "roze",
+      "orange": "oranje"
+    }
   },
   "notionImport": {
     "open": "Importeren uit Notion",

@@ -118,6 +118,8 @@ const props = withDefaults(
     userName?: string;
     userColor?: string;
     orgId?: string;
+    /** The page shown; PDF blocks use it for page comments. */
+    pageId?: string;
   }>(),
   {
     modelValue: '',
@@ -130,6 +132,7 @@ const props = withDefaults(
     userName: 'Anonymous',
     userColor: '#6B8F71',
     orgId: undefined,
+    pageId: undefined,
   }
 );
 
@@ -277,7 +280,7 @@ function buildExtensions(
     FootnoteExtension,
     MermaidExtension,
     ChartExtension,
-    PdfExtension.configure({ ydoc }),
+    PdfExtension.configure({ ydoc, pageId: props.pageId ?? null }),
     MathBlockExtension,
     Markdown.configure({
       html: true,

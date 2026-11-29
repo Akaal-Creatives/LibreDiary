@@ -12,6 +12,9 @@ const props = defineProps<{
   annotating: boolean;
   editable: boolean;
   hasFile: boolean;
+  placingNote: boolean;
+  /** Page comments need the page; without it the button is hidden. */
+  canComment: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -20,6 +23,8 @@ const emit = defineEmits<{
   zoomOut: [];
   fitWidth: [];
   toggleAnnotate: [];
+  togglePlaceNote: [];
+  commentOnPage: [];
   exportPage: [];
   replace: [];
 }>();
@@ -121,6 +126,25 @@ function commitPage() {
           @click="emit('toggleAnnotate')"
         >
           {{ annotating ? t('pdfBlock.doneAnnotating') : t('pdfBlock.annotate') }}
+        </button>
+        <button
+          v-if="editable"
+          type="button"
+          class="btn-quiet"
+          :aria-pressed="placingNote"
+          data-testid="pdf-add-note"
+          @click="emit('togglePlaceNote')"
+        >
+          {{ t('pdfBlock.addMarginNote') }}
+        </button>
+        <button
+          v-if="canComment"
+          type="button"
+          class="btn-quiet"
+          data-testid="pdf-comment-page"
+          @click="emit('commentOnPage')"
+        >
+          {{ t('pdfBlock.commentOnPage') }}
         </button>
         <button type="button" class="btn-quiet" @click="emit('exportPage')">
           {{ t('pdfBlock.exportPage') }}

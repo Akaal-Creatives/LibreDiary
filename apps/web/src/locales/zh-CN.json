@@ -359,7 +359,9 @@
     "failedToPostReply": "发布回复失败",
     "failedToUpdate": "更新评论失败",
     "failedToDelete": "删除评论失败",
-    "failedToResolve": "解决评论失败"
+    "failedToResolve": "解决评论失败",
+    "pdfPageOf": "{file} 第 {page} 页",
+    "onPdfPage": "PDF 第 {page} 页"
   },
   "share": {
     "title": "分享",
@@ -917,7 +919,28 @@
     "loadFailed": "PDF 未能加载。",
     "retry": "重试",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "无法导出该页面。"
+    "exportFailed": "无法导出该页面。",
+    "highlightColour": "高亮颜色",
+    "highlightIn": "用{colour}高亮",
+    "highlightLabel": "高亮：{text}",
+    "highlightNote": "备注",
+    "deleteHighlight": "删除高亮",
+    "done": "完成",
+    "marginNote": "页边备注 {n}",
+    "deleteMarginNote": "删除备注",
+    "addMarginNote": "添加备注",
+    "commentOnPage": "评论此页",
+    "pageComments": "第 {page} 页的评论：{count}",
+    "bold": "粗体",
+    "italic": "斜体",
+    "bulletList": "项目符号列表",
+    "colours": {
+      "yellow": "黄色",
+      "green": "绿色",
+      "blue": "蓝色",
+      "pink": "粉色",
+      "orange": "橙色"
+    }
   },
   "notionImport": {
     "open": "从 Notion 导入",

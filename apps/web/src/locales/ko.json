@@ -359,7 +359,9 @@
     "failedToPostReply": "답글을 게시하지 못하였습니다",
     "failedToUpdate": "댓글을 업데이트하지 못하였습니다",
     "failedToDelete": "댓글을 삭제하지 못하였습니다",
-    "failedToResolve": "댓글을 해결하지 못하였습니다"
+    "failedToResolve": "댓글을 해결하지 못하였습니다",
+    "pdfPageOf": "{file} {page}페이지",
+    "onPdfPage": "PDF {page}페이지"
   },
   "share": {
     "title": "공유",
@@ -917,7 +919,28 @@
     "loadFailed": "PDF를 불러오지 못했습니다.",
     "retry": "다시 시도",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "페이지를 내보내지 못했습니다."
+    "exportFailed": "페이지를 내보내지 못했습니다.",
+    "highlightColour": "형광펜 색상",
+    "highlightIn": "{colour}(으)로 강조",
+    "highlightLabel": "강조: {text}",
+    "highlightNote": "메모",
+    "deleteHighlight": "강조 삭제",
+    "done": "완료",
+    "marginNote": "여백 메모 {n}",
+    "deleteMarginNote": "메모 삭제",
+    "addMarginNote": "메모 추가",
+    "commentOnPage": "페이지에 댓글",
+    "pageComments": "{page}페이지 댓글: {count}",
+    "bold": "굵게",
+    "italic": "기울임꼴",
+    "bulletList": "글머리 기호 목록",
+    "colours": {
+      "yellow": "노랑",
+      "green": "초록",
+      "blue": "파랑",
+      "pink": "분홍",
+      "orange": "주황"
+    }
   },
   "notionImport": {
     "open": "Notion에서 가져오기",

@@ -359,7 +359,9 @@
     "failedToPostReply": "उत्तर पोस्ट करने में विफल",
     "failedToUpdate": "टिप्पणी अपडेट करने में विफल",
     "failedToDelete": "टिप्पणी हटाने में विफल",
-    "failedToResolve": "टिप्पणी समाधान करने में विफल"
+    "failedToResolve": "टिप्पणी समाधान करने में विफल",
+    "pdfPageOf": "{file} का पेज {page}",
+    "onPdfPage": "PDF पेज {page}"
   },
   "share": {
     "title": "शेयर करें",
@@ -917,7 +919,28 @@
     "loadFailed": "PDF लोड नहीं हुआ।",
     "retry": "फिर कोशिश करें",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "पेज एक्सपोर्ट नहीं हो सका।"
+    "exportFailed": "पेज एक्सपोर्ट नहीं हो सका।",
+    "highlightColour": "हाइलाइट का रंग",
+    "highlightIn": "{colour} में हाइलाइट करें",
+    "highlightLabel": "हाइलाइट: {text}",
+    "highlightNote": "नोट",
+    "deleteHighlight": "हाइलाइट हटाएँ",
+    "done": "हो गया",
+    "marginNote": "हाशिया नोट {n}",
+    "deleteMarginNote": "नोट हटाएँ",
+    "addMarginNote": "नोट जोड़ें",
+    "commentOnPage": "पेज पर टिप्पणी करें",
+    "pageComments": "पेज {page} पर टिप्पणियाँ: {count}",
+    "bold": "बोल्ड",
+    "italic": "इटैलिक",
+    "bulletList": "बुलेट सूची",
+    "colours": {
+      "yellow": "पीला",
+      "green": "हरा",
+      "blue": "नीला",
+      "pink": "गुलाबी",
+      "orange": "नारंगी"
+    }
   },
   "notionImport": {
     "open": "Notion से इंपोर्ट करें",

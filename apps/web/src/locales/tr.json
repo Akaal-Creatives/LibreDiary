@@ -359,7 +359,9 @@
     "failedToPostReply": "Yanıt gönderilemedi",
     "failedToUpdate": "Yorum güncellenemedi",
     "failedToDelete": "Yorum silinemedi",
-    "failedToResolve": "Yorum çözümlenemedi"
+    "failedToResolve": "Yorum çözümlenemedi",
+    "pdfPageOf": "{file}, sayfa {page}",
+    "onPdfPage": "PDF sayfası {page}"
   },
   "share": {
     "title": "Paylaş",
@@ -917,7 +919,28 @@
     "loadFailed": "PDF yüklenemedi.",
     "retry": "Tekrar dene",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "Sayfa dışa aktarılamadı."
+    "exportFailed": "Sayfa dışa aktarılamadı.",
+    "highlightColour": "Vurgu rengi",
+    "highlightIn": "{colour} ile vurgula",
+    "highlightLabel": "Vurgu: {text}",
+    "highlightNote": "Not",
+    "deleteHighlight": "Vurguyu sil",
+    "done": "Bitti",
+    "marginNote": "Kenar notu {n}",
+    "deleteMarginNote": "Notu sil",
+    "addMarginNote": "Not ekle",
+    "commentOnPage": "Sayfaya yorum yap",
+    "pageComments": "{page}. sayfadaki yorumlar: {count}",
+    "bold": "Kalın",
+    "italic": "İtalik",
+    "bulletList": "Madde işaretli liste",
+    "colours": {
+      "yellow": "sarı",
+      "green": "yeşil",
+      "blue": "mavi",
+      "pink": "pembe",
+      "orange": "turuncu"
+    }
   },
   "notionImport": {
     "open": "Notion'dan içe aktar",

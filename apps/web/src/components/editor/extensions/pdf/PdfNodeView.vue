@@ -12,13 +12,15 @@ import PdfFilePicker from './PdfFilePicker.vue';
 import PdfViewer from './PdfViewer.vue';
 import PdfStateMessage from './PdfStateMessage.vue';
 import { usePdfDocument } from './usePdfDocument';
+import { usePdfCommentCounts } from './usePdfCommentCounts';
 import { clampZoom, nextZoom } from './pdfLayout';
+import { usePagePanels } from '@/composables/usePagePanels';
 
 const props = defineProps<{
   node: { attrs: Record<string, unknown> };
   updateAttributes: (attrs: Record<string, unknown>) => void;
   editor: { isEditable: boolean };
-  extension: { options: { ydoc?: Y.Doc | null } };
+  extension: { options: { ydoc?: Y.Doc | null; pageId?: string | null } };
 }>();
 
 const { t } = useI18n();
@@ -32,6 +34,8 @@ const attrs = computed(() => {
 const fileId = computed(() => attrs.value.fileId);
 const fileName = computed(() => attrs.value.fileName ?? '');
 const orgId = computed(() => authStore.currentOrganizationId);
+const author = computed(() => authStore.user?.name || authStore.user?.email || '');
+const pageId = props.extension.options.pageId ?? null;
 
 // Annotations sync through the page's Y.Doc; without one they stay in this view.
 const ydoc = props.extension.options.ydoc ?? new Y.Doc();
@@ -40,6 +44,7 @@ const { status, doc, pageBoxes, setPageBox, reload } = usePdfDocument(fileId, or
 
 const picking = ref(props.editor.isEditable && !fileId.value);
 const annotating = ref(false);
+const placingNote = ref(false);
 const toolState = ref<AnnotationToolState>({ ...DEFAULT_TOOL_STATE });
 const zoom = ref(1);
 const exportFailed = ref(false);
@@ -50,6 +55,14 @@ const pageCount = computed(() => pageBoxes.value.length);
 const toolbarReady = computed(() => status.value === 'ready' && !picking.value);
 const canReplace = computed(() => !!fileId.value && !picking.value);
 
+const { openPdfComments } = usePagePanels();
+const commentCounts = usePdfCommentCounts({ pageId, orgId, fileId });
+
+function openComments(pdfPage: number) {
+  if (!fileId.value) return;
+  openPdfComments({ fileId: fileId.value, fileName: fileName.value, pdfPage });
+}
+
 function setZoom(next: number) {
   zoom.value = clampZoom(next);
 }
@@ -58,6 +71,7 @@ function setZoom(next: number) {
 watch(fileId, () => {
   zoom.value = 1;
   annotating.value = false;
+  placingNote.value = false;
 });
 
 async function exportPage() {
@@ -74,7 +88,13 @@ function pick(file: { id: string; name: string }) {
 
 function toggleAnnotate() {
   annotating.value = !annotating.value;
+  placingNote.value = false;
   if (!annotating.value) toolState.value = { ...DEFAULT_TOOL_STATE };
+}
+
+function togglePlaceNote() {
+  placingNote.value = !placingNote.value;
+  if (placingNote.value && annotating.value) toggleAnnotate();
 }
 </script>
 
@@ -89,11 +109,15 @@ function toggleAnnotate() {
       :annotating="annotating"
       :editable="editor.isEditable"
       :has-file="canReplace"
+      :placing-note="placingNote"
+      :can-comment="toolbarReady && commentCounts !== null"
       @go-to-page="(n: number) => viewer?.goToPage(n)"
       @zoom-in="setZoom(nextZoom(zoom, 1))"
       @zoom-out="setZoom(nextZoom(zoom, -1))"
       @fit-width="setZoom(1)"
       @toggle-annotate="toggleAnnotate"
+      @toggle-place-note="togglePlaceNote"
+      @comment-on-page="openComments(page)"
       @export-page="exportPage"
       @replace="picking = true"
     />
@@ -109,17 +133,9 @@ function toggleAnnotate() {
     <template v-else>
       <PdfStateMessage :status="status" @retry="reload" />
 
-      <div
-        v-if="annotating && status === 'ready'"
-        class="pdf-annotation-bar"
-        contenteditable="false"
-      >
-        <AnnotationToolbar :tool-state="toolState" @update:tool-state="toolState = $event" />
-      </div>
       <PdfViewer
         v-if="status === 'ready' && doc && fileId"
         ref="viewer"
-        v-model:page="page"
         v-model:tool-state="toolState"
         :doc="doc"
         :file-id="fileId"
@@ -128,7 +144,14 @@ function toggleAnnotate() {
         :ydoc="ydoc"
         :annotating="annotating"
         :zoom="zoom"
+        :editable="editor.isEditable"
+        :placing-note="placingNote"
+        :author="author"
+        :comment-counts="commentCounts"
+        @update:page="page = $event"
         @size="setPageBox"
+        @note-placed="placingNote = false"
+        @open-comments="openComments"
       />
       <p v-if="exportFailed" class="pdf-note" role="alert">{{ t('pdfBlock.exportFailed') }}</p>
     </template>

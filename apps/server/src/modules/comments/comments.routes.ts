@@ -18,6 +18,12 @@ interface CommentParams extends PageParams {
 
 interface GetCommentsQuery {
   blockId?: string;
+  fileId?: string;
+  pdfPage?: number;
+}
+
+interface PdfCountsQuery {
+  fileId: string;
 }
 
 interface GetCountQuery {
@@ -28,6 +34,8 @@ interface CreateCommentBody {
   content: string;
   parentId?: string;
   blockId?: string;
+  fileId?: string;
+  pdfPage?: number;
 }
 
 interface UpdateCommentBody {
@@ -37,6 +45,9 @@ interface UpdateCommentBody {
 interface ResolveCommentBody {
   resolve: boolean;
 }
+
+/** Highest page number a comment can name; PDF files have far fewer pages. */
+const PDF_PAGE_MAX = 100_000;
 
 // ===========================================
 // ERROR MAP
@@ -68,6 +79,21 @@ const errorMap: ErrorMap = {
     code: 'NOT_COMMENT_AUTHOR',
     message: 'You can only modify your own comments',
   },
+  FILE_NOT_FOUND: {
+    status: 404,
+    code: 'FILE_NOT_FOUND',
+    message: 'PDF file not found',
+  },
+  PDF_TARGET_MISMATCH: {
+    status: 400,
+    code: 'PDF_TARGET_MISMATCH',
+    message: 'A reply must be on the same PDF page as its parent',
+  },
+  PDF_PAGE_NEEDS_FILE: {
+    status: 400,
+    code: 'PDF_PAGE_NEEDS_FILE',
+    message: 'pdfPage needs fileId',
+  },
   CANNOT_RESOLVE_REPLY: {
     status: 400,
     code: 'CANNOT_RESOLVE_REPLY',
@@ -89,13 +115,30 @@ export default async function commentsRoutes(fastify: FastifyInstance): Promise<
    */
   fastify.get<{ Params: PageParams; Querystring: GetCommentsQuery }>(
     '/',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {
+            blockId: { type: 'string' },
+            fileId: { type: 'string', minLength: 1, maxLength: 100 },
+            pdfPage: { type: 'integer', minimum: 1, maximum: PDF_PAGE_MAX },
+          },
+          dependencies: { pdfPage: ['fileId'] },
+        },
+      },
+    },
     async (request, reply) => {
       const { pageId } = request.params;
-      const { blockId } = request.query;
+      const { blockId, fileId, pdfPage } = request.query;
       const organizationId = request.organizationId;
 
       try {
-        const comments = await commentsService.getComments(organizationId!, pageId, blockId);
+        const comments = await commentsService.getComments(organizationId!, pageId, {
+          blockId,
+          fileId,
+          pdfPage,
+        });
 
         return {
           success: true,
@@ -131,6 +174,36 @@ export default async function commentsRoutes(fastify: FastifyInstance): Promise<
   );
 
   /**
+   * GET /pages/:pageId/comments/pdf-counts?fileId=
+   * Comment counts for each page of one PDF file
+   */
+  fastify.get<{ Params: PageParams; Querystring: PdfCountsQuery }>(
+    '/pdf-counts',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          required: ['fileId'],
+          properties: { fileId: { type: 'string', minLength: 1, maxLength: 100 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { pageId } = request.params;
+      try {
+        const counts = await commentsService.getPdfCommentCounts(
+          request.organizationId!,
+          pageId,
+          request.query.fileId
+        );
+        return { success: true, data: { counts } };
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+    }
+  );
+
+  /**
    * POST /pages/:pageId/comments
    * Create a new comment
    */
@@ -145,13 +218,18 @@ export default async function commentsRoutes(fastify: FastifyInstance): Promise<
             content: { type: 'string', minLength: 1 },
             parentId: { type: 'string' },
             blockId: { type: 'string' },
+            fileId: { type: 'string', minLength: 1, maxLength: 100 },
+            pdfPage: { type: 'integer', minimum: 1, maximum: PDF_PAGE_MAX },
           },
+          // A PDF page comment names both the file and the page
+          dependencies: { fileId: ['pdfPage'], pdfPage: ['fileId'] },
         },
       },
     },
     async (request, reply) => {
       const { pageId } = request.params;
-      const { content, parentId, blockId } = request.body;
+      const { content, parentId, blockId, fileId, pdfPage } = request.body;
+      const pdf = fileId !== undefined && pdfPage !== undefined ? { fileId, pdfPage } : undefined;
       const userId = getAuthUser(request).id;
       const organizationId = request.organizationId;
 
@@ -161,7 +239,7 @@ export default async function commentsRoutes(fastify: FastifyInstance): Promise<
           pageId,
           userId,
           content,
-          { parentId, blockId }
+          { parentId, blockId, pdf }
         );
 
         return reply.status(201).send({

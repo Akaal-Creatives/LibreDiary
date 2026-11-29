@@ -359,7 +359,9 @@
     "failedToPostReply": "Не удалось опубликовать ответ",
     "failedToUpdate": "Не удалось обновить комментарий",
     "failedToDelete": "Не удалось удалить комментарий",
-    "failedToResolve": "Не удалось закрыть комментарий"
+    "failedToResolve": "Не удалось закрыть комментарий",
+    "pdfPageOf": "Страница {page} файла {file}",
+    "onPdfPage": "Страница PDF {page}"
   },
   "share": {
     "title": "Поделиться",
@@ -917,7 +919,28 @@
     "loadFailed": "PDF не загрузился.",
     "retry": "Повторить",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "Не удалось экспортировать страницу."
+    "exportFailed": "Не удалось экспортировать страницу.",
+    "highlightColour": "Цвет выделения",
+    "highlightIn": "Выделить: {colour}",
+    "highlightLabel": "Выделение: {text}",
+    "highlightNote": "Заметка",
+    "deleteHighlight": "Удалить выделение",
+    "done": "Готово",
+    "marginNote": "Заметка на полях {n}",
+    "deleteMarginNote": "Удалить заметку",
+    "addMarginNote": "Добавить заметку",
+    "commentOnPage": "Комментировать страницу",
+    "pageComments": "Комментарии на странице {page}: {count}",
+    "bold": "Жирный",
+    "italic": "Курсив",
+    "bulletList": "Маркированный список",
+    "colours": {
+      "yellow": "жёлтый",
+      "green": "зелёный",
+      "blue": "синий",
+      "pink": "розовый",
+      "orange": "оранжевый"
+    }
   },
   "notionImport": {
     "open": "Импорт из Notion",

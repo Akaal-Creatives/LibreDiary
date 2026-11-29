@@ -359,7 +359,9 @@
     "failedToPostReply": "返信の投稿に失敗しました",
     "failedToUpdate": "コメントの更新に失敗しました",
     "failedToDelete": "コメントの削除に失敗しました",
-    "failedToResolve": "コメントの解決に失敗しました"
+    "failedToResolve": "コメントの解決に失敗しました",
+    "pdfPageOf": "{file} の {page} ページ",
+    "onPdfPage": "PDF の {page} ページ"
   },
   "share": {
     "title": "共有",
@@ -917,7 +919,28 @@
     "loadFailed": "PDF を読み込めませんでした。",
     "retry": "再試行",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "ページを書き出せませんでした。"
+    "exportFailed": "ページを書き出せませんでした。",
+    "highlightColour": "ハイライトの色",
+    "highlightIn": "{colour}でハイライト",
+    "highlightLabel": "ハイライト: {text}",
+    "highlightNote": "メモ",
+    "deleteHighlight": "ハイライトを削除",
+    "done": "完了",
+    "marginNote": "余白メモ {n}",
+    "deleteMarginNote": "メモを削除",
+    "addMarginNote": "メモを追加",
+    "commentOnPage": "ページにコメント",
+    "pageComments": "{page} ページのコメント: {count}",
+    "bold": "太字",
+    "italic": "斜体",
+    "bulletList": "箇条書き",
+    "colours": {
+      "yellow": "黄",
+      "green": "緑",
+      "blue": "青",
+      "pink": "ピンク",
+      "orange": "オレンジ"
+    }
   },
   "notionImport": {
     "open": "Notion からインポート",

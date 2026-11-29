@@ -359,7 +359,9 @@
     "failedToPostReply": "No se pudo publicar la respuesta",
     "failedToUpdate": "No se pudo actualizar el comentario",
     "failedToDelete": "No se pudo eliminar el comentario",
-    "failedToResolve": "No se pudo resolver el comentario"
+    "failedToResolve": "No se pudo resolver el comentario",
+    "pdfPageOf": "Página {page} de {file}",
+    "onPdfPage": "Página {page} del PDF"
   },
   "share": {
     "title": "Compartir",
@@ -917,7 +919,28 @@
     "loadFailed": "El PDF no se cargó.",
     "retry": "Reintentar",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "No se pudo exportar la página."
+    "exportFailed": "No se pudo exportar la página.",
+    "highlightColour": "Color de resaltado",
+    "highlightIn": "Resaltar en {colour}",
+    "highlightLabel": "Resaltado: {text}",
+    "highlightNote": "Nota",
+    "deleteHighlight": "Eliminar resaltado",
+    "done": "Listo",
+    "marginNote": "Nota al margen {n}",
+    "deleteMarginNote": "Eliminar nota",
+    "addMarginNote": "Añadir nota",
+    "commentOnPage": "Comentar la página",
+    "pageComments": "Comentarios en la página {page}: {count}",
+    "bold": "Negrita",
+    "italic": "Cursiva",
+    "bulletList": "Lista con viñetas",
+    "colours": {
+      "yellow": "amarillo",
+      "green": "verde",
+      "blue": "azul",
+      "pink": "rosa",
+      "orange": "naranja"
+    }
   },
   "notionImport": {
     "open": "Importar desde Notion",

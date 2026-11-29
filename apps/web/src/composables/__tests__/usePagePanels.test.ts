@@ -272,4 +272,40 @@ describe('usePagePanels', () => {
       expect(showShareModal.value).toBe(true);
     });
   });
+
+  describe('PDF page comments', () => {
+    const target = { fileId: 'file-1', fileName: 'Lease.pdf', pdfPage: 3 };
+
+    it('opens the comments of one PDF page', () => {
+      const { openPdfComments, showCommentsPanel, commentTarget } = usePagePanels();
+      openPdfComments(target);
+      expect(showCommentsPanel.value).toBe(true);
+      expect(commentTarget.value).toEqual(target);
+    });
+
+    it('forgets the PDF page when the panel closes', () => {
+      const { openPdfComments, closeComments, commentTarget } = usePagePanels();
+      openPdfComments(target);
+      closeComments();
+      expect(commentTarget.value).toBeNull();
+    });
+
+    it('shows every page comment when opened from the page', () => {
+      const { openPdfComments, openComments, commentTarget } = usePagePanels();
+      openPdfComments(target);
+      openComments();
+      expect(commentTarget.value).toBeNull();
+    });
+
+    it.each([0, -2, 1.5])('refuses PDF page %s', (pdfPage) => {
+      expect(() => usePagePanels().openPdfComments({ ...target, pdfPage })).toThrow(RangeError);
+    });
+
+    it('counts comment changes', () => {
+      const { commentsVersion, notifyCommentsChanged } = usePagePanels();
+      const before = commentsVersion.value;
+      notifyCommentsChanged();
+      expect(commentsVersion.value).toBe(before + 1);
+    });
+  });
 });

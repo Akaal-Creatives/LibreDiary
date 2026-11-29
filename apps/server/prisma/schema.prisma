@@ -403,6 +403,10 @@ model Comment {
   // Inline comments - reference to specific block in editor
   blockId String?
 
+  // PDF page comments - the PDF file and its page number from 1. Both set, or both null.
+  fileId  String?
+  pdfPage Int?
+
   // Content
   content String
 
@@ -431,6 +435,7 @@ model Comment {
   @@index([parentId])
   @@index([blockId])
   @@index([createdById])
+  @@index([pageId, fileId])
 }
 
 // ============================================

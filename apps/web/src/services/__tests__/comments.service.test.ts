@@ -28,6 +28,19 @@ describe('Comments Service', () => {
   // getComments
   // ===========================================
 
+  describe('getPdfCommentCounts', () => {
+    it('asks for the counts of one PDF file', async () => {
+      mockApi.get.mockResolvedValue({ counts: [{ pdfPage: 2, count: 1 }] });
+
+      const result = await commentsService.getPdfCommentCounts(orgId, pageId, 'file-1');
+
+      expect(mockApi.get).toHaveBeenCalledWith(
+        `/organizations/${orgId}/pages/${pageId}/comments/pdf-counts?fileId=file-1`
+      );
+      expect(result).toEqual([{ pdfPage: 2, count: 1 }]);
+    });
+  });
+
   describe('getComments', () => {
     const mockComments = [
       { id: 'comment-1', content: 'First comment', pageId },
@@ -46,12 +59,29 @@ describe('Comments Service', () => {
     it('should append ?blockId={blockId} when blockId is provided', async () => {
       mockApi.get.mockResolvedValue({ comments: mockComments });
 
-      const result = await commentsService.getComments(orgId, pageId, 'block-abc');
+      const result = await commentsService.getComments(orgId, pageId, { blockId: 'block-abc' });
 
       expect(mockApi.get).toHaveBeenCalledWith(
         `/organizations/${orgId}/pages/${pageId}/comments?blockId=block-abc`
       );
       expect(result).toEqual(mockComments);
+    });
+
+    it('filters by PDF file and page', async () => {
+      mockApi.get.mockResolvedValue({ comments: [] });
+
+      await commentsService.getComments(orgId, pageId, { fileId: 'file 1', pdfPage: 3 });
+
+      expect(mockApi.get).toHaveBeenCalledWith(
+        `/organizations/${orgId}/pages/${pageId}/comments?fileId=file+1&pdfPage=3`
+      );
+    });
+
+    it('refuses a PDF page filter with no file', async () => {
+      await expect(commentsService.getComments(orgId, pageId, { pdfPage: 3 })).rejects.toThrow(
+        'needs a fileId'
+      );
+      expect(mockApi.get).not.toHaveBeenCalled();
     });
 
     it('should return response.comments', async () => {

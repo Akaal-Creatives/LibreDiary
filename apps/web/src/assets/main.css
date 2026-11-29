@@ -128,6 +128,14 @@
   --color-chart-7: #6a4ce2;
   --color-chart-8: #ec4647;
 
+  /* PDF text highlights. PDF pages stay white in both themes, so one set serves both. */
+  --color-pdf-highlight-yellow: #fcd34d;
+  --color-pdf-highlight-green: #86efac;
+  --color-pdf-highlight-blue: #93c5fd;
+  --color-pdf-highlight-pink: #f9a8d4;
+  --color-pdf-highlight-orange: #fdba74;
+  --pdf-highlight-opacity: 0.45;
+
   /* Interactive States */
   --color-hover: rgba(44, 47, 44, 0.04);
   --color-active: rgba(44, 47, 44, 0.08);
@@ -543,7 +551,13 @@ a:hover {
    Block toolbar: header row of a rich block (chart, PDF)
    ========================================================================== */
 
-.block-toolbar,
+:is(.block-toolbar, .block-toolbar__actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
 .block-toolbar {
   justify-content: space-between;
   padding: var(--space-2) var(--space-3);
