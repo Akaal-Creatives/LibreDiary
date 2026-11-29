@@ -94,4 +94,24 @@ describe('exportAnnotatedImage', () => {
 
     expect(blob).toBeInstanceOf(Blob);
   });
+
+  it('exports a PDF page canvas at its pixel size', async () => {
+    // A rendered page canvas has width/height but no naturalWidth
+    const pageCanvas = { width: 1190, height: 1684 } as HTMLCanvasElement;
+    const mockStage = {
+      toCanvas: vi.fn(() => ({})),
+      width: vi.fn(() => 595),
+      height: vi.fn(() => 842),
+    };
+
+    await exportAnnotatedImage({
+      image: pageCanvas,
+      stage: mockStage as never,
+      fileName: 'page-1.png',
+    });
+
+    expect(mockCanvas.width).toBe(1190);
+    expect(mockCanvas.height).toBe(1684);
+    expect(mockContext.drawImage).toHaveBeenCalledWith(pageCanvas, 0, 0, 1190, 1684);
+  });
 });

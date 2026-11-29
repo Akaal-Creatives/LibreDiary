@@ -336,7 +336,9 @@
     "mathBlock": "Matheblock",
     "mathBlockDescription": "LaTeX-Gleichung mit KaTeX-Darstellung einfügen",
     "chartBlock": "Diagramm",
-    "chartBlockDescription": "Zeilen einer Datenbankansicht als Diagramm darstellen"
+    "chartBlockDescription": "Zeilen einer Datenbankansicht als Diagramm darstellen",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "PDF anzeigen und auf den Seiten zeichnen"
   },
   "comments": {
     "title": "Kommentare",
@@ -880,6 +882,42 @@
       "doughnut": "Ring",
       "burndown": "Burndown"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "Seite {page}",
+    "pageRenderFailed": "Seite {page} konnte nicht dargestellt werden.",
+    "pageNavigation": "Seiten",
+    "previousPage": "Vorherige Seite",
+    "nextPage": "Nächste Seite",
+    "pageNumber": "Seitenzahl",
+    "ofPages": "von {count}",
+    "zoom": "Zoom",
+    "zoomOut": "Verkleinern",
+    "zoomIn": "Vergrößern",
+    "fitWidth": "Breite anpassen",
+    "annotate": "Kommentieren",
+    "doneAnnotating": "Fertig",
+    "exportPage": "PNG",
+    "replace": "Ersetzen",
+    "upload": "PDF hochladen",
+    "uploading": "Wird hochgeladen…",
+    "orPick": "oder eine hochgeladene Datei verwenden",
+    "chooseFile": "Datei wählen",
+    "useFile": "Datei verwenden",
+    "cancel": "Abbrechen",
+    "listFailed": "Die Dateiliste konnte nicht geladen werden.",
+    "notPdfFile": "Diese Datei ist kein PDF.",
+    "uploadFailed": "Das Hochladen ist fehlgeschlagen. Bitte erneut versuchen.",
+    "notSetUp": "Noch kein PDF ausgewählt.",
+    "loading": "PDF wird geladen…",
+    "noAccess": "Sie haben keinen Zugriff auf dieses PDF.",
+    "fileMissing": "Dieses PDF wurde gelöscht.",
+    "notPdf": "Diese Datei lässt sich nicht als PDF öffnen.",
+    "loadFailed": "Das PDF konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "Die Seite konnte nicht exportiert werden."
   },
   "notionImport": {
     "open": "Aus Notion importieren",

@@ -336,7 +336,9 @@
     "mathBlock": "수식 블록",
     "mathBlockDescription": "KaTeX으로 렌더링되는 LaTeX 수식 삽입",
     "chartBlock": "차트",
-    "chartBlockDescription": "데이터베이스 보기의 행을 차트로 표시"
+    "chartBlockDescription": "데이터베이스 보기의 행을 차트로 표시",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "PDF를 표시하고 페이지에 그리기"
   },
   "comments": {
     "title": "댓글",
@@ -880,6 +882,42 @@
       "doughnut": "도넛",
       "burndown": "번다운"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "{page}페이지",
+    "pageRenderFailed": "{page}페이지를 그리지 못했습니다.",
+    "pageNavigation": "페이지",
+    "previousPage": "이전 페이지",
+    "nextPage": "다음 페이지",
+    "pageNumber": "페이지 번호",
+    "ofPages": "/ {count}",
+    "zoom": "확대/축소",
+    "zoomOut": "축소",
+    "zoomIn": "확대",
+    "fitWidth": "너비에 맞춤",
+    "annotate": "주석",
+    "doneAnnotating": "완료",
+    "exportPage": "PNG",
+    "replace": "교체",
+    "upload": "PDF 업로드",
+    "uploading": "업로드 중…",
+    "orPick": "또는 업로드된 파일 사용",
+    "chooseFile": "파일 선택",
+    "useFile": "파일 사용",
+    "cancel": "취소",
+    "listFailed": "파일 목록을 불러오지 못했습니다.",
+    "notPdfFile": "PDF 파일이 아닙니다.",
+    "uploadFailed": "업로드에 실패했습니다. 다시 시도하세요.",
+    "notSetUp": "아직 선택한 PDF가 없습니다.",
+    "loading": "PDF 불러오는 중…",
+    "noAccess": "이 PDF에 접근할 권한이 없습니다.",
+    "fileMissing": "이 PDF는 삭제되었습니다.",
+    "notPdf": "이 파일은 PDF로 열 수 없습니다.",
+    "loadFailed": "PDF를 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "페이지를 내보내지 못했습니다."
   },
   "notionImport": {
     "open": "Notion에서 가져오기",

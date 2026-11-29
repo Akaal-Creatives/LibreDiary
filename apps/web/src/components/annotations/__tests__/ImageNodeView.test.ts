@@ -1,6 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { mount } from '@vue/test-utils';
+import * as Y from 'yjs';
 import ImageNodeView from '../ImageNodeView.vue';
+import { annotationEntryKey } from '../useAnnotationSync';
 
 // Mock vue-konva (AnnotationLayer uses it)
 vi.mock('vue-konva', () => ({
@@ -32,12 +34,33 @@ function createMockNode(attrs: Record<string, unknown> = {}) {
   };
 }
 
-function mountNodeView(overrides: Record<string, unknown> = {}) {
+// jsdom does no layout; give images a displayed size
+const sizeDescriptors = ['clientWidth', 'clientHeight'] as const;
+beforeAll(() => {
+  Object.defineProperty(HTMLImageElement.prototype, 'clientWidth', {
+    configurable: true,
+    get: () => 400,
+  });
+  Object.defineProperty(HTMLImageElement.prototype, 'clientHeight', {
+    configurable: true,
+    get: () => 300,
+  });
+});
+afterAll(() => {
+  for (const name of sizeDescriptors)
+    delete (HTMLImageElement.prototype as unknown as Record<string, unknown>)[name];
+});
+
+function mountNodeView(
+  overrides: Record<string, unknown> = {},
+  options: { ydoc?: Y.Doc | null; isEditable?: boolean } = {}
+) {
   return mount(ImageNodeView, {
     props: {
       node: createMockNode(overrides),
       updateAttributes: vi.fn(),
-      editor: { isEditable: true },
+      editor: { isEditable: options.isEditable ?? true },
+      extension: { options: { ydoc: options.ydoc ?? null } },
     },
     global: {
       stubs: konvaStubs,
@@ -95,6 +118,53 @@ describe('ImageNodeView', () => {
       const closeBtn = wrapper.find('[data-testid="close-annotations-btn"]');
       await closeBtn.trigger('click');
       expect(wrapper.find('.annotation-layer').exists()).toBe(false);
+    });
+  });
+
+  describe('persistence', () => {
+    const SRC = 'https://example.com/image.png';
+    const stored = {
+      id: 'a1',
+      type: 'rectangle',
+      x: 0.1,
+      y: 0.1,
+      width: 0.5,
+      height: 0.5,
+      fill: '#000000',
+      stroke: '#000000',
+      strokeWidth: 0.005,
+      opacity: 1,
+      createdBy: 'u',
+      createdAt: '2026-11-29T00:00:00.000Z',
+      v: 2,
+    };
+
+    it('shows annotations saved in the page doc without entering annotate mode', async () => {
+      const ydoc = new Y.Doc();
+      ydoc.getMap('annotations').set(annotationEntryKey(SRC, 'a1'), JSON.stringify(stored));
+      const wrapper = mountNodeView({}, { ydoc });
+      await wrapper.find('img').trigger('load');
+      expect(wrapper.find('.annotation-layer').exists()).toBe(true);
+      expect(wrapper.find('.annotation-layer').classes()).toContain('annotation-layer--idle');
+      expect(wrapper.findAll('.v-rect')).toHaveLength(1);
+    });
+
+    it('shows an annotation that another client adds', async () => {
+      const ydoc = new Y.Doc();
+      const wrapper = mountNodeView({}, { ydoc });
+      await wrapper.find('img').trigger('load');
+      expect(wrapper.findAll('.v-rect')).toHaveLength(0);
+
+      const remote = new Y.Doc();
+      remote.getMap('annotations').set(annotationEntryKey(SRC, 'a1'), JSON.stringify(stored));
+      Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(remote));
+      await wrapper.vm.$nextTick();
+      expect(wrapper.findAll('.v-rect')).toHaveLength(1);
+    });
+
+    it('hides the annotate button for readers', () => {
+      const wrapper = mountNodeView({}, { isEditable: false });
+      expect(wrapper.find('[data-testid="annotate-btn"]').exists()).toBe(false);
     });
   });
 

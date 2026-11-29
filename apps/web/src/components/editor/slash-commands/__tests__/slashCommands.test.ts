@@ -3,8 +3,8 @@ import type { Editor } from '@tiptap/core';
 import { SLASH_COMMANDS, filterCommands } from '../slashCommands';
 
 describe('SLASH_COMMANDS', () => {
-  it('has 29 entries', () => {
-    expect(SLASH_COMMANDS).toHaveLength(29);
+  it('has 30 entries', () => {
+    expect(SLASH_COMMANDS).toHaveLength(30);
   });
 
   it.each(SLASH_COMMANDS)('command "$id" has all required fields', (command) => {
@@ -55,6 +55,7 @@ describe('SLASH_COMMANDS', () => {
       'toggle',
       'mermaidDiagram',
       'chartBlock',
+      'pdfBlock',
       'mathBlock',
       'footnote',
     ]);
@@ -83,6 +84,7 @@ describe('SLASH_COMMANDS', () => {
     expect(groups.toggle).toBe('advanced');
     expect(groups.mermaidDiagram).toBe('advanced');
     expect(groups.chartBlock).toBe('advanced');
+    expect(groups.pdfBlock).toBe('advanced');
     expect(groups.footnote).toBe('advanced');
   });
 
@@ -137,7 +139,7 @@ describe('SLASH_COMMANDS', () => {
 describe('filterCommands', () => {
   it('returns all commands when query is empty', () => {
     const result = filterCommands('');
-    expect(result).toHaveLength(29);
+    expect(result).toHaveLength(30);
   });
 
   it('filters by id match', () => {
@@ -467,6 +469,14 @@ describe('command actions', () => {
     const cmd = SLASH_COMMANDS.find((c) => c.id === 'mermaidDiagram')!;
     cmd.action(editor as unknown as Editor);
     expect(chainMethods['insertMermaidDiagram']).toHaveBeenCalled();
+    expect(run).toHaveBeenCalled();
+  });
+
+  it('pdfBlock action calls insertPdfBlock', () => {
+    const { editor, run, chainMethods } = createMockEditor();
+    const cmd = SLASH_COMMANDS.find((c) => c.id === 'pdfBlock')!;
+    cmd.action(editor as unknown as Editor);
+    expect(chainMethods['insertPdfBlock']).toHaveBeenCalled();
     expect(run).toHaveBeenCalled();
   });
 

@@ -336,7 +336,9 @@
     "mathBlock": "Blok matematyczny",
     "mathBlockDescription": "Wstaw równanie LaTeX renderowane za pomocą KaTeX",
     "chartBlock": "Wykres",
-    "chartBlockDescription": "Przedstaw wiersze widoku bazy danych na wykresie"
+    "chartBlockDescription": "Przedstaw wiersze widoku bazy danych na wykresie",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "Wyświetl PDF i rysuj na jego stronach"
   },
   "comments": {
     "title": "Komentarze",
@@ -880,6 +882,42 @@
       "doughnut": "Pierścieniowy",
       "burndown": "Spalania"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "Strona {page}",
+    "pageRenderFailed": "Nie udało się narysować strony {page}.",
+    "pageNavigation": "Strony",
+    "previousPage": "Poprzednia strona",
+    "nextPage": "Następna strona",
+    "pageNumber": "Numer strony",
+    "ofPages": "z {count}",
+    "zoom": "Powiększenie",
+    "zoomOut": "Pomniejsz",
+    "zoomIn": "Powiększ",
+    "fitWidth": "Dopasuj do szerokości",
+    "annotate": "Adnotacje",
+    "doneAnnotating": "Gotowe",
+    "exportPage": "PNG",
+    "replace": "Zamień",
+    "upload": "Prześlij PDF",
+    "uploading": "Przesyłanie…",
+    "orPick": "lub użyj przesłanego pliku",
+    "chooseFile": "Wybierz plik",
+    "useFile": "Użyj pliku",
+    "cancel": "Anuluj",
+    "listFailed": "Nie udało się wczytać listy plików.",
+    "notPdfFile": "Ten plik nie jest plikiem PDF.",
+    "uploadFailed": "Przesyłanie nie powiodło się. Spróbuj ponownie.",
+    "notSetUp": "Nie wybrano jeszcze pliku PDF.",
+    "loading": "Wczytywanie PDF…",
+    "noAccess": "Nie masz dostępu do tego pliku PDF.",
+    "fileMissing": "Ten plik PDF został usunięty.",
+    "notPdf": "Tego pliku nie można otworzyć jako PDF.",
+    "loadFailed": "Nie udało się wczytać pliku PDF.",
+    "retry": "Ponów",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "Nie udało się wyeksportować strony."
   },
   "notionImport": {
     "open": "Importuj z Notion",

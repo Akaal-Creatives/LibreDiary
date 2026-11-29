@@ -336,7 +336,9 @@
     "mathBlock": "Блок формул",
     "mathBlockDescription": "Вставить уравнение LaTeX с отображением через KaTeX",
     "chartBlock": "Диаграмма",
-    "chartBlockDescription": "Постройте диаграмму по строкам представления базы данных"
+    "chartBlockDescription": "Постройте диаграмму по строкам представления базы данных",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "Показать PDF и рисовать на страницах"
   },
   "comments": {
     "title": "Комментарии",
@@ -880,6 +882,42 @@
       "doughnut": "Кольцевая",
       "burndown": "Сгорания"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "Страница {page}",
+    "pageRenderFailed": "Не удалось отрисовать страницу {page}.",
+    "pageNavigation": "Страницы",
+    "previousPage": "Предыдущая страница",
+    "nextPage": "Следующая страница",
+    "pageNumber": "Номер страницы",
+    "ofPages": "из {count}",
+    "zoom": "Масштаб",
+    "zoomOut": "Уменьшить",
+    "zoomIn": "Увеличить",
+    "fitWidth": "По ширине",
+    "annotate": "Аннотировать",
+    "doneAnnotating": "Готово",
+    "exportPage": "PNG",
+    "replace": "Заменить",
+    "upload": "Загрузить PDF",
+    "uploading": "Загрузка…",
+    "orPick": "или выберите загруженный файл",
+    "chooseFile": "Выберите файл",
+    "useFile": "Использовать файл",
+    "cancel": "Отмена",
+    "listFailed": "Не удалось загрузить список файлов.",
+    "notPdfFile": "Этот файл не PDF.",
+    "uploadFailed": "Загрузка не удалась. Попробуйте ещё раз.",
+    "notSetUp": "PDF ещё не выбран.",
+    "loading": "Загрузка PDF…",
+    "noAccess": "У вас нет доступа к этому PDF.",
+    "fileMissing": "Этот PDF удалён.",
+    "notPdf": "Этот файл нельзя открыть как PDF.",
+    "loadFailed": "PDF не загрузился.",
+    "retry": "Повторить",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "Не удалось экспортировать страницу."
   },
   "notionImport": {
     "open": "Импорт из Notion",

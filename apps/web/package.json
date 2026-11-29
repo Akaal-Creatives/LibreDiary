@@ -48,6 +48,7 @@
     "lowlight": "^3.3.0",
     "mermaid": "^12.4.0",
     "minisearch": "^7.2.0",
+    "pdfjs-dist": "^6.5.438",
     "pinia": "^3.0.4",
     "tiptap-markdown": "^0.9.0",
     "uuid": "^14.0.3",

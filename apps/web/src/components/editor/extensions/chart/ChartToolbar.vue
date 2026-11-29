@@ -23,12 +23,12 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div class="chart-toolbar" contenteditable="false">
-    <div class="chart-title">
-      <span class="chart-label">{{ t('chartBlock.label') }}</span>
-      <span v-if="sourceLabel" class="chart-source">{{ sourceLabel }}</span>
+  <div class="block-toolbar" contenteditable="false">
+    <div class="block-toolbar__title">
+      <span class="block-toolbar__label">{{ t('chartBlock.label') }}</span>
+      <span v-if="sourceLabel" class="block-toolbar__source">{{ sourceLabel }}</span>
     </div>
-    <div v-if="!editing" class="chart-actions">
+    <div v-if="!editing" class="block-toolbar__actions">
       <template v-if="hasData">
         <button
           type="button"
@@ -56,45 +56,3 @@ const { t } = useI18n();
     </div>
   </div>
 </template>
-
-<style scoped>
-.chart-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface-raised);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.chart-title {
-  display: flex;
-  gap: var(--space-2);
-  align-items: baseline;
-  min-width: 0;
-}
-
-.chart-label {
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.chart-source {
-  overflow: hidden;
-  font-size: var(--text-xs);
-  color: var(--color-text-tertiary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chart-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-</style>

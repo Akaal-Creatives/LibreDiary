@@ -1,7 +1,8 @@
 import type Konva from 'konva';
 
 export interface ExportAnnotatedImageOptions {
-  image: HTMLImageElement;
+  /** The annotated surface: an image, or the canvas of a rendered PDF page. */
+  image: HTMLImageElement | HTMLCanvasElement;
   stage: Konva.Stage;
   fileName: string;
   mimeType?: string;
@@ -9,7 +10,7 @@ export interface ExportAnnotatedImageOptions {
 }
 
 /**
- * Export an annotated image by compositing the original image with the
+ * Export an annotated image or PDF page by compositing the original with the
  * Konva annotation stage onto a single canvas, then triggering a download.
  *
  * Returns the resulting Blob for further use (e.g. uploading as a new file).
@@ -19,8 +20,9 @@ export async function exportAnnotatedImage(
 ): Promise<Blob | null> {
   const { image, stage, fileName, mimeType = 'image/png', quality = 0.92 } = options;
 
-  const width = image.naturalWidth || stage.width();
-  const height = image.naturalHeight || stage.height();
+  // Export at full resolution: the image's natural size, or the canvas's pixel size
+  const width = ('naturalWidth' in image ? image.naturalWidth : image.width) || stage.width();
+  const height = ('naturalHeight' in image ? image.naturalHeight : image.height) || stage.height();
 
   // Create a composite canvas
   const canvas = document.createElement('canvas');

@@ -336,7 +336,9 @@
     "mathBlock": "गणित ब्लॉक",
     "mathBlockDescription": "KaTeX से रेंडर होने वाला LaTeX समीकरण डालें",
     "chartBlock": "चार्ट",
-    "chartBlockDescription": "डेटाबेस व्यू की पंक्तियों का चार्ट बनाएँ"
+    "chartBlockDescription": "डेटाबेस व्यू की पंक्तियों का चार्ट बनाएँ",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "PDF दिखाएँ और उसके पेजों पर ड्रॉ करें"
   },
   "comments": {
     "title": "टिप्पणियाँ",
@@ -880,6 +882,42 @@
       "doughnut": "डोनट",
       "burndown": "बर्नडाउन"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "पेज {page}",
+    "pageRenderFailed": "पेज {page} नहीं बन सका।",
+    "pageNavigation": "पेज",
+    "previousPage": "पिछला पेज",
+    "nextPage": "अगला पेज",
+    "pageNumber": "पेज संख्या",
+    "ofPages": "{count} में से",
+    "zoom": "ज़ूम",
+    "zoomOut": "ज़ूम आउट",
+    "zoomIn": "ज़ूम इन",
+    "fitWidth": "चौड़ाई में फ़िट",
+    "annotate": "एनोटेट करें",
+    "doneAnnotating": "हो गया",
+    "exportPage": "PNG",
+    "replace": "बदलें",
+    "upload": "PDF अपलोड करें",
+    "uploading": "अपलोड हो रहा है…",
+    "orPick": "या अपलोड की गई फ़ाइल चुनें",
+    "chooseFile": "फ़ाइल चुनें",
+    "useFile": "फ़ाइल इस्तेमाल करें",
+    "cancel": "रद्द करें",
+    "listFailed": "फ़ाइल सूची लोड नहीं हुई।",
+    "notPdfFile": "यह फ़ाइल PDF नहीं है।",
+    "uploadFailed": "अपलोड विफल रहा। फिर कोशिश करें।",
+    "notSetUp": "अभी कोई PDF नहीं चुना गया।",
+    "loading": "PDF लोड हो रहा है…",
+    "noAccess": "आपके पास इस PDF की पहुँच नहीं है।",
+    "fileMissing": "यह PDF हटा दिया गया।",
+    "notPdf": "यह फ़ाइल PDF के रूप में नहीं खुल सकती।",
+    "loadFailed": "PDF लोड नहीं हुआ।",
+    "retry": "फिर कोशिश करें",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "पेज एक्सपोर्ट नहीं हो सका।"
   },
   "notionImport": {
     "open": "Notion से इंपोर्ट करें",

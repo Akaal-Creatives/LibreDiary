@@ -420,6 +420,17 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     },
   },
   {
+    id: 'pdfBlock',
+    labelKey: 'slashCommands.pdfBlock',
+    descriptionKey: 'slashCommands.pdfBlockDescription',
+    icon: 'M7 3h7l5 5v13H7zM14 3v5h5M9 13h6M9 17h4',
+    group: 'advanced',
+    keywords: ['pdf', 'document', 'file', 'annotate', 'attachment'],
+    action: (editor) => {
+      custom(editor.chain().focus()).insertPdfBlock().run();
+    },
+  },
+  {
     id: 'mathBlock',
     labelKey: 'slashCommands.mathBlock',
     descriptionKey: 'slashCommands.mathBlockDescription',

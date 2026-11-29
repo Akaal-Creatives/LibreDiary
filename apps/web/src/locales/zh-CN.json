@@ -336,7 +336,9 @@
     "mathBlock": "数学公式块",
     "mathBlockDescription": "插入使用 KaTeX 渲染的 LaTeX 公式",
     "chartBlock": "图表",
-    "chartBlockDescription": "用图表展示数据库视图中的行"
+    "chartBlockDescription": "用图表展示数据库视图中的行",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "显示 PDF 并在页面上绘制"
   },
   "comments": {
     "title": "评论",
@@ -880,6 +882,42 @@
       "doughnut": "环形",
       "burndown": "燃尽"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "第 {page} 页",
+    "pageRenderFailed": "无法绘制第 {page} 页。",
+    "pageNavigation": "页面",
+    "previousPage": "上一页",
+    "nextPage": "下一页",
+    "pageNumber": "页码",
+    "ofPages": "/ {count}",
+    "zoom": "缩放",
+    "zoomOut": "缩小",
+    "zoomIn": "放大",
+    "fitWidth": "适合宽度",
+    "annotate": "批注",
+    "doneAnnotating": "完成",
+    "exportPage": "PNG",
+    "replace": "替换",
+    "upload": "上传 PDF",
+    "uploading": "正在上传…",
+    "orPick": "或使用已上传的文件",
+    "chooseFile": "选择文件",
+    "useFile": "使用文件",
+    "cancel": "取消",
+    "listFailed": "无法加载文件列表。",
+    "notPdfFile": "该文件不是 PDF。",
+    "uploadFailed": "上传失败，请重试。",
+    "notSetUp": "尚未选择 PDF。",
+    "loading": "正在加载 PDF…",
+    "noAccess": "你无权访问此 PDF。",
+    "fileMissing": "此 PDF 已被删除。",
+    "notPdf": "无法将此文件作为 PDF 打开。",
+    "loadFailed": "PDF 未能加载。",
+    "retry": "重试",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "无法导出该页面。"
   },
   "notionImport": {
     "open": "从 Notion 导入",

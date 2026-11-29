@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils';
 import AnnotationLayer from '../AnnotationLayer.vue';
 import type { Annotation, AnnotationToolState } from '../types';
 import { DEFAULT_TOOL_STATE } from '../types';
+import { toRelative } from '../annotationCoords';
 
 // Mock vue-konva components — Konva requires a real canvas context
 vi.mock('vue-konva', () => ({
@@ -53,20 +54,23 @@ const konvaStubs = {
 
 function mountLayer(
   props?: Partial<{
-    imageWidth: number;
-    imageHeight: number;
+    width: number;
+    height: number;
     annotations: Annotation[];
     toolState: AnnotationToolState;
-    active: boolean;
+    interactive: boolean;
   }>
 ) {
+  const width = props?.width ?? 800;
+  const height = props?.height ?? 600;
   return mount(AnnotationLayer, {
     props: {
-      imageWidth: props?.imageWidth ?? 800,
-      imageHeight: props?.imageHeight ?? 600,
-      annotations: props?.annotations ?? [],
+      width,
+      height,
+      // Fixtures are written in pixels; the layer takes stored (relative) annotations
+      annotations: (props?.annotations ?? []).map((a) => toRelative(a, { width, height })),
       toolState: props?.toolState ?? DEFAULT_TOOL_STATE,
-      active: props?.active ?? true,
+      interactive: props?.interactive ?? true,
     },
     global: {
       stubs: konvaStubs,
@@ -77,7 +81,7 @@ function mountLayer(
 describe('AnnotationLayer', () => {
   describe('rendering', () => {
     it('should render a Konva stage with correct dimensions', () => {
-      const wrapper = mountLayer({ imageWidth: 1024, imageHeight: 768 });
+      const wrapper = mountLayer({ width: 1024, height: 768 });
       const stage = wrapper.find('[data-testid="konva-stage"]');
       expect(stage.exists()).toBe(true);
       // Stage is rendered within the annotation-layer div which has the dimensions
@@ -86,9 +90,78 @@ describe('AnnotationLayer', () => {
       expect(layer.attributes('style')).toContain('height: 768px');
     });
 
-    it('should not render when active is false', () => {
-      const wrapper = mountLayer({ active: false });
+    it('should not render before the surface has a size', () => {
+      const wrapper = mountLayer({ width: 0, height: 0 });
       expect(wrapper.find('[data-testid="konva-stage"]').exists()).toBe(false);
+    });
+
+    it('skips a legacy pixel entry instead of failing', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const legacy = {
+        id: 'old',
+        type: 'rectangle',
+        x: 10,
+        y: 10,
+        width: 100,
+        height: 50,
+        stroke: '#000000',
+        strokeWidth: 2,
+        fill: '#000000',
+        opacity: 1,
+        createdBy: 'u',
+        createdAt: '2026-11-29T00:00:00.000Z',
+      } as Annotation;
+      const wrapper = mount(AnnotationLayer, {
+        props: {
+          width: 800,
+          height: 600,
+          annotations: [legacy],
+          toolState: DEFAULT_TOOL_STATE,
+          interactive: false,
+        },
+        global: { stubs: konvaStubs },
+      });
+      expect(wrapper.findAll('.v-rect')).toHaveLength(0);
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('should let pointer events through when not interactive', () => {
+      const wrapper = mountLayer({ interactive: false });
+      expect(wrapper.find('.annotation-layer').classes()).toContain('annotation-layer--idle');
+    });
+
+    it('should draw stored annotations at the displayed size', () => {
+      const stored = toRelative(
+        {
+          id: 'r1',
+          type: 'rectangle',
+          x: 100,
+          y: 50,
+          width: 200,
+          height: 100,
+          stroke: '#000000',
+          strokeWidth: 4,
+          fill: '#000000',
+          opacity: 1,
+          createdBy: 'u',
+          createdAt: '2026-11-29T00:00:00.000Z',
+        },
+        { width: 800, height: 400 }
+      );
+      // Same annotation, page shown at half size
+      const wrapper = mount(AnnotationLayer, {
+        props: {
+          width: 400,
+          height: 200,
+          annotations: [stored],
+          toolState: DEFAULT_TOOL_STATE,
+          interactive: false,
+        },
+        global: { stubs: konvaStubs },
+      });
+      const config = wrapper.findComponent('.v-rect').props('config') as Record<string, number>;
+      expect(config).toMatchObject({ x: 50, y: 25, width: 100, height: 50, strokeWidth: 2 });
     });
 
     it('should render freehand annotations as v-line elements', () => {

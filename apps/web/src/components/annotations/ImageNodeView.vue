@@ -1,25 +1,34 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import * as Y from 'yjs';
 import AnnotationLayer from './AnnotationLayer.vue';
 import AnnotationToolbar from './AnnotationToolbar.vue';
 import { DEFAULT_TOOL_STATE } from './types';
-import type { Annotation, AnnotationToolState } from './types';
+import type { AnnotationToolState } from './types';
+import { useAnnotationSync } from './useAnnotationSync';
 
 const props = defineProps<{
   node: { attrs: { src: string; alt?: string | null; title?: string | null } };
   updateAttributes: (attrs: Record<string, unknown>) => void;
   editor: { isEditable: boolean };
+  extension: { options: { ydoc?: Y.Doc | null } };
 }>();
 
+// Annotations live in the page's Y.Doc, keyed by the image src. Without a
+// shared doc (no collaboration), a private doc keeps them for this view only.
+const ydoc = props.extension.options.ydoc ?? new Y.Doc();
+const { annotations, addAnnotation, updateAnnotation, removeAnnotation, migrateLegacy } =
+  useAnnotationSync({ ydoc, targetKey: props.node.attrs.src });
+
 const annotating = ref(false);
-const annotations = ref<Annotation[]>([]);
 const toolState = ref<AnnotationToolState>({ ...DEFAULT_TOOL_STATE });
 const imageRef = ref<HTMLImageElement | null>(null);
-const imageWidth = ref(0);
-const imageHeight = ref(0);
+const displayWidth = ref(0);
+const displayHeight = ref(0);
 
 const imageSrc = computed(() => props.node.attrs.src);
 const imageAlt = computed(() => props.node.attrs.alt ?? '');
+const showLayer = computed(() => annotating.value || annotations.value.length > 0);
 
 function activateAnnotations() {
   annotating.value = true;
@@ -30,29 +39,33 @@ function deactivateAnnotations() {
   toolState.value = { ...DEFAULT_TOOL_STATE };
 }
 
-function handleAnnotationCreate(annotation: Annotation) {
-  annotations.value = [...annotations.value, annotation];
+function measure() {
+  const img = imageRef.value;
+  if (!img) return;
+  displayWidth.value = img.clientWidth;
+  displayHeight.value = img.clientHeight;
 }
 
-function handleAnnotationUpdate(annotation: Annotation) {
-  annotations.value = annotations.value.map((a) => (a.id === annotation.id ? annotation : a));
-}
-
-function handleAnnotationDelete(annotationId: string) {
-  annotations.value = annotations.value.filter((a) => a.id !== annotationId);
-}
-
-function updateImageDimensions() {
-  if (imageRef.value) {
-    imageWidth.value = imageRef.value.naturalWidth || imageRef.value.clientWidth || 800;
-    imageHeight.value = imageRef.value.naturalHeight || imageRef.value.clientHeight || 600;
+function handleImageLoad() {
+  measure();
+  const img = imageRef.value;
+  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    migrateLegacy({ width: img.naturalWidth, height: img.naturalHeight });
   }
 }
+
+let resizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
-  if (imageRef.value?.complete) {
-    updateImageDimensions();
+  if (imageRef.value?.complete) handleImageLoad();
+  if (imageRef.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(measure);
+    resizeObserver.observe(imageRef.value);
   }
+});
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
 });
 </script>
 
@@ -65,12 +78,12 @@ onMounted(() => {
         :alt="imageAlt"
         class="image-node-view__image"
         draggable="false"
-        @load="updateImageDimensions"
+        @load="handleImageLoad"
       />
 
       <!-- Annotate button (visible on hover) -->
       <button
-        v-if="!annotating"
+        v-if="!annotating && editor.isEditable"
         data-testid="annotate-btn"
         class="image-node-view__annotate-btn"
         aria-label="Annotate image"
@@ -115,15 +128,15 @@ onMounted(() => {
 
       <!-- Annotation overlay -->
       <AnnotationLayer
-        v-if="annotating"
-        :image-width="imageWidth"
-        :image-height="imageHeight"
+        v-if="showLayer"
+        :width="displayWidth"
+        :height="displayHeight"
         :annotations="annotations"
         :tool-state="toolState"
-        :active="annotating"
-        @annotation:create="handleAnnotationCreate"
-        @annotation:update="handleAnnotationUpdate"
-        @annotation:delete="handleAnnotationDelete"
+        :interactive="annotating"
+        @annotation:create="addAnnotation"
+        @annotation:update="updateAnnotation"
+        @annotation:delete="removeAnnotation"
       />
     </div>
   </div>

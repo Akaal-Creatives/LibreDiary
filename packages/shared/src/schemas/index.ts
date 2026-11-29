@@ -549,3 +549,88 @@ export const DEFAULT_CHART_BLOCK_CONFIG: Readonly<ChartBlockConfig> = Object.fre
   valuePropertyId: null,
   datePropertyId: null,
 });
+
+// ===========================================
+// ANNOTATION SCHEMAS (images and PDF pages)
+// ===========================================
+
+/** Version marker of an annotation stored in page-relative (0-1) coordinates. */
+export const ANNOTATION_COORDS_VERSION = 2;
+
+const annotationNumber = z.number().min(-10).max(10_000_000);
+const annotationPoints = z.array(annotationNumber).max(20_000);
+
+const annotationBaseShape = {
+  id: z.string().min(1).max(100),
+  x: annotationNumber,
+  y: annotationNumber,
+  stroke: z.string().max(50),
+  strokeWidth: z.number().min(0).max(10_000),
+  opacity: z.number().min(0).max(1),
+  createdBy: z.string().max(100),
+  createdAt: z.string().max(40),
+  /**
+   * 2: x, y and sizes are fractions of the target width and height.
+   * Absent: a legacy entry in absolute pixels of the natural image size.
+   */
+  v: z.literal(ANNOTATION_COORDS_VERSION).optional(),
+};
+
+/**
+ * One drawn annotation. Entries come from the shared page document, so every
+ * client parses them with this schema before use.
+ */
+export const annotationSchema = z.discriminatedUnion('type', [
+  z.object({ ...annotationBaseShape, type: z.literal('freehand'), points: annotationPoints }),
+  z.object({
+    ...annotationBaseShape,
+    type: z.literal('rectangle'),
+    width: annotationNumber,
+    height: annotationNumber,
+    fill: z.string().max(50),
+  }),
+  z.object({
+    ...annotationBaseShape,
+    type: z.literal('ellipse'),
+    radiusX: annotationNumber,
+    radiusY: annotationNumber,
+    fill: z.string().max(50),
+  }),
+  z.object({
+    ...annotationBaseShape,
+    type: z.literal('arrow'),
+    points: z.array(annotationNumber).length(4),
+  }),
+  z.object({
+    ...annotationBaseShape,
+    type: z.literal('text'),
+    text: z.string().max(5000),
+    fontSize: z.number().min(0).max(10_000),
+    fill: z.string().max(50),
+  }),
+  z.object({
+    ...annotationBaseShape,
+    type: z.literal('pin'),
+    comment: z.string().max(5000),
+    pinNumber: z.number().int().min(0).max(100_000),
+  }),
+]);
+
+export type Annotation = z.infer<typeof annotationSchema>;
+
+// ===========================================
+// PDF BLOCK SCHEMA
+// ===========================================
+
+/** PDF block node attributes, parsed by every client before use. */
+export const pdfBlockAttrsSchema = z.object({
+  fileId: z.string().min(1).max(100).nullable(),
+  fileName: z.string().max(255).nullable(),
+});
+
+export type PdfBlockAttrs = z.infer<typeof pdfBlockAttrsSchema>;
+
+export const DEFAULT_PDF_BLOCK_ATTRS: Readonly<PdfBlockAttrs> = Object.freeze({
+  fileId: null,
+  fileName: null,
+});

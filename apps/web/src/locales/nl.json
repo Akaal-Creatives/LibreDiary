@@ -336,7 +336,9 @@
     "mathBlock": "Wiskundeblok",
     "mathBlockDescription": "LaTeX-vergelijking invoegen, weergegeven met KaTeX",
     "chartBlock": "Grafiek",
-    "chartBlockDescription": "Toon de rijen van een databaseweergave als grafiek"
+    "chartBlockDescription": "Toon de rijen van een databaseweergave als grafiek",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "Toon een pdf en teken op de pagina’s"
   },
   "comments": {
     "title": "Opmerkingen",
@@ -880,6 +882,42 @@
       "doughnut": "Donut",
       "burndown": "Burndown"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "Pagina {page}",
+    "pageRenderFailed": "Pagina {page} kon niet worden getekend.",
+    "pageNavigation": "Pagina’s",
+    "previousPage": "Vorige pagina",
+    "nextPage": "Volgende pagina",
+    "pageNumber": "Paginanummer",
+    "ofPages": "van {count}",
+    "zoom": "Zoom",
+    "zoomOut": "Uitzoomen",
+    "zoomIn": "Inzoomen",
+    "fitWidth": "Breedte passend",
+    "annotate": "Aantekenen",
+    "doneAnnotating": "Klaar",
+    "exportPage": "PNG",
+    "replace": "Vervangen",
+    "upload": "Pdf uploaden",
+    "uploading": "Uploaden…",
+    "orPick": "of gebruik een geüpload bestand",
+    "chooseFile": "Kies een bestand",
+    "useFile": "Bestand gebruiken",
+    "cancel": "Annuleren",
+    "listFailed": "De bestandslijst kon niet worden geladen.",
+    "notPdfFile": "Dat bestand is geen pdf.",
+    "uploadFailed": "Uploaden mislukt. Probeer het opnieuw.",
+    "notSetUp": "Nog geen pdf gekozen.",
+    "loading": "Pdf laden…",
+    "noAccess": "Je hebt geen toegang tot deze pdf.",
+    "fileMissing": "Deze pdf is verwijderd.",
+    "notPdf": "Dit bestand kan niet als pdf worden geopend.",
+    "loadFailed": "De pdf is niet geladen.",
+    "retry": "Opnieuw proberen",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "De pagina kon niet worden geëxporteerd."
   },
   "notionImport": {
     "open": "Importeren uit Notion",

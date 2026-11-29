@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as Y from 'yjs';
-import { yjsDocToText, yjsStateToText } from '../yjs-to-text.js';
+import { yjsDocHasContent, yjsDocToText, yjsStateToText } from '../yjs-to-text.js';
 
 function createDocWithContent(setup: (fragment: Y.XmlFragment) => void): Y.Doc {
   const doc = new Y.Doc();
@@ -122,5 +122,43 @@ describe('yjsStateToText', () => {
 
     const state = Buffer.from(Y.encodeStateAsUpdate(doc));
     expect(yjsStateToText(state)).toBe('Buffer text');
+  });
+});
+
+describe('yjsDocHasContent', () => {
+  it('is false for an empty doc and for empty paragraphs', () => {
+    expect(yjsDocHasContent(new Y.Doc())).toBe(false);
+    const doc = createDocWithContent((fragment) => {
+      const p = new Y.XmlElement('paragraph');
+      p.insert(0, [new Y.XmlElement('hardBreak')]);
+      fragment.insert(0, [new Y.XmlElement('paragraph'), p]);
+    });
+    expect(yjsDocHasContent(doc)).toBe(false);
+  });
+
+  it('is true for text', () => {
+    const doc = createDocWithContent((fragment) => {
+      const p = new Y.XmlElement('paragraph');
+      p.insert(0, [new Y.XmlText('Hi')]);
+      fragment.insert(0, [p]);
+    });
+    expect(yjsDocHasContent(doc)).toBe(true);
+  });
+
+  it.each(['image', 'pdfBlock', 'chartBlock', 'horizontalRule'])(
+    'is true for a page that holds only a %s block',
+    (nodeName) => {
+      const doc = createDocWithContent((fragment) => {
+        fragment.insert(0, [new Y.XmlElement(nodeName)]);
+      });
+      expect(yjsDocToText(doc)).toBe('');
+      expect(yjsDocHasContent(doc)).toBe(true);
+    }
+  );
+
+  it('is true when only annotations are stored', () => {
+    const doc = new Y.Doc();
+    doc.getMap('annotations').set('file-1:1|a1', '{}');
+    expect(yjsDocHasContent(doc)).toBe(true);
   });
 });

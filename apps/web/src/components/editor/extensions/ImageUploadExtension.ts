@@ -2,6 +2,7 @@ import Image from '@tiptap/extension-image';
 import type { ChainedCommands } from '@tiptap/core';
 import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import type { Component } from 'vue';
+import type * as Y from 'yjs';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
 import ImageNodeView from '@/components/annotations/ImageNodeView.vue';
 
@@ -20,6 +21,8 @@ export const ImageUploadExtension = Image.extend({
       HTMLAttributes: {} as Record<string, unknown>,
       resize: false as const,
       orgId: null as string | null,
+      /** The page's shared Y.Doc; image annotations sync through it. */
+      ydoc: null as Y.Doc | null,
     };
   },
 

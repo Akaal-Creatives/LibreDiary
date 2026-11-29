@@ -1,119 +1,122 @@
 import { ref, onUnmounted } from 'vue';
-import * as Y from 'yjs';
-import type { Annotation } from './types';
+import type * as Y from 'yjs';
+import { annotationSchema, ANNOTATION_COORDS_VERSION } from '@librediary/shared';
+import type { Annotation, AnnotationSurfaceSize } from './types';
+import { migrateLegacyAnnotation } from './annotationCoords';
 
 export interface UseAnnotationSyncOptions {
   ydoc: Y.Doc;
-  imageId: string;
+  /** What the annotations belong to: an image src, or `{fileId}:{pageNumber}` for a PDF page. */
+  targetKey: string;
+}
+
+const ROOT_MAP = 'annotations';
+const SEPARATOR = '|';
+
+/** Map key of one annotation. Annotation ids never contain the separator. */
+export function annotationEntryKey(targetKey: string, annotationId: string): string {
+  if (annotationId.includes(SEPARATOR)) {
+    throw new Error(`Annotation id must not contain "${SEPARATOR}": ${annotationId}`);
+  }
+  return `${targetKey}${SEPARATOR}${annotationId}`;
+}
+
+function entryTarget(entryKey: string): string | null {
+  const at = entryKey.lastIndexOf(SEPARATOR);
+  return at < 0 ? null : entryKey.slice(0, at);
 }
 
 /**
- * Composable that syncs annotation data between Konva shapes and a
- * Y.Map shared type for real-time collaborative annotations.
+ * Syncs the annotations of one target (an image or a PDF page) through the
+ * page's Y.Doc, so they persist with the document and reach every client.
  *
- * Storage structure in Yjs:
+ * Storage: one flat map, so two clients that annotate a new target at the same
+ * time cannot overwrite each other's container map.
  * ```
  * Y.Doc
  *   └─ Y.Map('annotations')
- *       └─ Y.Map(imageId)
- *           ├─ annotationId → JSON string of Annotation
- *           └─ ...
+ *       └─ "{targetKey}|{annotationId}" → JSON string of Annotation
  * ```
  */
 export function useAnnotationSync(options: UseAnnotationSyncOptions) {
-  const { ydoc, imageId } = options;
+  const { ydoc, targetKey } = options;
   const annotations = ref<Annotation[]>([]);
+  const rootMap = ydoc.getMap<unknown>(ROOT_MAP);
 
-  // Get or create the annotations map for this image
-  const rootMap = ydoc.getMap<Y.Map<string>>('annotations');
-
-  function getImageMap(): Y.Map<string> {
-    let imageMap = rootMap.get(imageId);
-    if (!imageMap) {
-      imageMap = new Y.Map<string>();
-      rootMap.set(imageId, imageMap);
+  function readEntry(key: string, value: unknown): Annotation | null {
+    if (typeof value !== 'string') {
+      console.warn(`[annotations] ignored non-string entry ${key}`);
+      return null;
     }
-    return imageMap;
+    let json: unknown;
+    try {
+      json = JSON.parse(value);
+    } catch {
+      console.warn(`[annotations] ignored entry ${key}: not JSON`);
+      return null;
+    }
+    const parsed = annotationSchema.safeParse(json);
+    if (!parsed.success) {
+      console.warn(`[annotations] ignored entry ${key}: ${parsed.error.message}`);
+      return null;
+    }
+    return parsed.data;
   }
 
-  /**
-   * Rebuild the local annotations array from the Y.Map state.
-   */
   function syncFromYjs() {
-    const imageMap = rootMap.get(imageId);
-    if (!imageMap) {
-      annotations.value = [];
-      return;
-    }
-
     const result: Annotation[] = [];
-    imageMap.forEach((jsonStr) => {
-      try {
-        result.push(JSON.parse(jsonStr) as Annotation);
-      } catch {
-        // Skip corrupted entries
-      }
+    rootMap.forEach((value, key) => {
+      if (entryTarget(key) !== targetKey) return;
+      const ann = readEntry(key, value);
+      if (ann) result.push(ann);
     });
-
-    // Sort by creation time for consistent ordering
-    result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    // Sort by creation time (then id) for the same order on every client
+    result.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     annotations.value = result;
   }
 
+  function write(annotation: Annotation) {
+    rootMap.set(annotationEntryKey(targetKey, annotation.id), JSON.stringify(annotation));
+  }
+
   function addAnnotation(annotation: Annotation) {
-    const imageMap = getImageMap();
-    imageMap.set(annotation.id, JSON.stringify(annotation));
-    syncFromYjs();
+    write(annotation);
   }
 
   function updateAnnotation(annotation: Annotation) {
-    const imageMap = getImageMap();
-    if (imageMap.has(annotation.id)) {
-      imageMap.set(annotation.id, JSON.stringify(annotation));
-      syncFromYjs();
-    }
+    if (rootMap.has(annotationEntryKey(targetKey, annotation.id))) write(annotation);
   }
 
   function removeAnnotation(annotationId: string) {
-    const imageMap = rootMap.get(imageId);
-    if (imageMap) {
-      imageMap.delete(annotationId);
-      syncFromYjs();
+    rootMap.delete(annotationEntryKey(targetKey, annotationId));
+  }
+
+  /**
+   * Rewrite legacy entries (absolute pixels of the natural size, no version
+   * marker) in relative coordinates. Safe to call more than once.
+   */
+  function migrateLegacy(naturalSize: AnnotationSurfaceSize) {
+    const legacy = annotations.value.filter((a) => a.v !== ANNOTATION_COORDS_VERSION);
+    if (legacy.length === 0) return;
+    ydoc.transact(() => {
+      for (const ann of legacy) write(migrateLegacyAnnotation(ann, naturalSize));
+    });
+  }
+
+  function handleChange(event: Y.YMapEvent<unknown>) {
+    for (const key of event.keysChanged) {
+      if (entryTarget(key) === targetKey) {
+        syncFromYjs();
+        return;
+      }
     }
   }
 
-  // Observe changes from remote peers
-  function handleRootObserve() {
-    syncFromYjs();
-
-    // Also observe the specific image map if it exists
-    const imageMap = rootMap.get(imageId);
-    if (imageMap) {
-      imageMap.unobserveDeep(handleImageMapChange);
-      imageMap.observeDeep(handleImageMapChange);
-    }
-  }
-
-  function handleImageMapChange() {
-    syncFromYjs();
-  }
-
-  // Set up observers
-  rootMap.observe(handleRootObserve);
-
-  // If the image map already exists (e.g. from initial Yjs state), observe it
-  const existingMap = rootMap.get(imageId);
-  if (existingMap) {
-    existingMap.observeDeep(handleImageMapChange);
-    syncFromYjs();
-  }
+  rootMap.observe(handleChange);
+  syncFromYjs();
 
   onUnmounted(() => {
-    rootMap.unobserve(handleRootObserve);
-    const imageMap = rootMap.get(imageId);
-    if (imageMap) {
-      imageMap.unobserveDeep(handleImageMapChange);
-    }
+    rootMap.unobserve(handleChange);
   });
 
   return {
@@ -121,5 +124,6 @@ export function useAnnotationSync(options: UseAnnotationSyncOptions) {
     addAnnotation,
     updateAnnotation,
     removeAnnotation,
+    migrateLegacy,
   };
 }

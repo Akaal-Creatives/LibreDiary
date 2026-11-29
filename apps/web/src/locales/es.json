@@ -336,7 +336,9 @@
     "mathBlock": "Bloque matemático",
     "mathBlockDescription": "Insertar una ecuación LaTeX renderizada con KaTeX",
     "chartBlock": "Gráfico",
-    "chartBlockDescription": "Representa las filas de una vista de base de datos"
+    "chartBlockDescription": "Representa las filas de una vista de base de datos",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "Muestra un PDF y dibuja en sus páginas"
   },
   "comments": {
     "title": "Comentarios",
@@ -880,6 +882,42 @@
       "doughnut": "Anillo",
       "burndown": "Burndown"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "Página {page}",
+    "pageRenderFailed": "No se pudo dibujar la página {page}.",
+    "pageNavigation": "Páginas",
+    "previousPage": "Página anterior",
+    "nextPage": "Página siguiente",
+    "pageNumber": "Número de página",
+    "ofPages": "de {count}",
+    "zoom": "Zoom",
+    "zoomOut": "Alejar",
+    "zoomIn": "Acercar",
+    "fitWidth": "Ajustar al ancho",
+    "annotate": "Anotar",
+    "doneAnnotating": "Listo",
+    "exportPage": "PNG",
+    "replace": "Reemplazar",
+    "upload": "Subir PDF",
+    "uploading": "Subiendo…",
+    "orPick": "o usa un archivo ya subido",
+    "chooseFile": "Elige un archivo",
+    "useFile": "Usar archivo",
+    "cancel": "Cancelar",
+    "listFailed": "No se pudo cargar la lista de archivos.",
+    "notPdfFile": "Ese archivo no es un PDF.",
+    "uploadFailed": "La subida falló. Inténtalo de nuevo.",
+    "notSetUp": "Aún no se ha elegido ningún PDF.",
+    "loading": "Cargando el PDF…",
+    "noAccess": "No tienes acceso a este PDF.",
+    "fileMissing": "Este PDF se eliminó.",
+    "notPdf": "Este archivo no se puede abrir como PDF.",
+    "loadFailed": "El PDF no se cargó.",
+    "retry": "Reintentar",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "No se pudo exportar la página."
   },
   "notionImport": {
     "open": "Importar desde Notion",

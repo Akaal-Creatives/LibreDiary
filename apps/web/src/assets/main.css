@@ -84,49 +84,49 @@
   color-scheme: light;
 
   /* Core Palette */
-  --color-background: #F6F8F6;
-  --color-surface: #FFFFFF;
-  --color-surface-elevated: #FFFFFF;
-  --color-surface-raised: #FFFFFF;
-  --color-surface-sunken: #EFF2EF;
+  --color-background: #f6f8f6;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-sunken: #eff2ef;
 
   /* Borders */
-  --color-border: #E2E8E2;
-  --color-border-subtle: #EDF0ED;
-  --color-border-strong: #D1D9D1;
+  --color-border: #e2e8e2;
+  --color-border-subtle: #edf0ed;
+  --color-border-strong: #d1d9d1;
 
   /* Text */
-  --color-text-primary: #2C2F2C;
-  --color-text-secondary: #5C635C;
-  --color-text-tertiary: #8A918A;
-  --color-text-inverse: #FFFFFF;
+  --color-text-primary: #2c2f2c;
+  --color-text-secondary: #5c635c;
+  --color-text-tertiary: #8a918a;
+  --color-text-inverse: #ffffff;
 
   /* Accent - Sage Green */
-  --color-accent: #6B8F71;
-  --color-accent-hover: #5A7D60;
-  --color-accent-active: #4A6B50;
+  --color-accent: #6b8f71;
+  --color-accent-hover: #5a7d60;
+  --color-accent-active: #4a6b50;
   --color-accent-subtle: rgba(107, 143, 113, 0.08);
   --color-accent-muted: rgba(107, 143, 113, 0.15);
 
   /* Semantic Colors */
-  --color-success: #5A9A6B;
+  --color-success: #5a9a6b;
   --color-success-subtle: rgba(90, 154, 107, 0.1);
-  --color-warning: #C4973B;
+  --color-warning: #c4973b;
   --color-warning-subtle: rgba(196, 151, 59, 0.1);
-  --color-error: #C45C5C;
+  --color-error: #c45c5c;
   --color-error-subtle: rgba(196, 92, 92, 0.1);
-  --color-info: #5A8A9A;
+  --color-info: #5a8a9a;
   --color-info-subtle: rgba(90, 138, 154, 0.1);
 
   /* Chart series (categorical, fixed order; validated for colour-blind separation) */
-  --color-chart-1: #257DE0;
-  --color-chart-2: #F47230;
-  --color-chart-3: #00B894;
-  --color-chart-4: #F2A600;
-  --color-chart-5: #EE7FAC;
-  --color-chart-6: #008A17;
-  --color-chart-7: #6A4CE2;
-  --color-chart-8: #EC4647;
+  --color-chart-1: #257de0;
+  --color-chart-2: #f47230;
+  --color-chart-3: #00b894;
+  --color-chart-4: #f2a600;
+  --color-chart-5: #ee7fac;
+  --color-chart-6: #008a17;
+  --color-chart-7: #6a4ce2;
+  --color-chart-8: #ec4647;
 
   /* Interactive States */
   --color-hover: rgba(44, 47, 44, 0.04);
@@ -136,10 +136,10 @@
   --color-selection: rgba(107, 143, 113, 0.15);
 
   /* Specific Components */
-  --sidebar-bg: #FFFFFF;
+  --sidebar-bg: #ffffff;
   --sidebar-border: var(--color-border);
   --header-bg: rgba(255, 255, 255, 0.85);
-  --input-bg: #FFFFFF;
+  --input-bg: #ffffff;
   --input-border: var(--color-border);
   --input-focus-border: var(--color-accent);
 
@@ -166,48 +166,48 @@
 
   /* Core Palette - Deep forest tones */
   --color-background: #161917;
-  --color-surface: #1E2220;
-  --color-surface-elevated: #262B28;
-  --color-surface-raised: #2A302C;
+  --color-surface: #1e2220;
+  --color-surface-elevated: #262b28;
+  --color-surface-raised: #2a302c;
   --color-surface-sunken: #121413;
 
   /* Borders - Subtle definition */
-  --color-border: #2E3430;
-  --color-border-subtle: #252A27;
-  --color-border-strong: #3A423C;
+  --color-border: #2e3430;
+  --color-border-subtle: #252a27;
+  --color-border-strong: #3a423c;
 
   /* Text - Soft, not harsh */
-  --color-text-primary: #E4E8E4;
-  --color-text-secondary: #9CA69C;
-  --color-text-tertiary: #6B756B;
+  --color-text-primary: #e4e8e4;
+  --color-text-secondary: #9ca69c;
+  --color-text-tertiary: #6b756b;
   --color-text-inverse: #161917;
 
   /* Accent - Brighter sage for dark mode visibility */
-  --color-accent: #88B08E;
-  --color-accent-hover: #9BC0A1;
-  --color-accent-active: #7AA080;
+  --color-accent: #88b08e;
+  --color-accent-hover: #9bc0a1;
+  --color-accent-active: #7aa080;
   --color-accent-subtle: rgba(136, 176, 142, 0.1);
   --color-accent-muted: rgba(136, 176, 142, 0.18);
 
   /* Semantic Colors - Adjusted for dark */
-  --color-success: #7AB888;
+  --color-success: #7ab888;
   --color-success-subtle: rgba(122, 184, 136, 0.12);
-  --color-warning: #D4A74B;
+  --color-warning: #d4a74b;
   --color-warning-subtle: rgba(212, 167, 75, 0.12);
-  --color-error: #D47777;
+  --color-error: #d47777;
   --color-error-subtle: rgba(212, 119, 119, 0.12);
-  --color-info: #7ABAD4;
+  --color-info: #7abad4;
   --color-info-subtle: rgba(122, 186, 212, 0.12);
 
   /* Chart series: same hues, stepped for the dark surface */
-  --color-chart-1: #338CED;
-  --color-chart-2: #E76624;
-  --color-chart-3: #00A888;
-  --color-chart-4: #D28E05;
-  --color-chart-5: #E24D8B;
-  --color-chart-6: #0AAC23;
-  --color-chart-7: #9887EF;
-  --color-chart-8: #EB6263;
+  --color-chart-1: #338ced;
+  --color-chart-2: #e76624;
+  --color-chart-3: #00a888;
+  --color-chart-4: #d28e05;
+  --color-chart-5: #e24d8b;
+  --color-chart-6: #0aac23;
+  --color-chart-7: #9887ef;
+  --color-chart-8: #eb6263;
 
   /* Interactive States */
   --color-hover: rgba(255, 255, 255, 0.04);
@@ -217,10 +217,10 @@
   --color-selection: rgba(136, 176, 142, 0.2);
 
   /* Specific Components */
-  --sidebar-bg: #1A1E1B;
+  --sidebar-bg: #1a1e1b;
   --sidebar-border: var(--color-border);
   --header-bg: rgba(30, 34, 32, 0.9);
-  --input-bg: #1E2220;
+  --input-bg: #1e2220;
   --input-border: var(--color-border);
   --input-focus-border: var(--color-accent);
 
@@ -273,7 +273,9 @@ body {
   line-height: var(--leading-normal);
   color: var(--color-text-primary);
   background-color: var(--color-background);
-  transition: background-color var(--transition-slow), color var(--transition-slow);
+  transition:
+    background-color var(--transition-slow),
+    color var(--transition-slow);
 }
 
 /* ============================================
@@ -315,7 +317,12 @@ body::before {
    Typography
    ============================================ */
 
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   margin: 0;
   font-weight: 600;
   line-height: var(--leading-tight);
@@ -323,12 +330,27 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.01em;
 }
 
-h1 { font-size: var(--text-4xl); font-weight: 700; letter-spacing: -0.02em; }
-h2 { font-size: var(--text-3xl); }
-h3 { font-size: var(--text-2xl); }
-h4 { font-size: var(--text-xl); }
-h5 { font-size: var(--text-lg); }
-h6 { font-size: var(--text-base); font-weight: 600; }
+h1 {
+  font-size: var(--text-4xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+h2 {
+  font-size: var(--text-3xl);
+}
+h3 {
+  font-size: var(--text-2xl);
+}
+h4 {
+  font-size: var(--text-xl);
+}
+h5 {
+  font-size: var(--text-lg);
+}
+h6 {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
 
 p {
   margin: 0;
@@ -399,22 +421,40 @@ a:hover {
    Utility Classes
    ============================================ */
 
-.text-primary { color: var(--color-text-primary); }
-.text-secondary { color: var(--color-text-secondary); }
-.text-tertiary { color: var(--color-text-tertiary); }
-.text-accent { color: var(--color-accent); }
+.text-primary {
+  color: var(--color-text-primary);
+}
+.text-secondary {
+  color: var(--color-text-secondary);
+}
+.text-tertiary {
+  color: var(--color-text-tertiary);
+}
+.text-accent {
+  color: var(--color-accent);
+}
 
-.bg-surface { background-color: var(--color-surface); }
-.bg-elevated { background-color: var(--color-surface-elevated); }
-.bg-sunken { background-color: var(--color-surface-sunken); }
+.bg-surface {
+  background-color: var(--color-surface);
+}
+.bg-elevated {
+  background-color: var(--color-surface-elevated);
+}
+.bg-sunken {
+  background-color: var(--color-surface-sunken);
+}
 
 /* ============================================
    Animations
    ============================================ */
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes fadeInUp {
@@ -440,8 +480,13 @@ a:hover {
 }
 
 @keyframes pulse-subtle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
 }
 
 .animate-fade-in {
@@ -492,6 +537,41 @@ a:hover {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ==========================================================================
+   Block toolbar: header row of a rich block (chart, PDF)
+   ========================================================================== */
+
+.block-toolbar,
+.block-toolbar {
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-raised);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.block-toolbar__title {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.block-toolbar__label {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.block-toolbar__source {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ==========================================================================

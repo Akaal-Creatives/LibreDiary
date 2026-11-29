@@ -336,7 +336,9 @@
     "mathBlock": "Matematikblock",
     "mathBlockDescription": "Infoga en LaTeX-ekvation renderad med KaTeX",
     "chartBlock": "Diagram",
-    "chartBlockDescription": "Visa raderna i en databasvy som diagram"
+    "chartBlockDescription": "Visa raderna i en databasvy som diagram",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "Visa en PDF och rita på sidorna"
   },
   "comments": {
     "title": "Kommentarer",
@@ -880,6 +882,42 @@
       "doughnut": "Ring",
       "burndown": "Burndown"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "Sida {page}",
+    "pageRenderFailed": "Sida {page} kunde inte ritas.",
+    "pageNavigation": "Sidor",
+    "previousPage": "Föregående sida",
+    "nextPage": "Nästa sida",
+    "pageNumber": "Sidnummer",
+    "ofPages": "av {count}",
+    "zoom": "Zoom",
+    "zoomOut": "Zooma ut",
+    "zoomIn": "Zooma in",
+    "fitWidth": "Anpassa till bredd",
+    "annotate": "Anteckna",
+    "doneAnnotating": "Klar",
+    "exportPage": "PNG",
+    "replace": "Ersätt",
+    "upload": "Ladda upp PDF",
+    "uploading": "Laddar upp…",
+    "orPick": "eller använd en uppladdad fil",
+    "chooseFile": "Välj en fil",
+    "useFile": "Använd fil",
+    "cancel": "Avbryt",
+    "listFailed": "Fillistan kunde inte läsas in.",
+    "notPdfFile": "Filen är inte en PDF.",
+    "uploadFailed": "Uppladdningen misslyckades. Försök igen.",
+    "notSetUp": "Ingen PDF vald än.",
+    "loading": "Läser in PDF…",
+    "noAccess": "Du har inte åtkomst till denna PDF.",
+    "fileMissing": "Denna PDF har tagits bort.",
+    "notPdf": "Filen kan inte öppnas som PDF.",
+    "loadFailed": "PDF:en lästes inte in.",
+    "retry": "Försök igen",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "Sidan kunde inte exporteras."
   },
   "notionImport": {
     "open": "Importera från Notion",
