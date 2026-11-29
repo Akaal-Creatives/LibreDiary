@@ -257,6 +257,63 @@ describe('CellEditor', () => {
     expect(dropdown.exists()).toBe(true);
   });
 
+  describe('RECURRENCE custom rule', () => {
+    const recurrence = (rule: string | null) => ({
+      rule,
+      status: rule ? 'ACTIVE' : null,
+      nextAt: null,
+    });
+
+    it('saves a custom rule in canonical form', async () => {
+      const wrapper = mount(CellEditor, {
+        props: { value: recurrence(null), type: 'RECURRENCE' },
+      });
+      await flushPromises();
+      await wrapper.find('#recurrence-custom-rule').setValue('freq=weekly;byday=fr,mo,we');
+      await wrapper.find('.recurrence-custom').trigger('submit');
+
+      expect(wrapper.emitted('save')).toEqual([['FREQ=WEEKLY;BYDAY=MO,WE,FR']]);
+      expect(wrapper.emitted('cancel')).toHaveLength(1);
+    });
+
+    it.each(['FREQ=WEEKLY;BYDAY=XX', 'FREQ=MONTHLY;BYMONTHDAY=32', '0 9 * * 1', ''])(
+      'refuses %j and shows why',
+      async (rule) => {
+        const wrapper = mount(CellEditor, {
+          props: { value: recurrence(null), type: 'RECURRENCE' },
+        });
+        await flushPromises();
+        await wrapper.find('#recurrence-custom-rule').setValue(rule);
+        await wrapper.find('.recurrence-custom').trigger('submit');
+
+        expect(wrapper.emitted('save')).toBeUndefined();
+        expect(wrapper.find('[role="alert"]').text()).toContain('FREQ=DAILY');
+        expect(wrapper.find('#recurrence-custom-rule').attributes('aria-invalid')).toBe('true');
+      }
+    );
+
+    it('puts a rule that is not a preset in the custom field', async () => {
+      const wrapper = mount(CellEditor, {
+        props: { value: recurrence('FREQ=MONTHLY;BYMONTHDAY=1,15'), type: 'RECURRENCE' },
+      });
+      await flushPromises();
+      const input = wrapper.find('#recurrence-custom-rule').element as HTMLInputElement;
+      expect(input.value).toBe('FREQ=MONTHLY;BYMONTHDAY=1,15');
+    });
+
+    it('offers a weekdays preset', async () => {
+      const wrapper = mount(CellEditor, {
+        props: { value: recurrence(null), type: 'RECURRENCE' },
+      });
+      await flushPromises();
+      const preset = wrapper
+        .findAll('.recurrence-option')
+        .find((b) => b.text().includes('Weekdays'));
+      await preset!.trigger('mousedown');
+      expect(wrapper.emitted('save')).toEqual([['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR']]);
+    });
+  });
+
   // Person property type
   describe('PERSON type', () => {
     it('shows person dropdown with org members', async () => {

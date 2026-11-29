@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useDatabasesStore } from '../databases';
 import { databasesService } from '@/services/databases.service';
+import type { DatabaseRow, DatabaseWithRelations } from '@librediary/shared';
 
 vi.mock('@/services/databases.service', () => ({
   databasesService: {
@@ -570,6 +571,91 @@ describe('useDatabasesStore', () => {
 
       expect(result.id).toBe('row-1');
       expect((store.rows[0]!.cells as Record<string, unknown>)['prop-1']).toBe('Updated');
+    });
+  });
+
+  describe('updateRow: repeat on completion', () => {
+    const baseRow: DatabaseRow = {
+      id: 'row-1',
+      cells: {},
+      recurrenceRule: null,
+      recurrenceStatus: null,
+      databaseId: 'db-1',
+      position: 0,
+      createdById: 'u-1',
+      createdAt: '',
+      updatedAt: '',
+      nextOccurrenceAt: null,
+      recurrenceParentId: null,
+    };
+    const dbWith = (rows: DatabaseRow[]): { database: DatabaseWithRelations } => ({
+      database: {
+        id: 'db-1',
+        name: 'Chores',
+        organizationId: 'org-1',
+        pageId: null,
+        createdAt: '',
+        updatedAt: '',
+        properties: [],
+        views: [
+          {
+            id: 'v-1',
+            databaseId: 'db-1',
+            name: 'T',
+            type: 'TABLE' as const,
+            position: 0,
+            config: null,
+          },
+        ],
+        rows,
+      },
+    });
+
+    it('reloads the rows when the done row hands its series to a new row', async () => {
+      const recurring: DatabaseRow = {
+        ...baseRow,
+        cells: { done: false },
+        recurrenceRule: 'FREQ=DAILY',
+        recurrenceStatus: 'ACTIVE',
+      };
+      const handedOver: DatabaseRow = {
+        ...recurring,
+        cells: { done: true },
+        recurrenceRule: null,
+        recurrenceStatus: null,
+      };
+      const nextRow = { ...recurring, id: 'row-2', position: 1, recurrenceParentId: 'row-1' };
+      mockedService.getDatabase
+        .mockResolvedValueOnce(dbWith([recurring]))
+        .mockResolvedValueOnce(dbWith([handedOver, nextRow]));
+      mockedService.updateRow.mockResolvedValue({ row: handedOver });
+
+      const store = useDatabasesStore();
+      await store.fetchDatabase('db-1');
+      await store.updateRow('row-1', { cells: { done: true } });
+
+      expect(mockedService.getDatabase).toHaveBeenCalledTimes(2);
+      expect(store.rows.map((r) => r.id)).toEqual(['row-1', 'row-2']);
+      expect(store.loading).toBe(false);
+    });
+
+    it('does not reload for a plain cell edit of a recurring row', async () => {
+      const recurring: DatabaseRow = {
+        ...baseRow,
+        cells: { title: 'a' },
+        recurrenceRule: 'FREQ=DAILY',
+        recurrenceStatus: 'ACTIVE',
+      };
+      mockedService.getDatabase.mockResolvedValue(dbWith([recurring]));
+      mockedService.updateRow.mockResolvedValue({
+        row: { ...recurring, cells: { title: 'b' } },
+      });
+
+      const store = useDatabasesStore();
+      await store.fetchDatabase('db-1');
+      await store.updateRow('row-1', { cells: { title: 'b' } });
+
+      expect(mockedService.getDatabase).toHaveBeenCalledTimes(1);
     });
   });
 

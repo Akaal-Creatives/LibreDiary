@@ -1,9 +1,15 @@
 import { prisma } from '../../lib/prisma.js';
-import type { RecurrenceStatus, Prisma } from '../../generated/prisma/client.js';
+import type { DatabaseRow, RecurrenceStatus, Prisma } from '../../generated/prisma/client.js';
 import { logAudit } from '../audit/audit.service.js';
 import { createNotification } from '../notifications/notifications.service.js';
 import { shouldSendEmail } from '../notifications/notifications.prefs.service.js';
 import { logger } from '../../lib/logger.js';
+import { findRowInOrg } from './row-lookup.js';
+import {
+  computeNextOccurrence,
+  formatRecurrenceRule,
+  parseRecurrenceRule,
+} from '@librediary/shared/utils';
 
 // ===========================================
 // TYPES
@@ -14,49 +20,81 @@ export interface SetRecurrenceInput {
 }
 
 // ===========================================
-// RRULE HELPERS
+// COMPLETION TRIGGER
 // ===========================================
 
 /**
- * Supported RRULE FREQ values. INTERVAL is respected; all other
- * RRULE parameters are stored but ignored when computing the next date.
+ * "Create next occurrence on completion" settings, read from the config of a
+ * RECURRENCE property: { completionPropertyId, completionValue? }.
+ * When set, the database repeats rows on completion, not on a timer.
  */
-const SUPPORTED_FREQS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const;
-
-function parseInterval(rule: string): number {
-  const match = rule.match(/INTERVAL=(\d+)/);
-  const v = match?.[1] ? parseInt(match[1], 10) : 1;
-  return v >= 1 ? v : 1;
+export interface CompletionTrigger {
+  propertyId: string;
+  kind: 'CHECKBOX' | 'SELECT';
+  /** true for a CHECKBOX; the option label for a SELECT. */
+  doneValue: true | string;
 }
 
-export function computeNextOccurrence(rule: string, from: Date): Date {
-  const freqMatch = rule.toUpperCase().match(/FREQ=(\w+)/);
-  if (!freqMatch) throw new Error('INVALID_RECURRENCE_RULE');
+function readCompletionConfig(config: unknown): { propertyId: string; value: unknown } | null {
+  if (!config || typeof config !== 'object') return null;
+  const c = config as Record<string, unknown>;
+  if (typeof c.completionPropertyId !== 'string' || !c.completionPropertyId) return null;
+  return { propertyId: c.completionPropertyId, value: c.completionValue };
+}
 
-  const freq = freqMatch[1] as string;
-  if (!(SUPPORTED_FREQS as readonly string[]).includes(freq)) {
-    throw new Error('INVALID_RECURRENCE_RULE');
+/**
+ * Check completion settings before they are saved on a RECURRENCE property.
+ * The target must be a CHECKBOX, or a SELECT with an existing done option.
+ */
+export async function validateCompletionConfig(databaseId: string, config: unknown) {
+  const completion = readCompletionConfig(config);
+  if (!completion) return;
+
+  const target = await prisma.databaseProperty.findFirst({
+    where: { id: completion.propertyId, databaseId },
+  });
+  if (!target) throw new Error('INVALID_PROPERTY_CONFIG');
+
+  if (target.type === 'CHECKBOX') return;
+  if (target.type === 'SELECT') {
+    const options = ((target.config as Record<string, unknown> | null)?.options ?? []) as Array<{
+      label?: unknown;
+    }>;
+    const ok =
+      typeof completion.value === 'string' && options.some((o) => o.label === completion.value);
+    if (ok) return;
   }
+  throw new Error('INVALID_PROPERTY_CONFIG');
+}
 
-  const interval = parseInterval(rule);
-  const next = new Date(from);
+/** The completion trigger of a database, or null for timer-based recurrence. */
+export async function getCompletionTrigger(databaseId: string): Promise<CompletionTrigger | null> {
+  const recurrenceProps = await prisma.databaseProperty.findMany({
+    where: { databaseId, type: 'RECURRENCE' },
+    orderBy: { position: 'asc' },
+  });
 
-  switch (freq) {
-    case 'DAILY':
-      next.setUTCDate(next.getUTCDate() + interval);
-      break;
-    case 'WEEKLY':
-      next.setUTCDate(next.getUTCDate() + 7 * interval);
-      break;
-    case 'MONTHLY':
-      next.setUTCMonth(next.getUTCMonth() + interval);
-      break;
-    case 'YEARLY':
-      next.setUTCFullYear(next.getUTCFullYear() + interval);
-      break;
+  for (const prop of recurrenceProps) {
+    const completion = readCompletionConfig(prop.config);
+    if (!completion) continue;
+
+    const target = await prisma.databaseProperty.findFirst({
+      where: { id: completion.propertyId, databaseId },
+    });
+    if (target?.type === 'CHECKBOX') {
+      return { propertyId: target.id, kind: 'CHECKBOX', doneValue: true };
+    }
+    if (target?.type === 'SELECT' && typeof completion.value === 'string' && completion.value) {
+      return { propertyId: target.id, kind: 'SELECT', doneValue: completion.value };
+    }
+    // The target was deleted or changed type after the config was saved
+    logger.warn(
+      { databaseId, propertyId: prop.id, completionPropertyId: completion.propertyId },
+      'Recurrence completion property is missing or has the wrong type; completion is off'
+    );
+    return null;
   }
-
-  return next;
+  return null;
 }
 
 // ===========================================
@@ -70,26 +108,25 @@ export async function setRecurrenceRule(
   input: SetRecurrenceInput,
   userId: string
 ) {
-  const database = await prisma.database.findFirst({
-    where: { id: databaseId, organizationId: orgId },
-  });
-  if (!database) throw new Error('DATABASE_NOT_FOUND');
+  await findRowInOrg(orgId, databaseId, rowId);
 
-  const row = await prisma.databaseRow.findFirst({ where: { id: rowId, databaseId } });
-  if (!row) throw new Error('ROW_NOT_FOUND');
-
-  // Validate the rule by trying to compute the next occurrence
-  let nextOccurrenceAt: Date;
+  // Validate the rule, and check that it can match from today
+  let recurrenceRule: string;
+  let nextOccurrenceAt: Date | null;
   try {
-    nextOccurrenceAt = computeNextOccurrence(input.recurrenceRule, new Date());
+    recurrenceRule = formatRecurrenceRule(parseRecurrenceRule(input.recurrenceRule));
+    nextOccurrenceAt = computeNextOccurrence(recurrenceRule, new Date());
   } catch {
     throw new Error('INVALID_RECURRENCE_RULE');
   }
 
+  // A database that repeats on completion has no timer: the scheduler skips null
+  if (await getCompletionTrigger(databaseId)) nextOccurrenceAt = null;
+
   const updated = await prisma.databaseRow.update({
     where: { id: rowId },
     data: {
-      recurrenceRule: input.recurrenceRule,
+      recurrenceRule,
       recurrenceStatus: 'ACTIVE',
       nextOccurrenceAt,
     },
@@ -101,7 +138,7 @@ export async function setRecurrenceRule(
     organizationId: orgId,
     resourceType: 'database_row',
     resourceId: rowId,
-    metadata: { databaseId, recurrenceRule: input.recurrenceRule },
+    metadata: { databaseId, recurrenceRule },
   });
 
   return updated;
@@ -114,13 +151,7 @@ export async function setRecurrenceStatus(
   status: RecurrenceStatus,
   _userId: string
 ) {
-  const database = await prisma.database.findFirst({
-    where: { id: databaseId, organizationId: orgId },
-  });
-  if (!database) throw new Error('DATABASE_NOT_FOUND');
-
-  const row = await prisma.databaseRow.findFirst({ where: { id: rowId, databaseId } });
-  if (!row) throw new Error('ROW_NOT_FOUND');
+  const row = await findRowInOrg(orgId, databaseId, rowId);
 
   if (!row.recurrenceRule) throw new Error('ROW_NOT_RECURRING');
 
@@ -136,17 +167,13 @@ export async function skipOccurrence(
   rowId: string,
   _userId: string
 ) {
-  const database = await prisma.database.findFirst({
-    where: { id: databaseId, organizationId: orgId },
-  });
-  if (!database) throw new Error('DATABASE_NOT_FOUND');
-
-  const row = await prisma.databaseRow.findFirst({ where: { id: rowId, databaseId } });
-  if (!row) throw new Error('ROW_NOT_FOUND');
+  const row = await findRowInOrg(orgId, databaseId, rowId);
 
   if (!row.recurrenceRule || row.recurrenceStatus !== 'ACTIVE') {
     throw new Error('ROW_NOT_RECURRING');
   }
+
+  if (await getCompletionTrigger(databaseId)) throw new Error('RECURRENCE_ON_COMPLETION');
 
   const base = row.nextOccurrenceAt ?? new Date();
   const nextOccurrenceAt = computeNextOccurrence(row.recurrenceRule, base);
@@ -157,53 +184,68 @@ export async function skipOccurrence(
   });
 }
 
+async function nextPosition(tx: Prisma.TransactionClient, databaseId: string): Promise<number> {
+  const maxPos = await tx.databaseRow.aggregate({
+    where: { databaseId },
+    _max: { position: true },
+  });
+  return (maxPos._max.position ?? -1) + 1;
+}
+
 /**
- * Clone the row to create the next recurring occurrence.
- * Called by the scheduler — not a user-facing action.
+ * Timer-based recurrence: copy the template row when it is due.
+ * Called by the scheduler, not by a user.
+ *
+ * The template row carries the series. The copy is a plain row (no rule,
+ * no status), so the scheduler never picks the copy up as a second template.
+ * The template is claimed with a conditional update, so two scheduler runs
+ * that see the same due row create one copy, not two.
+ *
+ * Returns the new row, or null if nothing was created.
  */
-export async function createNextOccurrence(rowId: string): Promise<void> {
+export async function createNextOccurrence(rowId: string): Promise<DatabaseRow | null> {
   const row = await prisma.databaseRow.findUnique({ where: { id: rowId } });
-  if (!row || !row.recurrenceRule || row.recurrenceStatus !== 'ACTIVE') return;
+  if (!row || !row.recurrenceRule || row.recurrenceStatus !== 'ACTIVE' || !row.nextOccurrenceAt) {
+    return null;
+  }
+  const dueAt = row.nextOccurrenceAt;
 
-  const base = row.nextOccurrenceAt ?? new Date();
-  const nextOccurrenceAt = computeNextOccurrence(row.recurrenceRule, base);
-
-  await prisma.$transaction(async (tx) => {
-    // Create the new occurrence, linked back to the origin row
-    const originId = row.recurrenceParentId ?? row.id;
-
-    const maxPos = await tx.databaseRow.aggregate({
-      where: { databaseId: row.databaseId },
-      _max: { position: true },
+  if (await getCompletionTrigger(row.databaseId)) {
+    // The database was switched to "repeat on completion": stop the timer
+    await prisma.databaseRow.updateMany({
+      where: { id: row.id, nextOccurrenceAt: dueAt },
+      data: { nextOccurrenceAt: null },
     });
-    const position = (maxPos._max.position ?? -1) + 1;
+    return null;
+  }
 
-    await tx.databaseRow.create({
+  const nextOccurrenceAt = computeNextOccurrence(row.recurrenceRule, dueAt);
+
+  const created = await prisma.$transaction(async (tx) => {
+    const claim = await tx.databaseRow.updateMany({
+      where: { id: row.id, recurrenceStatus: 'ACTIVE', nextOccurrenceAt: dueAt },
+      data: { nextOccurrenceAt },
+    });
+    if (claim.count !== 1) return null;
+
+    return tx.databaseRow.create({
       data: {
         databaseId: row.databaseId,
         createdById: row.createdById,
-        position,
+        position: await nextPosition(tx, row.databaseId),
         cells: row.cells as Prisma.InputJsonValue,
-        recurrenceRule: row.recurrenceRule,
-        recurrenceStatus: 'ACTIVE',
-        nextOccurrenceAt,
-        recurrenceParentId: originId,
+        recurrenceParentId: row.recurrenceParentId ?? row.id,
       },
     });
-
-    // Advance the source row's nextOccurrenceAt (it stays as the "template")
-    await tx.databaseRow.update({
-      where: { id: row.id },
-      data: { nextOccurrenceAt },
-    });
   });
+  if (!created) return null;
 
   logAudit({
     action: 'DATABASE_ROW_RECURRENCE_TRIGGERED',
     organizationId: undefined,
     resourceType: 'database_row',
     resourceId: rowId,
-    metadata: { databaseId: row.databaseId, rule: row.recurrenceRule },
+    metadata: { databaseId: row.databaseId, rule: row.recurrenceRule, newRowId: created.id },
   });
 
   // Notify the row creator
@@ -222,4 +264,84 @@ export async function createNextOccurrence(rowId: string): Promise<void> {
   } catch (err) {
     logger.warn(err, 'Failed to create TASK_DUE notification');
   }
+
+  return created;
+}
+
+/**
+ * Completion-based recurrence: when a row of the series is marked done, make
+ * the next row. The series moves to the new row, and the done row becomes a
+ * plain row. The done row is claimed with a conditional update in the same
+ * transaction, so a second "done" (a re-tick, or two saves at once) creates
+ * nothing.
+ *
+ * Returns the new row, or null if nothing was created.
+ */
+export async function completeOccurrence(
+  rowId: string,
+  trigger: CompletionTrigger
+): Promise<DatabaseRow | null> {
+  const row = await prisma.databaseRow.findUnique({ where: { id: rowId } });
+  if (!row || !row.recurrenceRule || row.recurrenceStatus !== 'ACTIVE') return null;
+  const rule = row.recurrenceRule;
+
+  const created = await prisma.$transaction(async (tx) => {
+    const claim = await tx.databaseRow.updateMany({
+      where: { id: row.id, recurrenceStatus: 'ACTIVE', recurrenceRule: rule },
+      data: { recurrenceRule: null, recurrenceStatus: null, nextOccurrenceAt: null },
+    });
+    if (claim.count !== 1) return null;
+
+    // The new row starts not done
+    const cells = {
+      ...((row.cells as Record<string, unknown> | null) ?? {}),
+      [trigger.propertyId]: trigger.kind === 'CHECKBOX' ? false : null,
+    };
+
+    return tx.databaseRow.create({
+      data: {
+        databaseId: row.databaseId,
+        createdById: row.createdById,
+        position: await nextPosition(tx, row.databaseId),
+        cells: cells as Prisma.InputJsonValue,
+        recurrenceRule: rule,
+        recurrenceStatus: 'ACTIVE',
+        nextOccurrenceAt: null,
+        recurrenceParentId: row.recurrenceParentId ?? row.id,
+      },
+    });
+  });
+  if (!created) return null;
+
+  logAudit({
+    action: 'DATABASE_ROW_RECURRENCE_TRIGGERED',
+    organizationId: undefined,
+    resourceType: 'database_row',
+    resourceId: rowId,
+    metadata: { databaseId: row.databaseId, rule, newRowId: created.id, on: 'completion' },
+  });
+
+  return created;
+}
+
+/**
+ * Call after a row's cells change. Creates the next occurrence when the
+ * completion property goes from not done to done. Saving a row that was
+ * already done does nothing.
+ */
+export async function handleRowCompletion(
+  row: Pick<DatabaseRow, 'id' | 'databaseId' | 'recurrenceRule' | 'recurrenceStatus'>,
+  cellsBefore: Record<string, unknown>,
+  cellsAfter: Record<string, unknown>
+): Promise<DatabaseRow | null> {
+  if (!row.recurrenceRule || row.recurrenceStatus !== 'ACTIVE') return null;
+
+  const trigger = await getCompletionTrigger(row.databaseId);
+  if (!trigger) return null;
+
+  const wasDone = cellsBefore[trigger.propertyId] === trigger.doneValue;
+  const isDone = cellsAfter[trigger.propertyId] === trigger.doneValue;
+  if (wasDone || !isDone) return null;
+
+  return completeOccurrence(row.id, trigger);
 }

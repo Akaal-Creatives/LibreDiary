@@ -8,7 +8,8 @@ import type {
 import { createNotification } from '../notifications/notifications.service.js';
 import { createPage } from '../pages/pages.service.js';
 import { logAudit } from '../audit/audit.service.js';
-import { writeAutomationLog } from './automation.service.js';
+import { assertAssignUserTarget, writeAutomationLog } from './automation.service.js';
+import { handleRowCompletion } from './recurrence.service.js';
 import { logger } from '../../lib/logger.js';
 
 // ===========================================
@@ -126,16 +127,18 @@ async function executeAction(
   switch (automation.actionType) {
     case 'UPDATE_PROPERTY': {
       if (!ac?.propertyId) throw new Error('UPDATE_PROPERTY requires propertyId in actionConfig');
-      const propId = ac.propertyId as string;
-      const cells = { ...(row.cells as Record<string, unknown>), [propId]: ac.value ?? null };
-      await prisma.databaseRow.update({
-        where: { id: row.id },
-        data: { cells: cells as Prisma.InputJsonValue },
-      });
-      // Re-evaluate PROPERTY_UPDATED automations with depth + 1 (loop guard)
-      await runAutomations(row.databaseId, 'PROPERTY_UPDATED', row.id, propId, {
-        depth: ctx.depth + 1,
-      });
+      await setCell(row, ac.propertyId as string, ac.value ?? null, ctx);
+      break;
+    }
+
+    case 'ASSIGN_USER': {
+      // Check again at run time: the member may have left the workspace
+      const { propertyId, userId } = await assertAssignUserTarget(
+        automation.organizationId,
+        row.databaseId,
+        ac
+      );
+      await setCell(row, propertyId, userId, ctx);
       break;
     }
 
@@ -162,4 +165,25 @@ async function executeAction(
     default:
       throw new Error(`Unknown action type: ${automation.actionType}`);
   }
+}
+
+/** Write one cell, then run what a user edit of that cell would run. */
+async function setCell(
+  row: DatabaseRow,
+  propId: string,
+  value: unknown,
+  ctx: RunContext
+): Promise<void> {
+  const before = (row.cells as Record<string, unknown> | null) ?? {};
+  const cells = { ...before, [propId]: value };
+  await prisma.databaseRow.update({
+    where: { id: row.id },
+    data: { cells: cells as Prisma.InputJsonValue },
+  });
+  // An automation that ticks the done box also repeats the row
+  await handleRowCompletion(row, before, cells);
+  // Re-evaluate PROPERTY_UPDATED automations with depth + 1 (loop guard)
+  await runAutomations(row.databaseId, 'PROPERTY_UPDATED', row.id, propId, {
+    depth: ctx.depth + 1,
+  });
 }

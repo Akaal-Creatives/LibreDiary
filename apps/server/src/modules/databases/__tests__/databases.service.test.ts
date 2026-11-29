@@ -61,6 +61,11 @@ vi.mock('../../../lib/prisma.js', () => ({
 }));
 vi.mock('../../audit/audit.service.js', () => ({ logAudit: vi.fn() }));
 
+const { mockRecurrence } = vi.hoisted(() => ({
+  mockRecurrence: { handleRowCompletion: vi.fn(), validateCompletionConfig: vi.fn() },
+}));
+vi.mock('../recurrence.service.js', () => mockRecurrence);
+
 import {
   createDatabase,
   getDatabase,
@@ -254,6 +259,31 @@ describe('Databases Service', () => {
       expect(result.name).toBe('Renamed');
     });
 
+    it('refuses a bad completion config on a RECURRENCE property', async () => {
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseProperty.findFirst.mockResolvedValue({ id: 'rec', type: 'RECURRENCE' });
+      mockRecurrence.validateCompletionConfig.mockRejectedValueOnce(
+        new Error('INVALID_PROPERTY_CONFIG')
+      );
+
+      await expect(
+        updateProperty('org-1', 'db-1', 'rec', { config: { completionPropertyId: 'title' } })
+      ).rejects.toThrow('INVALID_PROPERTY_CONFIG');
+      expect(mockRecurrence.validateCompletionConfig).toHaveBeenCalledWith('db-1', {
+        completionPropertyId: 'title',
+      });
+      expect(mockPrisma.databaseProperty.update).not.toHaveBeenCalled();
+    });
+
+    it('does not check completion config on other property types', async () => {
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseProperty.findFirst.mockResolvedValue({ id: 'p', type: 'SELECT' });
+      mockPrisma.databaseProperty.update.mockResolvedValue({ id: 'p' });
+
+      await updateProperty('org-1', 'db-1', 'p', { config: { options: [] } });
+      expect(mockRecurrence.validateCompletionConfig).not.toHaveBeenCalled();
+    });
+
     it('should throw PROPERTY_NOT_FOUND when property does not exist', async () => {
       mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
       mockPrisma.databaseProperty.findFirst.mockResolvedValue(null);
@@ -412,6 +442,60 @@ describe('Databases Service', () => {
         data: { cells: { 'prop-1': 'New Title', 'prop-2': 'Keep' } },
       });
       expect(result.cells).toEqual({ 'prop-1': 'New Title', 'prop-2': 'Keep' });
+    });
+
+    it('passes the cells before and after to the completion check', async () => {
+      const row = { id: 'row-1', databaseId: 'db-1', cells: { done: false, title: 'Bins' } };
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseRow.findFirst.mockResolvedValue(row);
+      mockPrisma.databaseRow.update.mockResolvedValue({ ...row, cells: { done: true } });
+
+      await updateRow('org-1', 'db-1', 'row-1', { cells: { done: true } });
+
+      expect(mockRecurrence.handleRowCompletion).toHaveBeenCalledWith(
+        row,
+        { done: false, title: 'Bins' },
+        { done: true, title: 'Bins' }
+      );
+    });
+
+    it('returns the done row without its series after a completion copy', async () => {
+      const row = {
+        id: 'row-1',
+        cells: { done: false },
+        recurrenceRule: 'FREQ=DAILY',
+        recurrenceStatus: 'ACTIVE',
+        nextOccurrenceAt: null,
+      };
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseRow.findFirst.mockResolvedValue(row);
+      mockPrisma.databaseRow.update.mockResolvedValue({ ...row, cells: { done: true } });
+      mockRecurrence.handleRowCompletion.mockResolvedValueOnce({ id: 'row-2' });
+
+      const result = await updateRow('org-1', 'db-1', 'row-1', { cells: { done: true } });
+
+      expect(result).toMatchObject({ recurrenceRule: null, recurrenceStatus: null });
+    });
+
+    it('keeps the saved cell when the completion copy fails', async () => {
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseRow.findFirst.mockResolvedValue({ id: 'row-1', cells: { done: false } });
+      mockPrisma.databaseRow.update.mockResolvedValue({ id: 'row-1', cells: { done: true } });
+      mockRecurrence.handleRowCompletion.mockRejectedValueOnce(new Error('db down'));
+
+      const result = await updateRow('org-1', 'db-1', 'row-1', { cells: { done: true } });
+
+      expect(result.cells).toEqual({ done: true });
+    });
+
+    it('skips the completion check when no cell changed', async () => {
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseRow.findFirst.mockResolvedValue({ id: 'row-1', cells: { done: true } });
+      mockPrisma.databaseRow.update.mockResolvedValue({ id: 'row-1', cells: { done: true } });
+
+      await updateRow('org-1', 'db-1', 'row-1', { cells: { done: true } });
+
+      expect(mockRecurrence.handleRowCompletion).not.toHaveBeenCalled();
     });
 
     it('should throw ROW_NOT_FOUND when row does not exist', async () => {

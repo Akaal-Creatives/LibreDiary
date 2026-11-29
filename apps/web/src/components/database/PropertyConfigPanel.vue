@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import { useDatabasesStore } from '@/stores';
+import RecurrenceConfigFields from './RecurrenceConfigFields.vue';
 import type { DatabaseProperty, PropertyType } from '@librediary/shared';
 
 const props = defineProps<{
@@ -258,13 +259,8 @@ const propertyTypes: Array<{ value: PropertyType; label: string }> = [
       </select>
     </div>
 
-    <!-- RECURRENCE info -->
-    <div v-if="isRecurrenceType" class="config-field">
-      <span class="config-hint">
-        Click any cell in this column to set a repeating schedule for that row. Supported
-        frequencies: daily, weekly, every&nbsp;2&nbsp;weeks, monthly, quarterly, and yearly.
-      </span>
-    </div>
+    <!-- RECURRENCE: when the next row is made -->
+    <RecurrenceConfigFields v-if="isRecurrenceType" :property="property" />
   </div>
 </template>
 
@@ -315,20 +311,20 @@ const propertyTypes: Array<{ value: PropertyType; label: string }> = [
   background: var(--color-hover);
 }
 
-.config-field {
+.property-config-panel :deep(.config-field) {
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
 }
 
-.config-label {
+.property-config-panel :deep(.config-label) {
   font-size: var(--text-xs);
   font-weight: 500;
   color: var(--color-text-tertiary);
 }
 
 .config-name-input,
-.config-type-select,
+.property-config-panel :deep(.config-type-select),
 .number-format-select {
   padding: var(--space-1-5) var(--space-2);
   font-family: inherit;
@@ -342,7 +338,7 @@ const propertyTypes: Array<{ value: PropertyType; label: string }> = [
 }
 
 .config-name-input:focus,
-.config-type-select:focus,
+.property-config-panel :deep(.config-type-select:focus),
 .number-format-select:focus {
   border-color: var(--color-accent);
 }
@@ -429,9 +425,14 @@ const propertyTypes: Array<{ value: PropertyType; label: string }> = [
   background: var(--color-hover);
 }
 
-.config-hint {
+.property-config-panel :deep(.config-hint) {
   font-size: var(--text-xs);
   color: var(--color-text-tertiary);
   line-height: 1.3;
+}
+
+.property-config-panel :deep(.config-error) {
+  margin: 0;
+  color: var(--color-error);
 }
 </style>

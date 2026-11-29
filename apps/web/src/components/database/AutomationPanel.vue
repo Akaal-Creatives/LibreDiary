@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { useDatabasesStore } from '@/stores';
+import { useOrganizationsStore } from '@/stores/organizations';
 import type {
   Automation,
   AutomationLog,
@@ -9,6 +10,7 @@ import type {
 } from '@librediary/shared';
 
 const databasesStore = useDatabasesStore();
+const organizationsStore = useOrganizationsStore();
 
 // ===========================
 // STATE
@@ -32,6 +34,7 @@ const formActionPropertyId = ref('');
 const formActionValue = ref('');
 const formActionMessage = ref('');
 const formActionPageTitle = ref('');
+const formActionUserId = ref('');
 
 // ===========================
 // OPTIONS
@@ -51,6 +54,7 @@ const actionOptions: Array<{ value: AutomationActionType; label: string }> = [
   { value: 'UPDATE_PROPERTY', label: 'Update a property' },
   { value: 'SEND_NOTIFICATION', label: 'Send notification' },
   { value: 'CREATE_PAGE', label: 'Create page' },
+  { value: 'ASSIGN_USER', label: 'Assign a user' },
 ];
 
 const dateProperties = computed(() =>
@@ -59,12 +63,23 @@ const dateProperties = computed(() =>
 
 const allProperties = computed(() => databasesStore.sortedProperties);
 
+const personProperties = computed(() =>
+  databasesStore.sortedProperties.filter((p) => p.type === 'PERSON')
+);
+
+const members = computed(() =>
+  organizationsStore.members.map((m) => ({ id: m.user.id, name: m.user.name ?? m.user.email }))
+);
+
 // ===========================
 // LIFECYCLE
 // ===========================
 
 onMounted(async () => {
-  await databasesStore.fetchAutomations();
+  await Promise.all([
+    databasesStore.fetchAutomations(),
+    organizationsStore.members.length === 0 ? organizationsStore.fetchMembers() : undefined,
+  ]);
 });
 
 // ===========================
@@ -91,6 +106,7 @@ function openEdit(automation: Automation) {
   formActionValue.value = ac.value !== undefined ? String(ac.value) : '';
   formActionMessage.value = (ac.message as string) ?? '';
   formActionPageTitle.value = (ac.pageTitle as string) ?? '';
+  formActionUserId.value = (ac.userId as string) ?? '';
   error.value = null;
   view.value = 'edit';
 }
@@ -123,6 +139,7 @@ function resetForm() {
   formActionValue.value = '';
   formActionMessage.value = '';
   formActionPageTitle.value = '';
+  formActionUserId.value = '';
 }
 
 // ===========================
@@ -147,6 +164,9 @@ function buildPayload() {
     if (formActionMessage.value) actionConfig.message = formActionMessage.value;
   } else if (formActionType.value === 'CREATE_PAGE') {
     if (formActionPageTitle.value) actionConfig.pageTitle = formActionPageTitle.value;
+  } else if (formActionType.value === 'ASSIGN_USER') {
+    actionConfig.propertyId = formActionPropertyId.value;
+    actionConfig.userId = formActionUserId.value;
   }
 
   return {
@@ -158,11 +178,21 @@ function buildPayload() {
   };
 }
 
-async function saveCreate() {
-  if (!formName.value.trim()) {
-    error.value = 'Name is required';
-    return;
+/** Returns an error message, or null when the form can be saved. */
+function validateForm(): string | null {
+  if (!formName.value.trim()) return 'Name is required';
+  if (
+    formActionType.value === 'ASSIGN_USER' &&
+    (!formActionPropertyId.value || !formActionUserId.value)
+  ) {
+    return 'Choose a person property and a member';
   }
+  return null;
+}
+
+async function saveCreate() {
+  error.value = validateForm();
+  if (error.value) return;
   saving.value = true;
   error.value = null;
   try {
@@ -176,10 +206,9 @@ async function saveCreate() {
 }
 
 async function saveEdit() {
-  if (!selectedAutomation.value || !formName.value.trim()) {
-    error.value = 'Name is required';
-    return;
-  }
+  if (!selectedAutomation.value) return;
+  error.value = validateForm();
+  if (error.value) return;
   saving.value = true;
   error.value = null;
   try {
@@ -410,6 +439,26 @@ function formatDate(iso: string) {
         <div class="ap-field">
           <label class="ap-label">Set value to</label>
           <input v-model="formActionValue" class="ap-input" type="text" placeholder="New value" />
+        </div>
+      </div>
+
+      <div v-if="formActionType === 'ASSIGN_USER'">
+        <div class="ap-field">
+          <label class="ap-label" for="ap-assign-property">Person property</label>
+          <select id="ap-assign-property" v-model="formActionPropertyId" class="ap-select">
+            <option value="">Select…</option>
+            <option v-for="p in personProperties" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+          <span v-if="personProperties.length === 0" class="ap-hint">
+            Add a Person property to this database first.
+          </span>
+        </div>
+        <div class="ap-field">
+          <label class="ap-label" for="ap-assign-user">Assign to</label>
+          <select id="ap-assign-user" v-model="formActionUserId" class="ap-select">
+            <option value="">Select…</option>
+            <option v-for="m in members" :key="m.id" :value="m.id">{{ m.name }}</option>
+          </select>
         </div>
       </div>
 
