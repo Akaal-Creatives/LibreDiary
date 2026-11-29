@@ -343,9 +343,23 @@ async function handleMoveToTrash(page: Page | PageWithChildren) {
               @click="createNewCanvas()"
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <rect x="1" y="1" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.5"/>
-                <path d="M3.5 9.5L5.5 6.5L7 8.5L8.5 6L10 8.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
-                <circle cx="4.5" cy="4.5" r="0.75" fill="currentColor"/>
+                <rect
+                  x="1"
+                  y="1"
+                  width="12"
+                  height="12"
+                  rx="2"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                />
+                <path
+                  d="M3.5 9.5L5.5 6.5L7 8.5L8.5 6L10 8.5"
+                  stroke="currentColor"
+                  stroke-width="1.25"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <circle cx="4.5" cy="4.5" r="0.75" fill="currentColor" />
               </svg>
             </button>
             <!-- New Page -->

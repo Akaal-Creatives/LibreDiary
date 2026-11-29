@@ -238,10 +238,30 @@ function isDescendant(page: PageWithChildren, targetId: string): boolean {
       <span class="page-icon">
         <template v-if="page.icon">{{ page.icon }}</template>
         <!-- Canvas icon -->
-        <svg v-else-if="page.type === 'canvas'" width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <rect x="1.5" y="1.5" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.25"/>
-          <path d="M4 11L6.5 7L8.5 9.5L10.5 6.5L12 9" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="5" cy="5.5" r="1" fill="currentColor"/>
+        <svg
+          v-else-if="page.type === 'canvas'"
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+        >
+          <rect
+            x="1.5"
+            y="1.5"
+            width="13"
+            height="13"
+            rx="2"
+            stroke="currentColor"
+            stroke-width="1.25"
+          />
+          <path
+            d="M4 11L6.5 7L8.5 9.5L10.5 6.5L12 9"
+            stroke="currentColor"
+            stroke-width="1.25"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <circle cx="5" cy="5.5" r="1" fill="currentColor" />
         </svg>
         <!-- Document icon -->
         <svg v-else width="16" height="16" viewBox="0 0 16 16" fill="none">

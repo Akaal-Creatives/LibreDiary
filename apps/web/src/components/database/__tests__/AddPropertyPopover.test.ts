@@ -38,12 +38,12 @@ describe('AddPropertyPopover', () => {
     expect(wrapper.find('.add-property-submit').exists()).toBe(true);
   });
 
-  it('renders all 15 property type options', async () => {
+  it('renders all 16 property type options', async () => {
     const wrapper = mount(AddPropertyPopover);
     await wrapper.find('.add-property-btn').trigger('click');
 
     const options = wrapper.findAll('.add-property-select option');
-    expect(options).toHaveLength(15);
+    expect(options).toHaveLength(16);
     expect(options[0]!.text()).toBe('Text');
     expect(options[1]!.text()).toBe('Number');
   });

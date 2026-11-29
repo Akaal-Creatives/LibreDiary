@@ -99,8 +99,7 @@ const rollupValue = computed<string>(() => {
   // Find the relation property to get the target database ID
   const relationProp = databasesStore.properties.find((p) => p.id === relationPropertyId);
   const targetDbId = (relationProp?.config as Record<string, unknown> | null)?.targetDatabaseId as
-    | string
-    | undefined;
+    string | undefined;
   if (!targetDbId) return '';
 
   const targetDb = databasesStore.relatedDatabases.get(targetDbId);
@@ -384,7 +383,13 @@ function getSelectColour(val: string): string {
             stroke-linejoin="round"
           />
         </svg>
-        {{ recurrenceValue.status === 'PAUSED' ? 'Paused' : recurrenceValue.status === 'CANCELLED' ? 'Cancelled' : formatNextOccurrence(recurrenceValue.nextAt) || 'Active' }}
+        {{
+          recurrenceValue.status === 'PAUSED'
+            ? 'Paused'
+            : recurrenceValue.status === 'CANCELLED'
+              ? 'Cancelled'
+              : formatNextOccurrence(recurrenceValue.nextAt) || 'Active'
+        }}
       </span>
     </template>
 

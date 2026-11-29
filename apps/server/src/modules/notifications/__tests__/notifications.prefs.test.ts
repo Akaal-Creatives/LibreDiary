@@ -61,6 +61,8 @@ describe('Notification Preferences Service', () => {
         emailPageShared: true,
         emailCommentResolved: true,
         emailInvitation: true,
+        emailTaskDue: true,
+        emailAutomation: true,
       });
     });
 

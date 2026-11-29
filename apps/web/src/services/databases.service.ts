@@ -82,7 +82,12 @@ export interface UpdateAutomationInput {
   triggerType?: AutomationTriggerType;
   triggerConfig?: { propertyId?: string; matchValue?: string; daysBeforeDate?: number } | null;
   actionType?: AutomationActionType;
-  actionConfig?: { propertyId?: string; value?: unknown; message?: string; pageTitle?: string } | null;
+  actionConfig?: {
+    propertyId?: string;
+    value?: unknown;
+    message?: string;
+    pageTitle?: string;
+  } | null;
 }
 
 // ===========================================
@@ -343,11 +348,7 @@ export const databasesService = {
     );
   },
 
-  async deleteAutomation(
-    orgId: string,
-    databaseId: string,
-    automationId: string
-  ): Promise<void> {
+  async deleteAutomation(orgId: string, databaseId: string, automationId: string): Promise<void> {
     return api.delete<void>(
       `/organizations/${orgId}/databases/${databaseId}/automations/${automationId}`
     );

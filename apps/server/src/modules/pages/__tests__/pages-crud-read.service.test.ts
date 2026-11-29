@@ -41,6 +41,7 @@ describe('Pages Service - Read Operations', () => {
           parentId: null,
           icon: null,
           position: 0,
+          type: 'document',
         },
       });
     });

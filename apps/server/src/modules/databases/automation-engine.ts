@@ -1,5 +1,10 @@
 import { prisma } from '../../lib/prisma.js';
-import type { AutomationTriggerType, Automation, DatabaseRow, Prisma } from '../../generated/prisma/client.js';
+import type {
+  AutomationTriggerType,
+  Automation,
+  DatabaseRow,
+  Prisma,
+} from '../../generated/prisma/client.js';
 import { createNotification } from '../notifications/notifications.service.js';
 import { createPage } from '../pages/pages.service.js';
 import { logAudit } from '../audit/audit.service.js';

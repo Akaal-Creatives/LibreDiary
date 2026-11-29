@@ -250,7 +250,7 @@ export function validatePropertyConfig(
 export const createPropertySchema = z.object({
   name: z.string().min(1).max(100).trim(),
   type: propertyTypeSchema,
-  config: z.record(z.unknown()).optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const viewTypeSchema = z.enum(['TABLE', 'KANBAN', 'CALENDAR', 'GALLERY']);
@@ -258,7 +258,7 @@ export const viewTypeSchema = z.enum(['TABLE', 'KANBAN', 'CALENDAR', 'GALLERY'])
 export const createViewSchema = z.object({
   name: z.string().min(1).max(100).trim(),
   type: viewTypeSchema,
-  config: z.record(z.unknown()).optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const updateDatabaseSchema = z.object({
@@ -269,21 +269,21 @@ export const updateDatabaseSchema = z.object({
 export const updatePropertySchema = z.object({
   name: z.string().min(1).max(100).trim().optional(),
   type: propertyTypeSchema.optional(),
-  config: z.record(z.unknown()).nullable().optional(),
+  config: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 export const updateViewSchema = z.object({
   name: z.string().min(1).max(100).trim().optional(),
   type: viewTypeSchema.optional(),
-  config: z.record(z.unknown()).nullable().optional(),
+  config: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 export const createRowSchema = z.object({
-  cells: z.record(z.unknown()).optional(),
+  cells: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const updateRowSchema = z.object({
-  cells: z.record(z.unknown()).optional(),
+  cells: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const reorderSchema = z.object({

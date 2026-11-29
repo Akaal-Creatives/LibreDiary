@@ -4,13 +4,7 @@
  */
 
 export type AnnotationTool =
-  | 'select'
-  | 'freehand'
-  | 'rectangle'
-  | 'ellipse'
-  | 'arrow'
-  | 'text'
-  | 'pin';
+  'select' | 'freehand' | 'rectangle' | 'ellipse' | 'arrow' | 'text' | 'pin';
 
 export interface BaseAnnotation {
   id: string;

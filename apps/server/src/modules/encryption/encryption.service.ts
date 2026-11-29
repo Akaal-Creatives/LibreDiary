@@ -97,8 +97,7 @@ export async function setupEncryption(input: SetupEncryptionInput) {
       keySalt: input.keySalt,
       keyParams: input.keyParams as Prisma.InputJsonValue,
       recoveryEncryptedMasterKey: (input.recoveryEncryptedMasterKey ?? undefined) as
-        | Prisma.InputJsonValue
-        | undefined,
+        Prisma.InputJsonValue | undefined,
       recoverySalt: input.recoverySalt ?? undefined,
       recoveryKeyHash: input.recoveryKeyHash ?? undefined,
     },

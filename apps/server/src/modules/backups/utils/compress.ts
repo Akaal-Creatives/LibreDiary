@@ -1,12 +1,7 @@
-import { createGunzip } from 'node:zlib';
-import { Readable, pipeline as pipelineCb } from 'node:stream';
-import { promisify } from 'node:util';
 import * as tar from 'tar';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-
-const pipeline = promisify(pipelineCb);
 
 export interface TarEntry {
   name: string;
@@ -66,9 +61,8 @@ export async function extractTarGz(data: Buffer, outputDir: string): Promise<voi
   fs.mkdirSync(outputDir, { recursive: true });
 
   const resolvedOutput = path.resolve(outputDir);
-  const readable = Readable.from(data);
-  const gunzip = createGunzip();
-  const extract = tar.extract({
+  await tar.extract({
+    input: data,
     cwd: outputDir,
     filter: (entryPath: string) => {
       const resolved = path.resolve(outputDir, entryPath);
@@ -78,6 +72,4 @@ export async function extractTarGz(data: Buffer, outputDir: string): Promise<voi
       return true;
     },
   });
-
-  await pipeline(readable, gunzip, extract);
 }

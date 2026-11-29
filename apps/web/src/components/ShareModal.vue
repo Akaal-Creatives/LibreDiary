@@ -391,9 +391,7 @@ function close() {
                           updatePermission(
                             perm.id,
                             ((e.target as HTMLSelectElement)?.value ?? perm.level) as
-                              | 'VIEW'
-                              | 'EDIT'
-                              | 'FULL_ACCESS'
+                              'VIEW' | 'EDIT' | 'FULL_ACCESS'
                           )
                       "
                     >

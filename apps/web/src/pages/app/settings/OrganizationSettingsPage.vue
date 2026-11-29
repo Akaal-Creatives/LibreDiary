@@ -959,8 +959,8 @@ async function handleDelete() {
                 <div class="modal-body">
                   <p class="modal-text">
                     You are about to enable end-to-end encryption for
-                    <strong>{{ currentOrg?.name }}</strong
-                    >. The following features will become unavailable:
+                    <strong>{{ currentOrg?.name }}</strong>. The following features will become
+                    unavailable:
                   </p>
                   <ul class="modal-list">
                     <li>Server-side full-text search</li>
@@ -1030,8 +1030,7 @@ async function handleDelete() {
                     A 6-digit verification code has been sent to your email address. Enter it below
                     to
                     <strong>{{ otpAction === 'enable' ? 'enable' : 'disable' }}</strong>
-                    encryption for <strong>{{ currentOrg?.name }}</strong
-                    >.
+                    encryption for <strong>{{ currentOrg?.name }}</strong>.
                   </p>
 
                   <div class="field">

@@ -113,13 +113,11 @@ async function markAsRead(notification: Notification) {
 async function markAllAsRead() {
   try {
     await notificationsService.markAllAsRead();
-    notifications.value = notifications.value.map(
-      (n): Notification => ({
-        ...n,
-        isRead: true,
-        readAt: new Date().toISOString(),
-      })
-    );
+    notifications.value = notifications.value.map((n): Notification => ({
+      ...n,
+      isRead: true,
+      readAt: new Date().toISOString(),
+    }));
     unreadCount.value = 0;
   } catch (e) {
     console.error('Failed to mark all as read:', e);

@@ -1,5 +1,5 @@
 import { ref, watch, onUnmounted } from 'vue';
-import * as Y from 'yjs';
+import type * as Y from 'yjs';
 import type { CanvasElement, CanvasElementMap } from './canvasTypes';
 
 export function useCanvasCollab(ydoc: ReturnType<typeof ref<Y.Doc | null>>) {
