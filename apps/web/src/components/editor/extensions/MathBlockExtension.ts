@@ -4,7 +4,7 @@ import type { ChainedCommands } from '@tiptap/core';
 import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import type { Component } from 'vue';
 import { defineComponent, ref, watch, onMounted, h } from 'vue';
-import DOMPurify from 'dompurify';
+import { sanitiseKatexHtml } from '@/utils/sanitise';
 
 /** Minimal KaTeX interface for dynamic import */
 interface KaTeX {
@@ -98,7 +98,7 @@ const MathNodeView = defineComponent({
           throwOnError: false,
           output: 'html',
         });
-        renderedHtml.value = DOMPurify.sanitize(rawHtml);
+        renderedHtml.value = sanitiseKatexHtml(rawHtml);
         errorMsg.value = '';
       } catch (err) {
         errorMsg.value = err instanceof Error ? err.message : String(err);

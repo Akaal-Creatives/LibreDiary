@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
-import DOMPurify from 'dompurify';
+import { sanitiseSearchHighlight as sanitiseHighlight } from '@/utils/sanitise';
 import { useAuthStore } from '@/stores';
 import {
   searchService,
@@ -167,10 +167,6 @@ function applyFilters() {
   if (hasQuery.value) {
     performSearch();
   }
-}
-
-function sanitiseHighlight(html: string): string {
-  return DOMPurify.sanitize(html, { ALLOWED_TAGS: ['mark'], ALLOWED_ATTR: [] });
 }
 
 function formatRelativeDate(dateStr: string): string {
