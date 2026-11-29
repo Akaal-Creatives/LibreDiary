@@ -27,6 +27,7 @@ import Typography from '@tiptap/extension-typography';
 import { FootnoteExtension } from './extensions/FootnoteExtension';
 import { MermaidExtension } from './extensions/MermaidExtension';
 import { ChartExtension } from './extensions/ChartExtension';
+import { PdfExtension } from './extensions/PdfExtension';
 import { MathBlockExtension } from './extensions/MathBlockExtension';
 import { SuperscriptMarkdown as Superscript } from './extensions/SuperSubMarkdown';
 import { SubscriptMarkdown as Subscript } from './extensions/SuperSubMarkdown';
@@ -220,7 +221,8 @@ function handleSlashNavigate(index: number) {
 // Build extensions based on mode
 function buildExtensions(
   forCollaborative: boolean,
-  ydoc?: Y.Doc | null,
+  // Only collaborative builds pass a doc; it carries image and PDF annotations
+  ydoc: Y.Doc | null = null,
   collabProvider?: HocuspocusProvider | null
 ) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -266,6 +268,7 @@ function buildExtensions(
       allowBase64: false,
       // @ts-expect-error -- orgId is added by ImageUploadExtension.addOptions(), not in ImageOptions
       orgId: props.orgId ?? null,
+      ydoc,
     }),
     EmbedExtension,
     Typography,
@@ -274,6 +277,7 @@ function buildExtensions(
     FootnoteExtension,
     MermaidExtension,
     ChartExtension,
+    PdfExtension.configure({ ydoc }),
     MathBlockExtension,
     Markdown.configure({
       html: true,

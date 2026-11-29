@@ -2,6 +2,14 @@ import { api, API_BASE } from './api';
 import type { UploadProgressCallback } from './api';
 import type { FileInfo, StorageInfo, StorageConnectionResult } from '@librediary/shared';
 
+/** A file download that the server refused or could not serve. */
+export class FileDownloadError extends Error {
+  constructor(public readonly status: number) {
+    super(`Failed to download file (HTTP ${status})`);
+    this.name = 'FileDownloadError';
+  }
+}
+
 // ===========================================
 // SERVICE
 // ===========================================
@@ -38,7 +46,7 @@ export const filesService = {
       credentials: 'include',
     });
     if (!response.ok) {
-      throw new Error('Failed to download file');
+      throw new FileDownloadError(response.status);
     }
     return response.blob();
   },

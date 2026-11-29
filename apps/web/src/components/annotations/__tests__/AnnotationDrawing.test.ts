@@ -2,7 +2,18 @@ import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import AnnotationLayer from '../AnnotationLayer.vue';
 import { DEFAULT_TOOL_STATE } from '../types';
-import type { AnnotationToolState } from '../types';
+import type { Annotation, AnnotationToolState } from '../types';
+import { toAbsolute } from '../annotationCoords';
+
+// Powers of two, so pixel -> relative -> pixel round-trips exactly
+const SIZE = { width: 1024, height: 512 };
+
+/** Emitted annotations are page-relative; compare them in layer pixels. */
+function abs(emitted: unknown): Annotation {
+  const ann = emitted as Annotation;
+  expect(ann.v).toBe(2);
+  return toAbsolute(ann, SIZE);
+}
 
 // Mock vue-konva
 vi.mock('vue-konva', () => ({
@@ -51,11 +62,11 @@ function createStageEvent(x: number, y: number) {
 function mountLayer(toolState?: Partial<AnnotationToolState>) {
   return mount(AnnotationLayer, {
     props: {
-      imageWidth: 800,
-      imageHeight: 600,
+      width: SIZE.width,
+      height: SIZE.height,
       annotations: [],
       toolState: { ...DEFAULT_TOOL_STATE, ...toolState },
-      active: true,
+      interactive: true,
     },
     global: { stubs: konvaStubs },
   });
@@ -80,8 +91,8 @@ describe('Annotation Drawing Tools', () => {
 
       const emitted = wrapper.emitted('annotation:create');
       expect(emitted).toBeDefined();
-      expect(emitted![0]![0]).toMatchObject({ type: 'freehand' });
-      expect((emitted![0]![0] as { points: number[] }).points.length).toBeGreaterThan(2);
+      expect(abs(emitted![0]![0])).toMatchObject({ type: 'freehand' });
+      expect((abs(emitted![0]![0]) as { points: number[] }).points.length).toBeGreaterThan(2);
     });
   });
 
@@ -100,7 +111,7 @@ describe('Annotation Drawing Tools', () => {
 
       const emitted = wrapper.emitted('annotation:create');
       expect(emitted).toBeDefined();
-      expect(emitted![0]![0]).toMatchObject({
+      expect(abs(emitted![0]![0])).toMatchObject({
         type: 'rectangle',
         x: 10,
         y: 20,
@@ -125,7 +136,7 @@ describe('Annotation Drawing Tools', () => {
 
       const emitted = wrapper.emitted('annotation:create');
       expect(emitted).toBeDefined();
-      expect(emitted![0]![0]).toMatchObject({
+      expect(abs(emitted![0]![0])).toMatchObject({
         type: 'ellipse',
         radiusX: 50,
         radiusY: 25,
@@ -148,7 +159,7 @@ describe('Annotation Drawing Tools', () => {
 
       const emitted = wrapper.emitted('annotation:create');
       expect(emitted).toBeDefined();
-      expect(emitted![0]![0]).toMatchObject({
+      expect(abs(emitted![0]![0])).toMatchObject({
         type: 'arrow',
         points: [10, 20, 200, 150],
       });
@@ -164,7 +175,7 @@ describe('Annotation Drawing Tools', () => {
 
       const emitted = wrapper.emitted('annotation:create');
       expect(emitted).toBeDefined();
-      expect(emitted![0]![0]).toMatchObject({
+      expect(abs(emitted![0]![0])).toMatchObject({
         type: 'text',
         x: 100,
         y: 200,
@@ -182,7 +193,7 @@ describe('Annotation Drawing Tools', () => {
 
       const emitted = wrapper.emitted('annotation:create');
       expect(emitted).toBeDefined();
-      expect(emitted![0]![0]).toMatchObject({
+      expect(abs(emitted![0]![0])).toMatchObject({
         type: 'pin',
         x: 300,
         y: 400,

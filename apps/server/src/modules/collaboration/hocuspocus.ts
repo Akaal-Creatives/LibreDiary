@@ -4,7 +4,7 @@ import * as collaborationService from './collaboration.service.js';
 import { getSessionByToken } from '../../services/session.service.js';
 import { validateWsToken } from '../../utils/tokens.js';
 import { env } from '../../config/index.js';
-import { yjsDocToText } from '../../utils/yjs-to-text.js';
+import { yjsDocHasContent, yjsDocToText } from '../../utils/yjs-to-text.js';
 import { prisma } from '../../lib/prisma.js';
 import { indexPage } from '../search/meilisearch.service.js';
 import { logger } from '../../lib/logger.js';
@@ -176,16 +176,17 @@ export function createHocuspocusServer(): Hocuspocus {
             yjsState = decryptYjsState(yjsState, parsed.organizationId);
           }
 
-          // Decode yjsState and check whether it carries any real text.
+          // Decode yjsState and check whether it carries any content.
           // If it's empty but the page has htmlContent, skip loading the
           // Yjs state so the frontend's insertInitialContentIfEmpty()
-          // can restore from the HTML backup instead.
+          // can restore from the HTML backup instead. Blocks without text
+          // (images, PDFs) and annotations count as content.
           const tempDoc = new Y.Doc();
           Y.applyUpdate(tempDoc, new Uint8Array(yjsState));
-          const yjsText = yjsDocToText(tempDoc).trim();
+          const hasContent = yjsDocHasContent(tempDoc);
           tempDoc.destroy();
 
-          if (!yjsText) {
+          if (!hasContent) {
             const page = await prisma.page.findFirst({
               where: { id: parsed.pageId, organizationId: parsed.organizationId },
               select: { htmlContent: true },

@@ -336,7 +336,9 @@
     "mathBlock": "Matematik Bloğu",
     "mathBlockDescription": "KaTeX ile oluşturulan LaTeX denklemi ekleyin",
     "chartBlock": "Grafik",
-    "chartBlockDescription": "Bir veritabanı görünümünün satırlarını grafikte gösterin"
+    "chartBlockDescription": "Bir veritabanı görünümünün satırlarını grafikte gösterin",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "Bir PDF göster ve sayfalarına çiz"
   },
   "comments": {
     "title": "Yorumlar",
@@ -880,6 +882,42 @@
       "doughnut": "Halka",
       "burndown": "Burndown"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "Sayfa {page}",
+    "pageRenderFailed": "{page}. sayfa çizilemedi.",
+    "pageNavigation": "Sayfalar",
+    "previousPage": "Önceki sayfa",
+    "nextPage": "Sonraki sayfa",
+    "pageNumber": "Sayfa numarası",
+    "ofPages": "/ {count}",
+    "zoom": "Yakınlaştırma",
+    "zoomOut": "Uzaklaştır",
+    "zoomIn": "Yakınlaştır",
+    "fitWidth": "Genişliğe sığdır",
+    "annotate": "Not ekle",
+    "doneAnnotating": "Bitti",
+    "exportPage": "PNG",
+    "replace": "Değiştir",
+    "upload": "PDF yükle",
+    "uploading": "Yükleniyor…",
+    "orPick": "veya yüklenmiş bir dosya kullan",
+    "chooseFile": "Dosya seçin",
+    "useFile": "Dosyayı kullan",
+    "cancel": "İptal",
+    "listFailed": "Dosya listesi yüklenemedi.",
+    "notPdfFile": "Bu dosya PDF değil.",
+    "uploadFailed": "Yükleme başarısız oldu. Tekrar deneyin.",
+    "notSetUp": "Henüz PDF seçilmedi.",
+    "loading": "PDF yükleniyor…",
+    "noAccess": "Bu PDF'ye erişiminiz yok.",
+    "fileMissing": "Bu PDF silindi.",
+    "notPdf": "Bu dosya PDF olarak açılamıyor.",
+    "loadFailed": "PDF yüklenemedi.",
+    "retry": "Tekrar dene",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "Sayfa dışa aktarılamadı."
   },
   "notionImport": {
     "open": "Notion'dan içe aktar",

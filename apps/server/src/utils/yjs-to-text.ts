@@ -12,6 +12,33 @@ export function yjsDocToText(doc: Y.Doc): string {
   return xmlFragmentToText(fragment).trim();
 }
 
+/** Elements that hold nothing on their own when they have no text. */
+const TEXT_ONLY_ELEMENTS = new Set(['paragraph', 'hardBreak', 'hardbreak']);
+
+function hasNonTextElement(node: Y.XmlFragment | Y.XmlElement): boolean {
+  for (let i = 0; i < node.length; i++) {
+    const child = node.get(i);
+    if (child instanceof Y.XmlElement) {
+      if (!TEXT_ONLY_ELEMENTS.has(child.nodeName)) return true;
+      if (hasNonTextElement(child)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * True when a Yjs document holds anything a user made: text, a block without
+ * text (an image, a PDF, a chart, a divider), or annotations. A page with only
+ * an image and its drawings is not empty.
+ */
+export function yjsDocHasContent(doc: Y.Doc): boolean {
+  return (
+    yjsDocToText(doc) !== '' ||
+    hasNonTextElement(doc.getXmlFragment('default')) ||
+    doc.getMap('annotations').size > 0
+  );
+}
+
 /**
  * Extract plain text from a Yjs document provided as a binary state update.
  */

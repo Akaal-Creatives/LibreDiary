@@ -349,7 +349,9 @@
     "aiTodos": "AI To-Do List",
     "aiTodosDescription": "Generate a task list from a goal with AI",
     "chartBlock": "Chart",
-    "chartBlockDescription": "Chart the rows of a database view"
+    "chartBlockDescription": "Chart the rows of a database view",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "Show a PDF and draw on its pages"
   },
   "comments": {
     "title": "Comments",
@@ -893,6 +895,42 @@
       "doughnut": "Doughnut",
       "burndown": "Burndown"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "Page {page}",
+    "pageRenderFailed": "Page {page} could not be drawn.",
+    "pageNavigation": "Pages",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageNumber": "Page number",
+    "ofPages": "of {count}",
+    "zoom": "Zoom",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "fitWidth": "Fit width",
+    "annotate": "Annotate",
+    "doneAnnotating": "Done",
+    "exportPage": "PNG",
+    "replace": "Replace",
+    "upload": "Upload PDF",
+    "uploading": "Uploading…",
+    "orPick": "or use an uploaded file",
+    "chooseFile": "Choose a file",
+    "useFile": "Use file",
+    "cancel": "Cancel",
+    "listFailed": "The file list did not load.",
+    "notPdfFile": "That file is not a PDF.",
+    "uploadFailed": "The upload failed. Try again.",
+    "notSetUp": "No PDF chosen yet.",
+    "loading": "Loading the PDF…",
+    "noAccess": "You do not have access to this PDF.",
+    "fileMissing": "This PDF was deleted.",
+    "notPdf": "This file cannot be opened as a PDF.",
+    "loadFailed": "The PDF did not load.",
+    "retry": "Retry",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "The page could not be exported."
   },
   "notionImport": {
     "open": "Import from Notion",

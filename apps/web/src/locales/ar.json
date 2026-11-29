@@ -336,7 +336,9 @@
     "mathBlock": "كتلة رياضيات",
     "mathBlockDescription": "إدراج معادلة LaTeX مُعروضة بـ KaTeX",
     "chartBlock": "مخطط",
-    "chartBlockDescription": "اعرض صفوف عرض قاعدة بيانات في مخطط"
+    "chartBlockDescription": "اعرض صفوف عرض قاعدة بيانات في مخطط",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "اعرض ملف PDF وارسم على صفحاته"
   },
   "comments": {
     "title": "التعليقات",
@@ -880,6 +882,42 @@
       "doughnut": "حلقي",
       "burndown": "الإنجاز"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "الصفحة {page}",
+    "pageRenderFailed": "تعذّر رسم الصفحة {page}.",
+    "pageNavigation": "الصفحات",
+    "previousPage": "الصفحة السابقة",
+    "nextPage": "الصفحة التالية",
+    "pageNumber": "رقم الصفحة",
+    "ofPages": "من {count}",
+    "zoom": "التكبير",
+    "zoomOut": "تصغير",
+    "zoomIn": "تكبير",
+    "fitWidth": "ملاءمة العرض",
+    "annotate": "إضافة تعليقات",
+    "doneAnnotating": "تم",
+    "exportPage": "PNG",
+    "replace": "استبدال",
+    "upload": "رفع ملف PDF",
+    "uploading": "جارٍ الرفع…",
+    "orPick": "أو استخدم ملفًا مرفوعًا",
+    "chooseFile": "اختر ملفًا",
+    "useFile": "استخدام الملف",
+    "cancel": "إلغاء",
+    "listFailed": "تعذّر تحميل قائمة الملفات.",
+    "notPdfFile": "هذا الملف ليس PDF.",
+    "uploadFailed": "فشل الرفع. حاول مرة أخرى.",
+    "notSetUp": "لم يتم اختيار ملف PDF بعد.",
+    "loading": "جارٍ تحميل ملف PDF…",
+    "noAccess": "ليس لديك صلاحية الوصول إلى ملف PDF هذا.",
+    "fileMissing": "تم حذف ملف PDF هذا.",
+    "notPdf": "لا يمكن فتح هذا الملف كملف PDF.",
+    "loadFailed": "لم يتم تحميل ملف PDF.",
+    "retry": "إعادة المحاولة",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "تعذّر تصدير الصفحة."
   },
   "notionImport": {
     "open": "استيراد من Notion",

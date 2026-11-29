@@ -1,13 +1,24 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import type Konva from 'konva';
+import { ANNOTATION_COORDS_VERSION } from '@librediary/shared';
 import type { Annotation, AnnotationToolState, FreehandAnnotation } from './types';
+import { toAbsolute, toRelative } from './annotationCoords';
 
+/**
+ * Konva overlay for one surface (an image or a PDF page). `annotations` come in
+ * page-relative coordinates and every emitted annotation is page-relative too;
+ * pixels exist only inside this component, at the displayed `width` x `height`.
+ */
 const props = defineProps<{
-  imageWidth: number;
-  imageHeight: number;
+  /** Displayed width in CSS pixels. */
+  width: number;
+  /** Displayed height in CSS pixels. */
+  height: number;
   annotations: Annotation[];
   toolState: AnnotationToolState;
-  active: boolean;
+  /** When false, annotations show but pointer events pass through to the content. */
+  interactive: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -22,10 +33,41 @@ const currentPoints = ref<number[]>([]);
 const drawStart = ref<{ x: number; y: number } | null>(null);
 const drawCurrent = ref<{ x: number; y: number } | null>(null);
 
+const size = computed(() => ({ width: props.width, height: props.height }));
+const hasSize = computed(() => props.width > 0 && props.height > 0);
+
 const stageConfig = computed(() => ({
-  width: props.imageWidth,
-  height: props.imageHeight,
+  width: props.width,
+  height: props.height,
 }));
+
+/** Annotations in CSS pixels of the current display size, for drawing. */
+const displayAnnotations = computed<Annotation[]>(() => {
+  if (!hasSize.value) return [];
+  const shown: Annotation[] = [];
+  for (const a of props.annotations) {
+    // A legacy (pixel) entry nobody migrated must not break the layer for everyone
+    if (a.v !== ANNOTATION_COORDS_VERSION) {
+      console.warn(`[annotations] skipped ${a.id}: not in relative coordinates`);
+      continue;
+    }
+    shown.push(toAbsolute(a, size.value));
+  }
+  return shown;
+});
+
+function emitCreate(annotation: Annotation) {
+  emit('annotation:create', toRelative(annotation, size.value));
+}
+
+const stageRef = ref<{ getNode: () => Konva.Stage } | null>(null);
+
+/** The Konva stage, for export. Null until mounted. */
+function getStage(): Konva.Stage | null {
+  return stageRef.value?.getNode() ?? null;
+}
+
+defineExpose({ getStage });
 
 const cursorStyle = computed(() => {
   if (props.toolState.activeTool === 'select') return 'default';
@@ -41,56 +83,51 @@ function generateId(): string {
   return `ann-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function handleStageMouseDown(e: {
-  evt: MouseEvent;
-  target: { getStage: () => { getPointerPosition: () => { x: number; y: number } | null } };
-}) {
-  if (
-    !isDrawingTool.value &&
-    props.toolState.activeTool !== 'text' &&
-    props.toolState.activeTool !== 'pin'
-  )
-    return;
-
-  const stage = e.target.getStage();
-  const pos = stage.getPointerPosition();
-  if (!pos) return;
-
-  if (props.toolState.activeTool === 'text') {
-    const annotation: Annotation = {
-      id: generateId(),
+/** A text or pin annotation placed with one click at `pos`. */
+function pointAnnotation(tool: 'text' | 'pin', pos: { x: number; y: number }): Annotation {
+  const base = { id: generateId(), x: pos.x, y: pos.y, opacity: 1, createdBy: '' };
+  const createdAt = new Date().toISOString();
+  if (tool === 'text') {
+    return {
+      ...base,
       type: 'text',
-      x: pos.x,
-      y: pos.y,
       text: 'Text',
       fontSize: props.toolState.fontSize,
       fill: props.toolState.strokeColour,
       stroke: props.toolState.strokeColour,
       strokeWidth: 0,
-      opacity: 1,
-      createdBy: '',
-      createdAt: new Date().toISOString(),
+      createdAt,
     };
-    emit('annotation:create', annotation);
-    return;
   }
+  return {
+    ...base,
+    type: 'pin',
+    comment: '',
+    pinNumber: props.annotations.filter((a) => a.type === 'pin').length + 1,
+    stroke: props.toolState.strokeColour,
+    strokeWidth: props.toolState.strokeWidth,
+    createdAt,
+  };
+}
 
-  if (props.toolState.activeTool === 'pin') {
-    const existingPins = props.annotations.filter((a) => a.type === 'pin');
-    const annotation: Annotation = {
-      id: generateId(),
-      type: 'pin',
-      x: pos.x,
-      y: pos.y,
-      comment: '',
-      pinNumber: existingPins.length + 1,
-      stroke: props.toolState.strokeColour,
-      strokeWidth: props.toolState.strokeWidth,
-      opacity: 1,
-      createdBy: '',
-      createdAt: new Date().toISOString(),
-    };
-    emit('annotation:create', annotation);
+const isPointTool = computed(
+  () => props.toolState.activeTool === 'text' || props.toolState.activeTool === 'pin'
+);
+const canPlace = computed(
+  () => props.interactive && hasSize.value && (isDrawingTool.value || isPointTool.value)
+);
+
+function handleStageMouseDown(e: {
+  evt: MouseEvent;
+  target: { getStage: () => { getPointerPosition: () => { x: number; y: number } | null } };
+}) {
+  if (!canPlace.value) return;
+  const pos = e.target.getStage().getPointerPosition();
+  if (!pos) return;
+
+  const tool = props.toolState.activeTool;
+  if (tool === 'text' || tool === 'pin') {
+    emitCreate(pointAnnotation(tool, pos));
     return;
   }
 
@@ -139,12 +176,12 @@ function handleStageMouseUp() {
       createdBy: '',
       createdAt: new Date().toISOString(),
     };
-    emit('annotation:create', annotation);
+    emitCreate(annotation);
   } else if (props.toolState.activeTool === 'rectangle') {
     const width = end.x - start.x;
     const height = end.y - start.y;
     if (Math.abs(width) > 2 || Math.abs(height) > 2) {
-      emit('annotation:create', {
+      emitCreate({
         id: generateId(),
         type: 'rectangle',
         x: Math.min(start.x, end.x),
@@ -163,7 +200,7 @@ function handleStageMouseUp() {
     const radiusX = Math.abs(end.x - start.x) / 2;
     const radiusY = Math.abs(end.y - start.y) / 2;
     if (radiusX > 1 || radiusY > 1) {
-      emit('annotation:create', {
+      emitCreate({
         id: generateId(),
         type: 'ellipse',
         x: (start.x + end.x) / 2,
@@ -182,7 +219,7 @@ function handleStageMouseUp() {
     const dx = end.x - start.x;
     const dy = end.y - start.y;
     if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
-      emit('annotation:create', {
+      emitCreate({
         id: generateId(),
         type: 'arrow',
         x: 0,
@@ -316,9 +353,10 @@ const previewLineConfig = computed(() => {
 
 <template>
   <div
-    v-if="active"
+    v-if="hasSize"
     class="annotation-layer"
-    :style="{ width: `${imageWidth}px`, height: `${imageHeight}px`, cursor: cursorStyle }"
+    :class="{ 'annotation-layer--idle': !interactive }"
+    :style="{ width: `${width}px`, height: `${height}px`, cursor: cursorStyle }"
   >
     <v-stage
       ref="stageRef"
@@ -333,7 +371,7 @@ const previewLineConfig = computed(() => {
     >
       <v-layer>
         <!-- Existing annotations -->
-        <template v-for="ann in annotations" :key="ann.id">
+        <template v-for="ann in displayAnnotations" :key="ann.id">
           <!-- Freehand -->
           <v-line v-if="ann.type === 'freehand'" :config="freehandConfig(ann)" />
 
@@ -371,5 +409,9 @@ const previewLineConfig = computed(() => {
   z-index: 10;
   pointer-events: auto;
   user-select: none;
+}
+
+.annotation-layer--idle {
+  pointer-events: none;
 }
 </style>

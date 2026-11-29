@@ -336,7 +336,9 @@
     "mathBlock": "数式ブロック",
     "mathBlockDescription": "KaTeX でレンダリングされる LaTeX 数式を挿入",
     "chartBlock": "グラフ",
-    "chartBlockDescription": "データベースビューの行をグラフにする"
+    "chartBlockDescription": "データベースビューの行をグラフにする",
+    "pdfBlock": "PDF",
+    "pdfBlockDescription": "PDF を表示してページに描き込む"
   },
   "comments": {
     "title": "コメント",
@@ -880,6 +882,42 @@
       "doughnut": "ドーナツ",
       "burndown": "バーンダウン"
     }
+  },
+  "pdfBlock": {
+    "label": "PDF",
+    "pageLabel": "{page} ページ",
+    "pageRenderFailed": "{page} ページを描画できませんでした。",
+    "pageNavigation": "ページ",
+    "previousPage": "前のページ",
+    "nextPage": "次のページ",
+    "pageNumber": "ページ番号",
+    "ofPages": "/ {count}",
+    "zoom": "ズーム",
+    "zoomOut": "縮小",
+    "zoomIn": "拡大",
+    "fitWidth": "幅に合わせる",
+    "annotate": "注釈",
+    "doneAnnotating": "完了",
+    "exportPage": "PNG",
+    "replace": "差し替え",
+    "upload": "PDF をアップロード",
+    "uploading": "アップロード中…",
+    "orPick": "またはアップロード済みのファイルを使う",
+    "chooseFile": "ファイルを選択",
+    "useFile": "このファイルを使う",
+    "cancel": "キャンセル",
+    "listFailed": "ファイル一覧を読み込めませんでした。",
+    "notPdfFile": "このファイルは PDF ではありません。",
+    "uploadFailed": "アップロードに失敗しました。もう一度お試しください。",
+    "notSetUp": "PDF がまだ選ばれていません。",
+    "loading": "PDF を読み込み中…",
+    "noAccess": "この PDF へのアクセス権がありません。",
+    "fileMissing": "この PDF は削除されました。",
+    "notPdf": "このファイルは PDF として開けません。",
+    "loadFailed": "PDF を読み込めませんでした。",
+    "retry": "再試行",
+    "ariaLabel": "PDF {name}",
+    "exportFailed": "ページを書き出せませんでした。"
   },
   "notionImport": {
     "open": "Notion からインポート",

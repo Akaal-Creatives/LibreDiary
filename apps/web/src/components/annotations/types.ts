@@ -1,67 +1,22 @@
 /**
- * Annotation data model for image annotations.
- * Each annotation is stored as a Y.Map entry keyed by its ID.
+ * Annotation data model for image and PDF page annotations. The stored shape
+ * (and its schema) lives in @librediary/shared; see useAnnotationSync for storage.
  */
+
+import type { Annotation } from '@librediary/shared';
 
 export type AnnotationTool =
   'select' | 'freehand' | 'rectangle' | 'ellipse' | 'arrow' | 'text' | 'pin';
 
-export interface BaseAnnotation {
-  id: string;
-  type: AnnotationTool;
-  x: number;
-  y: number;
-  stroke: string;
-  strokeWidth: number;
-  opacity: number;
-  createdBy: string;
-  createdAt: string;
-}
+export type { Annotation };
 
-export interface FreehandAnnotation extends BaseAnnotation {
-  type: 'freehand';
-  points: number[];
-}
+export type FreehandAnnotation = Extract<Annotation, { type: 'freehand' }>;
 
-export interface RectangleAnnotation extends BaseAnnotation {
-  type: 'rectangle';
+/** Width and height in CSS pixels of the surface an annotation layer covers. */
+export interface AnnotationSurfaceSize {
   width: number;
   height: number;
-  fill: string;
 }
-
-export interface EllipseAnnotation extends BaseAnnotation {
-  type: 'ellipse';
-  radiusX: number;
-  radiusY: number;
-  fill: string;
-}
-
-export interface ArrowAnnotation extends BaseAnnotation {
-  type: 'arrow';
-  points: number[]; // [x1, y1, x2, y2]
-}
-
-export interface TextAnnotation extends BaseAnnotation {
-  type: 'text';
-  text: string;
-  fontSize: number;
-  fill: string;
-}
-
-export interface PinAnnotation extends BaseAnnotation {
-  type: 'pin';
-  comment: string;
-  pinNumber: number;
-}
-
-export type Annotation =
-  | FreehandAnnotation
-  | RectangleAnnotation
-  | EllipseAnnotation
-  | ArrowAnnotation
-  | TextAnnotation
-  | PinAnnotation;
 
 export interface AnnotationToolState {
   activeTool: AnnotationTool;

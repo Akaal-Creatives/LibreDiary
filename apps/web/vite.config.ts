@@ -68,6 +68,10 @@ export default defineConfig({
       },
     }),
   ],
+  // Module workers: the PDF.js worker is an ES module and is emitted as a .js file
+  worker: {
+    format: 'es',
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
