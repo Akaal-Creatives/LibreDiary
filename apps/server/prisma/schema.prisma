@@ -543,6 +543,7 @@ enum ViewType {
   KANBAN
   CALENDAR
   GALLERY
+  GANTT
 }
 
 model Database {

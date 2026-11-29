@@ -481,6 +481,7 @@ export const useDatabasesStore = defineStore('databases', () => {
     fetchDatabases,
     fetchDatabase,
     fetchRelatedDatabase,
+    reloadRows,
     createDatabaseFromTemplate,
     createDatabase,
     updateDatabase,

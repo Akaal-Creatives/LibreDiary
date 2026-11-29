@@ -201,5 +201,10 @@
     "exportImage": "Export annotated image",
     "pinCommentPlaceholder": "Add a comment...",
     "noAnnotations": "No annotations yet"
+  },
+  "databases": {
+    "gantt": {
+      "colourBy": "Color by"
+    }
   }
 }

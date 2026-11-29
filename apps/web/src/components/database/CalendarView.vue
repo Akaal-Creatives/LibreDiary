@@ -277,7 +277,7 @@ function onEventDragEnd() {
         </svg>
         <span class="date-property-label">Date property</span>
         <select
-          class="date-property-select"
+          class="date-property-select db-control"
           @change="setDateProperty(($event.target as HTMLSelectElement).value)"
         >
           <option value="" disabled selected>Select a date property</option>
@@ -292,7 +292,7 @@ function onEventDragEnd() {
     <div v-else class="calendar-date-property-bar">
       <span class="date-property-label">Date property</span>
       <select
-        class="date-property-select"
+        class="date-property-select db-control"
         :value="datePropertyId"
         @change="setDateProperty(($event.target as HTMLSelectElement).value)"
       >
@@ -483,23 +483,6 @@ function onEventDragEnd() {
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--color-text-tertiary);
-}
-
-.date-property-select {
-  padding: var(--space-1) var(--space-2);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  color: var(--color-text-primary);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  outline: none;
-  cursor: pointer;
-  transition: border-color var(--transition-fast);
-}
-
-.date-property-select:focus {
-  border-color: var(--color-accent);
 }
 
 /* Calendar content */

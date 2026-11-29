@@ -91,7 +91,7 @@ async function setCardSize(size: string) {
         </svg>
         <span class="cover-property-label">Cover image</span>
         <select
-          class="cover-property-select"
+          class="cover-property-select db-control"
           @change="setCoverProperty(($event.target as HTMLSelectElement).value)"
         >
           <option value="" disabled selected>Select a URL property</option>
@@ -107,7 +107,7 @@ async function setCardSize(size: string) {
     <div v-else class="gallery-cover-bar">
       <span class="cover-property-label">Cover</span>
       <select
-        class="cover-property-select"
+        class="cover-property-select db-control"
         :value="coverPropertyId"
         @change="setCoverProperty(($event.target as HTMLSelectElement).value)"
       >
@@ -119,7 +119,7 @@ async function setCardSize(size: string) {
       <span class="bar-separator"></span>
       <span class="cover-property-label">Size</span>
       <select
-        class="card-size-select"
+        class="card-size-select db-control"
         :value="cardSize"
         @change="setCardSize(($event.target as HTMLSelectElement).value)"
       >
@@ -219,25 +219,6 @@ async function setCardSize(size: string) {
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--color-text-tertiary);
-}
-
-.cover-property-select,
-.card-size-select {
-  padding: var(--space-1) var(--space-2);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  color: var(--color-text-primary);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  outline: none;
-  cursor: pointer;
-  transition: border-color var(--transition-fast);
-}
-
-.cover-property-select:focus,
-.card-size-select:focus {
-  border-color: var(--color-accent);
 }
 
 .bar-separator {

@@ -630,3 +630,23 @@ a:hover {
 .btn-quiet--primary:hover:not(:disabled) {
   background: var(--color-accent-hover);
 }
+
+/* ==========================================================================
+   Database control: selects and text inputs in view settings and property panels
+   ========================================================================== */
+
+.db-control {
+  padding: var(--space-1) var(--space-2);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.db-control:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}

@@ -190,7 +190,7 @@ const propertyTypes: Array<{ value: PropertyType; label: string }> = [
           <input v-model="option.colour" type="color" class="option-colour" @change="saveOptions" />
           <input
             v-model="option.label"
-            class="option-label-input"
+            class="option-label-input db-control"
             type="text"
             placeholder="Option name..."
             @blur="saveOptions"
@@ -369,14 +369,7 @@ const propertyTypes: Array<{ value: PropertyType; label: string }> = [
 
 .option-label-input {
   flex: 1;
-  padding: var(--space-1) var(--space-2);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  color: var(--color-text-primary);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  outline: none;
+  cursor: text;
 }
 
 .option-label-input:focus {

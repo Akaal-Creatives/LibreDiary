@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GanttViewIcon from './gantt/GanttViewIcon.vue';
 import { ref, nextTick, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useDatabasesStore } from '@/stores';
@@ -75,7 +76,9 @@ async function addView(type: ViewType) {
         ? t('databases.kanbanView')
         : type === 'CALENDAR'
           ? t('databases.calendarView')
-          : t('databases.galleryView');
+          : type === 'GANTT'
+            ? t('databases.ganttView')
+            : t('databases.galleryView');
   const view = await databasesStore.createView({ name, type });
   databasesStore.setActiveView(view.id);
 }
@@ -210,6 +213,8 @@ async function deleteView(viewId: string) {
                 stroke-linecap="round"
               />
             </svg>
+            <!-- Gantt icon -->
+            <GanttViewIcon v-else-if="view.type === 'GANTT'" />
             <!-- Gallery icon -->
             <svg v-else width="14" height="14" viewBox="0 0 14 14" fill="none">
               <rect
@@ -394,6 +399,10 @@ async function deleteView(viewId: string) {
                 />
               </svg>
               {{ $t('databases.gallery') }}
+            </button>
+            <button class="new-view-option" @click="addView('GANTT')">
+              <GanttViewIcon />
+              {{ $t('databases.gantt.name') }}
             </button>
           </div>
         </Teleport>
