@@ -10,6 +10,7 @@ import PageBreadcrumbs from '@/components/PageBreadcrumbs.vue';
 import EmojiPicker from '@/components/EmojiPicker.vue';
 import PageCoverImage from '@/components/PageCoverImage.vue';
 import EditorSkeleton from '@/components/skeletons/EditorSkeleton.vue';
+import { seedYDocFromHtml } from '@/utils/seedYDoc';
 
 // Lazy-load heavy modals — loaded on-demand when opened
 const ShareModal = defineAsyncComponent(() => import('@/components/ShareModal.vue'));
@@ -58,6 +59,8 @@ const initialContentInserted = ref(false);
 // Store the original htmlContent from the API for initial content insertion
 // This is separate from pageContent which tracks live editor content
 const originalHtmlContent = ref('');
+// The pageId whose htmlContent is in originalHtmlContent (null until fetched)
+const htmlLoadedForPageId = ref<string | null>(null);
 
 // Debounce timers for saving
 let titleSaveTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -94,35 +97,6 @@ const userColor = computed(() => {
   return `#${f(0)}${f(8)}${f(4)}`;
 });
 
-/**
- * Insert initial content into an empty editor after sync.
- * This is needed because when yjsState is null, the Yjs document starts empty,
- * but we have htmlContent saved in the database that should be displayed.
- */
-function insertInitialContentIfEmpty() {
-  if (initialContentInserted.value) return;
-
-  // Get the editor instance from the ref
-  const editorInstance = editorRef.value?.editor;
-  if (!editorInstance) return;
-
-  // Check if editor content is empty
-  const currentContent = editorInstance.getHTML();
-  const isEmpty =
-    !currentContent ||
-    currentContent === '<p></p>' ||
-    currentContent === '<p><br></p>' ||
-    currentContent.trim() === '';
-
-  // If editor is empty and we have original htmlContent, insert it
-  // We use originalHtmlContent (not pageContent) because pageContent gets overwritten
-  // by the editor's onUpdate callback when it initializes with an empty Yjs document
-  if (isEmpty && originalHtmlContent.value && originalHtmlContent.value.trim()) {
-    editorInstance.commands.setContent(originalHtmlContent.value, { emitUpdate: false });
-    initialContentInserted.value = true;
-  }
-}
-
 // Setup collaboration - pass reactive getters so connection updates when auth/pageId change
 const {
   isConnected,
@@ -140,15 +114,37 @@ const {
     if (loading.value) {
       loading.value = false;
     }
-    // Try to insert initial content after sync completes
-    // Use a small delay to ensure the editor has processed the sync
-    setTimeout(insertInitialContentIfEmpty, 150);
   },
   onAuthenticationFailed: (reason) => {
     error.value = `Collaboration failed: ${reason}`;
     loading.value = false;
   },
 });
+
+/**
+ * Seed the collaborative doc from htmlContent when the server has no Yjs
+ * content for the page (yjsState is NULL or has no text). See GitHub #315.
+ *
+ * Sync, the page fetch and the editor can be ready in any order, so this runs
+ * when the last of them is ready, and only once per page load. The seed uses
+ * a fixed Yjs clientID per HTML, so two clients that seed at once do not
+ * duplicate the content. The seeding client sends the update to the server,
+ * which stores it as yjsState.
+ */
+watch(
+  () => [isSynced.value, ydoc.value, editorRef.value?.editor, htmlLoadedForPageId.value] as const,
+  ([synced, doc, editorInstance, loadedFor]) => {
+    if (initialContentInserted.value) return;
+    if (!synced || !doc || !editorInstance || loadedFor !== props.pageId) return;
+    initialContentInserted.value = true;
+
+    const html = originalHtmlContent.value;
+    // A locked encrypted workspace returns ciphertext, not HTML: never seed it
+    if (authStore.currentOrganization?.isEncrypted && !html.trimStart().startsWith('<')) return;
+
+    seedYDocFromHtml(doc, editorInstance.schema, html);
+  }
+);
 
 /**
  * Check if the page is empty (untitled and no content)
@@ -250,14 +246,19 @@ async function loadPage() {
   error.value = null;
   hasBeenModified.value = false;
   initialContentInserted.value = false; // Reset for new page
-  pagesStore.setCurrentPage(props.pageId);
+  htmlLoadedForPageId.value = null;
+  const pageId = props.pageId;
+  pagesStore.setCurrentPage(pageId);
 
   try {
-    const page = await pagesStore.fetchPage(props.pageId);
+    const page = await pagesStore.fetchPage(pageId);
+    // The user moved to another page while this fetch ran: drop the result
+    if (props.pageId !== pageId) return;
     pageTitle.value = page.title;
     pageContent.value = page.htmlContent || '';
     // Store original htmlContent separately - this won't be overwritten by editor updates
     originalHtmlContent.value = page.htmlContent || '';
+    htmlLoadedForPageId.value = pageId;
 
     // Mark as modified if it already has content (existing page)
     if (page.htmlContent && page.htmlContent.trim() && page.htmlContent !== '<p></p>') {
