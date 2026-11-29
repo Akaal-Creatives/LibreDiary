@@ -880,5 +880,26 @@
       "doughnut": "环形",
       "burndown": "燃尽"
     }
+  },
+  "notionImport": {
+    "open": "从 Notion 导入",
+    "title": "从 Notion 导入",
+    "hint": "在 Notion 中将页面导出为 Markdown 和 CSV 或 HTML，然后选择 zip 文件。每个顶级页面都会成为一个模板。",
+    "choose": "选择 zip 文件",
+    "uploading": "正在上传：{percent}%",
+    "importing": "正在创建模板…",
+    "done": "已添加模板：{count}",
+    "contents": "图片：{images}，表格：{tables}",
+    "skipped": "已略过：{count}（子页面和编辑器无法显示的内容）",
+    "errorNotZip": "该文件不是 zip。请从 Notion 重新导出并选择 .zip 文件。",
+    "errorUnsafe": "zip 中有指向压缩包外部的路径，已拒绝。",
+    "errorTooLarge": "zip 太大。上限为 25 MB，解压后不超过 100 MB。",
+    "errorTooMany": "导出包含的文件太多。请一次导出更少的页面。",
+    "errorNoPages": "zip 中没有找到 Markdown 或 HTML 页面。",
+    "errorEncrypted": "端到端加密的工作区不能使用 Notion 导入。",
+    "errorInProgress": "此导入仍在进行中。请稍候再试。",
+    "errorImage": "zip 中的某个图片太大，或文件类型不被允许。",
+    "errorNetwork": "上传已中断。请检查网络连接后重试。",
+    "errorGeneric": "导入失败。请重试。"
   }
 }

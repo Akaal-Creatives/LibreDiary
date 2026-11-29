@@ -3,6 +3,7 @@ import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useTemplatesStore } from '@/stores/templates';
 import { useToast } from '@/composables/useToast';
+import CloseButton from '@/components/ui/CloseButton.vue';
 
 const props = defineProps<{
   open: boolean;
@@ -75,16 +76,7 @@ async function handleSubmit() {
       <div class="modal" role="dialog" aria-labelledby="save-template-title">
         <div class="modal-header">
           <h2 id="save-template-title" class="modal-title">{{ $t('templates.saveAsTemplate') }}</h2>
-          <button class="close-btn" aria-label="Close" @click="$emit('close')">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-              <path
-                d="M15 5L5 15M5 5L15 15"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-              />
-            </svg>
-          </button>
+          <CloseButton class="close-btn" @click="$emit('close')" />
         </div>
 
         <form class="modal-body" @submit.prevent="handleSubmit">

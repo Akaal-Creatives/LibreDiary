@@ -19,6 +19,7 @@
   "dependencies": {
     "@hocuspocus/provider": "^4.9.0",
     "@librediary/shared": "workspace:*",
+    "@tiptap/core": "^3.35.1",
     "@tiptap/extension-bubble-menu": "^3.35.1",
     "@tiptap/extension-code-block-lowlight": "^3.35.1",
     "@tiptap/extension-collaboration": "^3.35.1",

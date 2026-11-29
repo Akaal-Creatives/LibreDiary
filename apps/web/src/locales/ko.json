@@ -880,5 +880,26 @@
       "doughnut": "도넛",
       "burndown": "번다운"
     }
+  },
+  "notionImport": {
+    "open": "Notion에서 가져오기",
+    "title": "Notion에서 가져오기",
+    "hint": "Notion에서 페이지를 Markdown & CSV 또는 HTML로 내보낸 다음 zip 파일을 선택하세요. 최상위 페이지마다 템플릿이 하나씩 만들어집니다.",
+    "choose": "zip 파일 선택",
+    "uploading": "업로드 중: {percent}%",
+    "importing": "템플릿 만드는 중…",
+    "done": "추가된 템플릿: {count}",
+    "contents": "이미지: {images}, 표: {tables}",
+    "skipped": "제외됨: {count} (하위 페이지와 편집기가 표시할 수 없는 내용)",
+    "errorNotZip": "이 파일은 zip이 아닙니다. Notion에서 다시 내보내고 .zip 파일을 선택하세요.",
+    "errorUnsafe": "zip에 압축 파일 바깥을 가리키는 경로가 있어 거부했습니다.",
+    "errorTooLarge": "zip이 너무 큽니다. 한도는 25MB이며, 압축을 풀면 최대 100MB입니다.",
+    "errorTooMany": "내보낸 파일이 너무 많습니다. 한 번에 더 적은 페이지를 내보내세요.",
+    "errorNoPages": "zip에서 Markdown 또는 HTML 페이지를 찾지 못했습니다.",
+    "errorEncrypted": "종단 간 암호화된 워크스페이스에서는 Notion 가져오기를 사용할 수 없습니다.",
+    "errorInProgress": "이 가져오기는 아직 진행 중입니다. 잠시 후 다시 시도하세요.",
+    "errorImage": "zip 안의 이미지가 너무 크거나 허용되지 않는 파일 형식입니다.",
+    "errorNetwork": "업로드가 중단되었습니다. 연결을 확인한 뒤 다시 시도하세요.",
+    "errorGeneric": "가져오기에 실패했습니다. 다시 시도하세요."
   }
 }

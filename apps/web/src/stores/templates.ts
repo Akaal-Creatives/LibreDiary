@@ -7,7 +7,9 @@ import type {
   CreateTemplateFromPageInput,
   UpdateTemplateInput,
   UseTemplateInput,
+  NotionImportResult,
 } from '@/services/templates.service';
+import type { UploadProgressCallback } from '@/services/api';
 import { useAuthStore } from './auth';
 
 export const useTemplatesStore = defineStore('templates', () => {
@@ -121,6 +123,17 @@ export const useTemplatesStore = defineStore('templates', () => {
     return data.page;
   }
 
+  async function importFromNotion(
+    file: File,
+    idempotencyKey: string,
+    onProgress?: UploadProgressCallback
+  ): Promise<NotionImportResult> {
+    const orgId = getOrgId();
+    const result = await templatesService.importNotion(orgId, file, idempotencyKey, onProgress);
+    await fetchTemplates();
+    return result;
+  }
+
   function reset() {
     templates.value = [];
     loading.value = false;
@@ -146,6 +159,7 @@ export const useTemplatesStore = defineStore('templates', () => {
     updateTemplate,
     deleteTemplate,
     createPageFromTemplate,
+    importFromNotion,
     reset,
   };
 });

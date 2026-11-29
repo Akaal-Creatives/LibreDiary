@@ -880,5 +880,26 @@
       "doughnut": "Ring",
       "burndown": "Burndown"
     }
+  },
+  "notionImport": {
+    "open": "Importera från Notion",
+    "title": "Importera från Notion",
+    "hint": "Exportera sidan i Notion som Markdown & CSV eller som HTML och välj sedan zip-filen. Varje sida på översta nivån blir en mall.",
+    "choose": "Välj zip-fil",
+    "uploading": "Laddar upp: {percent} %",
+    "importing": "Skapar mallar…",
+    "done": "Tillagda mallar: {count}.",
+    "contents": "Bilder: {images}. Tabeller: {tables}.",
+    "skipped": "Utelämnat: {count} (undersidor och innehåll som redigeraren inte kan visa).",
+    "errorNotZip": "Filen är inte en zip-fil. Exportera från Notion igen och välj .zip-filen.",
+    "errorUnsafe": "Zip-filen innehåller en sökväg som pekar utanför arkivet och avvisades.",
+    "errorTooLarge": "Zip-filen är för stor. Gränsen är 25 MB och högst 100 MB uppackad.",
+    "errorTooMany": "Exporten innehåller för många filer. Exportera färre sidor åt gången.",
+    "errorNoPages": "Ingen Markdown- eller HTML-sida hittades i zip-filen.",
+    "errorEncrypted": "Notion-import är inte tillgänglig i en end-to-end-krypterad arbetsyta.",
+    "errorInProgress": "Importen pågår fortfarande. Vänta en stund och försök igen.",
+    "errorImage": "En bild i zip-filen är för stor eller har en filtyp som inte är tillåten.",
+    "errorNetwork": "Uppladdningen avbröts. Kontrollera anslutningen och försök igen.",
+    "errorGeneric": "Importen misslyckades. Försök igen."
   }
 }

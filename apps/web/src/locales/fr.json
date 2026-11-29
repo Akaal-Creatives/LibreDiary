@@ -880,5 +880,26 @@
       "doughnut": "Anneau",
       "burndown": "Avancement"
     }
+  },
+  "notionImport": {
+    "open": "Importer depuis Notion",
+    "title": "Importer depuis Notion",
+    "hint": "Dans Notion, exportez la page en Markdown et CSV ou en HTML, puis choisissez le fichier zip. Chaque page de premier niveau devient un modèle.",
+    "choose": "Choisir le fichier zip",
+    "uploading": "Envoi : {percent} %",
+    "importing": "Création des modèles…",
+    "done": "Modèles ajoutés : {count}.",
+    "contents": "Images : {images}. Tableaux : {tables}.",
+    "skipped": "Ignoré : {count} (sous-pages et contenu que l’éditeur ne peut pas afficher).",
+    "errorNotZip": "Ce fichier n’est pas un zip. Exportez à nouveau depuis Notion et choisissez le fichier .zip.",
+    "errorUnsafe": "Le zip contient un chemin qui sort de l’archive : il a été refusé.",
+    "errorTooLarge": "Le zip est trop volumineux. La limite est de 25 Mo, et 100 Mo une fois décompressé.",
+    "errorTooMany": "L’export contient trop de fichiers. Exportez moins de pages à la fois.",
+    "errorNoPages": "Aucune page Markdown ou HTML trouvée dans le zip.",
+    "errorEncrypted": "L’import Notion n’est pas disponible dans un espace de travail chiffré de bout en bout.",
+    "errorInProgress": "Cet import est toujours en cours. Patientez un instant, puis réessayez.",
+    "errorImage": "Une image du zip est trop volumineuse ou a un type de fichier non autorisé.",
+    "errorNetwork": "L’envoi s’est interrompu. Vérifiez votre connexion, puis réessayez.",
+    "errorGeneric": "L’import a échoué. Réessayez."
   }
 }

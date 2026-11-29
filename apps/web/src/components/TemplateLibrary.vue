@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, watch, defineAsyncComponent } from 'vue';
 import { useTemplatesStore } from '@/stores/templates';
+import { useAuthStore } from '@/stores/auth';
+import CloseButton from '@/components/ui/CloseButton.vue';
 import type { Template } from '@librediary/shared';
 
 const emit = defineEmits<{
@@ -9,6 +11,13 @@ const emit = defineEmits<{
 }>();
 
 const templatesStore = useTemplatesStore();
+const authStore = useAuthStore();
+
+// Loaded only when someone opens it.
+const NotionImportPanel = defineAsyncComponent(() => import('./NotionImportPanel.vue'));
+const showImport = ref(false);
+// The import sends page content to the server, so an end-to-end encrypted workspace cannot use it.
+const canImport = computed(() => !authStore.currentOrganization?.isEncrypted);
 
 const allCategories = ['All', 'Meeting', 'Project', 'Personal', 'Team', 'Other'];
 const activeCategory = ref('All');
@@ -51,17 +60,19 @@ function getCategoryIcon(category: string | null): string {
     <!-- Header -->
     <div class="library-header">
       <h2 class="library-title">{{ $t('templates.library') }}</h2>
-      <button class="close-btn" aria-label="Close" @click="$emit('close')">
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <path
-            d="M15 5L5 15M5 5L15 15"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-          />
-        </svg>
+      <button
+        v-if="canImport && !showImport"
+        type="button"
+        class="btn-quiet import-btn"
+        data-testid="notion-import-open"
+        @click="showImport = true"
+      >
+        {{ $t('notionImport.open') }}
       </button>
+      <CloseButton class="close-btn" @click="$emit('close')" />
     </div>
+
+    <NotionImportPanel v-if="showImport && canImport" @close="showImport = false" />
 
     <!-- Search -->
     <div class="library-search">
@@ -167,10 +178,15 @@ function getCategoryIcon(category: string | null): string {
 }
 
 .library-title {
+  flex: 1;
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--color-text-primary);
+}
+
+.import-btn {
+  margin-right: var(--space-2);
 }
 
 .close-btn {

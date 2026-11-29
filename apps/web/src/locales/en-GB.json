@@ -893,5 +893,26 @@
       "doughnut": "Doughnut",
       "burndown": "Burndown"
     }
+  },
+  "notionImport": {
+    "open": "Import from Notion",
+    "title": "Import from Notion",
+    "hint": "In Notion, export the page as Markdown & CSV or as HTML, then choose the zip file. Each top-level page becomes a template.",
+    "choose": "Choose zip file",
+    "uploading": "Uploading: {percent}%",
+    "importing": "Creating templates…",
+    "done": "Templates added: {count}.",
+    "contents": "Images: {images}. Tables: {tables}.",
+    "skipped": "Left out: {count} (sub-pages, and content the editor cannot show).",
+    "errorNotZip": "That file is not a zip. Export from Notion again and choose the .zip file.",
+    "errorUnsafe": "The zip has a file path that points outside the archive, so it was refused.",
+    "errorTooLarge": "The zip is too large. The limit is 25 MB, and it may unpack to no more than 100 MB.",
+    "errorTooMany": "The export has too many files. Export fewer pages at a time.",
+    "errorNoPages": "No Markdown or HTML page was found in the zip.",
+    "errorEncrypted": "Notion import is not available in an end-to-end encrypted workspace.",
+    "errorInProgress": "This import is still running. Wait a moment, then try again.",
+    "errorImage": "An image in the zip is too large or has a file type that is not allowed.",
+    "errorNetwork": "The upload stopped. Check your connection, then try again.",
+    "errorGeneric": "The import failed. Try again."
   }
 }

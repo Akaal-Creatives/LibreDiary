@@ -880,5 +880,26 @@
       "doughnut": "Pierścieniowy",
       "burndown": "Spalania"
     }
+  },
+  "notionImport": {
+    "open": "Importuj z Notion",
+    "title": "Importuj z Notion",
+    "hint": "W Notion wyeksportuj stronę jako Markdown i CSV lub jako HTML, a następnie wybierz plik zip. Każda strona najwyższego poziomu stanie się szablonem.",
+    "choose": "Wybierz plik zip",
+    "uploading": "Przesyłanie: {percent}%",
+    "importing": "Tworzenie szablonów…",
+    "done": "Dodane szablony: {count}.",
+    "contents": "Obrazy: {images}. Tabele: {tables}.",
+    "skipped": "Pominięto: {count} (podstrony i treści, których edytor nie może wyświetlić).",
+    "errorNotZip": "Ten plik nie jest plikiem zip. Wyeksportuj ponownie z Notion i wybierz plik .zip.",
+    "errorUnsafe": "Plik zip zawiera ścieżkę wskazującą poza archiwum, więc został odrzucony.",
+    "errorTooLarge": "Plik zip jest za duży. Limit to 25 MB, a po rozpakowaniu najwyżej 100 MB.",
+    "errorTooMany": "Eksport zawiera zbyt wiele plików. Eksportuj mniej stron naraz.",
+    "errorNoPages": "W pliku zip nie znaleziono strony Markdown ani HTML.",
+    "errorEncrypted": "Import z Notion nie jest dostępny w obszarze roboczym z szyfrowaniem end-to-end.",
+    "errorInProgress": "Ten import wciąż trwa. Poczekaj chwilę i spróbuj ponownie.",
+    "errorImage": "Obraz w pliku zip jest za duży lub ma niedozwolony typ pliku.",
+    "errorNetwork": "Przesyłanie zostało przerwane. Sprawdź połączenie i spróbuj ponownie.",
+    "errorGeneric": "Import nie powiódł się. Spróbuj ponownie."
   }
 }

@@ -230,6 +230,33 @@ Browse the template library and click "Use Template" to create a new page from a
 
 Create a template from scratch or convert an existing page to a template. Templates can be categorised for easy discovery.
 
+### Importing from Notion
+
+You can import a Notion export as templates. Each top-level page in the export becomes one template in the "Other" category.
+
+1. In Notion, export the page as "Markdown & CSV" or as "HTML".
+2. In LibreDiary, open the template library.
+3. Click "Import from Notion".
+4. Choose the zip file.
+
+The import keeps headings, text styles, lists, to-do lists, quotes, code blocks, tables, web links and images. A Notion database (CSV file) linked from a page becomes a table.
+
+The import does not keep these items:
+
+- Sub-pages. Their link text stays, but the link goes.
+- Database properties, views and relations. A database becomes a plain table.
+- Raw HTML and content that the editor cannot show.
+
+After the import, a summary shows the number of templates, images and tables, and the number of items that the import did not keep.
+
+Limits:
+
+- The zip file can be 25 MB at most. Its unpacked content can be 100 MB at most.
+- An export can have 25 top-level pages and 200 images at most.
+- The import does not use a page that is larger than 5 MB.
+- The import refuses a zip with a file path that points outside the archive.
+- The import is not available in an end-to-end encrypted workspace, because it sends page content to the server.
+
 ---
 
 ## File Attachments

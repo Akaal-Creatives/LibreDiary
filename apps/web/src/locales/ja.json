@@ -880,5 +880,26 @@
       "doughnut": "ドーナツ",
       "burndown": "バーンダウン"
     }
+  },
+  "notionImport": {
+    "open": "Notion からインポート",
+    "title": "Notion からインポート",
+    "hint": "Notion でページを Markdown & CSV または HTML としてエクスポートし、zip ファイルを選んでください。最上位の各ページがテンプレートになります。",
+    "choose": "zip ファイルを選択",
+    "uploading": "アップロード中: {percent}%",
+    "importing": "テンプレートを作成中…",
+    "done": "追加したテンプレート: {count}",
+    "contents": "画像: {images}、表: {tables}",
+    "skipped": "除外: {count}（サブページとエディターで表示できない内容）",
+    "errorNotZip": "このファイルは zip ではありません。Notion から再度エクスポートし、.zip ファイルを選んでください。",
+    "errorUnsafe": "zip にアーカイブ外を指すパスが含まれているため、拒否しました。",
+    "errorTooLarge": "zip が大きすぎます。上限は 25 MB、展開後は 100 MB までです。",
+    "errorTooMany": "エクスポートのファイルが多すぎます。一度にエクスポートするページを減らしてください。",
+    "errorNoPages": "zip に Markdown または HTML のページが見つかりません。",
+    "errorEncrypted": "エンドツーエンド暗号化されたワークスペースでは Notion インポートを使えません。",
+    "errorInProgress": "このインポートはまだ実行中です。少し待ってから再試行してください。",
+    "errorImage": "zip 内の画像が大きすぎるか、許可されていないファイル形式です。",
+    "errorNetwork": "アップロードが止まりました。接続を確認して再試行してください。",
+    "errorGeneric": "インポートに失敗しました。再試行してください。"
   }
 }

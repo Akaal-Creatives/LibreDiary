@@ -880,5 +880,26 @@
       "doughnut": "Rosca",
       "burndown": "Burndown"
     }
+  },
+  "notionImport": {
+    "open": "Importar do Notion",
+    "title": "Importar do Notion",
+    "hint": "No Notion, exporte a página como Markdown e CSV ou como HTML e escolha o arquivo zip. Cada página de nível superior vira um modelo.",
+    "choose": "Escolher arquivo zip",
+    "uploading": "Enviando: {percent}%",
+    "importing": "Criando modelos…",
+    "done": "Modelos adicionados: {count}.",
+    "contents": "Imagens: {images}. Tabelas: {tables}.",
+    "skipped": "Ignorado: {count} (subpáginas e conteúdo que o editor não consegue mostrar).",
+    "errorNotZip": "Esse arquivo não é um zip. Exporte do Notion novamente e escolha o arquivo .zip.",
+    "errorUnsafe": "O zip tem um caminho que aponta para fora do arquivo, por isso foi recusado.",
+    "errorTooLarge": "O zip é grande demais. O limite é 25 MB e, descompactado, no máximo 100 MB.",
+    "errorTooMany": "A exportação tem arquivos demais. Exporte menos páginas de cada vez.",
+    "errorNoPages": "Nenhuma página Markdown ou HTML foi encontrada no zip.",
+    "errorEncrypted": "A importação do Notion não está disponível em um espaço de trabalho com criptografia de ponta a ponta.",
+    "errorInProgress": "Esta importação ainda está em andamento. Aguarde um pouco e tente de novo.",
+    "errorImage": "Uma imagem no zip é grande demais ou tem um tipo de arquivo não permitido.",
+    "errorNetwork": "O envio parou. Verifique sua conexão e tente de novo.",
+    "errorGeneric": "A importação falhou. Tente de novo."
   }
 }

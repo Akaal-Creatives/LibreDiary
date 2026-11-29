@@ -5,6 +5,13 @@ import { seedBuiltInTemplates } from './templates-seed.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
+import { isValidIdempotencyKey } from '../../utils/idempotency.js';
+import {
+  importNotionTemplates,
+  NotionImportError,
+  type NotionImportErrorCode,
+} from './notion-import/notion-import.service.js';
+import { ZipImportError, type ZipErrorCode } from './notion-import/zip-reader.js';
 
 // ===========================================
 // REQUEST SCHEMAS
@@ -69,12 +76,48 @@ const errorMap: ErrorMap = {
     code: 'PAGE_NOT_FOUND',
     message: 'Page not found',
   },
+  FILE_TOO_LARGE: {
+    status: 413,
+    code: 'FILE_TOO_LARGE',
+    message: 'An image in the zip is larger than the upload limit',
+  },
+  FILE_TYPE_NOT_ALLOWED: {
+    status: 400,
+    code: 'FILE_TYPE_NOT_ALLOWED',
+    message: 'An image in the zip has a file type that is not allowed',
+  },
   CANNOT_DELETE_BUILTIN: {
     status: 400,
     code: 'CANNOT_DELETE_BUILTIN',
     message: 'Cannot delete a built-in template',
   },
 };
+
+// ===========================================
+// NOTION IMPORT
+// ===========================================
+
+const NOTION_IMPORT_MAX_BYTES = 25 * 1024 * 1024;
+
+const ZIP_ERROR_STATUS: Record<ZipErrorCode, number> = {
+  NOT_A_ZIP: 400,
+  ZIP_UNSAFE_PATH: 400,
+  ZIP_TOO_LARGE: 413,
+  ZIP_TOO_MANY_FILES: 413,
+};
+
+const IMPORT_ERROR_STATUS: Record<NotionImportErrorCode, number> = {
+  ENCRYPTED_ORG: 403,
+  NO_PAGES: 422,
+  TOO_MANY_PAGES: 413,
+  TOO_MANY_IMAGES: 413,
+  IDEMPOTENCY_KEY_REUSED: 422,
+  IMPORT_IN_PROGRESS: 409,
+};
+
+function sendError(reply: FastifyReply, status: number, code: string, message: string) {
+  return reply.status(status).send({ success: false, error: { code, message } });
+}
 
 // ===========================================
 // TEMPLATE ROUTES
@@ -294,6 +337,55 @@ export async function templatesRoutes(fastify: FastifyInstance): Promise<void> {
           data: { page },
         });
       } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+    }
+  );
+
+  // --- Import a Notion export (zip) as templates ---
+
+  fastify.post<{ Params: OrgParams }>(
+    '/import/notion',
+    async (request: FastifyRequest<{ Params: OrgParams }>, reply: FastifyReply) => {
+      const key = request.headers['idempotency-key'];
+      if (!isValidIdempotencyKey(key)) {
+        return sendError(
+          reply,
+          400,
+          'IDEMPOTENCY_KEY_REQUIRED',
+          'Send an Idempotency-Key header (8 to 128 letters, digits, - or _)'
+        );
+      }
+
+      let zip: Buffer;
+      try {
+        const data = await request.file({
+          limits: { fileSize: NOTION_IMPORT_MAX_BYTES, files: 1 },
+        });
+        if (!data) return sendError(reply, 400, 'NO_FILE', 'No file provided');
+        zip = await data.toBuffer();
+      } catch (error) {
+        if ((error as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') {
+          return sendError(reply, 413, 'ZIP_TOO_LARGE', 'The zip is larger than 25 MB');
+        }
+        throw error;
+      }
+
+      try {
+        const result = await importNotionTemplates(
+          request.params.orgId,
+          getAuthUser(request).id,
+          zip,
+          key
+        );
+        return reply.status(result.status).send({ success: true, data: result.body });
+      } catch (error) {
+        if (error instanceof ZipImportError) {
+          return sendError(reply, ZIP_ERROR_STATUS[error.code], error.code, error.message);
+        }
+        if (error instanceof NotionImportError) {
+          return sendError(reply, IMPORT_ERROR_STATUS[error.code], error.code, error.message);
+        }
         return mapServiceError(error, reply, errorMap);
       }
     }
