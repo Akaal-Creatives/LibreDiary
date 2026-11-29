@@ -17,7 +17,7 @@ FROM node:22-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
-RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
 
 WORKDIR /app
 
@@ -27,7 +27,7 @@ WORKDIR /app
 FROM base AS build
 
 # Copy workspace root files
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc turbo.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
 
 # Copy all workspace package.json files
 COPY apps/web/package.json apps/web/package.json
