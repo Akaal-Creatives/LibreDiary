@@ -7,9 +7,24 @@ import { triggerWebhooks } from '../webhooks/webhook-delivery.service.js';
 import { logAudit } from '../audit/audit.service.js';
 import { logger } from '../../lib/logger.js';
 
+/** A page of a PDF file shown in a PDF block. Pages count from 1. */
+interface PdfCommentTarget {
+  fileId: string;
+  pdfPage: number;
+}
+
 interface CreateCommentOptions {
   parentId?: string;
   blockId?: string;
+  /** Top-level comments only; a reply always takes its parent's target. */
+  pdf?: PdfCommentTarget;
+}
+
+export interface CommentFilter {
+  blockId?: string;
+  /** All comments on one PDF file, or with pdfPage, on one page of it. */
+  fileId?: string;
+  pdfPage?: number;
 }
 
 interface GetCommentCountOptions {
@@ -33,6 +48,21 @@ const commentInclude = {
   },
 };
 
+function assertPdfPage(pdfPage: number): void {
+  if (!Number.isInteger(pdfPage) || pdfPage < 1) {
+    throw new Error(`pdfPage must be an integer from 1, got ${pdfPage}`);
+  }
+}
+
+/** The PDF must be a file of the same organisation. */
+async function assertPdfFile(organizationId: string, fileId: string): Promise<void> {
+  const file = await prisma.file.findFirst({
+    where: { id: fileId, organizationId, mimeType: 'application/pdf' },
+    select: { id: true },
+  });
+  if (!file) throw new Error('FILE_NOT_FOUND');
+}
+
 const commentWithRepliesInclude = {
   ...commentInclude,
   replies: {
@@ -40,6 +70,27 @@ const commentWithRepliesInclude = {
     orderBy: { createdAt: 'asc' as const },
   },
 };
+
+/**
+ * A reply sits on the same PDF page as its parent. A client that names a
+ * different target is wrong, so refuse it instead of moving the reply.
+ */
+function replyPdfTarget(
+  parent: { fileId: string | null; pdfPage: number | null },
+  requested: PdfCommentTarget | undefined
+): PdfCommentTarget | null {
+  const inherited =
+    parent.fileId !== null && parent.pdfPage !== null
+      ? { fileId: parent.fileId, pdfPage: parent.pdfPage }
+      : null;
+  if (
+    requested &&
+    (requested.fileId !== inherited?.fileId || requested.pdfPage !== inherited?.pdfPage)
+  ) {
+    throw new Error('PDF_TARGET_MISMATCH');
+  }
+  return inherited;
+}
 
 /**
  * Create a new comment on a page
@@ -69,6 +120,7 @@ export async function createComment(
 
   // If parentId is provided, verify parent comment exists and get author for notification
   let parentCommentAuthorId: string | null = null;
+  let pdf: PdfCommentTarget | null = options.pdf ?? null;
   if (options.parentId) {
     const parentComment = await prisma.comment.findFirst({
       where: {
@@ -78,6 +130,8 @@ export async function createComment(
       select: {
         id: true,
         createdById: true,
+        fileId: true,
+        pdfPage: true,
       },
     });
 
@@ -85,6 +139,10 @@ export async function createComment(
       throw new Error('PARENT_COMMENT_NOT_FOUND');
     }
     parentCommentAuthorId = parentComment.createdById;
+    pdf = replyPdfTarget(parentComment, options.pdf);
+  } else if (pdf) {
+    assertPdfPage(pdf.pdfPage);
+    await assertPdfFile(organizationId, pdf.fileId);
   }
 
   const comment = await prisma.comment.create({
@@ -94,6 +152,8 @@ export async function createComment(
       createdById: userId,
       parentId: options.parentId,
       blockId: options.blockId,
+      fileId: pdf?.fileId,
+      pdfPage: pdf?.pdfPage,
     },
     include: commentInclude,
   });
@@ -135,7 +195,11 @@ export async function createComment(
 /**
  * Get all comments for a page
  */
-export async function getComments(organizationId: string, pageId: string, blockId?: string) {
+export async function getComments(
+  organizationId: string,
+  pageId: string,
+  filter: CommentFilter = {}
+) {
   // Verify page exists and belongs to organization
   const page = await prisma.page.findFirst({
     where: {
@@ -148,17 +212,30 @@ export async function getComments(organizationId: string, pageId: string, blockI
     throw new Error('PAGE_NOT_FOUND');
   }
 
+  if (filter.pdfPage !== undefined) {
+    assertPdfPage(filter.pdfPage);
+    if (!filter.fileId) throw new Error('PDF_PAGE_NEEDS_FILE');
+  }
+
   const whereClause: {
     pageId: string;
     parentId: null;
     blockId?: string;
+    fileId?: string;
+    pdfPage?: number;
   } = {
     pageId,
     parentId: null, // Only get top-level comments, replies are included via relation
   };
 
-  if (blockId) {
-    whereClause.blockId = blockId;
+  if (filter.blockId) {
+    whereClause.blockId = filter.blockId;
+  }
+  if (filter.fileId) {
+    whereClause.fileId = filter.fileId;
+  }
+  if (filter.pdfPage !== undefined) {
+    whereClause.pdfPage = filter.pdfPage;
   }
 
   const comments = await prisma.comment.findMany({
@@ -328,4 +405,33 @@ export async function getCommentCount(pageId: string, options: GetCommentCountOp
   });
 
   return count;
+}
+
+/**
+ * Comment counts (top-level comments and replies) for each page of one PDF
+ * file on a page. Pages with no comments are left out.
+ */
+export async function getPdfCommentCounts(
+  organizationId: string,
+  pageId: string,
+  fileId: string
+): Promise<Array<{ pdfPage: number; count: number }>> {
+  const page = await prisma.page.findFirst({
+    where: { id: pageId, organizationId },
+    select: { id: true },
+  });
+  if (!page) {
+    throw new Error('PAGE_NOT_FOUND');
+  }
+
+  const groups = await prisma.comment.groupBy({
+    by: ['pdfPage'],
+    where: { pageId, fileId, pdfPage: { not: null } },
+    _count: { _all: true },
+  });
+
+  return groups
+    .filter((g): g is typeof g & { pdfPage: number } => g.pdfPage !== null)
+    .map((g) => ({ pdfPage: g.pdfPage, count: g._count._all }))
+    .sort((a, b) => a.pdfPage - b.pdfPage);
 }

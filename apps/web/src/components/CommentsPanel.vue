@@ -7,12 +7,16 @@ import { useOrganizationsStore, useAuthStore } from '@/stores';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import MentionAutocomplete from '@/components/MentionAutocomplete.vue';
+import { usePagePanels } from '@/composables/usePagePanels';
+import type { PdfCommentTarget } from '@/composables/usePagePanels';
 
 const { t } = useI18n();
 
 const props = defineProps<{
   pageId: string;
   isOpen: boolean;
+  /** Show and add comments of one PDF page only. */
+  pdfTarget?: PdfCommentTarget | null;
 }>();
 
 const emit = defineEmits<{
@@ -21,6 +25,7 @@ const emit = defineEmits<{
 }>();
 
 const orgStore = useOrganizationsStore();
+const { notifyCommentsChanged } = usePagePanels();
 const authStore = useAuthStore();
 
 // State
@@ -71,9 +76,23 @@ watch(
   }
 );
 
+// The page badge counts every comment, so a PDF page view does not report its count
 watch(totalComments, (count) => {
-  emit('comment-count-change', count);
+  if (!props.pdfTarget) emit('comment-count-change', count);
 });
+
+const pdfTargetKey = computed(() =>
+  props.pdfTarget ? `${props.pdfTarget.fileId}:${props.pdfTarget.pdfPage}` : ''
+);
+watch(pdfTargetKey, () => {
+  if (props.isOpen) loadComments();
+});
+
+/** The filter and new-comment fields of the PDF page shown, if any. */
+function pdfFields(): { fileId: string; pdfPage: number } | Record<string, never> {
+  const target = props.pdfTarget;
+  return target ? { fileId: target.fileId, pdfPage: target.pdfPage } : {};
+}
 
 async function loadComments() {
   if (!orgId.value) return;
@@ -82,7 +101,7 @@ async function loadComments() {
   error.value = null;
 
   try {
-    comments.value = await commentsService.getComments(orgId.value, props.pageId);
+    comments.value = await commentsService.getComments(orgId.value, props.pageId, pdfFields());
   } catch (e) {
     console.error('Failed to load comments:', e);
     error.value = t('comments.failedToLoad');
@@ -99,9 +118,11 @@ async function submitComment() {
   try {
     const comment = await commentsService.createComment(orgId.value, props.pageId, {
       content: newCommentContent.value.trim(),
+      ...pdfFields(),
     });
     comments.value.unshift(comment);
     newCommentContent.value = '';
+    notifyCommentsChanged();
   } catch (e) {
     console.error('Failed to create comment:', e);
     error.value = t('comments.failedToPost');
@@ -130,6 +151,7 @@ async function submitReply(parentId: string) {
 
     replyContent.value = '';
     replyingTo.value = null;
+    notifyCommentsChanged();
   } catch (e) {
     console.error('Failed to create reply:', e);
     error.value = t('comments.failedToPostReply');
@@ -225,6 +247,7 @@ async function deleteComment() {
 
     showDeleteConfirm.value = false;
     deletingCommentId.value = null;
+    notifyCommentsChanged();
   } catch (e) {
     console.error('Failed to delete comment:', e);
     error.value = t('comments.failedToDelete');
@@ -329,6 +352,11 @@ function close() {
                   <span v-if="unresolvedCount > 0" class="unresolved-badge">
                     {{ unresolvedCount }} {{ $t('comments.open') }}
                   </span>
+                </p>
+                <p v-if="pdfTarget" class="panel-subtitle" data-testid="comments-pdf-target">
+                  {{
+                    $t('comments.pdfPageOf', { page: pdfTarget.pdfPage, file: pdfTarget.fileName })
+                  }}
                 </p>
               </div>
             </div>
@@ -484,6 +512,9 @@ function close() {
                         {{ comment.createdBy.name || comment.createdBy.email }}
                       </span>
                       <span class="comment-date">{{ formatDate(comment.createdAt) }}</span>
+                      <span v-if="comment.pdfPage && !pdfTarget" class="comment-pdf-page">
+                        {{ $t('comments.onPdfPage', { page: comment.pdfPage }) }}
+                      </span>
                       <button
                         v-if="!comment.parentId"
                         type="button"
@@ -1113,6 +1144,14 @@ function close() {
 .comment-date {
   font-size: var(--text-xs);
   color: var(--color-text-tertiary);
+}
+
+.comment-pdf-page {
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
 }
 
 .resolve-btn {

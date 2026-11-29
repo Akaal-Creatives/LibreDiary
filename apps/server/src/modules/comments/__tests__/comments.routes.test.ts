@@ -22,6 +22,7 @@ const { mockCommentsService, mockComment, _mockUser, resetMocks } = vi.hoisted((
     deleteComment: vi.fn(),
     resolveComment: vi.fn(),
     getCommentCount: vi.fn(),
+    getPdfCommentCounts: vi.fn(),
   };
 
   const now = new Date();
@@ -113,12 +114,40 @@ describe('Comments Routes', () => {
       });
 
       expect(response.statusCode).toBe(200);
-      expect(mockCommentsService.getComments).toHaveBeenCalledWith(
-        'org-123',
-        'page-123',
-        'block-abc'
-      );
+      expect(mockCommentsService.getComments).toHaveBeenCalledWith('org-123', 'page-123', {
+        blockId: 'block-abc',
+        fileId: undefined,
+        pdfPage: undefined,
+      });
     });
+
+    it('filters comments by PDF page, with the page number as a number', async () => {
+      mockCommentsService.getComments.mockResolvedValue([]);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/pages/page-123/comments?fileId=file-pdf&pdfPage=3',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockCommentsService.getComments).toHaveBeenCalledWith('org-123', 'page-123', {
+        blockId: undefined,
+        fileId: 'file-pdf',
+        pdfPage: 3,
+      });
+    });
+
+    it.each(['pdfPage=3', 'fileId=f&pdfPage=0', 'fileId=f&pdfPage=two'])(
+      'refuses the PDF filter %s',
+      async (query) => {
+        const response = await app.inject({
+          method: 'GET',
+          url: `/pages/page-123/comments?${query}`,
+        });
+        expect(response.statusCode).toBe(400);
+        expect(mockCommentsService.getComments).not.toHaveBeenCalled();
+      }
+    );
 
     it('should return 404 for non-existent page', async () => {
       mockCommentsService.getComments.mockRejectedValue(new Error('PAGE_NOT_FOUND'));
@@ -167,6 +196,55 @@ describe('Comments Routes', () => {
       expect(response.statusCode).toBe(201);
       const body = JSON.parse(response.body);
       expect(body.data.comment.parentId).toBe('comment-123');
+    });
+
+    it('creates a comment on a PDF page', async () => {
+      mockCommentsService.createComment.mockResolvedValue({
+        ...mockComment,
+        fileId: 'file-pdf',
+        pdfPage: 2,
+      });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/pages/page-123/comments',
+        payload: { content: 'Page two', fileId: 'file-pdf', pdfPage: 2 },
+      });
+
+      expect(response.statusCode).toBe(201);
+      expect(mockCommentsService.createComment).toHaveBeenCalledWith(
+        'org-123',
+        'page-123',
+        'user-123',
+        'Page two',
+        { parentId: undefined, blockId: undefined, pdf: { fileId: 'file-pdf', pdfPage: 2 } }
+      );
+    });
+
+    it.each([
+      { content: 'x', fileId: 'file-pdf' },
+      { content: 'x', pdfPage: 2 },
+      { content: 'x', fileId: 'file-pdf', pdfPage: 0 },
+      { content: 'x', fileId: '', pdfPage: 1 },
+    ])('refuses the PDF target %j', async (payload) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/pages/page-123/comments',
+        payload,
+      });
+      expect(response.statusCode).toBe(400);
+      expect(mockCommentsService.createComment).not.toHaveBeenCalled();
+    });
+
+    it('maps a PDF from another organisation to 404', async () => {
+      mockCommentsService.createComment.mockRejectedValue(new Error('FILE_NOT_FOUND'));
+      const response = await app.inject({
+        method: 'POST',
+        url: '/pages/page-123/comments',
+        payload: { content: 'x', fileId: 'file-other', pdfPage: 1 },
+      });
+      expect(response.statusCode).toBe(404);
+      expect(JSON.parse(response.body).error.code).toBe('FILE_NOT_FOUND');
     });
 
     it('should create an inline comment with blockId', async () => {
@@ -396,6 +474,33 @@ describe('Comments Routes', () => {
       expect(mockCommentsService.getCommentCount).toHaveBeenCalledWith('page-123', {
         unresolvedOnly: true,
       });
+    });
+  });
+
+  describe('GET /pages/:pageId/comments/pdf-counts', () => {
+    it('returns the counts for each PDF page', async () => {
+      mockCommentsService.getPdfCommentCounts.mockResolvedValue([{ pdfPage: 2, count: 3 }]);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/pages/page-123/comments/pdf-counts?fileId=file-pdf',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(JSON.parse(response.body).data.counts).toEqual([{ pdfPage: 2, count: 3 }]);
+      expect(mockCommentsService.getPdfCommentCounts).toHaveBeenCalledWith(
+        'org-123',
+        'page-123',
+        'file-pdf'
+      );
+    });
+
+    it('needs a file id', async () => {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/pages/page-123/comments/pdf-counts',
+      });
+      expect(response.statusCode).toBe(400);
     });
   });
 });

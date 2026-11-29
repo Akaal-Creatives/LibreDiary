@@ -608,4 +608,70 @@ describe('CommentsPanel', () => {
       expect(wrapper.find('.panel-subtitle').text()).toContain('0 comments');
     });
   });
+
+  describe('PDF page comments', () => {
+    const pdfTarget = { fileId: 'file-1', fileName: 'Lease.pdf', pdfPage: 3 };
+
+    it('loads only the comments of the PDF page and says which page', async () => {
+      const wrapper = mountPanel({ pdfTarget });
+      await openPanel(wrapper);
+
+      expect(mockCommentsService.getComments).toHaveBeenCalledWith('org-1', 'page-1', {
+        fileId: 'file-1',
+        pdfPage: 3,
+      });
+      expect(wrapper.find('[data-testid="comments-pdf-target"]').text()).toBe(
+        'Page 3 of Lease.pdf'
+      );
+    });
+
+    it('loads the whole page with no target, and labels PDF page comments', async () => {
+      mockCommentsService.getComments.mockResolvedValue([
+        makeComment({ id: 'c1', fileId: 'file-1', pdfPage: 2 }),
+        makeComment({ id: 'c2' }),
+      ]);
+      const wrapper = mountPanel();
+      await openPanel(wrapper);
+
+      expect(mockCommentsService.getComments).toHaveBeenCalledWith('org-1', 'page-1', {});
+      expect(wrapper.findAll('.comment-pdf-page').map((c) => c.text())).toEqual(['PDF page 2']);
+    });
+
+    it('adds a new comment to the PDF page and tells the PDF blocks', async () => {
+      const { usePagePanels } = await import('@/composables/usePagePanels');
+      const before = usePagePanels().commentsVersion.value;
+      mockCommentsService.createComment.mockResolvedValue(makeComment({ id: 'n1', pdfPage: 3 }));
+      const wrapper = mountPanel({ pdfTarget });
+      await openPanel(wrapper);
+
+      await wrapper.find('.new-comment-section .stub-mention-autocomplete').setValue('Clause 4');
+      await wrapper.find('.submit-btn').trigger('click');
+      await flushPromises();
+
+      expect(mockCommentsService.createComment).toHaveBeenCalledWith('org-1', 'page-1', {
+        content: 'Clause 4',
+        fileId: 'file-1',
+        pdfPage: 3,
+      });
+      expect(usePagePanels().commentsVersion.value).toBe(before + 1);
+    });
+
+    it('does not report a PDF page count as the page count', async () => {
+      mockCommentsService.getComments.mockResolvedValue([makeComment()]);
+      const wrapper = mountPanel({ pdfTarget });
+      await openPanel(wrapper);
+      expect(wrapper.emitted('comment-count-change')).toBeUndefined();
+    });
+
+    it('reloads when another PDF page is chosen while open', async () => {
+      const wrapper = mountPanel({ pdfTarget });
+      await openPanel(wrapper);
+      await wrapper.setProps({ pdfTarget: { ...pdfTarget, pdfPage: 4 } });
+      await flushPromises();
+      expect(mockCommentsService.getComments).toHaveBeenLastCalledWith('org-1', 'page-1', {
+        fileId: 'file-1',
+        pdfPage: 4,
+      });
+    });
+  });
 });

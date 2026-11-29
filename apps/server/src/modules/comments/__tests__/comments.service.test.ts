@@ -19,6 +19,11 @@ const {
     update: vi.fn(),
     delete: vi.fn(),
     count: vi.fn(),
+    groupBy: vi.fn(),
+  };
+
+  const mockPrismaFile = {
+    findFirst: vi.fn(),
   };
 
   const mockPrismaPage = {
@@ -33,6 +38,7 @@ const {
     comment: mockPrismaComment,
     page: mockPrismaPage,
     user: mockPrismaUser,
+    file: mockPrismaFile,
   };
 
   const mockCreateCommentReplyNotification = vi.fn().mockResolvedValue({});
@@ -42,6 +48,7 @@ const {
     Object.values(mockPrismaComment).forEach((mock) => mock.mockReset());
     Object.values(mockPrismaPage).forEach((mock) => mock.mockReset());
     Object.values(mockPrismaUser).forEach((mock) => mock.mockReset());
+    Object.values(mockPrismaFile).forEach((mock) => mock.mockReset());
     mockCreateCommentReplyNotification.mockReset().mockResolvedValue({});
     mockCreateCommentResolvedNotification.mockReset().mockResolvedValue({});
   }
@@ -148,6 +155,8 @@ describe('Comments Service', () => {
           createdById: 'user-123',
           parentId: undefined,
           blockId: undefined,
+          fileId: undefined,
+          pdfPage: undefined,
         },
         include: expect.objectContaining({
           createdBy: expect.any(Object),
@@ -304,7 +313,7 @@ describe('Comments Service', () => {
       mockPrisma.page.findFirst.mockResolvedValue(mockPage);
       mockPrisma.comment.findMany.mockResolvedValue([{ ...mockComment, blockId: 'block-abc' }]);
 
-      await commentsService.getComments('org-123', 'page-123', 'block-abc');
+      await commentsService.getComments('org-123', 'page-123', { blockId: 'block-abc' });
 
       expect(mockPrisma.comment.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -321,6 +330,176 @@ describe('Comments Service', () => {
       await expect(commentsService.getComments('org-123', 'nonexistent')).rejects.toThrow(
         'PAGE_NOT_FOUND'
       );
+    });
+  });
+
+  describe('PDF page comments', () => {
+    const pdf = { fileId: 'file-pdf', pdfPage: 3 };
+
+    it('creates a top-level comment on a PDF page of a file in the org', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+      mockPrisma.file.findFirst.mockResolvedValue({ id: 'file-pdf' });
+      mockPrisma.comment.create.mockResolvedValue({ ...mockComment, ...pdf });
+
+      await commentsService.createComment('org-123', 'page-123', 'user-123', 'On page 3', {
+        pdf,
+      });
+
+      expect(mockPrisma.file.findFirst).toHaveBeenCalledWith({
+        where: { id: 'file-pdf', organizationId: 'org-123', mimeType: 'application/pdf' },
+        select: { id: true },
+      });
+      expect(mockPrisma.comment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ fileId: 'file-pdf', pdfPage: 3 }),
+        })
+      );
+    });
+
+    it('refuses a PDF that is not a file of the organisation', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+      mockPrisma.file.findFirst.mockResolvedValue(null);
+
+      await expect(
+        commentsService.createComment('org-123', 'page-123', 'user-123', 'x', { pdf })
+      ).rejects.toThrow('FILE_NOT_FOUND');
+      expect(mockPrisma.comment.create).not.toHaveBeenCalled();
+    });
+
+    it.each([0, -1, 1.5, Number.NaN])('refuses page number %s', async (pdfPage) => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+      await expect(
+        commentsService.createComment('org-123', 'page-123', 'user-123', 'x', {
+          pdf: { fileId: 'file-pdf', pdfPage },
+        })
+      ).rejects.toThrow('pdfPage must be an integer');
+      expect(mockPrisma.comment.create).not.toHaveBeenCalled();
+    });
+
+    it("puts a reply on its parent's PDF page", async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+      mockPrisma.comment.findFirst.mockResolvedValue({
+        id: 'comment-123',
+        createdById: 'user-123',
+        ...pdf,
+      });
+      mockPrisma.comment.create.mockResolvedValue({ ...mockComment, parentId: 'comment-123' });
+
+      await commentsService.createComment('org-123', 'page-123', 'user-123', 'Reply', {
+        parentId: 'comment-123',
+      });
+
+      expect(mockPrisma.comment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            parentId: 'comment-123',
+            fileId: 'file-pdf',
+            pdfPage: 3,
+          }),
+        })
+      );
+    });
+
+    it('refuses a reply that names another PDF page than its parent', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+      mockPrisma.comment.findFirst.mockResolvedValue({
+        id: 'comment-123',
+        createdById: 'user-123',
+        ...pdf,
+      });
+
+      await expect(
+        commentsService.createComment('org-123', 'page-123', 'user-123', 'Reply', {
+          parentId: 'comment-123',
+          pdf: { fileId: 'file-pdf', pdfPage: 4 },
+        })
+      ).rejects.toThrow('PDF_TARGET_MISMATCH');
+    });
+
+    it('keeps a reply to a normal comment off every PDF page', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+      mockPrisma.comment.findFirst.mockResolvedValue({
+        id: 'comment-123',
+        createdById: 'user-123',
+        fileId: null,
+        pdfPage: null,
+      });
+      mockPrisma.comment.create.mockResolvedValue(mockComment);
+
+      await commentsService.createComment('org-123', 'page-123', 'user-123', 'Reply', {
+        parentId: 'comment-123',
+      });
+
+      expect(mockPrisma.comment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ fileId: undefined, pdfPage: undefined }),
+        })
+      );
+    });
+
+    it('filters comments by PDF page', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+      mockPrisma.comment.findMany.mockResolvedValue([]);
+
+      await commentsService.getComments('org-123', 'page-123', pdf);
+
+      expect(mockPrisma.comment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { pageId: 'page-123', parentId: null, fileId: 'file-pdf', pdfPage: 3 },
+        })
+      );
+    });
+
+    it('filters comments by PDF file for every page', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+      mockPrisma.comment.findMany.mockResolvedValue([]);
+
+      await commentsService.getComments('org-123', 'page-123', { fileId: 'file-pdf' });
+
+      expect(mockPrisma.comment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { pageId: 'page-123', parentId: null, fileId: 'file-pdf' },
+        })
+      );
+    });
+
+    it('refuses a page filter with no file', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+      await expect(
+        commentsService.getComments('org-123', 'page-123', { pdfPage: 2 })
+      ).rejects.toThrow('PDF_PAGE_NEEDS_FILE');
+    });
+
+    it('counts comments per PDF page, in page order', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue({ id: 'page-123' });
+      mockPrisma.comment.groupBy.mockResolvedValue([
+        { pdfPage: 7, _count: { _all: 1 } },
+        { pdfPage: 2, _count: { _all: 4 } },
+      ]);
+
+      const counts = await commentsService.getPdfCommentCounts('org-123', 'page-123', 'file-pdf');
+
+      expect(counts).toEqual([
+        { pdfPage: 2, count: 4 },
+        { pdfPage: 7, count: 1 },
+      ]);
+      expect(mockPrisma.page.findFirst).toHaveBeenCalledWith({
+        where: { id: 'page-123', organizationId: 'org-123' },
+        select: { id: true },
+      });
+      expect(mockPrisma.comment.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { pageId: 'page-123', fileId: 'file-pdf', pdfPage: { not: null } },
+        })
+      );
+    });
+
+    it('refuses counts for a page of another organisation', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(null);
+      await expect(
+        commentsService.getPdfCommentCounts('org-123', 'page-x', 'file-pdf')
+      ).rejects.toThrow('PAGE_NOT_FOUND');
+      expect(mockPrisma.comment.groupBy).not.toHaveBeenCalled();
     });
   });
 

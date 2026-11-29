@@ -359,7 +359,9 @@
     "failedToPostReply": "Nie udało się opublikować odpowiedzi",
     "failedToUpdate": "Nie udało się zaktualizować komentarza",
     "failedToDelete": "Nie udało się usunąć komentarza",
-    "failedToResolve": "Nie udało się rozwiązać komentarza"
+    "failedToResolve": "Nie udało się rozwiązać komentarza",
+    "pdfPageOf": "Strona {page} pliku {file}",
+    "onPdfPage": "Strona PDF {page}"
   },
   "share": {
     "title": "Udostępnij",
@@ -917,7 +919,28 @@
     "loadFailed": "Nie udało się wczytać pliku PDF.",
     "retry": "Ponów",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "Nie udało się wyeksportować strony."
+    "exportFailed": "Nie udało się wyeksportować strony.",
+    "highlightColour": "Kolor zakreślenia",
+    "highlightIn": "Zakreśl kolorem: {colour}",
+    "highlightLabel": "Zakreślenie: {text}",
+    "highlightNote": "Notatka",
+    "deleteHighlight": "Usuń zakreślenie",
+    "done": "Gotowe",
+    "marginNote": "Notatka na marginesie {n}",
+    "deleteMarginNote": "Usuń notatkę",
+    "addMarginNote": "Dodaj notatkę",
+    "commentOnPage": "Skomentuj stronę",
+    "pageComments": "Komentarze na stronie {page}: {count}",
+    "bold": "Pogrubienie",
+    "italic": "Kursywa",
+    "bulletList": "Lista punktowana",
+    "colours": {
+      "yellow": "żółty",
+      "green": "zielony",
+      "blue": "niebieski",
+      "pink": "różowy",
+      "orange": "pomarańczowy"
+    }
   },
   "notionImport": {
     "open": "Importuj z Notion",

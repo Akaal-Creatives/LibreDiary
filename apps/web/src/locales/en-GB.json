@@ -372,7 +372,9 @@
     "failedToPostReply": "Failed to post reply",
     "failedToUpdate": "Failed to update comment",
     "failedToDelete": "Failed to delete comment",
-    "failedToResolve": "Failed to resolve comment"
+    "failedToResolve": "Failed to resolve comment",
+    "pdfPageOf": "Page {page} of {file}",
+    "onPdfPage": "PDF page {page}"
   },
   "share": {
     "title": "Share",
@@ -930,7 +932,28 @@
     "loadFailed": "The PDF did not load.",
     "retry": "Retry",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "The page could not be exported."
+    "exportFailed": "The page could not be exported.",
+    "highlightColour": "Highlight colour",
+    "highlightIn": "Highlight in {colour}",
+    "highlightLabel": "Highlight: {text}",
+    "highlightNote": "Note",
+    "deleteHighlight": "Delete highlight",
+    "done": "Done",
+    "marginNote": "Margin note {n}",
+    "deleteMarginNote": "Delete note",
+    "addMarginNote": "Add note",
+    "commentOnPage": "Comment on page",
+    "pageComments": "Comments on page {page}: {count}",
+    "bold": "Bold",
+    "italic": "Italic",
+    "bulletList": "Bulleted list",
+    "colours": {
+      "yellow": "yellow",
+      "green": "green",
+      "blue": "blue",
+      "pink": "pink",
+      "orange": "orange"
+    }
   },
   "notionImport": {
     "open": "Import from Notion",

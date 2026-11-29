@@ -18,6 +18,7 @@ const openPdf = vi.fn();
 
 function fakeDoc(numPages: number) {
   getPage.mockImplementation(async (pageNumber: number) => ({
+    pageNumber,
     getViewport: ({ scale }: { scale: number }) => ({
       width: A4.width * scale,
       height: A4.height * scale,
@@ -30,9 +31,30 @@ function fakeDoc(numPages: number) {
   return { numPages, getPage };
 }
 
+/** Text items of every page, as PDF.js would give them. */
+const pageItems = (pageNumber: number) => [`Page ${pageNumber}: `, 'The quick', ' ', 'brown fox'];
+
 vi.mock('../pdfLoader', () => ({
   openPdf: (...args: unknown[]) => openPdf(...args),
   isRenderCancelled: () => false,
+  // One span per text item, like the PDF.js text layer
+  renderTextLayer: async (page: { pageNumber: number }, container: HTMLElement) => {
+    const items = pageItems(page.pageNumber);
+    const divs = items.map((str) => {
+      const span = document.createElement('span');
+      span.textContent = str;
+      container.appendChild(span);
+      return span;
+    });
+    return { divs, items };
+  },
+}));
+
+const getPdfCommentCounts = vi.fn();
+vi.mock('@/services/comments.service', () => ({
+  commentsService: {
+    getPdfCommentCounts: (...args: unknown[]) => getPdfCommentCounts(...args),
+  },
 }));
 
 const downloadFile = vi.fn();
@@ -102,6 +124,8 @@ beforeEach(() => {
   renderCalls.length = 0;
   downloadFile.mockResolvedValue(new Blob(['%PDF-1.7']));
   listFiles.mockResolvedValue({ files: [] });
+  getPdfCommentCounts.mockReset();
+  getPdfCommentCounts.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -110,7 +134,7 @@ afterEach(() => {
 
 function mountView(
   attrs: Record<string, unknown>,
-  options: { isEditable?: boolean; ydoc?: Y.Doc | null } = {}
+  options: { isEditable?: boolean; ydoc?: Y.Doc | null; pageId?: string | null } = {}
 ) {
   const updateAttributes = vi.fn();
   const wrapper = mount(PdfNodeView, {
@@ -118,7 +142,7 @@ function mountView(
       node: { attrs },
       updateAttributes,
       editor: { isEditable: options.isEditable ?? false },
-      extension: { options: { ydoc: options.ydoc ?? null } },
+      extension: { options: { ydoc: options.ydoc ?? null, pageId: options.pageId ?? null } },
     },
     global: { stubs: { ...konvaStubs, NodeViewWrapper: { template: '<div><slot /></div>' } } },
   });
@@ -346,6 +370,259 @@ describe('PdfNodeView', () => {
       await editor.find('[data-testid="pdf-annotate"]').trigger('click');
       expect(editor.find('.pdf-annotation-bar').exists()).toBe(true);
       expect(editor.find('.annotation-layer').exists()).toBe(true);
+    });
+  });
+
+  describe('text highlights, margin notes and page comments', () => {
+    /** Two clients of one page document, kept in sync both ways. */
+    function twoClients() {
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      docA.on('update', (u: Uint8Array, origin: unknown) => {
+        if (origin !== 'remote') Y.applyUpdate(docB, u, 'remote');
+      });
+      docB.on('update', (u: Uint8Array, origin: unknown) => {
+        if (origin !== 'remote') Y.applyUpdate(docA, u, 'remote');
+      });
+      return { docA, docB };
+    }
+
+    /** Select `text` inside the span that holds it on a page, as a user would. */
+    function selectText(
+      wrapper: ReturnType<typeof mountView>['wrapper'],
+      page: number,
+      text: string
+    ) {
+      const span = wrapper
+        .findAll(`[data-page="${page}"] .pdf-text-layer span`)
+        .find((s) => s.text().includes(text));
+      if (!span) throw new Error(`no span with "${text}" on page ${page}`);
+      const node = span.element.firstChild!;
+      const at = node.textContent!.indexOf(text);
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + text.length);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
+    function highlights(doc: Y.Doc) {
+      return [...doc.getMap<string>('pdfHighlights').values()].map((v) => JSON.parse(v));
+    }
+
+    beforeEach(() => {
+      useAuthStore().user = { id: 'u1', name: 'Anna', email: 'anna@example.com' } as never;
+    });
+
+    it('highlights selected text with a note, and another client sees both', async () => {
+      readyWith(3);
+      const { docA, docB } = twoClients();
+      const a = mountView(FILE, { ydoc: docA, isEditable: true }).wrapper;
+      const b = mountView(FILE, { ydoc: docB }).wrapper;
+      await flushPromises();
+
+      selectText(a, 1, 'quick');
+      await a.find('.pdf-scroll').trigger('mouseup');
+      await a.find('[data-testid="pdf-highlight-chooser"] [data-colour="green"]').trigger('click');
+      await flushPromises();
+
+      const [stored] = highlights(docB);
+      expect(stored).toMatchObject({ text: 'quick', colour: 'green', note: '', createdBy: 'Anna' });
+      // The offsets point at the same text in the page text
+      expect(pageItems(1).join('').slice(stored.start, stored.end)).toBe('quick');
+      expect(a.find('[data-testid="pdf-highlight-chooser"]').exists()).toBe(false);
+
+      // Client B sees the highlight on page 1
+      const onB = b.find('[data-page="1"] [data-highlight]');
+      expect(onB.attributes('aria-label')).toBe('Highlight: quick');
+
+      // Client A opens it and adds a note
+      await a.find('[data-page="1"] [data-highlight]').trigger('click');
+      const note = a.find('.pdf-popover textarea');
+      await note.setValue('Check the date');
+      await note.trigger('blur');
+      await flushPromises();
+      expect(highlights(docB)[0].note).toBe('Check the date');
+
+      // Client B, a reader, opens it and reads the note
+      await onB.trigger('click');
+      expect(b.find('.pdf-popover__note').text()).toBe('Check the date');
+      expect(b.find('.pdf-popover textarea').exists()).toBe(false);
+    });
+
+    it('splits a selection over two text items into one highlight of the right text', async () => {
+      readyWith(1);
+      const ydoc = new Y.Doc();
+      const { wrapper } = mountView(FILE, { ydoc, isEditable: true });
+      await flushPromises();
+
+      const spans = wrapper.findAll('[data-page="1"] .pdf-text-layer span');
+      const range = document.createRange();
+      range.setStart(spans[1]!.element.firstChild!, 4); // "quick..."
+      range.setEnd(spans[3]!.element.firstChild!, 5); // "...brown"
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      await wrapper.find('.pdf-scroll').trigger('mouseup');
+      await wrapper.find('[data-colour="yellow"]').trigger('click');
+
+      expect(highlights(ydoc).map((h) => h.text)).toEqual(['quick brown']);
+    });
+
+    it('deletes a highlight, and gives readers no colour chooser', async () => {
+      readyWith(1);
+      const ydoc = new Y.Doc();
+      const editor = mountView(FILE, { ydoc, isEditable: true }).wrapper;
+      const reader = mountView(FILE, { ydoc }).wrapper;
+      await flushPromises();
+
+      selectText(reader, 1, 'brown');
+      await reader.find('.pdf-scroll').trigger('mouseup');
+      expect(reader.find('[data-testid="pdf-highlight-chooser"]').exists()).toBe(false);
+
+      selectText(editor, 1, 'brown');
+      await editor.find('.pdf-scroll').trigger('mouseup');
+      await editor.find('[data-colour="pink"]').trigger('click');
+      await editor.find('[data-highlight]').trigger('click');
+      await editor.find('.pdf-popover button.btn-quiet').trigger('click'); // Delete highlight
+      expect(highlights(ydoc)).toEqual([]);
+      expect(reader.find('[data-highlight]').exists()).toBe(false);
+    });
+
+    it('drops a highlight whose text no longer matches the page', async () => {
+      readyWith(1);
+      const ydoc = new Y.Doc();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      ydoc.getMap('pdfHighlights').set(
+        'file-1:1|h1',
+        JSON.stringify({
+          id: 'h1',
+          start: 0,
+          end: 5,
+          text: 'Other',
+          colour: 'blue',
+          note: '',
+          createdBy: 'x',
+          createdAt: '2026-11-29T00:00:00.000Z',
+        })
+      );
+      const { wrapper } = mountView(FILE, { ydoc });
+      await flushPromises();
+      expect(wrapper.find('[data-highlight]').exists()).toBe(false);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('no longer fits'));
+      warn.mockRestore();
+    });
+
+    it('places a margin note that another client sees and that survives a reload', async () => {
+      readyWith(2);
+      const { docA, docB } = twoClients();
+      const rect = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue({ top: 100, left: 0, width: 595, height: 842 } as DOMRect);
+      const a = mountView(FILE, { ydoc: docA, isEditable: true }).wrapper;
+      const b = mountView(FILE, { ydoc: docB }).wrapper;
+      await flushPromises();
+
+      await a.find('[data-testid="pdf-add-note"]').trigger('click');
+      await a
+        .find('[data-page="2"] [data-testid="pdf-note-placer"]')
+        .trigger('click', { clientY: 100 + 421 });
+      await flushPromises();
+      rect.mockRestore();
+
+      const [note] = [...docB.getMap<string>('pdfMarginNotes').values()].map((v) => JSON.parse(v));
+      expect(note).toMatchObject({ pageNumber: 2, yPosition: 0.5, content: '', createdBy: 'Anna' });
+      // Placing ends after one note
+      expect(a.find('[data-testid="pdf-note-placer"]').exists()).toBe(false);
+
+      // Client A writes rich text into the note (as the editor would save it)
+      docA
+        .getMap('pdfMarginNotes')
+        .set(
+          `file-1:2|${note.id}`,
+          JSON.stringify({ ...note, content: '<p>Ask <strong>legal</strong></p>' })
+        );
+      await flushPromises();
+
+      // Client B sees a collapsed icon, then opens it
+      const icon = b.find('[data-page="2"] .pdf-note__icon');
+      expect(icon.attributes('aria-expanded')).toBe('false');
+      await icon.trigger('click');
+      expect(b.find('[data-page="2"] .pdf-note__card').html()).toContain('<strong>legal</strong>');
+
+      // A reload rebuilds the note from the stored document
+      const reloaded = new Y.Doc();
+      Y.applyUpdate(reloaded, Y.encodeStateAsUpdate(docA));
+      const c = mountView(FILE, { ydoc: reloaded }).wrapper;
+      await flushPromises();
+      expect(c.findAll('[data-page="2"] .pdf-note__icon')).toHaveLength(1);
+    });
+
+    it('removes script from a margin note before showing it', async () => {
+      readyWith(1);
+      const ydoc = new Y.Doc();
+      ydoc.getMap('pdfMarginNotes').set(
+        'file-1:1|n1',
+        JSON.stringify({
+          id: 'n1',
+          pageNumber: 1,
+          yPosition: 0.2,
+          content:
+            '<p onclick="alert(1)">Hi<img src=x onerror="alert(2)"><script>alert(3)</script></p>',
+          createdBy: 'x',
+          createdAt: '2026-11-29T00:00:00.000Z',
+        })
+      );
+      const { wrapper } = mountView(FILE, { ydoc });
+      await flushPromises();
+      await wrapper.find('.pdf-note__icon').trigger('click');
+      const html = wrapper.find('.pdf-note__card').html();
+      expect(html).toContain('Hi');
+      expect(html).not.toMatch(/onclick|onerror|<script|<img/);
+    });
+
+    it('shows a comment badge per page and opens the comments of that page', async () => {
+      readyWith(3);
+      getPdfCommentCounts.mockResolvedValue([{ pdfPage: 2, count: 4 }]);
+      const { usePagePanels } = await import('@/composables/usePagePanels');
+      const panels = usePagePanels();
+      panels.closePanels();
+
+      const { wrapper } = mountView(FILE, { ydoc: new Y.Doc(), pageId: 'page-9' });
+      await flushPromises();
+
+      expect(getPdfCommentCounts).toHaveBeenCalledWith('org1', 'page-9', 'file-1');
+      expect(wrapper.find('[data-page-comments="1"]').exists()).toBe(false);
+      const badge = wrapper.find('[data-page-comments="2"]');
+      expect(badge.text()).toBe('4');
+      expect(badge.attributes('aria-label')).toBe('Comments on page 2: 4');
+
+      await badge.trigger('click');
+      expect(panels.showCommentsPanel.value).toBe(true);
+      expect(panels.commentTarget.value).toEqual({
+        fileId: 'file-1',
+        fileName: 'Lease.pdf',
+        pdfPage: 2,
+      });
+
+      // The toolbar button opens the comments of the current page
+      await wrapper.find('[data-testid="pdf-comment-page"]').trigger('click');
+      expect(panels.commentTarget.value?.pdfPage).toBe(1);
+
+      // A comment change in the panel reloads the counts
+      getPdfCommentCounts.mockResolvedValue([{ pdfPage: 2, count: 5 }]);
+      panels.notifyCommentsChanged();
+      await flushPromises();
+      expect(wrapper.find('[data-page-comments="2"]').text()).toBe('5');
+      panels.closePanels();
+    });
+
+    it('hides page comments when the editor has no page', async () => {
+      readyWith(1);
+      const { wrapper } = mountView(FILE, { ydoc: new Y.Doc() });
+      await flushPromises();
+      expect(getPdfCommentCounts).not.toHaveBeenCalled();
+      expect(wrapper.find('[data-testid="pdf-comment-page"]').exists()).toBe(false);
     });
   });
 });

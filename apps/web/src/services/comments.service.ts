@@ -12,6 +12,9 @@ export interface Comment {
   pageId: string;
   parentId: string | null;
   blockId: string | null;
+  /** Set on a comment about one page of a PDF block; both or neither. */
+  fileId?: string | null;
+  pdfPage?: number | null;
   content: string;
   isResolved: boolean;
   resolvedAt: string | null;
@@ -28,6 +31,20 @@ export interface CreateCommentInput {
   content: string;
   parentId?: string;
   blockId?: string;
+  fileId?: string;
+  pdfPage?: number;
+}
+
+export interface CommentFilter {
+  blockId?: string;
+  fileId?: string;
+  /** Needs fileId. */
+  pdfPage?: number;
+}
+
+export interface PdfPageCommentCount {
+  pdfPage: number;
+  count: number;
 }
 
 export interface UpdateCommentInput {
@@ -38,12 +55,32 @@ export const commentsService = {
   /**
    * Get all comments for a page
    */
-  async getComments(orgId: string, pageId: string, blockId?: string): Promise<Comment[]> {
-    const params = blockId ? `?blockId=${blockId}` : '';
+  async getComments(orgId: string, pageId: string, filter: CommentFilter = {}): Promise<Comment[]> {
+    if (filter.pdfPage !== undefined && !filter.fileId) {
+      throw new Error('A PDF page filter needs a fileId');
+    }
+    const query = new URLSearchParams();
+    if (filter.blockId) query.set('blockId', filter.blockId);
+    if (filter.fileId) query.set('fileId', filter.fileId);
+    if (filter.pdfPage !== undefined) query.set('pdfPage', String(filter.pdfPage));
+    const params = query.size > 0 ? `?${query}` : '';
     const response = await api.get<{ comments: Comment[] }>(
       `/organizations/${orgId}/pages/${pageId}/comments${params}`
     );
     return response.comments;
+  },
+
+  /** Comment counts for each page of one PDF file; pages with none are left out. */
+  async getPdfCommentCounts(
+    orgId: string,
+    pageId: string,
+    fileId: string
+  ): Promise<PdfPageCommentCount[]> {
+    const query = new URLSearchParams({ fileId });
+    const response = await api.get<{ counts: PdfPageCommentCount[] }>(
+      `/organizations/${orgId}/pages/${pageId}/comments/pdf-counts?${query}`
+    );
+    return response.counts;
   },
 
   /**

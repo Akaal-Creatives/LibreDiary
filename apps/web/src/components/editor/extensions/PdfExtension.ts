@@ -34,6 +34,8 @@ export const PdfExtension = Node.create({
     return {
       /** The page's shared Y.Doc; annotations sync through it. */
       ydoc: null as Y.Doc | null,
+      /** The page the editor shows; page comments on a PDF need it. */
+      pageId: null as string | null,
     };
   },
 
@@ -53,7 +55,11 @@ export const PdfExtension = Node.create({
   },
 
   addNodeView() {
-    return VueNodeViewRenderer(PdfNodeView as Component);
+    return VueNodeViewRenderer(PdfNodeView as Component, {
+      // The block owns its DOM. A text selection on a PDF page must stay a
+      // native selection; the editor must not turn it into a node selection.
+      ignoreMutation: () => true,
+    });
   },
 
   // @ts-expect-error — custom command type not in tiptap's RawCommands interface

@@ -634,3 +634,46 @@ export const DEFAULT_PDF_BLOCK_ATTRS: Readonly<PdfBlockAttrs> = Object.freeze({
   fileId: null,
   fileName: null,
 });
+
+/** The five highlight colours of a PDF block, in toolbar order. */
+export const PDF_HIGHLIGHT_COLOURS = ['yellow', 'green', 'blue', 'pink', 'orange'] as const;
+export type PdfHighlightColour = (typeof PDF_HIGHLIGHT_COLOURS)[number];
+
+const pdfEntryBaseShape = {
+  id: z.string().min(1).max(100),
+  createdBy: z.string().max(100),
+  createdAt: z.string().max(40),
+};
+
+/**
+ * A text highlight on one PDF page. start and end are character offsets into
+ * the page text (the PDF.js text items joined in order), end excluded. text
+ * is the highlighted text when it was made, so a client can tell when the
+ * offsets no longer fit the file.
+ */
+export const pdfHighlightSchema = z
+  .object({
+    ...pdfEntryBaseShape,
+    start: z.number().int().min(0).max(10_000_000),
+    end: z.number().int().min(1).max(10_000_000),
+    text: z.string().max(20_000),
+    colour: z.enum(PDF_HIGHLIGHT_COLOURS),
+    /** Plain-text note on the highlight; empty for none. */
+    note: z.string().max(5000),
+  })
+  .refine((h) => h.end > h.start, { message: 'end must be after start' });
+
+export type PdfHighlight = z.infer<typeof pdfHighlightSchema>;
+
+/**
+ * A note in the margin of one PDF page. yPosition is a fraction (0-1) of the
+ * page height. content is rich text as HTML, sanitised by every client.
+ */
+export const pdfMarginNoteSchema = z.object({
+  ...pdfEntryBaseShape,
+  pageNumber: z.number().int().min(1).max(100_000),
+  yPosition: z.number().min(0).max(1),
+  content: z.string().max(50_000),
+});
+
+export type PdfMarginNote = z.infer<typeof pdfMarginNoteSchema>;

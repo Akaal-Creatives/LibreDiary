@@ -359,7 +359,9 @@
     "failedToPostReply": "فشل نشر الرد",
     "failedToUpdate": "فشل تحديث التعليق",
     "failedToDelete": "فشل حذف التعليق",
-    "failedToResolve": "فشل حل التعليق"
+    "failedToResolve": "فشل حل التعليق",
+    "pdfPageOf": "الصفحة {page} من {file}",
+    "onPdfPage": "صفحة PDF رقم {page}"
   },
   "share": {
     "title": "مشاركة",
@@ -917,7 +919,28 @@
     "loadFailed": "لم يتم تحميل ملف PDF.",
     "retry": "إعادة المحاولة",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "تعذّر تصدير الصفحة."
+    "exportFailed": "تعذّر تصدير الصفحة.",
+    "highlightColour": "لون التمييز",
+    "highlightIn": "تمييز باللون {colour}",
+    "highlightLabel": "تمييز: {text}",
+    "highlightNote": "ملاحظة",
+    "deleteHighlight": "حذف التمييز",
+    "done": "تم",
+    "marginNote": "ملاحظة هامشية {n}",
+    "deleteMarginNote": "حذف الملاحظة",
+    "addMarginNote": "إضافة ملاحظة",
+    "commentOnPage": "التعليق على الصفحة",
+    "pageComments": "التعليقات على الصفحة {page}: {count}",
+    "bold": "غامق",
+    "italic": "مائل",
+    "bulletList": "قائمة نقطية",
+    "colours": {
+      "yellow": "الأصفر",
+      "green": "الأخضر",
+      "blue": "الأزرق",
+      "pink": "الوردي",
+      "orange": "البرتقالي"
+    }
   },
   "notionImport": {
     "open": "استيراد من Notion",

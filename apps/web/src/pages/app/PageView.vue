@@ -37,6 +37,9 @@ const {
   showVersionHistory,
   showCommentsPanel,
   commentCount,
+  commentTarget,
+  commentsVersion,
+  openComments,
   closeComments,
   closeVersionHistory,
   closeShare,
@@ -163,6 +166,18 @@ function isPageEmpty(): boolean {
 /**
  * Clean up empty page when navigating away
  */
+function refreshCommentCount() {
+  const orgId = authStore.currentOrganizationId;
+  if (!orgId) return;
+  commentsService
+    .getCommentCount(orgId, props.pageId)
+    .then((count) => setCommentCount(count))
+    .catch(() => setCommentCount(0));
+}
+
+// A comment on a PDF page changes the page total too
+watch(commentsVersion, refreshCommentCount);
+
 async function cleanupEmptyPage(pageId: string) {
   // Only delete if the page was never meaningfully modified
   if (!hasBeenModified.value && isPageEmpty()) {
@@ -269,13 +284,7 @@ async function loadPage() {
     }
 
     // Eagerly fetch comment count so the badge updates without opening the panel
-    const orgId = authStore.currentOrganizationId;
-    if (orgId) {
-      commentsService
-        .getCommentCount(orgId, props.pageId)
-        .then((count) => setCommentCount(count))
-        .catch(() => setCommentCount(0));
-    }
+    refreshCommentCount();
 
     // Expand ancestors in sidebar
     pagesStore.expandToPage(props.pageId);
@@ -507,7 +516,7 @@ function formatDate(dateString: string): string {
             class="action-btn comments-btn"
             :class="{ 'has-comments': commentCount > 0 }"
             title="Comments"
-            @click="showCommentsPanel = true"
+            @click="openComments"
           >
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
               <path
@@ -614,6 +623,7 @@ function formatDate(dateString: string): string {
           :user-name="userName"
           :user-color="userColor"
           :org-id="authStore.currentOrganizationId ?? undefined"
+          :page-id="props.pageId"
           @update:model-value="onContentUpdate"
         />
         <AiBubbleMenu v-if="editorRef?.editor" :editor="editorRef.editor" />
@@ -642,6 +652,7 @@ function formatDate(dateString: string): string {
     <CommentsPanel
       :page-id="props.pageId"
       :is-open="showCommentsPanel"
+      :pdf-target="commentTarget"
       @close="closeComments"
       @comment-count-change="(count) => setCommentCount(count)"
     />

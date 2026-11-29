@@ -359,7 +359,9 @@
     "failedToPostReply": "Kunde inte publicera svar",
     "failedToUpdate": "Kunde inte uppdatera kommentar",
     "failedToDelete": "Kunde inte radera kommentar",
-    "failedToResolve": "Kunde inte lösa kommentar"
+    "failedToResolve": "Kunde inte lösa kommentar",
+    "pdfPageOf": "Sida {page} i {file}",
+    "onPdfPage": "PDF-sida {page}"
   },
   "share": {
     "title": "Dela",
@@ -917,7 +919,28 @@
     "loadFailed": "PDF:en lästes inte in.",
     "retry": "Försök igen",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "Sidan kunde inte exporteras."
+    "exportFailed": "Sidan kunde inte exporteras.",
+    "highlightColour": "Markeringsfärg",
+    "highlightIn": "Markera med {colour}",
+    "highlightLabel": "Markering: {text}",
+    "highlightNote": "Anteckning",
+    "deleteHighlight": "Ta bort markering",
+    "done": "Klar",
+    "marginNote": "Marginalanteckning {n}",
+    "deleteMarginNote": "Ta bort anteckning",
+    "addMarginNote": "Lägg till anteckning",
+    "commentOnPage": "Kommentera sidan",
+    "pageComments": "Kommentarer på sida {page}: {count}",
+    "bold": "Fet",
+    "italic": "Kursiv",
+    "bulletList": "Punktlista",
+    "colours": {
+      "yellow": "gul",
+      "green": "grön",
+      "blue": "blå",
+      "pink": "rosa",
+      "orange": "orange"
+    }
   },
   "notionImport": {
     "open": "Importera från Notion",

@@ -4,9 +4,9 @@
  * first time a PDF block opens. Tests mock this module.
  */
 import type * as PdfJsModule from 'pdfjs-dist';
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
 
-export type { PDFDocumentProxy, RenderTask };
+export type { PDFDocumentProxy, PDFPageProxy, RenderTask };
 
 type PdfJs = typeof PdfJsModule;
 
@@ -52,4 +52,41 @@ export function isRenderCancelled(error: unknown): boolean {
     error !== null &&
     (error as { name?: unknown }).name === 'RenderingCancelledException'
   );
+}
+
+export interface RenderedText {
+  /** One span per text item, in order. */
+  divs: HTMLElement[];
+  /** The text of each item; joined, they are the page text. */
+  items: string[];
+}
+
+/**
+ * Fill `container` with the PDF.js text layer of a page, laid out at scale 1.
+ * The container scales with the CSS variable `--total-scale-factor`, so a
+ * zoom change needs no new render. Resolves to null when `signal` aborts.
+ */
+export async function renderTextLayer(
+  page: PDFPageProxy,
+  container: HTMLElement,
+  signal: AbortSignal
+): Promise<RenderedText | null> {
+  const pdfjs = await loadPdfJs();
+  if (signal.aborted) return null;
+  const layer = new pdfjs.TextLayer({
+    textContentSource: page.streamTextContent(),
+    container,
+    viewport: page.getViewport({ scale: 1 }),
+  });
+  const cancel = () => layer.cancel();
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    await layer.render();
+  } catch (error) {
+    if (signal.aborted) return null;
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
+  return { divs: layer.textDivs as HTMLElement[], items: layer.textContentItemsStr };
 }

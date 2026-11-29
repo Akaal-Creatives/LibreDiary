@@ -359,7 +359,9 @@
     "failedToPostReply": "Antwort konnte nicht gepostet werden",
     "failedToUpdate": "Kommentar konnte nicht aktualisiert werden",
     "failedToDelete": "Kommentar konnte nicht gelöscht werden",
-    "failedToResolve": "Kommentar konnte nicht als gelöst markiert werden"
+    "failedToResolve": "Kommentar konnte nicht als gelöst markiert werden",
+    "pdfPageOf": "Seite {page} von {file}",
+    "onPdfPage": "PDF-Seite {page}"
   },
   "share": {
     "title": "Teilen",
@@ -917,7 +919,28 @@
     "loadFailed": "Das PDF konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
     "ariaLabel": "PDF {name}",
-    "exportFailed": "Die Seite konnte nicht exportiert werden."
+    "exportFailed": "Die Seite konnte nicht exportiert werden.",
+    "highlightColour": "Markierungsfarbe",
+    "highlightIn": "In {colour} markieren",
+    "highlightLabel": "Markierung: {text}",
+    "highlightNote": "Notiz",
+    "deleteHighlight": "Markierung löschen",
+    "done": "Fertig",
+    "marginNote": "Randnotiz {n}",
+    "deleteMarginNote": "Notiz löschen",
+    "addMarginNote": "Notiz hinzufügen",
+    "commentOnPage": "Seite kommentieren",
+    "pageComments": "Kommentare auf Seite {page}: {count}",
+    "bold": "Fett",
+    "italic": "Kursiv",
+    "bulletList": "Aufzählung",
+    "colours": {
+      "yellow": "Gelb",
+      "green": "Grün",
+      "blue": "Blau",
+      "pink": "Rosa",
+      "orange": "Orange"
+    }
   },
   "notionImport": {
     "open": "Aus Notion importieren",
