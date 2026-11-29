@@ -880,5 +880,26 @@
       "doughnut": "Halka",
       "burndown": "Burndown"
     }
+  },
+  "notionImport": {
+    "open": "Notion'dan içe aktar",
+    "title": "Notion'dan içe aktar",
+    "hint": "Notion'da sayfayı Markdown ve CSV ya da HTML olarak dışa aktarın, ardından zip dosyasını seçin. Her üst düzey sayfa bir şablon olur.",
+    "choose": "Zip dosyası seç",
+    "uploading": "Yükleniyor: {percent} %",
+    "importing": "Şablonlar oluşturuluyor…",
+    "done": "Eklenen şablonlar: {count}.",
+    "contents": "Görseller: {images}. Tablolar: {tables}.",
+    "skipped": "Dışarıda bırakılan: {count} (alt sayfalar ve düzenleyicinin gösteremediği içerik).",
+    "errorNotZip": "Bu dosya bir zip değil. Notion'dan yeniden dışa aktarın ve .zip dosyasını seçin.",
+    "errorUnsafe": "Zip, arşivin dışını gösteren bir dosya yolu içerdiği için reddedildi.",
+    "errorTooLarge": "Zip çok büyük. Sınır 25 MB, açıldığında en fazla 100 MB.",
+    "errorTooMany": "Dışa aktarımda çok fazla dosya var. Tek seferde daha az sayfa dışa aktarın.",
+    "errorNoPages": "Zip içinde Markdown ya da HTML sayfası bulunamadı.",
+    "errorEncrypted": "Notion içe aktarma, uçtan uca şifreli bir çalışma alanında kullanılamaz.",
+    "errorInProgress": "Bu içe aktarma hâlâ sürüyor. Biraz bekleyip yeniden deneyin.",
+    "errorImage": "Zip içindeki bir görsel çok büyük ya da izin verilmeyen bir dosya türünde.",
+    "errorNetwork": "Yükleme durdu. Bağlantınızı kontrol edip yeniden deneyin.",
+    "errorGeneric": "İçe aktarma başarısız oldu. Yeniden deneyin."
   }
 }

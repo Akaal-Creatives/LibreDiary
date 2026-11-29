@@ -280,6 +280,9 @@ Uses Meilisearch when available, falls back to PostgreSQL full-text search.
 | PATCH  | `.../templates/:templateId`     | Member | Update template           |
 | DELETE | `.../templates/:templateId`     | Member | Delete template           |
 | POST   | `.../templates/:templateId/use` | Member | Create page from template |
+| POST   | `.../templates/import/notion`   | Member | Import a Notion export    |
+
+`POST .../templates/import/notion` imports a Notion export zip as templates. Send the zip as a multipart field named `file`, at most 25 MB. Send an `Idempotency-Key` header with 8 to 128 letters, digits, `-` or `_`. A second request with the same key and the same zip returns the first response and creates no templates. The same key with a different zip returns `422 IDEMPOTENCY_KEY_REUSED`. A request while the first one runs returns `409 IMPORT_IN_PROGRESS`. Other errors: `400 NOT_A_ZIP`, `400 ZIP_UNSAFE_PATH`, `413 ZIP_TOO_LARGE`, `413 ZIP_TOO_MANY_FILES`, `422 NO_PAGES` and `403 ENCRYPTED_ORG`.
 
 ---
 

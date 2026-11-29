@@ -187,6 +187,7 @@ model Organization {
   automations    Automation[]
   keyShares              WorkspaceKeyShare[]
   encryptionChangeRequests EncryptionChangeRequest[]
+  idempotencyKeys  IdempotencyKey[]
 
   @@index([slug])
   @@index([deletedAt])
@@ -1162,4 +1163,26 @@ model AuditLog {
   @@index([userId, createdAt])
   @@index([organizationId, createdAt])
   @@index([action, createdAt])
+}
+
+// Idempotency-Key records for create-type requests that cannot run in one
+// transaction (for example the Notion import, which uploads files first).
+model IdempotencyKey {
+  id             String   @id @default(cuid())
+  organizationId String
+  // Operation and caller, for example "notion-import:<userId>"
+  scope          String
+  key            String
+  requestHash    String
+  // in_progress | succeeded | failed
+  status         String   @default("in_progress")
+  responseStatus Int?
+  responseBody   Json?
+  lockedAt       DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, scope, key])
+  @@index([createdAt])
 }

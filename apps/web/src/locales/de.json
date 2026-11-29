@@ -880,5 +880,26 @@
       "doughnut": "Ring",
       "burndown": "Burndown"
     }
+  },
+  "notionImport": {
+    "open": "Aus Notion importieren",
+    "title": "Aus Notion importieren",
+    "hint": "Exportiere die Seite in Notion als Markdown & CSV oder als HTML und wähle dann die ZIP-Datei. Jede Seite der obersten Ebene wird zu einer Vorlage.",
+    "choose": "ZIP-Datei wählen",
+    "uploading": "Hochladen: {percent} %",
+    "importing": "Vorlagen werden erstellt…",
+    "done": "Hinzugefügte Vorlagen: {count}.",
+    "contents": "Bilder: {images}. Tabellen: {tables}.",
+    "skipped": "Ausgelassen: {count} (Unterseiten und Inhalte, die der Editor nicht anzeigen kann).",
+    "errorNotZip": "Diese Datei ist keine ZIP-Datei. Exportiere erneut aus Notion und wähle die .zip-Datei.",
+    "errorUnsafe": "Die ZIP-Datei enthält einen Dateipfad außerhalb des Archivs und wurde abgelehnt.",
+    "errorTooLarge": "Die ZIP-Datei ist zu groß. Die Grenze liegt bei 25 MB, entpackt höchstens 100 MB.",
+    "errorTooMany": "Der Export enthält zu viele Dateien. Exportiere weniger Seiten auf einmal.",
+    "errorNoPages": "In der ZIP-Datei wurde keine Markdown- oder HTML-Seite gefunden.",
+    "errorEncrypted": "Der Notion-Import ist in einem Ende-zu-Ende-verschlüsselten Arbeitsbereich nicht verfügbar.",
+    "errorInProgress": "Dieser Import läuft noch. Warte einen Moment und versuche es dann erneut.",
+    "errorImage": "Ein Bild in der ZIP-Datei ist zu groß oder hat einen nicht erlaubten Dateityp.",
+    "errorNetwork": "Der Upload wurde unterbrochen. Prüfe deine Verbindung und versuche es erneut.",
+    "errorGeneric": "Der Import ist fehlgeschlagen. Versuche es erneut."
   }
 }

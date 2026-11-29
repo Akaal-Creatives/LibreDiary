@@ -880,5 +880,26 @@
       "doughnut": "Anillo",
       "burndown": "Burndown"
     }
+  },
+  "notionImport": {
+    "open": "Importar desde Notion",
+    "title": "Importar desde Notion",
+    "hint": "En Notion, exporta la página como Markdown y CSV o como HTML y elige el archivo zip. Cada página de nivel superior se convierte en una plantilla.",
+    "choose": "Elegir archivo zip",
+    "uploading": "Subiendo: {percent} %",
+    "importing": "Creando plantillas…",
+    "done": "Plantillas añadidas: {count}.",
+    "contents": "Imágenes: {images}. Tablas: {tables}.",
+    "skipped": "Omitido: {count} (subpáginas y contenido que el editor no puede mostrar).",
+    "errorNotZip": "Ese archivo no es un zip. Exporta de nuevo desde Notion y elige el archivo .zip.",
+    "errorUnsafe": "El zip contiene una ruta que apunta fuera del archivo, así que se ha rechazado.",
+    "errorTooLarge": "El zip es demasiado grande. El límite es de 25 MB y no puede descomprimirse a más de 100 MB.",
+    "errorTooMany": "La exportación tiene demasiados archivos. Exporta menos páginas a la vez.",
+    "errorNoPages": "No se ha encontrado ninguna página Markdown o HTML en el zip.",
+    "errorEncrypted": "La importación de Notion no está disponible en un espacio de trabajo con cifrado de extremo a extremo.",
+    "errorInProgress": "Esta importación sigue en curso. Espera un momento y vuelve a intentarlo.",
+    "errorImage": "Una imagen del zip es demasiado grande o tiene un tipo de archivo no permitido.",
+    "errorNetwork": "La subida se ha detenido. Comprueba tu conexión y vuelve a intentarlo.",
+    "errorGeneric": "La importación ha fallado. Vuelve a intentarlo."
   }
 }

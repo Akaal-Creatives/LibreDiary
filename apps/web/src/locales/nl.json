@@ -880,5 +880,26 @@
       "doughnut": "Donut",
       "burndown": "Burndown"
     }
+  },
+  "notionImport": {
+    "open": "Importeren uit Notion",
+    "title": "Importeren uit Notion",
+    "hint": "Exporteer de pagina in Notion als Markdown & CSV of als HTML en kies dan het zipbestand. Elke pagina op het hoogste niveau wordt een sjabloon.",
+    "choose": "Zipbestand kiezen",
+    "uploading": "Uploaden: {percent}%",
+    "importing": "Sjablonen maken…",
+    "done": "Sjablonen toegevoegd: {count}.",
+    "contents": "Afbeeldingen: {images}. Tabellen: {tables}.",
+    "skipped": "Weggelaten: {count} (subpagina's en inhoud die de editor niet kan tonen).",
+    "errorNotZip": "Dat bestand is geen zip. Exporteer opnieuw uit Notion en kies het .zip-bestand.",
+    "errorUnsafe": "De zip bevat een bestandspad dat buiten het archief wijst en is geweigerd.",
+    "errorTooLarge": "De zip is te groot. De limiet is 25 MB en uitgepakt maximaal 100 MB.",
+    "errorTooMany": "De export bevat te veel bestanden. Exporteer minder pagina's tegelijk.",
+    "errorNoPages": "Er is geen Markdown- of HTML-pagina in de zip gevonden.",
+    "errorEncrypted": "Notion-import is niet beschikbaar in een end-to-end versleutelde werkruimte.",
+    "errorInProgress": "Deze import loopt nog. Wacht even en probeer het opnieuw.",
+    "errorImage": "Een afbeelding in de zip is te groot of heeft een bestandstype dat niet is toegestaan.",
+    "errorNetwork": "Het uploaden is gestopt. Controleer je verbinding en probeer het opnieuw.",
+    "errorGeneric": "De import is mislukt. Probeer het opnieuw."
   }
 }

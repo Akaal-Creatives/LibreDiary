@@ -111,11 +111,19 @@ export const api = {
     return request<T>(endpoint, { method: 'DELETE' });
   },
 
-  upload<T>(endpoint: string, formData: FormData, onProgress?: UploadProgressCallback): Promise<T> {
+  upload<T>(
+    endpoint: string,
+    formData: FormData,
+    onProgress?: UploadProgressCallback,
+    headers: Record<string, string> = {}
+  ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${API_BASE}${endpoint}`);
       xhr.withCredentials = true;
+      for (const [name, value] of Object.entries(headers)) {
+        xhr.setRequestHeader(name, value);
+      }
 
       const csrfToken = getCsrfToken();
       if (csrfToken) {

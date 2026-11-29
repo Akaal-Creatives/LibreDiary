@@ -1,4 +1,5 @@
 import { api } from './api';
+import type { UploadProgressCallback } from './api';
 import type { Template, Page } from '@librediary/shared';
 
 // ===========================================
@@ -30,6 +31,17 @@ export interface UpdateTemplateInput {
 export interface GetTemplatesOptions {
   category?: string;
   search?: string;
+}
+
+export interface NotionImportResult {
+  templates: { id: string; name: string }[];
+  summary: {
+    pages: number;
+    images: number;
+    tables: number;
+    /** What the import left out, with how often, e.g. { "sub-page": 3 }. */
+    skipped: Record<string, number>;
+  };
 }
 
 export interface UseTemplateInput {
@@ -82,6 +94,26 @@ export const templatesService = {
 
   async deleteTemplate(orgId: string, templateId: string): Promise<{ message: string }> {
     return api.delete<{ message: string }>(`/organizations/${orgId}/templates/${templateId}`);
+  },
+
+  /**
+   * Import a Notion export zip as templates. Send the same `idempotencyKey` when
+   * retrying the same file, so a retry never creates the templates twice.
+   */
+  async importNotion(
+    orgId: string,
+    file: File,
+    idempotencyKey: string,
+    onProgress?: UploadProgressCallback
+  ): Promise<NotionImportResult> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.upload<NotionImportResult>(
+      `/organizations/${orgId}/templates/import/notion`,
+      formData,
+      onProgress,
+      { 'Idempotency-Key': idempotencyKey }
+    );
   },
 
   async seedBuiltInTemplates(orgId: string): Promise<{ created: number }> {
