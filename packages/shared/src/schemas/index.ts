@@ -259,7 +259,34 @@ export const createPropertySchema = z.object({
   config: z.record(z.string(), z.unknown()).optional(),
 });
 
-export const viewTypeSchema = z.enum(['TABLE', 'KANBAN', 'CALENDAR', 'GALLERY']);
+export const viewTypeSchema = z.enum(['TABLE', 'KANBAN', 'CALENDAR', 'GALLERY', 'GANTT']);
+
+export const ganttZoomSchema = z.enum(['day', 'week', 'month', 'quarter']);
+
+/**
+ * Gantt view settings, read from a view's config. Each value names a property of
+ * the database. The view checks that each one still exists and has the right type.
+ * Filters and sorts share the same config object, so read it with this schema
+ * and write it back over the original config.
+ */
+export const ganttViewConfigSchema = z.object({
+  // DATE: the first day of a task
+  startProperty: z.string().min(1).optional(),
+  // DATE: the last day of a task. Used when set, else durationProperty
+  endProperty: z.string().min(1).optional(),
+  // NUMBER: the length of a task in days. 0 makes a milestone
+  durationProperty: z.string().min(1).optional(),
+  // RELATION to this database: the tasks that must end before this one starts
+  dependencyProperty: z.string().min(1).optional(),
+  // NUMBER from 0 to 100
+  progressProperty: z.string().min(1).optional(),
+  // SELECT: bar colour from the option colour
+  colourProperty: z.string().min(1).optional(),
+  // SELECT or PERSON: one group of rows per value
+  groupProperty: z.string().min(1).optional(),
+  zoom: ganttZoomSchema.optional(),
+  showCriticalPath: z.boolean().optional(),
+});
 
 export const createViewSchema = z.object({
   name: z.string().min(1).max(100).trim(),
@@ -516,6 +543,8 @@ export type CreateAutomationInput = z.infer<typeof createAutomationSchema>;
 export type UpdateAutomationInput = z.infer<typeof updateAutomationSchema>;
 export type TriggerConfigInput = z.infer<typeof triggerConfigSchema>;
 export type ActionConfigInput = z.infer<typeof actionConfigSchema>;
+export type GanttViewConfig = z.infer<typeof ganttViewConfigSchema>;
+export type GanttZoom = z.infer<typeof ganttZoomSchema>;
 
 // ===========================================
 // CHART BLOCK SCHEMAS

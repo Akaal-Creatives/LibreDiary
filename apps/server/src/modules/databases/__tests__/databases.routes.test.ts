@@ -443,6 +443,23 @@ describe('Databases Routes', () => {
       expect(body.data.view.name).toBe('Kanban');
     });
 
+    it('should create a Gantt view', async () => {
+      mockService.createView.mockResolvedValue({ id: 'view-2', name: 'Gantt', type: 'GANTT' });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/databases/db-1/views',
+        payload: { name: 'Gantt', type: 'GANTT' },
+      });
+
+      expect(response.statusCode).toBe(201);
+      expect(mockService.createView).toHaveBeenCalledWith(
+        'org-123',
+        'db-1',
+        expect.objectContaining({ type: 'GANTT' })
+      );
+    });
+
     it('should return 400 for invalid view type', async () => {
       const response = await app.inject({
         method: 'POST',

@@ -186,7 +186,7 @@ function onDraftBlur() {
         </svg>
         <span class="group-by-label">Group by</span>
         <select
-          class="group-by-select"
+          class="group-by-select db-control"
           @change="setGroupBy(($event.target as HTMLSelectElement).value)"
         >
           <option value="" disabled selected>Select a property</option>
@@ -201,7 +201,7 @@ function onDraftBlur() {
     <div v-else class="kanban-group-by-bar">
       <span class="group-by-label">Group by</span>
       <select
-        class="group-by-select"
+        class="group-by-select db-control"
         :value="groupByPropertyId"
         @change="setGroupBy(($event.target as HTMLSelectElement).value)"
       >
@@ -328,23 +328,6 @@ function onDraftBlur() {
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--color-text-tertiary);
-}
-
-.group-by-select {
-  padding: var(--space-1) var(--space-2);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  color: var(--color-text-primary);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  outline: none;
-  cursor: pointer;
-  transition: border-color var(--transition-fast);
-}
-
-.group-by-select:focus {
-  border-color: var(--color-accent);
 }
 
 /* Kanban board */

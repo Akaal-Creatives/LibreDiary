@@ -48,7 +48,7 @@ export type AutomationActionType =
   'UPDATE_PROPERTY' | 'SEND_NOTIFICATION' | 'CREATE_PAGE' | 'ASSIGN_USER';
 export type AutomationLogStatus = 'SUCCESS' | 'FAILED' | 'SKIPPED';
 
-export type ViewType = 'TABLE' | 'KANBAN' | 'CALENDAR' | 'GALLERY';
+export type ViewType = 'TABLE' | 'KANBAN' | 'CALENDAR' | 'GALLERY' | 'GANTT';
 
 // ===========================================
 // API RESPONSE

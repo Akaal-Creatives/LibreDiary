@@ -54,11 +54,16 @@ vi.mock('@/components/database/CalendarView.vue', () => ({
 vi.mock('@/components/database/GalleryView.vue', () => ({
   default: { template: '<div class="stub-gallery-view" />' },
 }));
+vi.mock('@/components/database/GanttView.vue', () => ({
+  default: { template: '<div class="stub-gantt-view" />' },
+}));
 
 import DatabaseView from '../../app/DatabaseView.vue';
 import { useDatabasesStore } from '@/stores/databases';
 
-function makeDatabaseResponse(viewType: 'TABLE' | 'KANBAN' | 'CALENDAR' | 'GALLERY' = 'TABLE') {
+function makeDatabaseResponse(
+  viewType: 'TABLE' | 'KANBAN' | 'CALENDAR' | 'GALLERY' | 'GANTT' = 'TABLE'
+) {
   return {
     database: {
       id: 'db-1',
@@ -158,6 +163,16 @@ describe('DatabaseView', () => {
     expect(wrapper.find('.stub-calendar-view').exists()).toBe(true);
     expect(wrapper.find('.stub-table-view').exists()).toBe(false);
     expect(wrapper.find('.stub-kanban-view').exists()).toBe(false);
+  });
+
+  it('renders GanttView when active view type is GANTT', async () => {
+    mockDatabasesService.getDatabase.mockResolvedValue(makeDatabaseResponse('GANTT'));
+    const wrapper = mount(DatabaseView, { props: { databaseId: 'db-1' } });
+    await flushPromises();
+
+    expect(wrapper.find('.stub-gantt-view').exists()).toBe(true);
+    expect(wrapper.find('.stub-table-view').exists()).toBe(false);
+    expect(wrapper.find('.view-placeholder').exists()).toBe(false);
   });
 
   it('renders GalleryView when active view type is GALLERY', async () => {

@@ -213,8 +213,41 @@ Create a database from the sidebar or within a page. Each database starts with a
 | **Kanban**   | Drag-and-drop board grouped by a select property |
 | **Calendar** | Month/week view grouped by a date property       |
 | **Gallery**  | Visual card grid                                 |
+| **Gantt**    | Timeline bars with dependencies                  |
 
 Each view can have its own filters, sorting, and visible properties.
+
+### Gantt View
+
+A Gantt view shows each row as a bar on a timeline. The bar starts on the start date of the row and stops on the end date.
+
+To set up a Gantt view:
+
+1. Click "Add view" and select "Gantt".
+2. In "Start date", select a date property.
+3. In "End date", select a date property. Or, in "Duration (days)", select a number property.
+4. In "Depends on", select a relation property that links to the same database.
+
+"Progress", "Colour by" and "Group by" are optional. Progress uses a number from 0 to 100. Colour uses the colours of a select property. Groups use a select property or a person property.
+
+A row with the same start date and end date shows as a milestone. A duration of 0 also shows as a milestone. A row with no start date shows in the task list with no bar.
+
+A dependency is the "finish-to-start" type. Each task starts on the day after its predecessors end.
+
+To change the dates of a task:
+
+- Drag the bar to move the task.
+- Drag an end of the bar to change the start date or the end date.
+- Select the bar and push the Left or Right arrow key to move the task one day.
+- Select the bar and push Shift with the Left or Right arrow key to change the end date.
+
+When a task moves later, its dependent tasks also move later. A dependent task keeps its length. A dependent task does not move earlier.
+
+To change the dependencies of a task, click the arrow button in the task list. LibreDiary does not let you make a loop of dependencies. If a loop is already in the data, the view shows the tasks in the loop. Until you remove the loop, dependent tasks do not move and the critical path is hidden.
+
+The critical path shows the tasks that set the last day of the project. These tasks have a red outline. To show or hide the critical path, use the "Critical path" box.
+
+To export the full chart as an image, click "Export PNG".
 
 ---
 
