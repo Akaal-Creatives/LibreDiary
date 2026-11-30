@@ -19,6 +19,7 @@ const mockPagesStore = vi.hoisted(() => ({
   updatePageData: vi.fn(),
   trashPage: vi.fn(),
   hasPageContent: vi.fn().mockReturnValue(false),
+  pages: new Map<string, { title: string }>(),
 }));
 
 const routerPush = vi.hoisted(() => vi.fn());
@@ -331,6 +332,16 @@ describe('PageView — offline and expired session', () => {
 
     expect(wrapper.find('.page-error').exists()).toBe(false);
     expect(wrapper.find('.page-content').exists()).toBe(true);
+  });
+
+  it('shows the title from the cached page tree', async () => {
+    mockPagesStore.pages.set('page-1', { title: 'Trip notes' });
+    Y.applyUpdate(ydoc, paragraphUpdate('Cached offline'));
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('.page-title').text()).toBe('Trip notes');
+    mockPagesStore.pages.clear();
   });
 
   it('says the page is not available offline when there is no local copy', async () => {

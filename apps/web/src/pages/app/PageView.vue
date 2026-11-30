@@ -6,9 +6,9 @@ import type * as Y from 'yjs';
 import type { Page } from '@librediary/shared';
 import { usePagesStore, useSyncStore, useAuthStore } from '@/stores';
 import { useCollaboration } from '@/composables';
-import { useEncryption } from '@/composables/useEncryption';
 import { ApiError } from '@/services/api';
-import { openLocalDoc, type DocCipher } from '@/services/local-ydoc';
+import { openCachedDoc } from '@/services/offline-cache';
+import { workspaceCipher } from '@/composables/useWorkspaceCipher';
 import { TiptapEditor, AiBubbleMenu } from '@/components/editor';
 import { useMarkdownExport } from '@/composables';
 import { usePagePanels } from '@/composables/usePagePanels';
@@ -32,7 +32,6 @@ const syncStore = useSyncStore();
 const authStore = useAuthStore();
 const router = useRouter();
 const { t } = useI18n();
-const encryption = useEncryption();
 
 const props = defineProps<{
   pageId: string;
@@ -189,20 +188,10 @@ async function openLocalCopy(doc: Y.Doc, docName: string) {
   const [orgId, pageId] = docName.split('/');
   if (!userId || !orgId || !pageId || org?.id !== orgId) return null;
 
-  if (!org.isEncrypted) return openLocalDoc(doc, { userId, orgId, pageId, cipher: null });
-  const cipher = await workspaceCipher(orgId);
-  return cipher ? openLocalDoc(doc, { userId, orgId, pageId, cipher }) : null;
-}
-
-/** The cipher for an encrypted workspace, or null while it is locked. */
-async function workspaceCipher(orgId: string): Promise<DocCipher | null> {
-  if (!encryption.isUnlocked.value) return null;
-  const key = await encryption.getWorkspaceKey(orgId);
-  if (!key) return null;
-  return {
-    encrypt: (data) => encryption.encryptBinary(data, key),
-    decrypt: (data) => encryption.decryptBinary(data, key),
-  };
+  // D1: an encrypted workspace keeps no local copy while it is locked.
+  const cipher = org.isEncrypted ? await workspaceCipher(orgId) : null;
+  if (org.isEncrypted && !cipher) return null;
+  return openCachedDoc(doc, { userId, orgId, pageId, cipher });
 }
 
 function hasLocalContent(doc: Y.Doc | null): boolean {
@@ -397,11 +386,24 @@ function showContentWhenReady() {
   }, 5000);
 }
 
+/**
+ * Offline: take the title from the cached page tree. Only the title: the
+ * htmlContent seed must not run from a cache load (the body is the local copy).
+ */
+function showCachedTitle(pageId: string) {
+  const cached = pagesStore.pages.get(pageId);
+  if (!cached) return;
+  pageTitle.value = cached.title;
+  // An existing page: never trash it as an empty page on leave.
+  hasBeenModified.value = true;
+}
+
 function handleLoadError(e: unknown) {
   if (e instanceof ApiError && e.code === 'NETWORK_ERROR') {
     // Offline: the watch on the local copy shows it, or reports that the
     // page is not available offline.
     pageFetchFailedOffline.value = true;
+    showCachedTitle(props.pageId);
     return;
   }
   error.value = 'Failed to load page';

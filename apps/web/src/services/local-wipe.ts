@@ -13,6 +13,7 @@ import {
   LOCAL_DB_PREFIX,
   OFFLINE_QUEUE_STORAGE_KEY,
   closeLocalDb,
+  invalidateLocalWrites,
   localDbName,
   openLocalDb,
 } from './local-db';
@@ -43,8 +44,10 @@ async function localDbNames(userId: string | undefined): Promise<string[]> {
 export async function wipeLocalData(userId?: string): Promise<void> {
   const failures: unknown[] = [];
 
-  // Stop local page persistence before anything else (and before the first
-  // await), so no write lands after the wipe or under a zeroed key.
+  // Refuse pending local writes and stop local page persistence before
+  // anything else (and before the first await), so no write lands after the
+  // wipe or under a zeroed key.
+  invalidateLocalWrites();
   const stopped = stopAllLocalDocs();
 
   localStorage.removeItem(OFFLINE_QUEUE_STORAGE_KEY);

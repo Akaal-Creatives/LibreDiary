@@ -41,7 +41,7 @@ describe('local-db', () => {
     const db = await openLocalDb('user-1');
     expect(db.name).toBe('librediary:user-1');
     expect(db.version).toBe(LOCAL_DB_VERSION);
-    expect([...db.objectStoreNames]).toEqual(['encryptedDocs', 'meta']);
+    expect([...db.objectStoreNames]).toEqual(['cachedPages', 'encryptedDocs', 'meta', 'snapshots']);
 
     await db.put('meta', 'v', 'k');
     expect(await db.get('meta', 'k')).toBe('v');
@@ -55,8 +55,24 @@ describe('local-db', () => {
     v1.close();
 
     const db = await openLocalDb('user-1');
-    expect([...db.objectStoreNames]).toEqual(['encryptedDocs', 'meta']);
+    expect([...db.objectStoreNames]).toEqual(['cachedPages', 'encryptedDocs', 'meta', 'snapshots']);
     expect(await db.get('meta', 'k')).toBe('kept');
+  });
+
+  it('upgrades a version 2 database and keeps its documents', async () => {
+    const v2 = await openDB('librediary:user-1', 2, {
+      upgrade: (db) => {
+        db.createObjectStore('meta');
+        db.createObjectStore('encryptedDocs');
+      },
+    });
+    await v2.put('encryptedDocs', new Uint8Array([1, 2, 3]), 'org-1/page-1');
+    v2.close();
+
+    const db = await openLocalDb('user-1');
+    expect(db.version).toBe(3);
+    expect(await db.get('encryptedDocs', 'org-1/page-1')).toEqual(new Uint8Array([1, 2, 3]));
+    expect(db.transaction('cachedPages').store.indexNames.contains('byOrg')).toBe(true);
   });
 
   it('reuses one connection per user and switches on a new user', async () => {

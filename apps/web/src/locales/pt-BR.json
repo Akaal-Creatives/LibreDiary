@@ -662,7 +662,9 @@
     "addToFavourites": "Adicionar aos favoritos",
     "removeFromFavourites": "Remover dos favoritos",
     "saveAsTemplate": "Salvar como modelo",
-    "moveToTrash": "Mover para a lixeira"
+    "moveToTrash": "Mover para a lixeira",
+    "keepOffline": "Manter offline",
+    "removeKeepOffline": "Deixar de manter offline"
   },
   "homePage": {
     "tagline": "Suas ideias merecem um lar tranquilo",
@@ -1013,6 +1015,21 @@
     "banner": "Você está offline. Alguns recursos podem não estar disponíveis.",
     "sessionExpired": "Sua sessão expirou. Suas alterações estão salvas neste dispositivo. Entre novamente para sincronizá-las.",
     "signIn": "Entrar",
-    "pageUnavailable": "Esta página não está disponível offline. Abra-a uma vez online para manter uma cópia neste dispositivo."
+    "pageUnavailable": "Esta página não está disponível offline. Abra-a uma vez online para manter uma cópia neste dispositivo.",
+    "kept": "Página mantida offline neste dispositivo",
+    "notKept": "A página não é mais mantida offline",
+    "keepNeedsNetwork": "Conecte-se à internet para baixar esta página para uso offline.",
+    "keepLocked": "Desbloqueie o espaço de trabalho para manter esta página offline.",
+    "keepFull": "Armazenamento offline insuficiente. Aumente o limite nas configurações da conta ou deixe de manter outra página.",
+    "keepFailed": "Não foi possível manter a página offline. Tente novamente.",
+    "settingsTitle": "Offline neste dispositivo",
+    "settingsDescription": "As páginas que você abre são salvas neste navegador para que você possa lê-las e editá-las offline. Ao atingir o limite, as páginas abertas há mais tempo são removidas primeiro. Páginas mantidas nunca são removidas. Estas configurações valem apenas para este navegador.",
+    "cacheLimit": "Limite de armazenamento",
+    "cacheUsage": "{used} usados, {kept} deles por páginas mantidas",
+    "sizeMb": "{size} MB",
+    "autoSync": "Atualizar páginas mantidas automaticamente",
+    "autoSyncHint": "Baixa a versão mais recente das páginas mantidas quando o app abre e quando a conexão volta.",
+    "limitBelowKept": "O limite não pode ser menor que o espaço usado pelas páginas mantidas.",
+    "limitFailed": "Não foi possível alterar o limite de armazenamento. Tente novamente."
   }
 }

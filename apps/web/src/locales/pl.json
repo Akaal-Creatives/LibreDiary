@@ -662,7 +662,9 @@
     "addToFavourites": "Dodaj do ulubionych",
     "removeFromFavourites": "Usuń z ulubionych",
     "saveAsTemplate": "Zapisz jako szablon",
-    "moveToTrash": "Przenieś do kosza"
+    "moveToTrash": "Przenieś do kosza",
+    "keepOffline": "Zachowaj offline",
+    "removeKeepOffline": "Przestań zachowywać offline"
   },
   "homePage": {
     "tagline": "Twoje pomysły zasługują na spokojne miejsce",
@@ -1013,6 +1015,21 @@
     "banner": "Jesteś offline. Niektóre funkcje mogą być niedostępne.",
     "sessionExpired": "Twoja sesja wygasła. Zmiany są zapisane na tym urządzeniu. Zaloguj się ponownie, aby je zsynchronizować.",
     "signIn": "Zaloguj się",
-    "pageUnavailable": "Ta strona nie jest dostępna offline. Otwórz ją raz online, aby zachować kopię na tym urządzeniu."
+    "pageUnavailable": "Ta strona nie jest dostępna offline. Otwórz ją raz online, aby zachować kopię na tym urządzeniu.",
+    "kept": "Strona zachowana offline na tym urządzeniu",
+    "notKept": "Strona nie jest już zachowana offline",
+    "keepNeedsNetwork": "Połącz się z internetem, aby pobrać tę stronę do użytku offline.",
+    "keepLocked": "Odblokuj obszar roboczy, aby zachować tę stronę offline.",
+    "keepFull": "Za mało miejsca offline. Zwiększ limit w ustawieniach konta lub przestań zachowywać inną stronę.",
+    "keepFailed": "Nie udało się zachować strony offline. Spróbuj ponownie.",
+    "settingsTitle": "Offline na tym urządzeniu",
+    "settingsDescription": "Otwierane strony są zapisywane w tej przeglądarce, więc możesz je czytać i edytować offline. Po osiągnięciu limitu najpierw usuwane są strony otwierane najdawniej. Zachowane strony nigdy nie są usuwane. Te ustawienia dotyczą tylko tej przeglądarki.",
+    "cacheLimit": "Limit miejsca",
+    "cacheUsage": "Użyto {used}, w tym {kept} przez zachowane strony",
+    "sizeMb": "{size} MB",
+    "autoSync": "Automatycznie aktualizuj zachowane strony",
+    "autoSyncHint": "Pobiera najnowszą wersję zachowanych stron po otwarciu aplikacji i po powrocie połączenia.",
+    "limitBelowKept": "Limit nie może być mniejszy niż miejsce zajęte przez zachowane strony.",
+    "limitFailed": "Nie udało się zmienić limitu miejsca. Spróbuj ponownie."
   }
 }

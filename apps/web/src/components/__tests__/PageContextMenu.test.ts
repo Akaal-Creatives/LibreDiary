@@ -21,7 +21,9 @@ const page: Page = {
   updatedAt: '2024-01-01',
 };
 
-function mountMenu(props: Partial<{ page: Page; x: number; y: number }> = {}) {
+function mountMenu(
+  props: Partial<{ page: Page; x: number; y: number; keptOffline: boolean }> = {}
+) {
   return mount(PageContextMenu, {
     props: {
       page,
@@ -34,16 +36,17 @@ function mountMenu(props: Partial<{ page: Page; x: number; y: number }> = {}) {
 }
 
 describe('PageContextMenu', () => {
-  it('renders all 6 menu items', () => {
+  it('renders all 7 menu items', () => {
     const wrapper = mountMenu();
 
     const items = wrapper.findAll('.menu-item');
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(7);
 
     expect(wrapper.text()).toContain('Add subpage');
     expect(wrapper.text()).toContain('Duplicate');
     expect(wrapper.text()).toContain('Rename');
     expect(wrapper.text()).toContain('Add to favourites');
+    expect(wrapper.text()).toContain('Keep offline');
     expect(wrapper.text()).toContain('Save as template');
     expect(wrapper.text()).toContain('Move to trash');
 
@@ -117,7 +120,7 @@ describe('PageContextMenu', () => {
     const wrapper = mountMenu();
 
     const items = wrapper.findAll('.menu-item');
-    await items[4].trigger('click');
+    await items[5].trigger('click');
 
     expect(wrapper.emitted('saveAsTemplate')).toBeTruthy();
     expect(wrapper.emitted('saveAsTemplate')![0]).toEqual([page]);
@@ -147,6 +150,18 @@ describe('PageContextMenu', () => {
     const menu = wrapper.find('.context-menu');
     expect(menu.attributes('role')).toBe('menu');
 
+    wrapper.unmount();
+  });
+
+  it('emits toggleKeepOffline and shows the kept state', async () => {
+    const wrapper = mountMenu({ keptOffline: true });
+    const item = wrapper.findAll('.menu-item')[4]!;
+    expect(item.text()).toBe('Stop keeping offline');
+    expect(item.attributes('aria-checked')).toBe('true');
+
+    await item.trigger('click');
+    expect(wrapper.emitted('toggleKeepOffline')![0]).toEqual([page]);
+    expect(wrapper.emitted('close')).toBeTruthy();
     wrapper.unmount();
   });
 });

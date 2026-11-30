@@ -32,6 +32,12 @@ vi.mock('@/stores', () => ({
     fetchDatabases: vi.fn().mockResolvedValue([]),
     createDatabase: vi.fn(),
   }),
+  useOfflineStore: () => ({
+    keptPageIds: new Set<string>(),
+    refresh: vi.fn().mockResolvedValue(undefined),
+    autoSync: vi.fn(),
+    toggleKeep: vi.fn(),
+  }),
   useOrganizationsStore: () => ({
     currentOrganization: { id: 'org-1', name: 'Test Org' },
     organizations: [{ id: 'org-1', name: 'Test Org' }],

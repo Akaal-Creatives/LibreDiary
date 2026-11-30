@@ -6,6 +6,8 @@ const props = defineProps<{
   page: Page | PageWithChildren;
   x: number;
   y: number;
+  /** The page is kept offline on this device. */
+  keptOffline?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -14,6 +16,7 @@ const emit = defineEmits<{
   duplicate: [page: Page | PageWithChildren];
   rename: [page: Page | PageWithChildren];
   toggleFavorite: [page: Page | PageWithChildren];
+  toggleKeepOffline: [page: Page | PageWithChildren];
   saveAsTemplate: [page: Page | PageWithChildren];
   moveToTrash: [page: Page | PageWithChildren];
 }>();
@@ -25,6 +28,7 @@ const menuActions = [
   'duplicate',
   'rename',
   'toggleFavorite',
+  'toggleKeepOffline',
   'saveAsTemplate',
   'moveToTrash',
 ];
@@ -80,6 +84,9 @@ function handleAction(action: string) {
       break;
     case 'toggleFavorite':
       emit('toggleFavorite', props.page);
+      break;
+    case 'toggleKeepOffline':
+      emit('toggleKeepOffline', props.page);
       break;
     case 'saveAsTemplate':
       emit('saveAsTemplate', props.page);
@@ -182,6 +189,28 @@ onUnmounted(() => {
         />
       </svg>
       <span>{{ $t('contextMenu.addToFavourites') }}</span>
+    </button>
+
+    <button
+      class="menu-item"
+      role="menuitemcheckbox"
+      :aria-checked="!!keptOffline"
+      @click="handleAction('toggleKeepOffline')"
+    >
+      <svg class="menu-icon" width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M8 2.5V10" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" />
+        <path
+          d="M5 7L8 10L11 7"
+          stroke="currentColor"
+          stroke-width="1.25"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <path d="M3 13.5H13" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" />
+      </svg>
+      <span>{{
+        keptOffline ? $t('contextMenu.removeKeepOffline') : $t('contextMenu.keepOffline')
+      }}</span>
     </button>
 
     <button class="menu-item" role="menuitem" @click="handleAction('saveAsTemplate')">

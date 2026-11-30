@@ -662,7 +662,9 @@
     "addToFavourites": "Zu Favoriten hinzufügen",
     "removeFromFavourites": "Aus Favoriten entfernen",
     "saveAsTemplate": "Als Vorlage speichern",
-    "moveToTrash": "In den Papierkorb verschieben"
+    "moveToTrash": "In den Papierkorb verschieben",
+    "keepOffline": "Offline behalten",
+    "removeKeepOffline": "Nicht mehr offline behalten"
   },
   "homePage": {
     "tagline": "Ihre Ideen verdienen ein ruhiges Zuhause",
@@ -1013,6 +1015,21 @@
     "banner": "Du bist offline. Einige Funktionen sind eventuell nicht verfügbar.",
     "sessionExpired": "Deine Sitzung ist abgelaufen. Deine Änderungen sind auf diesem Gerät gespeichert. Melde dich erneut an, um sie zu synchronisieren.",
     "signIn": "Anmelden",
-    "pageUnavailable": "Diese Seite ist offline nicht verfügbar. Öffne sie einmal online, um eine Kopie auf diesem Gerät zu behalten."
+    "pageUnavailable": "Diese Seite ist offline nicht verfügbar. Öffne sie einmal online, um eine Kopie auf diesem Gerät zu behalten.",
+    "kept": "Seite wird auf diesem Gerät offline behalten",
+    "notKept": "Seite wird nicht mehr offline behalten",
+    "keepNeedsNetwork": "Stelle eine Internetverbindung her, um diese Seite für die Offline-Nutzung herunterzuladen.",
+    "keepLocked": "Entsperre den Arbeitsbereich, um diese Seite offline zu behalten.",
+    "keepFull": "Nicht genug Offline-Speicher. Erhöhe das Limit in den Kontoeinstellungen oder behalte eine andere Seite nicht mehr offline.",
+    "keepFailed": "Die Seite konnte nicht offline behalten werden. Versuche es erneut.",
+    "settingsTitle": "Offline auf diesem Gerät",
+    "settingsDescription": "Geöffnete Seiten werden in diesem Browser gespeichert, damit du sie offline lesen und bearbeiten kannst. Ist das Speicherlimit erreicht, werden die am längsten nicht geöffneten Seiten zuerst entfernt. Offline behaltene Seiten werden nie entfernt. Diese Einstellungen gelten nur für diesen Browser.",
+    "cacheLimit": "Speicherlimit",
+    "cacheUsage": "{used} belegt, davon {kept} durch behaltene Seiten",
+    "sizeMb": "{size} MB",
+    "autoSync": "Behaltene Seiten automatisch aktualisieren",
+    "autoSyncHint": "Lädt die neueste Version behaltener Seiten, wenn die App startet und die Verbindung zurückkehrt.",
+    "limitBelowKept": "Das Limit darf nicht unter dem Speicher deiner behaltenen Seiten liegen.",
+    "limitFailed": "Das Speicherlimit konnte nicht geändert werden. Versuche es erneut."
   }
 }

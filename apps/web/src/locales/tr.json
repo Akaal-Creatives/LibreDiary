@@ -662,7 +662,9 @@
     "addToFavourites": "Favorilere ekle",
     "removeFromFavourites": "Favorilerden kaldır",
     "saveAsTemplate": "Şablon olarak kaydet",
-    "moveToTrash": "Çöp kutusuna taşı"
+    "moveToTrash": "Çöp kutusuna taşı",
+    "keepOffline": "Çevrimdışı tut",
+    "removeKeepOffline": "Çevrimdışı tutmayı bırak"
   },
   "homePage": {
     "tagline": "Fikirleriniz sakin bir yuvayı hak ediyor",
@@ -1013,6 +1015,21 @@
     "banner": "Çevrimdışısınız. Bazı özellikler kullanılamayabilir.",
     "sessionExpired": "Oturumunuzun süresi doldu. Değişiklikleriniz bu cihazda kayıtlı. Eşitlemek için yeniden oturum açın.",
     "signIn": "Oturum aç",
-    "pageUnavailable": "Bu sayfa çevrimdışı kullanılamıyor. Bu cihazda bir kopyasını tutmak için sayfayı bir kez çevrimiçiyken açın."
+    "pageUnavailable": "Bu sayfa çevrimdışı kullanılamıyor. Bu cihazda bir kopyasını tutmak için sayfayı bir kez çevrimiçiyken açın.",
+    "kept": "Sayfa bu cihazda çevrimdışı tutuluyor",
+    "notKept": "Sayfa artık çevrimdışı tutulmuyor",
+    "keepNeedsNetwork": "Bu sayfayı çevrimdışı kullanım için indirmek üzere internete bağlanın.",
+    "keepLocked": "Bu sayfayı çevrimdışı tutmak için çalışma alanının kilidini açın.",
+    "keepFull": "Yeterli çevrimdışı depolama yok. Hesap ayarlarından sınırı yükseltin veya başka bir sayfayı tutmayı bırakın.",
+    "keepFailed": "Sayfa çevrimdışı tutulamadı. Yeniden deneyin.",
+    "settingsTitle": "Bu cihazda çevrimdışı",
+    "settingsDescription": "Açtığınız sayfalar bu tarayıcıya kaydedilir, böylece onları çevrimdışı okuyup düzenleyebilirsiniz. Sınıra ulaşıldığında en uzun süre önce açılan sayfalar önce kaldırılır. Tutulan sayfalar asla kaldırılmaz. Bu ayarlar yalnızca bu tarayıcı için geçerlidir.",
+    "cacheLimit": "Depolama sınırı",
+    "cacheUsage": "{used} kullanıldı, bunun {kept} kadarı tutulan sayfalara ait",
+    "sizeMb": "{size} MB",
+    "autoSync": "Tutulan sayfaları otomatik güncelle",
+    "autoSyncHint": "Uygulama açıldığında ve bağlantı geri geldiğinde tutulan sayfaların en son sürümünü indirir.",
+    "limitBelowKept": "Sınır, tutulan sayfaların kullandığı alandan düşük olamaz.",
+    "limitFailed": "Depolama sınırı değiştirilemedi. Yeniden deneyin."
   }
 }

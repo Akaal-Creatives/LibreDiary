@@ -662,7 +662,9 @@
     "addToFavourites": "添加到收藏夹",
     "removeFromFavourites": "从收藏夹移除",
     "saveAsTemplate": "保存为模板",
-    "moveToTrash": "移至回收站"
+    "moveToTrash": "移至回收站",
+    "keepOffline": "离线保留",
+    "removeKeepOffline": "取消离线保留"
   },
   "homePage": {
     "tagline": "您的想法值得一个安静的家",
@@ -1013,6 +1015,21 @@
     "banner": "您已离线。部分功能可能无法使用。",
     "sessionExpired": "您的会话已过期。您的编辑已保存在此设备上。请重新登录以同步。",
     "signIn": "登录",
-    "pageUnavailable": "此页面无法离线使用。请在联网时打开一次，以便在此设备上保留副本。"
+    "pageUnavailable": "此页面无法离线使用。请在联网时打开一次，以便在此设备上保留副本。",
+    "kept": "已在此设备上离线保留页面",
+    "notKept": "页面已不再离线保留",
+    "keepNeedsNetwork": "请连接互联网，以下载此页面供离线使用。",
+    "keepLocked": "请解锁工作区，以离线保留此页面。",
+    "keepFull": "离线存储空间不足。请在账户设置中提高上限，或取消保留其他页面。",
+    "keepFailed": "无法离线保留此页面。请重试。",
+    "settingsTitle": "此设备上的离线功能",
+    "settingsDescription": "你打开的页面会保存在此浏览器中，便于离线阅读和编辑。达到上限时，最早打开的页面会先被删除。离线保留的页面不会被删除。这些设置仅适用于此浏览器。",
+    "cacheLimit": "存储上限",
+    "cacheUsage": "已用 {used}，其中离线保留页面占 {kept}",
+    "sizeMb": "{size} MB",
+    "autoSync": "自动更新离线保留的页面",
+    "autoSyncHint": "在应用打开和网络恢复时下载离线保留页面的最新版本。",
+    "limitBelowKept": "上限不能低于离线保留页面所占用的空间。",
+    "limitFailed": "无法更改存储上限。请重试。"
   }
 }
