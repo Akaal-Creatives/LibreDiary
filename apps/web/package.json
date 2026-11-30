@@ -63,7 +63,7 @@
   "devDependencies": {
     "@librediary/eslint-config": "workspace:*",
     "@librediary/tsconfig": "workspace:*",
-    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/vue": "^8.1.0",
     "@types/katex": "^0.16.8",
     "@types/markdown-it-footnote": "^3.0.4",
