@@ -49,7 +49,7 @@ export function clearWsTokenCache() {
  * @returns null when the token could not be fetched (offline, server error)
  * @throws SessionExpiredError when the server answers 401
  */
-async function getWsToken(): Promise<string | null> {
+export async function getWsToken(): Promise<string | null> {
   // Check cache first (with 30 second buffer before expiry)
   if (cachedWsToken && Date.now() < cachedWsToken.expiresAt - 30000) {
     return cachedWsToken.token;
@@ -86,6 +86,14 @@ async function fetchWsToken(): Promise<string | null> {
   if (!token) return null;
   cachedWsToken = { token, expiresAt: Date.now() + data.data.expiresIn };
   return token;
+}
+
+/** WebSocket URL of a collaboration document, from VITE_API_URL (strips /api/v1). */
+export function getWebSocketUrl(docName: string): string {
+  const apiUrl = import.meta.env.VITE_API_URL || `${window.location.origin}/api/v1`;
+  const url = new URL(apiUrl);
+  const protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${url.host}/collaboration/${docName}`;
 }
 
 export function useCollaboration(options: UseCollaborationOptions) {
@@ -131,14 +139,6 @@ export function useCollaboration(options: UseCollaborationOptions) {
       console.warn('Failed to load the local copy of the document:', error);
       return null;
     }
-  }
-
-  // Derive WebSocket URL from VITE_API_URL (strips /api/v1 suffix)
-  function getWebSocketUrl(docName: string): string {
-    const apiUrl = import.meta.env.VITE_API_URL || `${window.location.origin}/api/v1`;
-    const url = new URL(apiUrl);
-    const protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${protocol}//${url.host}/collaboration/${docName}`;
   }
 
   // Initialize collaboration

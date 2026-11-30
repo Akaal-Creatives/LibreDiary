@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { useAuthStore, usePagesStore, useDatabasesStore } from '@/stores';
+import { useAuthStore, usePagesStore, useDatabasesStore, useOfflineStore } from '@/stores';
+import { OfflineCacheFullError } from '@/services/offline-cache';
+import { KeepOfflineError } from '@/stores/offline';
 import { useTheme, useToast } from '@/composables';
 import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts';
 import { useSidebar } from '@/composables/useSidebar';
 import type { PageWithChildren, Page } from '@librediary/shared';
+import { ApiError } from '@/services/api';
 import OrganizationSwitcher from './OrganizationSwitcher.vue';
 import PageTreeItem from './PageTreeItem.vue';
 import PageContextMenu from './PageContextMenu.vue';
@@ -27,6 +30,7 @@ const route = useRoute();
 const authStore = useAuthStore();
 const pagesStore = usePagesStore();
 const databasesStore = useDatabasesStore();
+const offlineStore = useOfflineStore();
 const { theme, toggleTheme } = useTheme();
 const toast = useToast();
 const { t } = useI18n();
@@ -106,20 +110,43 @@ watch(
   () => authStore.currentOrganizationId,
   async (orgId) => {
     if (orgId) {
-      try {
-        await Promise.all([
-          pagesStore.fetchPageTree(),
-          pagesStore.fetchFavorites(),
-          databasesStore.fetchDatabases(),
-        ]);
-      } catch (e) {
-        console.error('Failed to fetch pages:', e);
+      const results = await Promise.allSettled([
+        pagesStore.fetchPageTree(),
+        pagesStore.fetchFavorites(),
+        databasesStore.fetchDatabases(),
+      ]);
+      // Offline, the cached tree shows and the offline banner says why the
+      // rest is missing: no toast for a network error.
+      const failure = results.find(
+        (r): r is PromiseRejectedResult =>
+          r.status === 'rejected' &&
+          !(r.reason instanceof ApiError && r.reason.code === 'NETWORK_ERROR')
+      );
+      if (failure) {
+        console.error('Failed to fetch pages:', failure.reason);
         toast.error(t('pages.failedToLoadPages'));
       }
+      await refreshOfflinePages();
     }
   },
   { immediate: true }
 );
+
+async function refreshOfflinePages() {
+  try {
+    await offlineStore.refresh();
+  } catch (e) {
+    console.warn('Failed to read the offline pages:', e);
+  }
+  offlineStore.autoSync();
+}
+
+// Back online: update the kept pages (when auto-sync is on).
+function handleOnline() {
+  offlineStore.autoSync();
+}
+onMounted(() => window.addEventListener('online', handleOnline));
+onUnmounted(() => window.removeEventListener('online', handleOnline));
 
 function navigateToDashboard() {
   router.push({ name: 'dashboard' });
@@ -199,6 +226,24 @@ async function handleToggleFavorite(page: Page | PageWithChildren) {
   } catch (e) {
     console.error('Failed to toggle favorite:', e);
     toast.error(t('pages.failedToUpdateFavourites'));
+  }
+}
+
+function keepOfflineErrorMessage(e: unknown): string {
+  if (e instanceof OfflineCacheFullError) return t('offline.keepFull');
+  if (e instanceof KeepOfflineError) {
+    return e.reason === 'locked' ? t('offline.keepLocked') : t('offline.keepNeedsNetwork');
+  }
+  return t('offline.keepFailed');
+}
+
+async function handleToggleKeepOffline(page: Page | PageWithChildren) {
+  try {
+    const kept = await offlineStore.toggleKeep(page.id);
+    toast.success(kept ? t('offline.kept') : t('offline.notKept'));
+  } catch (e) {
+    console.error('Failed to change keep offline:', e);
+    toast.error(keepOfflineErrorMessage(e));
   }
 }
 
@@ -640,11 +685,13 @@ async function handleMoveToTrash(page: Page | PageWithChildren) {
         :page="contextMenu.page"
         :x="contextMenu.x"
         :y="contextMenu.y"
+        :kept-offline="offlineStore.keptPageIds.has(contextMenu.page.id)"
         @close="closeContextMenu"
         @add-subpage="handleAddSubpage"
         @duplicate="handleDuplicate"
         @rename="handleRename"
         @toggle-favorite="handleToggleFavorite"
+        @toggle-keep-offline="handleToggleKeepOffline"
         @save-as-template="handleSaveAsTemplate"
         @move-to-trash="handleMoveToTrash"
       />

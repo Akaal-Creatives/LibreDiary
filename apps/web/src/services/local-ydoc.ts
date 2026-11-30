@@ -15,7 +15,14 @@
 
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import { LOCAL_DB_PREFIX, openLocalDb } from './local-db';
+import { deleteDB } from 'idb';
+import {
+  LOCAL_DB_PREFIX,
+  localWriteEpoch,
+  openLocalDb,
+  openLocalDbForWrite,
+  type CachedPageRecord,
+} from './local-db';
 
 /** meta-store key prefix that records each y-indexeddb database name. */
 export const YDOC_DB_META_PREFIX = 'ydoc-db:';
@@ -37,6 +44,8 @@ export interface LocalDocTarget {
 }
 
 export interface LocalDocPersistence {
+  /** `{orgId}/{pageId}` */
+  readonly key: string;
   /** Write pending changes, then release the database. */
   destroy(): Promise<void>;
   /**
@@ -47,6 +56,45 @@ export interface LocalDocPersistence {
 }
 
 const open = new Set<LocalDocPersistence>();
+
+function pageKey(orgId: string, pageId: string): string {
+  return `${orgId}/${pageId}`;
+}
+
+/** A local copy of this page is open in this tab (an editor or a download). */
+export function isLocalDocOpen(orgId: string, pageId: string): boolean {
+  const key = pageKey(orgId, pageId);
+  return [...open].some((p) => p.key === key);
+}
+
+/**
+ * Record that a page was opened, or measured. Keeps the `kept` flag. Writes
+ * nothing when a wipe ran since `epoch`.
+ */
+async function recordPage(
+  userId: string,
+  record: Omit<CachedPageRecord, 'kept' | 'lastOpenedAt'> & { lastOpenedAt?: number },
+  epoch: number
+): Promise<void> {
+  const db = await openLocalDbForWrite(userId, epoch);
+  if (!db) return;
+  const key = pageKey(record.orgId, record.pageId);
+  const tx = db.transaction('cachedPages', 'readwrite');
+  const old = await tx.store.get(key);
+  await tx.store.put(
+    {
+      ...record,
+      lastOpenedAt: record.lastOpenedAt ?? old?.lastOpenedAt ?? Date.now(),
+      kept: old?.kept ?? false,
+    },
+    key
+  );
+  await tx.done;
+}
+
+function docBytes(doc: Y.Doc): number {
+  return Y.encodeStateAsUpdate(doc).byteLength;
+}
 
 function assertIdPart(label: string, value: string): void {
   if (!value || /[\s/:]/.test(value)) {
@@ -62,7 +110,11 @@ export function ydocDbName(userId: string, orgId: string, pageId: string): strin
 }
 
 class PlainDocPersistence implements LocalDocPersistence {
-  constructor(private readonly idb: IndexeddbPersistence) {}
+  constructor(
+    readonly key: string,
+    private readonly idb: IndexeddbPersistence,
+    private readonly measure: (bytes: number) => Promise<void>
+  ) {}
 
   private closed: Promise<void> | null = null;
 
@@ -76,8 +128,14 @@ class PlainDocPersistence implements LocalDocPersistence {
     return this.closed;
   }
 
-  destroy(): Promise<void> {
-    return this.stop();
+  async destroy(): Promise<void> {
+    if (this.closed) return this.closed;
+    const bytes = docBytes(this.idb.doc);
+    try {
+      await this.measure(bytes);
+    } finally {
+      await this.stop();
+    }
   }
 }
 
@@ -93,8 +151,9 @@ class EncryptedDocPersistence implements LocalDocPersistence {
   constructor(
     private readonly doc: Y.Doc,
     private readonly userId: string,
-    private readonly key: string,
-    private readonly cipher: DocCipher
+    readonly key: string,
+    private readonly cipher: DocCipher,
+    private readonly measure: (bytes: number) => Promise<void>
   ) {}
 
   async load(): Promise<void> {
@@ -131,6 +190,7 @@ class EncryptedDocPersistence implements LocalDocPersistence {
     const db = await openLocalDb(this.userId);
     if (this.stopped) return;
     await db.put('encryptedDocs', sealed, this.key);
+    await this.measure(state.byteLength);
   }
 
   stop(): Promise<void> {
@@ -169,36 +229,76 @@ export async function openLocalDoc(
 ): Promise<LocalDocPersistence> {
   const { userId, orgId, pageId, cipher } = target;
   const name = ydocDbName(userId, orgId, pageId);
+  const key = pageKey(orgId, pageId);
+  const epoch = localWriteEpoch();
+  const encrypted = !!cipher;
+  const measure = (bytes: number) => recordPage(userId, { orgId, pageId, encrypted, bytes }, epoch);
 
+  let persistence: EncryptedDocPersistence | PlainDocPersistence;
   if (cipher) {
-    const persistence = new EncryptedDocPersistence(doc, userId, `${orgId}/${pageId}`, cipher);
+    const encryptedCopy = new EncryptedDocPersistence(doc, userId, key, cipher, measure);
+    persistence = encryptedCopy;
     open.add(persistence);
     try {
-      await persistence.load();
+      await encryptedCopy.load();
     } catch (error) {
       await persistence.stop();
       throw error;
     }
-    return persistence;
+  } else {
+    // Record the name first, so a wipe on a browser without
+    // indexedDB.databases() can still find this database.
+    const db = await openLocalDbForWrite(userId, epoch);
+    if (!db) throw new Error('Local data was wiped while the page opened');
+    await db.put('meta', true, `${YDOC_DB_META_PREFIX}${name}`);
+
+    const idb = new IndexeddbPersistence(name, doc);
+    persistence = new PlainDocPersistence(key, idb, measure);
+    open.add(persistence);
+    try {
+      // whenSynced never settles when the database fails to open, so race it
+      // against the open itself.
+      await Promise.race([idb.whenSynced, idb._db.then(() => new Promise<never>(() => {}))]);
+    } catch (error) {
+      await persistence.stop();
+      throw error;
+    }
   }
 
-  // Record the name first, so a wipe on a browser without
-  // indexedDB.databases() can still find this database.
-  const db = await openLocalDb(userId);
-  await db.put('meta', true, `${YDOC_DB_META_PREFIX}${name}`);
-
-  const idb = new IndexeddbPersistence(name, doc);
-  const persistence = new PlainDocPersistence(idb);
-  open.add(persistence);
-  try {
-    // whenSynced never settles when the database fails to open, so race it
-    // against the open itself.
-    await Promise.race([idb.whenSynced, idb._db.then(() => new Promise<never>(() => {}))]);
-  } catch (error) {
-    await persistence.stop();
-    throw error;
-  }
+  await recordPage(
+    userId,
+    { orgId, pageId, encrypted, bytes: docBytes(doc), lastOpenedAt: Date.now() },
+    epoch
+  );
   return persistence;
+}
+
+/**
+ * Delete the local copy of a page and its cache record. Refuses a page that
+ * is open: y-indexeddb closes itself when its database is deleted, so the
+ * open editor would stop saving.
+ */
+export async function deleteLocalDoc(
+  userId: string,
+  record: CachedPageRecord,
+  epoch: number = localWriteEpoch()
+): Promise<void> {
+  const { orgId, pageId } = record;
+  if (isLocalDocOpen(orgId, pageId)) {
+    throw new Error(`The local copy of page ${pageId} is open`);
+  }
+  const key = pageKey(orgId, pageId);
+  // After a wipe there is nothing left to delete: do not reopen the database.
+  const db = await openLocalDbForWrite(userId, epoch);
+  if (!db) return;
+  if (record.encrypted) {
+    await db.delete('encryptedDocs', key);
+  } else {
+    const name = ydocDbName(userId, orgId, pageId);
+    await deleteDB(name);
+    await db.delete('meta', `${YDOC_DB_META_PREFIX}${name}`);
+  }
+  await db.delete('cachedPages', key);
 }
 
 /**

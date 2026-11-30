@@ -662,7 +662,9 @@
     "addToFavourites": "Ajouter aux favoris",
     "removeFromFavourites": "Retirer des favoris",
     "saveAsTemplate": "Enregistrer comme modèle",
-    "moveToTrash": "Déplacer vers la corbeille"
+    "moveToTrash": "Déplacer vers la corbeille",
+    "keepOffline": "Garder hors ligne",
+    "removeKeepOffline": "Ne plus garder hors ligne"
   },
   "homePage": {
     "tagline": "Vos idées méritent un espace serein",
@@ -1013,6 +1015,21 @@
     "banner": "Vous êtes hors ligne. Certaines fonctionnalités peuvent être indisponibles.",
     "sessionExpired": "Votre session a expiré. Vos modifications sont enregistrées sur cet appareil. Reconnectez-vous pour les synchroniser.",
     "signIn": "Se connecter",
-    "pageUnavailable": "Cette page n'est pas disponible hors ligne. Ouvrez-la une fois en ligne pour en garder une copie sur cet appareil."
+    "pageUnavailable": "Cette page n'est pas disponible hors ligne. Ouvrez-la une fois en ligne pour en garder une copie sur cet appareil.",
+    "kept": "Page gardée hors ligne sur cet appareil",
+    "notKept": "La page n'est plus gardée hors ligne",
+    "keepNeedsNetwork": "Connectez-vous à Internet pour télécharger cette page pour un usage hors ligne.",
+    "keepLocked": "Déverrouillez l'espace de travail pour garder cette page hors ligne.",
+    "keepFull": "Espace hors ligne insuffisant. Augmentez la limite dans les paramètres du compte ou ne gardez plus une autre page.",
+    "keepFailed": "Impossible de garder la page hors ligne. Réessayez.",
+    "settingsTitle": "Hors ligne sur cet appareil",
+    "settingsDescription": "Les pages que vous ouvrez sont enregistrées dans ce navigateur pour être lues et modifiées hors ligne. Quand la limite est atteinte, les pages ouvertes il y a le plus longtemps sont supprimées en premier. Les pages gardées ne sont jamais supprimées. Ces paramètres s'appliquent à ce navigateur uniquement.",
+    "cacheLimit": "Limite de stockage",
+    "cacheUsage": "{used} utilisés, dont {kept} par les pages gardées",
+    "sizeMb": "{size} Mo",
+    "autoSync": "Mettre à jour les pages gardées automatiquement",
+    "autoSyncHint": "Télécharge la dernière version des pages gardées à l'ouverture de l'application et au retour de la connexion.",
+    "limitBelowKept": "La limite ne peut pas être inférieure à l'espace utilisé par vos pages gardées.",
+    "limitFailed": "Impossible de modifier la limite de stockage. Réessayez."
   }
 }

@@ -1,0 +1,242 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import * as Y from 'yjs';
+import { setActivePinia, createPinia } from 'pinia';
+import type { Organization, User } from '@librediary/shared';
+import { useAuthStore } from '../auth';
+import { KeepOfflineError, useOfflineStore } from '../offline';
+import { closeLocalDb } from '@/services/local-db';
+import { openLocalDoc } from '@/services/local-ydoc';
+import { OFFLINE_SETTINGS_STORAGE_KEY, OfflineCacheFullError } from '@/services/offline-cache';
+
+// The provider "syncs" by writing the server's content into the doc.
+const providerSpy = vi.hoisted(() => ({
+  created: [] as string[],
+  destroyed: 0,
+  serverText: 'from the server',
+  fail: false,
+}));
+
+vi.mock('@hocuspocus/provider', () => ({
+  HocuspocusProvider: class {
+    constructor(opts: {
+      name: string;
+      document: Y.Doc;
+      onSynced: (e: { state: boolean }) => void;
+      onAuthenticationFailed: (e: { reason: string }) => void;
+    }) {
+      providerSpy.created.push(opts.name);
+      setTimeout(() => {
+        if (providerSpy.fail) return opts.onAuthenticationFailed({ reason: 'denied' });
+        opts.document.getText('t').insert(0, providerSpy.serverText);
+        opts.onSynced({ state: true });
+      }, 0);
+    }
+    destroy() {
+      providerSpy.destroyed++;
+    }
+  },
+}));
+
+vi.mock('@/composables/useWorkspaceCipher', () => ({
+  workspaceCipher: vi.fn().mockResolvedValue(null),
+}));
+import { workspaceCipher } from '@/composables/useWorkspaceCipher';
+import { generateKey } from '@librediary/shared/crypto';
+import { useEncryption } from '@/composables/useEncryption';
+import { openLocalDb } from '@/services/local-db';
+
+function signIn(isEncrypted = false) {
+  const auth = useAuthStore();
+  auth.user = { id: 'user-1' } as User;
+  auth.organizations = [{ id: 'org-1', isEncrypted } as Organization];
+  auth.currentOrganizationId = 'org-1';
+}
+
+async function localText(pageId: string): Promise<string> {
+  const doc = new Y.Doc();
+  const p = await openLocalDoc(doc, { userId: 'user-1', orgId: 'org-1', pageId, cipher: null });
+  await p.destroy();
+  return doc.getText('t').toString();
+}
+
+describe('offline store', () => {
+  beforeEach(() => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    setActivePinia(createPinia());
+    providerSpy.created = [];
+    providerSpy.destroyed = 0;
+    providerSpy.fail = false;
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await closeLocalDb();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('downloads a page that was never opened, then keeps it', async () => {
+    signIn();
+    const store = useOfflineStore();
+
+    await expect(store.toggleKeep('page-1')).resolves.toBe(true);
+
+    expect(providerSpy.created).toEqual(['org-1/page-1']);
+    expect(providerSpy.destroyed).toBe(1);
+    expect(store.keptPageIds.has('page-1')).toBe(true);
+    expect(await localText('page-1')).toBe('from the server');
+  });
+
+  it('stops keeping a kept page without a download', async () => {
+    signIn();
+    const store = useOfflineStore();
+    await store.toggleKeep('page-1');
+
+    await expect(store.toggleKeep('page-1')).resolves.toBe(false);
+
+    expect(providerSpy.created).toHaveLength(1);
+    expect(store.keptPageIds.has('page-1')).toBe(false);
+  });
+
+  it('refuses to download offline', async () => {
+    signIn();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const store = useOfflineStore();
+
+    const error = await store.toggleKeep('page-1').catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(KeepOfflineError);
+    expect((error as KeepOfflineError).reason).toBe('offline');
+    expect(store.keptPageIds.size).toBe(0);
+  });
+
+  it('refuses to download in a locked encrypted workspace (D1)', async () => {
+    signIn(true);
+    const store = useOfflineStore();
+
+    const error = await store.toggleKeep('page-1').catch((e: unknown) => e);
+
+    expect((error as KeepOfflineError).reason).toBe('locked');
+    expect(providerSpy.created).toEqual([]);
+  });
+
+  it('refuses to keep a page that does not fit in the limit', async () => {
+    signIn();
+    localStorage.setItem(
+      OFFLINE_SETTINGS_STORAGE_KEY,
+      JSON.stringify({ cacheLimitBytes: 5, autoSync: true })
+    );
+    const store = useOfflineStore();
+
+    await expect(store.toggleKeep('page-1')).rejects.toBeInstanceOf(OfflineCacheFullError);
+    expect(store.keptPageIds.size).toBe(0);
+  });
+
+  it('a failed download keeps nothing', async () => {
+    signIn();
+    providerSpy.fail = true;
+    const store = useOfflineStore();
+
+    await expect(store.toggleKeep('page-1')).rejects.toThrow('denied');
+    expect(store.keptPageIds.size).toBe(0);
+    expect(providerSpy.destroyed).toBe(1);
+  });
+
+  it('auto-sync updates the kept pages, and does nothing when off', async () => {
+    signIn();
+    const store = useOfflineStore();
+    await store.toggleKeep('page-1');
+    providerSpy.serverText = 'newer ';
+
+    store.updateAutoSync(false);
+    store.autoSync();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(providerSpy.created).toHaveLength(1);
+
+    store.updateAutoSync(true);
+    await store.syncKeptPages();
+    expect(providerSpy.created).toHaveLength(2);
+    expect(await localText('page-1')).toContain('newer');
+    providerSpy.serverText = 'from the server';
+  });
+
+  it('a failed first download leaves no copy, so the next keep downloads again', async () => {
+    signIn();
+    providerSpy.fail = true;
+    const store = useOfflineStore();
+    await expect(store.toggleKeep('page-1')).rejects.toThrow('denied');
+    expect(store.records).toEqual([]);
+
+    providerSpy.fail = false;
+    await store.toggleKeep('page-1');
+
+    expect(providerSpy.created).toHaveLength(2);
+    expect(await localText('page-1')).toBe('from the server');
+  });
+
+  it('offline, keeps only a copy that has content', async () => {
+    signIn();
+    const store = useOfflineStore();
+    // Opened offline once: an empty copy
+    const empty = new Y.Doc();
+    await (
+      await openLocalDoc(empty, {
+        userId: 'user-1',
+        orgId: 'org-1',
+        pageId: 'page-empty',
+        cipher: null,
+      })
+    ).destroy();
+    // Downloaded earlier: a copy with content
+    await store.downloadPage('page-full');
+    await store.refresh();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+    await expect(store.toggleKeep('page-empty')).rejects.toBeInstanceOf(KeepOfflineError);
+    await expect(store.toggleKeep('page-full')).resolves.toBe(true);
+    expect([...store.keptPageIds]).toEqual(['page-full']);
+  });
+
+  it('keeps a page of an unlocked encrypted workspace encrypted (D1)', async () => {
+    signIn(true);
+    const key = await generateKey();
+    const { encryptBinary, decryptBinary } = useEncryption();
+    vi.mocked(workspaceCipher).mockResolvedValueOnce({
+      encrypt: (d) => encryptBinary(d, key),
+      decrypt: (d) => decryptBinary(d, key),
+    });
+    const store = useOfflineStore();
+
+    await store.toggleKeep('page-1');
+
+    const sealed = await (await openLocalDb('user-1')).get('encryptedDocs', 'org-1/page-1');
+    expect(sealed).toBeInstanceOf(Uint8Array);
+    expect(new TextDecoder().decode(sealed)).not.toContain('from the server');
+    const names = (await indexedDB.databases()).map((d) => d.name);
+    expect(names.some((n) => n?.startsWith('librediary:ydoc:'))).toBe(false);
+    expect(store.keptPageIds.has('page-1')).toBe(true);
+  });
+
+  it('online, keeping a page with an empty copy downloads it first', async () => {
+    signIn();
+    const empty = new Y.Doc();
+    await (
+      await openLocalDoc(empty, {
+        userId: 'user-1',
+        orgId: 'org-1',
+        pageId: 'page-1',
+        cipher: null,
+      })
+    ).destroy();
+    const store = useOfflineStore();
+    await store.refresh();
+
+    await store.toggleKeep('page-1');
+
+    expect(providerSpy.created).toEqual(['org-1/page-1']);
+    expect(await localText('page-1')).toBe('from the server');
+  });
+});

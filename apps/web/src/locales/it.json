@@ -662,7 +662,9 @@
     "addToFavourites": "Aggiungi ai preferiti",
     "removeFromFavourites": "Rimuovi dai preferiti",
     "saveAsTemplate": "Salva come modello",
-    "moveToTrash": "Sposta nel cestino"
+    "moveToTrash": "Sposta nel cestino",
+    "keepOffline": "Mantieni offline",
+    "removeKeepOffline": "Non mantenere più offline"
   },
   "homePage": {
     "tagline": "Le Sue idee meritano una dimora serena",
@@ -1013,6 +1015,21 @@
     "banner": "Sei offline. Alcune funzionalità potrebbero non essere disponibili.",
     "sessionExpired": "La sessione è scaduta. Le modifiche sono salvate su questo dispositivo. Accedi di nuovo per sincronizzarle.",
     "signIn": "Accedi",
-    "pageUnavailable": "Questa pagina non è disponibile offline. Aprila una volta online per conservarne una copia su questo dispositivo."
+    "pageUnavailable": "Questa pagina non è disponibile offline. Aprila una volta online per conservarne una copia su questo dispositivo.",
+    "kept": "Pagina mantenuta offline su questo dispositivo",
+    "notKept": "La pagina non è più mantenuta offline",
+    "keepNeedsNetwork": "Connettiti a internet per scaricare questa pagina per l'uso offline.",
+    "keepLocked": "Sblocca l'area di lavoro per mantenere questa pagina offline.",
+    "keepFull": "Spazio offline insufficiente. Aumenta il limite nelle impostazioni dell'account o smetti di mantenere un'altra pagina.",
+    "keepFailed": "Impossibile mantenere la pagina offline. Riprova.",
+    "settingsTitle": "Offline su questo dispositivo",
+    "settingsDescription": "Le pagine che apri vengono salvate in questo browser, così puoi leggerle e modificarle offline. Al raggiungimento del limite vengono rimosse prima le pagine aperte da più tempo. Le pagine mantenute non vengono mai rimosse. Queste impostazioni valgono solo per questo browser.",
+    "cacheLimit": "Limite di spazio",
+    "cacheUsage": "{used} usati, di cui {kept} da pagine mantenute",
+    "sizeMb": "{size} MB",
+    "autoSync": "Aggiorna automaticamente le pagine mantenute",
+    "autoSyncHint": "Scarica l'ultima versione delle pagine mantenute all'apertura dell'app e al ritorno della connessione.",
+    "limitBelowKept": "Il limite non può essere inferiore allo spazio usato dalle pagine mantenute.",
+    "limitFailed": "Impossibile modificare il limite di spazio. Riprova."
   }
 }

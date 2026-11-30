@@ -1,10 +1,24 @@
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import type { Page, PageWithChildren } from '@librediary/shared';
 import { pagesService } from '@/services';
 import type { CreatePageInput, UpdatePageInput, MovePageInput, FavoriteWithPage } from '@/services';
 import { useAuthStore } from './auth';
 import { useEncryption } from '@/composables/useEncryption';
+import { ApiError } from '@/services/api';
+import {
+  loadFavoritesSnapshot,
+  loadTreeSnapshot,
+  saveFavoritesSnapshot,
+  saveTreeSnapshot,
+} from '@/services/offline-cache';
+
+/** `{userId}/{orgId}`: whose workspace a tree or favourites list belongs to. */
+type CacheOwner = { userId: string; orgId: string; key: string };
+
+function isNetworkError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'NETWORK_ERROR';
+}
 
 export const usePagesStore = defineStore('pages', () => {
   // ===========================================
@@ -22,6 +36,14 @@ export const usePagesStore = defineStore('pages', () => {
   const loading = ref(false);
   const favoritesLoading = ref(false);
   const trashLoading = ref(false);
+  // Whose workspace the tree and the favourites in memory belong to. Only
+  // these are written to the offline cache, so data from another workspace
+  // or user is never saved under the current one.
+  const treeOwner = ref<string | null>(null);
+  const favoritesOwner = ref<string | null>(null);
+  // A newer fetch wins over a slower older one (and over a cache read).
+  let treeRequest = 0;
+  let favoritesRequest = 0;
 
   // ===========================================
   // GETTERS
@@ -50,6 +72,35 @@ export const usePagesStore = defineStore('pages', () => {
     }
     return authStore.currentOrganizationId;
   }
+
+  function cacheOwner(): CacheOwner | null {
+    const authStore = useAuthStore();
+    const userId = authStore.user?.id;
+    const orgId = authStore.currentOrganizationId;
+    return userId && orgId ? { userId, orgId, key: `${userId}/${orgId}` } : null;
+  }
+
+  // Offline cache writes. Not awaited: the in-memory state is the source of
+  // truth, and a failed write only means less is available offline.
+  watch(pageTree, (tree) => {
+    const owner = cacheOwner();
+    if (!owner || treeOwner.value !== owner.key) return;
+    saveTreeSnapshot(owner.userId, owner.orgId, tree).catch((error: unknown) => {
+      console.warn('Failed to save the page tree for offline use:', error);
+    });
+  });
+
+  watch(
+    favorites,
+    (list) => {
+      const owner = cacheOwner();
+      if (!owner || favoritesOwner.value !== owner.key) return;
+      saveFavoritesSnapshot(owner.userId, owner.orgId, list).catch((error: unknown) => {
+        console.warn('Failed to save the favourites for offline use:', error);
+      });
+    },
+    { deep: true }
+  );
 
   // ===========================================
   // E2EE HELPERS
@@ -236,14 +287,36 @@ export const usePagesStore = defineStore('pages', () => {
   // API ACTIONS - PAGE CRUD
   // ===========================================
 
+  /**
+   * Show the cached tree of this workspace at once (if there is one and
+   * nothing newer arrived), then refresh it from the network. Offline, the
+   * cached tree stays and no error is thrown.
+   */
   async function fetchPageTree(): Promise<void> {
     const orgId = getOrgId();
+    const owner = cacheOwner();
+    const request = ++treeRequest;
     loading.value = true;
     try {
-      const data = await pagesService.getPageTree(orgId);
-      setPageTree(data.pages);
+      if (owner && treeOwner.value !== owner.key) {
+        const cached = await loadTreeSnapshot(owner.userId, owner.orgId).catch(() => null);
+        if (cached && request === treeRequest && cacheOwner()?.key === owner.key) {
+          setPageTree(cached);
+          treeOwner.value = owner.key;
+          loading.value = false;
+        }
+      }
+      try {
+        const data = await pagesService.getPageTree(orgId);
+        if (request !== treeRequest) return;
+        treeOwner.value = owner?.key ?? null;
+        setPageTree(data.pages);
+      } catch (error) {
+        if (isNetworkError(error) && owner && treeOwner.value === owner.key) return;
+        throw error;
+      }
     } finally {
-      loading.value = false;
+      if (request === treeRequest) loading.value = false;
     }
   }
 
@@ -358,14 +431,31 @@ export const usePagesStore = defineStore('pages', () => {
   // API ACTIONS - FAVORITES
   // ===========================================
 
+  /** Cache first, then network, as fetchPageTree(). */
   async function fetchFavorites(): Promise<void> {
     const orgId = getOrgId();
+    const owner = cacheOwner();
+    const request = ++favoritesRequest;
     favoritesLoading.value = true;
     try {
-      const data = await pagesService.getFavorites(orgId);
-      favorites.value = data.favorites;
+      if (owner && favoritesOwner.value !== owner.key) {
+        const cached = await loadFavoritesSnapshot(owner.userId, owner.orgId).catch(() => null);
+        if (cached && request === favoritesRequest && cacheOwner()?.key === owner.key) {
+          favorites.value = cached;
+          favoritesOwner.value = owner.key;
+        }
+      }
+      try {
+        const data = await pagesService.getFavorites(orgId);
+        if (request !== favoritesRequest) return;
+        favoritesOwner.value = owner?.key ?? null;
+        favorites.value = data.favorites;
+      } catch (error) {
+        if (isNetworkError(error) && owner && favoritesOwner.value === owner.key) return;
+        throw error;
+      }
     } finally {
-      favoritesLoading.value = false;
+      if (request === favoritesRequest) favoritesLoading.value = false;
     }
   }
 
@@ -446,6 +536,10 @@ export const usePagesStore = defineStore('pages', () => {
     trashedPages.value = [];
     expandedPageIds.value.clear();
     fetchedPageIds.value.clear();
+    treeOwner.value = null;
+    favoritesOwner.value = null;
+    treeRequest++;
+    favoritesRequest++;
   }
 
   return {

@@ -662,7 +662,9 @@
     "addToFavourites": "Añadir a favoritos",
     "removeFromFavourites": "Quitar de favoritos",
     "saveAsTemplate": "Guardar como plantilla",
-    "moveToTrash": "Mover a la papelera"
+    "moveToTrash": "Mover a la papelera",
+    "keepOffline": "Mantener sin conexión",
+    "removeKeepOffline": "Dejar de mantener sin conexión"
   },
   "homePage": {
     "tagline": "Sus ideas merecen un hogar tranquilo",
@@ -1013,6 +1015,21 @@
     "banner": "Estás sin conexión. Es posible que algunas funciones no estén disponibles.",
     "sessionExpired": "Tu sesión ha caducado. Tus cambios están guardados en este dispositivo. Inicia sesión de nuevo para sincronizarlos.",
     "signIn": "Iniciar sesión",
-    "pageUnavailable": "Esta página no está disponible sin conexión. Ábrela una vez con conexión para guardar una copia en este dispositivo."
+    "pageUnavailable": "Esta página no está disponible sin conexión. Ábrela una vez con conexión para guardar una copia en este dispositivo.",
+    "kept": "Página guardada sin conexión en este dispositivo",
+    "notKept": "La página ya no se mantiene sin conexión",
+    "keepNeedsNetwork": "Conéctate a internet para descargar esta página para usarla sin conexión.",
+    "keepLocked": "Desbloquea el espacio de trabajo para mantener esta página sin conexión.",
+    "keepFull": "No hay suficiente almacenamiento sin conexión. Aumenta el límite en la configuración de la cuenta o deja de mantener otra página.",
+    "keepFailed": "No se pudo mantener la página sin conexión. Inténtalo de nuevo.",
+    "settingsTitle": "Sin conexión en este dispositivo",
+    "settingsDescription": "Las páginas que abres se guardan en este navegador para que puedas leerlas y editarlas sin conexión. Al llegar al límite, se eliminan primero las páginas abiertas hace más tiempo. Las páginas mantenidas nunca se eliminan. Esta configuración solo se aplica a este navegador.",
+    "cacheLimit": "Límite de almacenamiento",
+    "cacheUsage": "{used} usados, {kept} de ellos por páginas mantenidas",
+    "sizeMb": "{size} MB",
+    "autoSync": "Actualizar automáticamente las páginas mantenidas",
+    "autoSyncHint": "Descarga la última versión de las páginas mantenidas al abrir la aplicación y al volver la conexión.",
+    "limitBelowKept": "El límite no puede ser menor que el espacio que usan tus páginas mantenidas.",
+    "limitFailed": "No se pudo cambiar el límite de almacenamiento. Inténtalo de nuevo."
   }
 }

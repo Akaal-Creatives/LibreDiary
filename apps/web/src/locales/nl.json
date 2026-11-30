@@ -662,7 +662,9 @@
     "addToFavourites": "Aan favorieten toevoegen",
     "removeFromFavourites": "Uit favorieten verwijderen",
     "saveAsTemplate": "Opslaan als sjabloon",
-    "moveToTrash": "Naar prullenbak verplaatsen"
+    "moveToTrash": "Naar prullenbak verplaatsen",
+    "keepOffline": "Offline bewaren",
+    "removeKeepOffline": "Niet meer offline bewaren"
   },
   "homePage": {
     "tagline": "Uw ideeën verdienen een rustig thuis",
@@ -1013,6 +1015,21 @@
     "banner": "Je bent offline. Sommige functies zijn mogelijk niet beschikbaar.",
     "sessionExpired": "Je sessie is verlopen. Je wijzigingen zijn op dit apparaat opgeslagen. Log opnieuw in om ze te synchroniseren.",
     "signIn": "Inloggen",
-    "pageUnavailable": "Deze pagina is offline niet beschikbaar. Open hem één keer online om een kopie op dit apparaat te bewaren."
+    "pageUnavailable": "Deze pagina is offline niet beschikbaar. Open hem één keer online om een kopie op dit apparaat te bewaren.",
+    "kept": "Pagina offline bewaard op dit apparaat",
+    "notKept": "Pagina wordt niet meer offline bewaard",
+    "keepNeedsNetwork": "Maak verbinding met internet om deze pagina te downloaden voor offline gebruik.",
+    "keepLocked": "Ontgrendel de werkruimte om deze pagina offline te bewaren.",
+    "keepFull": "Niet genoeg offline opslag. Verhoog de limiet in de accountinstellingen of bewaar een andere pagina niet meer.",
+    "keepFailed": "De pagina kon niet offline worden bewaard. Probeer het opnieuw.",
+    "settingsTitle": "Offline op dit apparaat",
+    "settingsDescription": "Pagina's die je opent worden in deze browser opgeslagen, zodat je ze offline kunt lezen en bewerken. Bij het bereiken van de limiet worden eerst de pagina's verwijderd die het langst geleden zijn geopend. Bewaarde pagina's worden nooit verwijderd. Deze instellingen gelden alleen voor deze browser.",
+    "cacheLimit": "Opslaglimiet",
+    "cacheUsage": "{used} gebruikt, waarvan {kept} door bewaarde pagina's",
+    "sizeMb": "{size} MB",
+    "autoSync": "Bewaarde pagina's automatisch bijwerken",
+    "autoSyncHint": "Downloadt de nieuwste versie van bewaarde pagina's als de app opent en als de verbinding terugkomt.",
+    "limitBelowKept": "De limiet kan niet lager zijn dan de ruimte van je bewaarde pagina's.",
+    "limitFailed": "De opslaglimiet kon niet worden gewijzigd. Probeer het opnieuw."
   }
 }

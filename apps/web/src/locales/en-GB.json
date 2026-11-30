@@ -675,7 +675,9 @@
     "addToFavourites": "Add to favourites",
     "removeFromFavourites": "Remove from favourites",
     "saveAsTemplate": "Save as template",
-    "moveToTrash": "Move to trash"
+    "moveToTrash": "Move to trash",
+    "keepOffline": "Keep offline",
+    "removeKeepOffline": "Stop keeping offline"
   },
   "homePage": {
     "tagline": "Your ideas deserve a calm home",
@@ -1026,6 +1028,21 @@
     "banner": "You are offline. Some features may be unavailable.",
     "sessionExpired": "Your session has expired. Your edits are saved on this device. Sign in again to sync them.",
     "signIn": "Sign in",
-    "pageUnavailable": "This page is not available offline. Open it once while online to keep a copy on this device."
+    "pageUnavailable": "This page is not available offline. Open it once while online to keep a copy on this device.",
+    "kept": "Page kept offline on this device",
+    "notKept": "Page no longer kept offline",
+    "keepNeedsNetwork": "Connect to the internet to download this page for offline use.",
+    "keepLocked": "Unlock the workspace to keep this page offline.",
+    "keepFull": "Not enough offline storage. Raise the limit in Account settings or stop keeping another page.",
+    "keepFailed": "The page could not be kept offline. Try again.",
+    "settingsTitle": "Offline on this device",
+    "settingsDescription": "Pages you open are saved in this browser, so you can read and edit them offline. When the storage limit is reached, the pages opened longest ago are removed first. Kept pages are never removed. These settings apply to this browser only.",
+    "cacheLimit": "Storage limit",
+    "cacheUsage": "{used} used, {kept} of it by kept pages",
+    "sizeMb": "{size} MB",
+    "autoSync": "Update kept pages automatically",
+    "autoSyncHint": "Download the latest version of kept pages when the app opens and when the connection comes back.",
+    "limitBelowKept": "The limit cannot be lower than the space your kept pages use.",
+    "limitFailed": "The storage limit could not be changed. Try again."
   }
 }
