@@ -263,6 +263,10 @@ Uses Meilisearch when available, falls back to PostgreSQL full-text search.
 
 The server saves all rows in one transaction. If one row fails, the server saves no row. A `rowId` that is not in the database returns `404 ROW_NOT_FOUND`. An empty list, a list with more than 200 items or a duplicate `rowId` returns `400 VALIDATION_ERROR`. The response contains the saved rows in the request order.
 
+`POST .../databases/:databaseId/rows` takes an optional `id` in the body and an optional `Idempotency-Key` header. The web app sends both for a row that it added offline. A second request with the same key returns the first response and creates no second row. An `id` that another row uses returns `409 ROW_ID_TAKEN`.
+
+`PATCH .../databases/:databaseId/rows/:rowId` takes optional `baseVersion` and `baseCells` fields. Send both or neither. They are the row version and the cell values before an offline edit. The new values always replace the server values. The response contains `conflicts`, a list of the server values that the edit replaced.
+
 ### Views
 
 | Method | Path                                      | Auth   | Description   |
@@ -300,6 +304,8 @@ The server saves all rows in one transaction. If one row fails, the server saves
 | GET    | `.../files/:fileId`          | Member | Get file metadata       |
 | GET    | `.../files/:fileId/download` | Member | Download file           |
 | DELETE | `.../files/:fileId`          | Member | Delete file             |
+
+`POST .../files` takes an optional `Idempotency-Key` header with 8 to 128 letters, digits, `-` or `_`. The web app sends it for an image that it added offline. A second request with the same key and the same file returns the first response and stores no second file. The same key with a different file returns `422 IDEMPOTENCY_KEY_REUSED`. A request while the first one runs returns `409 FILE_UPLOAD_IN_PROGRESS`. A key with other characters returns `400 INVALID_IDEMPOTENCY_KEY`.
 
 ---
 

@@ -8,7 +8,7 @@ vi.mock('@/stores', () => ({
     isFavorite: vi.fn().mockReturnValue(false),
     toggleFavorite: vi.fn(),
   }),
-  useSyncStore: () => ({ status: 'idle', statusMessage: '' }),
+  useSyncStore: () => ({ headerState: 'idle', headerMessage: '' }),
   useDatabasesStore: () => ({
     currentDatabase: null,
     deleteDatabase: vi.fn(),

@@ -1044,6 +1044,21 @@
     "autoSync": "Bewaarde pagina's automatisch bijwerken",
     "autoSyncHint": "Downloadt de nieuwste versie van bewaarde pagina's als de app opent en als de verbinding terugkomt.",
     "limitBelowKept": "De limiet kan niet lager zijn dan de ruimte van je bewaarde pagina's.",
-    "limitFailed": "De opslaglimiet kon niet worden gewijzigd. Probeer het opnieuw."
+    "limitFailed": "De opslaglimiet kon niet worden gewijzigd. Probeer het opnieuw.",
+    "uploads": {
+      "waiting": "Afbeelding wacht op upload",
+      "dropped": "De server heeft {count} offline toegevoegde afbeelding geweigerd, deze is verwijderd. | De server heeft {count} offline toegevoegde afbeeldingen geweigerd, deze zijn verwijderd."
+    }
+  },
+  "sync": {
+    "pending": "Wacht op opslaan",
+    "saving": "Opslaan",
+    "saved": "Alle wijzigingen opgeslagen",
+    "error": "Opslaan mislukt",
+    "offline": "Offline",
+    "offlineWaiting": "Offline: {count} wijziging wacht | Offline: {count} wijzigingen wachten",
+    "syncing": "{count} wijziging synchroniseren | {count} wijzigingen synchroniseren",
+    "conflict": "{count} overschreven waarde | {count} overschreven waarden",
+    "synced": "Gesynchroniseerd"
   }
 }

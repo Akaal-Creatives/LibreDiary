@@ -1044,6 +1044,21 @@
     "autoSync": "Tutulan sayfaları otomatik güncelle",
     "autoSyncHint": "Uygulama açıldığında ve bağlantı geri geldiğinde tutulan sayfaların en son sürümünü indirir.",
     "limitBelowKept": "Sınır, tutulan sayfaların kullandığı alandan düşük olamaz.",
-    "limitFailed": "Depolama sınırı değiştirilemedi. Yeniden deneyin."
+    "limitFailed": "Depolama sınırı değiştirilemedi. Yeniden deneyin.",
+    "uploads": {
+      "waiting": "Görsel yüklenmeyi bekliyor",
+      "dropped": "Sunucu çevrimdışı eklenen {count} görseli reddetti, görseller kaldırıldı."
+    }
+  },
+  "sync": {
+    "pending": "Kaydedilmeyi bekliyor",
+    "saving": "Kaydediliyor",
+    "saved": "Tüm değişiklikler kaydedildi",
+    "error": "Kaydedilemedi",
+    "offline": "Çevrimdışı",
+    "offlineWaiting": "Çevrimdışı: {count} değişiklik bekliyor",
+    "syncing": "{count} değişiklik eşitleniyor",
+    "conflict": "{count} değerin üzerine yazıldı",
+    "synced": "Eşitlendi"
   }
 }

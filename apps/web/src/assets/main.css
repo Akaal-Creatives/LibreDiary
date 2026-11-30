@@ -107,12 +107,16 @@
   --color-accent-active: #4a6b50;
   --color-accent-subtle: rgba(107, 143, 113, 0.08);
   --color-accent-muted: rgba(107, 143, 113, 0.15);
+  /* Accent for small text on a subtle accent tint (4.5:1 or more) */
+  --color-accent-text: #4a6b50;
 
   /* Semantic Colors */
   --color-success: #5a9a6b;
   --color-success-subtle: rgba(90, 154, 107, 0.1);
   --color-warning: #c4973b;
   --color-warning-subtle: rgba(196, 151, 59, 0.1);
+  /* Warning for small text on --color-warning-subtle (4.5:1 or more) */
+  --color-warning-text: #7d5a12;
   --color-error: #c45c5c;
   --color-error-subtle: rgba(196, 92, 92, 0.1);
   --color-info: #5a8a9a;
@@ -196,12 +200,14 @@
   --color-accent-active: #7aa080;
   --color-accent-subtle: rgba(136, 176, 142, 0.1);
   --color-accent-muted: rgba(136, 176, 142, 0.18);
+  --color-accent-text: #88b08e;
 
   /* Semantic Colors - Adjusted for dark */
   --color-success: #7ab888;
   --color-success-subtle: rgba(122, 184, 136, 0.12);
   --color-warning: #d4a74b;
   --color-warning-subtle: rgba(212, 167, 75, 0.12);
+  --color-warning-text: #d4a74b;
   --color-error: #d47777;
   --color-error-subtle: rgba(212, 119, 119, 0.12);
   --color-info: #7abad4;

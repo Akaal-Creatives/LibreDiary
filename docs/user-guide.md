@@ -381,7 +381,49 @@ Request account deletion from the privacy settings. There is a 30-day grace peri
 
 ## Offline Access
 
-LibreDiary supports offline viewing through its PWA (Progressive Web App) capabilities. Previously viewed pages are cached and available without an internet connection.
+You can read and edit your work with no internet connection. LibreDiary keeps a copy of your work in the browser on this device. When the connection comes back, LibreDiary sends your changes to the server.
+
+### Install the app
+
+LibreDiary is a web app that you can install. An installed app opens in its own window, and it opens with no connection.
+
+1. Open LibreDiary in Chrome, Edge or Safari.
+2. Select the install option in the browser menu. In Safari on an iPhone or iPad, select **Share**, then **Add to Home Screen**.
+
+### What works offline
+
+- You can read and edit each page that you opened on this device. To keep a page on this device at all times, open the menu of the page in the sidebar. Then select **Keep offline**.
+- You can read each database that you opened on this device. You can add rows, change cells and delete rows. Other database changes need a connection.
+- You can add an image to a page. The image shows on your device at once. Other people see a placeholder until your device sends the image to the server.
+- Images that you looked at before show offline.
+
+### The sync status
+
+The header shows the sync status:
+
+| Status                     | Meaning                                                              |
+| -------------------------- | -------------------------------------------------------------------- |
+| Offline: 3 changes waiting | There is no connection. Your device keeps 3 changes.                 |
+| Syncing 3 changes          | Your device sends 3 changes to the server.                           |
+| Synced                     | The server has all of your changes. This status shows for 3 seconds. |
+| 1 overwritten value        | A database change that you made offline replaced a newer value.      |
+
+One change is one database change, one image, or one page with edits that the server did not confirm.
+
+### Overwritten values
+
+Two people can change the same database cell while one of them is offline. The last change to reach the server stays. LibreDiary keeps the value that it replaced. A marker shows on the cell in table view.
+
+1. Select the marker on the cell.
+2. Select **Restore their value** to put the replaced value back.
+3. Select **Keep mine** to keep your value.
+
+### Limits
+
+- The copy is in this browser only. Another browser or device does not have it.
+- When you sign out or lock encryption, LibreDiary deletes the copy and all changes that wait on this device.
+- In an encrypted workspace, your device sends images only while the workspace is unlocked.
+- The server can refuse a change. For example, a deleted row or an image type that is not permitted. LibreDiary then deletes the change and shows a message.
 
 ---
 

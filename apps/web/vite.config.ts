@@ -6,6 +6,7 @@ import { visualizer } from 'rollup-plugin-visualizer';
 import { compression } from 'vite-plugin-compression2';
 import { VitePWA } from 'vite-plugin-pwa';
 import { buildRuntimeCaching } from './src/pwa/runtime-caching';
+import { webManifest } from './src/pwa/manifest';
 
 const rootPkg = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf-8')
@@ -26,7 +27,7 @@ export default defineConfig(({ mode }) => ({
     }),
     VitePWA({
       registerType: 'autoUpdate',
-      manifest: false,
+      manifest: webManifest,
       workbox: {
         navigateFallback: '/index.html',
         navigationPreload: true,

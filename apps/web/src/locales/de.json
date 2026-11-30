@@ -1044,6 +1044,21 @@
     "autoSync": "Behaltene Seiten automatisch aktualisieren",
     "autoSyncHint": "Lädt die neueste Version behaltener Seiten, wenn die App startet und die Verbindung zurückkehrt.",
     "limitBelowKept": "Das Limit darf nicht unter dem Speicher deiner behaltenen Seiten liegen.",
-    "limitFailed": "Das Speicherlimit konnte nicht geändert werden. Versuche es erneut."
+    "limitFailed": "Das Speicherlimit konnte nicht geändert werden. Versuche es erneut.",
+    "uploads": {
+      "waiting": "Bild wartet auf Upload",
+      "dropped": "Der Server hat {count} offline hinzugefügtes Bild abgelehnt, es wurde entfernt. | Der Server hat {count} offline hinzugefügte Bilder abgelehnt, sie wurden entfernt."
+    }
+  },
+  "sync": {
+    "pending": "Wartet auf Speichern",
+    "saving": "Wird gespeichert",
+    "saved": "Alle Änderungen gespeichert",
+    "error": "Speichern fehlgeschlagen",
+    "offline": "Offline",
+    "offlineWaiting": "Offline: {count} Änderung wartet | Offline: {count} Änderungen warten",
+    "syncing": "{count} Änderung wird synchronisiert | {count} Änderungen werden synchronisiert",
+    "conflict": "{count} überschriebener Wert | {count} überschriebene Werte",
+    "synced": "Synchronisiert"
   }
 }

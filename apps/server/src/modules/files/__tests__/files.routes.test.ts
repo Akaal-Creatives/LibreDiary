@@ -17,6 +17,7 @@ vi.mock('../../organizations/organizations.middleware.js', () => ({
 const { mockService, resetMocks } = vi.hoisted(() => {
   const mockService = {
     uploadFile: vi.fn(),
+    uploadFileOnce: vi.fn(),
     getFile: vi.fn(),
     downloadFile: vi.fn(),
     listFiles: vi.fn(),
@@ -89,6 +90,67 @@ describe('Files Routes', () => {
       const body = JSON.parse(response.body);
       expect(body.success).toBe(true);
       expect(body.data.file.originalName).toBe('document.pdf');
+    });
+  });
+
+  describe('POST /organizations/:orgId/files with an Idempotency-Key', () => {
+    it('uploads once with the key and sends the stored status and body', async () => {
+      mockService.uploadFileOnce.mockResolvedValue({
+        status: 201,
+        body: { file: { id: 'file-1', originalName: 'photo.png' } },
+      });
+      const form = buildMultipartBody('photo.png', 'image/png', 'png-content');
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/files',
+        headers: { ...form.headers, 'idempotency-key': 'upload-key-0001' },
+        payload: form.body,
+      });
+
+      expect(response.statusCode).toBe(201);
+      expect(JSON.parse(response.body).data.file.id).toBe('file-1');
+      expect(mockService.uploadFileOnce).toHaveBeenCalledWith(
+        'org-123',
+        'user-123',
+        expect.objectContaining({ originalName: 'photo.png' }),
+        'upload-key-0001',
+        undefined
+      );
+      expect(mockService.uploadFile).not.toHaveBeenCalled();
+    });
+
+    it('refuses a malformed key before it reads the file', async () => {
+      const form = buildMultipartBody('photo.png', 'image/png', 'png-content');
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/files',
+        headers: { ...form.headers, 'idempotency-key': 'bad key!' },
+        payload: form.body,
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(JSON.parse(response.body).error.code).toBe('INVALID_IDEMPOTENCY_KEY');
+      expect(mockService.uploadFileOnce).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['FILE_UPLOAD_IN_PROGRESS', 409],
+      ['IDEMPOTENCY_KEY_REUSED', 422],
+    ])('maps %s to %i', async (code, status) => {
+      mockService.uploadFileOnce.mockRejectedValue(new Error(code));
+      const form = buildMultipartBody('photo.png', 'image/png', 'png-content');
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/files',
+        headers: { ...form.headers, 'idempotency-key': 'upload-key-0001' },
+        payload: form.body,
+      });
+
+      expect(response.statusCode).toBe(status);
+      expect(JSON.parse(response.body).error.code).toBe(code);
     });
   });
 

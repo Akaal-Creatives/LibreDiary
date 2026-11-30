@@ -88,8 +88,8 @@ describe('AppHeader', () => {
     } as unknown as ReturnType<typeof usePagesStore>);
 
     vi.mocked(useSyncStore).mockReturnValue({
-      status: 'idle',
-      statusMessage: '',
+      headerState: 'idle',
+      headerMessage: '',
     } as unknown as ReturnType<typeof useSyncStore>);
 
     vi.mocked(useDatabasesStore).mockReturnValue({
@@ -145,8 +145,8 @@ describe('AppHeader', () => {
   describe('sync status indicator', () => {
     it('hides sync indicator when status is idle', () => {
       vi.mocked(useSyncStore).mockReturnValue({
-        status: 'idle',
-        statusMessage: '',
+        headerState: 'idle',
+        headerMessage: '',
       } as unknown as ReturnType<typeof useSyncStore>);
 
       const wrapper = mountHeader();
@@ -156,8 +156,8 @@ describe('AppHeader', () => {
 
     it('shows sync dot when status is pending', () => {
       vi.mocked(useSyncStore).mockReturnValue({
-        status: 'pending',
-        statusMessage: 'Waiting to save...',
+        headerState: 'pending',
+        headerMessage: 'Waiting to save...',
       } as unknown as ReturnType<typeof useSyncStore>);
 
       const wrapper = mountHeader();
@@ -170,8 +170,8 @@ describe('AppHeader', () => {
 
     it('shows sync dot when status is saving', () => {
       vi.mocked(useSyncStore).mockReturnValue({
-        status: 'saving',
-        statusMessage: 'Saving...',
+        headerState: 'saving',
+        headerMessage: 'Saving...',
       } as unknown as ReturnType<typeof useSyncStore>);
 
       const wrapper = mountHeader();
@@ -182,17 +182,17 @@ describe('AppHeader', () => {
       expect(wrapper.find('.sync-dot').exists()).toBe(true);
     });
 
-    it('shows sync checkmark when status is saved', () => {
+    it('shows sync checkmark when everything is synced', () => {
       vi.mocked(useSyncStore).mockReturnValue({
-        status: 'saved',
-        statusMessage: 'All changes saved',
+        headerState: 'synced',
+        headerMessage: 'All changes saved',
       } as unknown as ReturnType<typeof useSyncStore>);
 
       const wrapper = mountHeader();
 
       const indicator = wrapper.find('.sync-indicator');
       expect(indicator.exists()).toBe(true);
-      expect(indicator.classes()).toContain('sync-saved');
+      expect(indicator.classes()).toContain('sync-synced');
       expect(wrapper.find('.sync-check').exists()).toBe(true);
       // Ensure the checkmark SVG is rendered
       expect(wrapper.find('.check-icon').exists()).toBe(true);
@@ -200,8 +200,8 @@ describe('AppHeader', () => {
 
     it('shows sync error icon when status is error', () => {
       vi.mocked(useSyncStore).mockReturnValue({
-        status: 'error',
-        statusMessage: 'Failed to save',
+        headerState: 'error',
+        headerMessage: 'Failed to save',
       } as unknown as ReturnType<typeof useSyncStore>);
 
       const wrapper = mountHeader();
@@ -214,10 +214,60 @@ describe('AppHeader', () => {
       expect(wrapper.find('.error-icon').exists()).toBe(true);
     });
 
+    it('shows the offline state with the count of waiting changes, and no motion', () => {
+      vi.mocked(useSyncStore).mockReturnValue({
+        headerState: 'offline',
+        headerMessage: 'Offline: 3 changes waiting',
+      } as unknown as ReturnType<typeof useSyncStore>);
+
+      const wrapper = mountHeader();
+
+      const indicator = wrapper.find('.sync-indicator');
+      expect(indicator.classes()).toContain('sync-offline');
+      expect(wrapper.find('.sync-text').text()).toBe('Offline: 3 changes waiting');
+      expect(wrapper.find('.sync-dot').exists()).toBe(false);
+    });
+
+    it('shows changes on their way with the breathing dot', () => {
+      vi.mocked(useSyncStore).mockReturnValue({
+        headerState: 'syncing',
+        headerMessage: 'Syncing 2 changes',
+      } as unknown as ReturnType<typeof useSyncStore>);
+
+      const wrapper = mountHeader();
+
+      expect(wrapper.find('.sync-indicator').classes()).toContain('sync-syncing');
+      expect(wrapper.find('.sync-dot').exists()).toBe(true);
+    });
+
+    it('shows overwritten values as a conflict', () => {
+      vi.mocked(useSyncStore).mockReturnValue({
+        headerState: 'conflict',
+        headerMessage: '1 overwritten value',
+      } as unknown as ReturnType<typeof useSyncStore>);
+
+      const wrapper = mountHeader();
+
+      expect(wrapper.find('.sync-indicator').classes()).toContain('sync-conflict');
+      expect(wrapper.find('.sync-text').text()).toBe('1 overwritten value');
+    });
+
+    it('announces the state through a polite live region', () => {
+      vi.mocked(useSyncStore).mockReturnValue({
+        headerState: 'idle',
+        headerMessage: '',
+      } as unknown as ReturnType<typeof useSyncStore>);
+
+      const wrapper = mountHeader();
+
+      const live = wrapper.find('[role="status"]');
+      expect(live.attributes('aria-live')).toBe('polite');
+    });
+
     it('displays sync status message text', () => {
       vi.mocked(useSyncStore).mockReturnValue({
-        status: 'saving',
-        statusMessage: 'Saving...',
+        headerState: 'saving',
+        headerMessage: 'Saving...',
       } as unknown as ReturnType<typeof useSyncStore>);
 
       const wrapper = mountHeader();

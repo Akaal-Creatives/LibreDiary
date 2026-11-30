@@ -1044,6 +1044,21 @@
     "autoSync": "Actualizar automáticamente las páginas mantenidas",
     "autoSyncHint": "Descarga la última versión de las páginas mantenidas al abrir la aplicación y al volver la conexión.",
     "limitBelowKept": "El límite no puede ser menor que el espacio que usan tus páginas mantenidas.",
-    "limitFailed": "No se pudo cambiar el límite de almacenamiento. Inténtalo de nuevo."
+    "limitFailed": "No se pudo cambiar el límite de almacenamiento. Inténtalo de nuevo.",
+    "uploads": {
+      "waiting": "Imagen pendiente de subir",
+      "dropped": "El servidor rechazó {count} imagen añadida sin conexión y se eliminó. | El servidor rechazó {count} imágenes añadidas sin conexión y se eliminaron."
+    }
+  },
+  "sync": {
+    "pending": "Esperando para guardar",
+    "saving": "Guardando",
+    "saved": "Todos los cambios guardados",
+    "error": "Error al guardar",
+    "offline": "Sin conexión",
+    "offlineWaiting": "Sin conexión: {count} cambio en espera | Sin conexión: {count} cambios en espera",
+    "syncing": "Sincronizando {count} cambio | Sincronizando {count} cambios",
+    "conflict": "{count} valor sobrescrito | {count} valores sobrescritos",
+    "synced": "Sincronizado"
   }
 }

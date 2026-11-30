@@ -10,6 +10,7 @@ import {
   claimIdempotencyKey,
   hashRequest,
   isValidIdempotencyKey,
+  readIdempotencyKey,
   releaseIdempotencyKey,
   IDEMPOTENCY_STALE_MS,
 } from '../idempotency.js';
@@ -113,5 +114,14 @@ describe('helpers', () => {
 
   it('hashes parts so that a boundary shift changes the hash', () => {
     expect(hashRequest('ab', 'c')).not.toBe(hashRequest('a', 'bc'));
+  });
+});
+
+describe('readIdempotencyKey', () => {
+  it('returns the key, undefined when absent, and null when malformed', () => {
+    expect(readIdempotencyKey({ 'idempotency-key': 'upload-key-0001' })).toBe('upload-key-0001');
+    expect(readIdempotencyKey({})).toBeUndefined();
+    expect(readIdempotencyKey({ 'idempotency-key': 'bad key!' })).toBeNull();
+    expect(readIdempotencyKey({ 'idempotency-key': ['a-key-0001', 'b-key-0001'] })).toBeNull();
   });
 });

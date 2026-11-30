@@ -95,11 +95,11 @@ describe('Sync Store', () => {
       expect(store.status).toBe('pending');
     });
 
-    it('should set statusMessage to "Waiting to save..."', () => {
+    it('should set statusMessage to "Waiting to save"', () => {
       const store = useSyncStore();
       store.startOperation('op-1');
 
-      expect(store.statusMessage).toBe('Waiting to save...');
+      expect(store.statusMessage).toBe('Waiting to save');
     });
 
     it('should set isSyncing to true', () => {
@@ -132,12 +132,12 @@ describe('Sync Store', () => {
       expect(store.status).toBe('saving');
     });
 
-    it('should set statusMessage to "Saving..."', () => {
+    it('should set statusMessage to "Saving"', () => {
       const store = useSyncStore();
       store.startOperation('op-1');
       store.markSaving('op-1');
 
-      expect(store.statusMessage).toBe('Saving...');
+      expect(store.statusMessage).toBe('Saving');
     });
 
     it('should keep isSyncing as true', () => {

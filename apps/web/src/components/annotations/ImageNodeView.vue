@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { NodeViewWrapper } from '@tiptap/vue-3';
 import * as Y from 'yjs';
 import AnnotationLayer from './AnnotationLayer.vue';
@@ -7,6 +8,8 @@ import AnnotationToolbar from './AnnotationToolbar.vue';
 import { DEFAULT_TOOL_STATE } from './types';
 import type { AnnotationToolState } from './types';
 import { useAnnotationSync } from './useAnnotationSync';
+import { pendingUploadId } from '@/services/upload-offline';
+import { useUploadsStore } from '@/stores/uploads';
 
 const props = defineProps<{
   node: { attrs: { src: string; alt?: string | null; title?: string | null } };
@@ -27,7 +30,31 @@ const imageRef = ref<HTMLImageElement | null>(null);
 const displayWidth = ref(0);
 const displayHeight = ref(0);
 
-const imageSrc = computed(() => props.node.attrs.src);
+const { t } = useI18n();
+
+/** Queue id of an image added offline and not uploaded yet, else null. */
+const pendingId = computed(() => pendingUploadId(props.node.attrs.src));
+/** Local copy of a queued image; null while loading or when this browser has none. */
+const previewSrc = ref<string | null>(null);
+
+watch(
+  pendingId,
+  (id) => {
+    previewSrc.value = null;
+    if (!id) return;
+    useUploadsStore()
+      .previewUrl(id)
+      .then((url) => {
+        if (pendingId.value === id) previewSrc.value = url;
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to read the queued image:', error);
+      });
+  },
+  { immediate: true }
+);
+
+const imageSrc = computed(() => (pendingId.value ? previewSrc.value : props.node.attrs.src));
 const imageAlt = computed(() => props.node.attrs.alt ?? '');
 const showLayer = computed(() => annotating.value || annotations.value.length > 0);
 
@@ -73,7 +100,11 @@ onBeforeUnmount(() => {
 <template>
   <NodeViewWrapper class="image-node-view" data-drag-handle>
     <div class="image-node-view__image-wrapper" role="img" :aria-label="imageAlt">
+      <div v-if="!imageSrc" class="image-node-view__waiting" data-testid="image-waiting">
+        {{ t('offline.uploads.waiting') }}
+      </div>
       <img
+        v-else
         ref="imageRef"
         :src="imageSrc"
         :alt="imageAlt"
@@ -84,7 +115,7 @@ onBeforeUnmount(() => {
 
       <!-- Annotate button (visible on hover) -->
       <button
-        v-if="!annotating && editor.isEditable"
+        v-if="!annotating && editor.isEditable && !pendingId"
         data-testid="annotate-btn"
         class="image-node-view__annotate-btn"
         aria-label="Annotate image"
@@ -157,6 +188,19 @@ onBeforeUnmount(() => {
   display: inline-block;
   border-radius: var(--radius-md, 6px);
   overflow: hidden;
+}
+
+.image-node-view__waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 8rem;
+  padding: var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  background: var(--color-surface-sunken);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 .image-node-view__image {

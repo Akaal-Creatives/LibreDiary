@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import * as Y from 'yjs';
 import ImageNodeView from '../ImageNodeView.vue';
 import { annotationEntryKey } from '../useAnnotationSync';
+
+const { previewUrl } = vi.hoisted(() => ({ previewUrl: vi.fn() }));
+vi.mock('@/stores/uploads', () => ({ useUploadsStore: () => ({ previewUrl }) }));
 
 // Mock vue-konva (AnnotationLayer uses it)
 vi.mock('vue-konva', () => ({
@@ -69,6 +72,34 @@ function mountNodeView(
 }
 
 describe('ImageNodeView', () => {
+  describe('an image added offline', () => {
+    it('shows the local copy and offers no annotations until it is uploaded', async () => {
+      previewUrl.mockReset().mockResolvedValue('blob:local-1');
+      const wrapper = mountNodeView({ src: 'pending-upload:img-00000001' });
+      await flushPromises();
+
+      expect(previewUrl).toHaveBeenCalledWith('img-00000001');
+      expect(wrapper.find('img').attributes('src')).toBe('blob:local-1');
+      expect(wrapper.find('[data-testid="annotate-btn"]').exists()).toBe(false);
+    });
+
+    it('shows a waiting placeholder when this browser does not hold the image', async () => {
+      previewUrl.mockReset().mockResolvedValue(null);
+      const wrapper = mountNodeView({ src: 'pending-upload:img-00000002' });
+      await flushPromises();
+
+      expect(wrapper.find('img').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="image-waiting"]').text()).toBeTruthy();
+    });
+
+    it('never puts the placeholder src into an img element', async () => {
+      previewUrl.mockReset().mockReturnValue(new Promise(() => {}));
+      const wrapper = mountNodeView({ src: 'pending-upload:img-00000003' });
+      await flushPromises();
+      expect(wrapper.html()).not.toContain('src="pending-upload:');
+    });
+  });
+
   describe('rendering', () => {
     it('should render an image with the correct src', () => {
       const wrapper = mountNodeView();

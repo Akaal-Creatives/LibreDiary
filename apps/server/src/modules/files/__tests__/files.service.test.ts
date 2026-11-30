@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockPrisma, mockStorageProvider, resetMocks } = vi.hoisted(() => {
+const { mockPrisma, mockStorageProvider, mockIdempotency, resetMocks } = vi.hoisted(() => {
   const mockPrismaFile = {
     create: vi.fn(),
     findFirst: vi.fn(),
@@ -12,6 +12,14 @@ const { mockPrisma, mockStorageProvider, resetMocks } = vi.hoisted(() => {
 
   const mockPrisma = {
     file: mockPrismaFile,
+    $transaction: vi.fn(),
+  };
+
+  const mockIdempotency = {
+    claimIdempotencyKey: vi.fn(),
+    hashRequest: vi.fn(),
+    markIdempotencySucceeded: vi.fn(),
+    releaseIdempotencyKey: vi.fn(),
   };
 
   const mockStorageProvider = {
@@ -26,14 +34,18 @@ const { mockPrisma, mockStorageProvider, resetMocks } = vi.hoisted(() => {
   function resetMocks() {
     Object.values(mockPrismaFile).forEach((m) => m.mockReset());
     Object.values(mockStorageProvider).forEach((m) => m.mockReset());
+    Object.values(mockIdempotency).forEach((m) => m.mockReset());
+    mockPrisma.$transaction.mockReset();
   }
 
-  return { mockPrisma, mockStorageProvider, resetMocks };
+  return { mockPrisma, mockStorageProvider, mockIdempotency, resetMocks };
 });
 
 vi.mock('../../../lib/prisma.js', () => ({
   prisma: mockPrisma,
 }));
+
+vi.mock('../../../utils/idempotency.js', () => mockIdempotency);
 
 vi.mock('../storage/index.js', () => ({
   getStorageProvider: () => mockStorageProvider,
@@ -49,6 +61,7 @@ vi.mock('../../../config/index.js', () => ({
 
 import {
   uploadFile,
+  uploadFileOnce,
   getFile,
   downloadFile,
   listFiles,
@@ -65,6 +78,89 @@ describe('Files Service', () => {
   // ===========================================
   // UPLOAD FILE
   // ===========================================
+
+  describe('uploadFileOnce', () => {
+    const png = {
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      originalName: 'photo.png',
+      mimeType: 'image/png',
+      size: 8,
+    };
+    const target = {
+      organizationId: 'org-1',
+      scope: 'file-upload:user-1',
+      key: 'upload-key-0001',
+    };
+
+    beforeEach(() => {
+      mockIdempotency.hashRequest.mockReturnValue('hash-1');
+      mockIdempotency.releaseIdempotencyKey.mockResolvedValue(undefined);
+      mockIdempotency.markIdempotencySucceeded.mockResolvedValue(undefined);
+      mockPrisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(mockPrisma));
+      mockStorageProvider.upload.mockResolvedValue('org-1/x.png');
+      mockStorageProvider.getUrl.mockResolvedValue('/uploads/org-1/x.png');
+      mockPrisma.file.create.mockResolvedValue({ id: 'file-1' });
+    });
+
+    it('stores the file and its response in one transaction', async () => {
+      mockIdempotency.claimIdempotencyKey.mockResolvedValue({ outcome: 'run' });
+
+      const result = await uploadFileOnce('org-1', 'user-1', png, 'upload-key-0001', {
+        pageId: 'page-1',
+      });
+
+      expect(result).toEqual({ status: 201, body: { file: { id: 'file-1' } } });
+      expect(mockIdempotency.hashRequest).toHaveBeenCalledWith(png.buffer, 'photo.png', 'page-1');
+      expect(mockIdempotency.claimIdempotencyKey).toHaveBeenCalledWith(target, 'hash-1');
+      expect(mockIdempotency.markIdempotencySucceeded).toHaveBeenCalledWith(
+        mockPrisma,
+        target,
+        201,
+        { file: { id: 'file-1' } }
+      );
+    });
+
+    it('returns the first response to a retry and stores no second file', async () => {
+      mockIdempotency.claimIdempotencyKey.mockResolvedValue({
+        outcome: 'replay',
+        status: 201,
+        body: { file: { id: 'file-1' } },
+      });
+
+      const result = await uploadFileOnce('org-1', 'user-1', png, 'upload-key-0001');
+
+      expect(result).toEqual({ status: 201, body: { file: { id: 'file-1' } } });
+      expect(mockStorageProvider.upload).not.toHaveBeenCalled();
+      expect(mockPrisma.file.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['in_progress', 'FILE_UPLOAD_IN_PROGRESS'],
+      ['mismatch', 'IDEMPOTENCY_KEY_REUSED'],
+    ])('refuses a %s claim with %s and stores nothing', async (outcome, code) => {
+      mockIdempotency.claimIdempotencyKey.mockResolvedValue({ outcome });
+
+      await expect(uploadFileOnce('org-1', 'user-1', png, 'upload-key-0001')).rejects.toThrow(code);
+      expect(mockStorageProvider.upload).not.toHaveBeenCalled();
+    });
+
+    it('releases the key when the write fails, so the client can retry', async () => {
+      mockIdempotency.claimIdempotencyKey.mockResolvedValue({ outcome: 'run' });
+      mockPrisma.file.create.mockRejectedValue(new Error('db down'));
+
+      await expect(uploadFileOnce('org-1', 'user-1', png, 'upload-key-0001')).rejects.toThrow(
+        'db down'
+      );
+      expect(mockIdempotency.releaseIdempotencyKey).toHaveBeenCalledWith(target);
+    });
+
+    it('checks the file before it claims the key', async () => {
+      await expect(
+        uploadFileOnce('org-1', 'user-1', { ...png, size: 10485761 }, 'upload-key-0001')
+      ).rejects.toThrow('FILE_TOO_LARGE');
+      expect(mockIdempotency.claimIdempotencyKey).not.toHaveBeenCalled();
+    });
+  });
 
   describe('uploadFile', () => {
     it('should store file via provider and create DB record', async () => {

@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   toastInfo: vi.fn(),
   autoSync: vi.fn(),
   syncOutbox: vi.fn(),
+  refreshUploads: vi.fn(),
+  syncUploads: vi.fn(),
 }));
 
 vi.mock('vue-router', () => ({
@@ -39,6 +41,10 @@ vi.mock('@/stores', () => ({
     keptPageIds: new Set<string>(),
     refresh: vi.fn().mockResolvedValue(undefined),
     autoSync: mocks.autoSync,
+  }),
+  useUploadsStore: () => ({
+    refresh: mocks.refreshUploads,
+    requestSync: mocks.syncUploads,
   }),
 }));
 
@@ -90,6 +96,8 @@ describe('AppSidebar offline', () => {
   beforeEach(() => {
     mocks.fetchDatabases.mockReset();
     mocks.syncOutbox.mockReset().mockResolvedValue(null);
+    mocks.refreshUploads.mockReset().mockResolvedValue(undefined);
+    mocks.syncUploads.mockReset();
     mocks.toastError.mockReset();
     mocks.autoSync.mockReset();
   });
@@ -135,5 +143,17 @@ describe('AppSidebar offline', () => {
     await flushPromises();
 
     expect(mocks.syncOutbox).toHaveBeenCalledTimes(1);
+  });
+
+  it('uploads the images added offline on open and when the connection comes back', async () => {
+    mocks.fetchDatabases.mockResolvedValue(undefined);
+    mountSidebar();
+    await flushPromises();
+    expect(mocks.syncUploads).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new Event('online'));
+    await flushPromises();
+
+    expect(mocks.syncUploads).toHaveBeenCalledTimes(2);
   });
 });

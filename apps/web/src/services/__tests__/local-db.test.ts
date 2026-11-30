@@ -48,6 +48,7 @@ describe('local-db', () => {
       'encryptedDocs',
       'meta',
       'snapshots',
+      'uploadOutbox',
     ]);
 
     await db.put('meta', 'v', 'k');
@@ -69,6 +70,7 @@ describe('local-db', () => {
       'encryptedDocs',
       'meta',
       'snapshots',
+      'uploadOutbox',
     ]);
     expect(await db.get('meta', 'k')).toBe('kept');
   });
@@ -102,10 +104,33 @@ describe('local-db', () => {
     v3.close();
 
     const db = await openLocalDb('user-1');
-    expect(db.version).toBe(4);
+    expect(db.version).toBe(LOCAL_DB_VERSION);
     expect(await db.get('snapshots', 'org-1/tree')).toEqual([{ id: 'p1' }]);
     expect(db.transaction('dbOutbox').store.autoIncrement).toBe(true);
     expect(db.transaction('dbConflicts').store.indexNames.contains('byDatabase')).toBe(true);
+  });
+
+  it('upgrades a version 4 database, keeps its outbox and adds the upload queue', async () => {
+    const v4 = await openDB('librediary:user-1', 4, {
+      upgrade: (db) => {
+        db.createObjectStore('meta');
+        db.createObjectStore('encryptedDocs');
+        db.createObjectStore('cachedPages').createIndex('byOrg', 'orgId');
+        db.createObjectStore('snapshots');
+        db.createObjectStore('dbOutbox', { keyPath: 'seq', autoIncrement: true });
+        db.createObjectStore('dbConflicts', { keyPath: 'key' }).createIndex(
+          'byDatabase',
+          'database'
+        );
+      },
+    });
+    await v4.add('dbOutbox', { kind: 'delete', rowId: 'r1' });
+    v4.close();
+
+    const db = await openLocalDb('user-1');
+    expect(db.version).toBe(5);
+    expect(await db.getAll('dbOutbox')).toEqual([{ kind: 'delete', rowId: 'r1', seq: 1 }]);
+    expect(db.transaction('uploadOutbox').store.keyPath).toBe('id');
   });
 
   it('reuses one connection per user and switches on a new user', async () => {

@@ -21,6 +21,27 @@ export function isValidIdempotencyKey(key: unknown): key is string {
   return typeof key === 'string' && KEY_PATTERN.test(key);
 }
 
+/** The 400 body for a malformed Idempotency-Key header. */
+export const INVALID_IDEMPOTENCY_KEY_BODY = {
+  success: false,
+  error: {
+    code: 'INVALID_IDEMPOTENCY_KEY',
+    message: 'Idempotency-Key must be 8 to 128 letters, digits, - or _',
+  },
+} as const;
+
+/**
+ * The optional Idempotency-Key header: undefined when absent, null when
+ * malformed (the caller answers 400 with INVALID_IDEMPOTENCY_KEY_BODY).
+ */
+export function readIdempotencyKey(
+  headers: Record<string, string | string[] | undefined>
+): string | undefined | null {
+  const key = headers['idempotency-key'];
+  if (key === undefined) return undefined;
+  return isValidIdempotencyKey(key) ? key : null;
+}
+
 export function hashRequest(...parts: (string | Uint8Array)[]): string {
   const hash = createHash('sha256');
   for (const part of parts) {

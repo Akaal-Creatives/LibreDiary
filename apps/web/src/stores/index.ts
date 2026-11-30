@@ -9,3 +9,4 @@ export { useBackupsStore } from './backups';
 export { useApiTokensStore } from './api-tokens';
 export { useWebhooksStore } from './webhooks';
 export { useOfflineStore } from './offline';
+export { useUploadsStore } from './uploads';

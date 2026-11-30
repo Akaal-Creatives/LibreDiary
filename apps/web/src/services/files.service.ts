@@ -19,14 +19,21 @@ export const filesService = {
     orgId: string,
     file: File,
     options?: { pageId?: string },
-    onProgress?: UploadProgressCallback
+    onProgress?: UploadProgressCallback,
+    /** With a key, a retried upload returns the first file and stores no second one. */
+    idempotencyKey?: string
   ): Promise<{ file: FileInfo }> {
     const formData = new FormData();
     formData.append('file', file);
     if (options?.pageId) {
       formData.append('pageId', options.pageId);
     }
-    return api.upload<{ file: FileInfo }>(`/organizations/${orgId}/files`, formData, onProgress);
+    return api.upload<{ file: FileInfo }>(
+      `/organizations/${orgId}/files`,
+      formData,
+      onProgress,
+      idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}
+    );
   },
 
   async getFile(orgId: string, fileId: string): Promise<{ file: FileInfo }> {

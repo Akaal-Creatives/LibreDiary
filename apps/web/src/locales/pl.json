@@ -1044,6 +1044,21 @@
     "autoSync": "Automatycznie aktualizuj zachowane strony",
     "autoSyncHint": "Pobiera najnowszą wersję zachowanych stron po otwarciu aplikacji i po powrocie połączenia.",
     "limitBelowKept": "Limit nie może być mniejszy niż miejsce zajęte przez zachowane strony.",
-    "limitFailed": "Nie udało się zmienić limitu miejsca. Spróbuj ponownie."
+    "limitFailed": "Nie udało się zmienić limitu miejsca. Spróbuj ponownie.",
+    "uploads": {
+      "waiting": "Obraz czeka na przesłanie",
+      "dropped": "Serwer odrzucił obrazy dodane offline ({count}), zostały usunięte. | Serwer odrzucił obrazy dodane offline ({count}), zostały usunięte."
+    }
+  },
+  "sync": {
+    "pending": "Oczekiwanie na zapis",
+    "saving": "Zapisywanie",
+    "saved": "Wszystkie zmiany zapisane",
+    "error": "Nie udało się zapisać",
+    "offline": "Offline",
+    "offlineWaiting": "Offline: oczekujące zmiany: {count} | Offline: oczekujące zmiany: {count}",
+    "syncing": "Synchronizowanie zmian: {count} | Synchronizowanie zmian: {count}",
+    "conflict": "Nadpisane wartości: {count} | Nadpisane wartości: {count}",
+    "synced": "Zsynchronizowano"
   }
 }
