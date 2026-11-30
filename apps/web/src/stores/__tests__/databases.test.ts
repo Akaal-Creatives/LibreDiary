@@ -17,6 +17,7 @@ vi.mock('@/services/databases.service', () => ({
     reorderProperties: vi.fn(),
     createRow: vi.fn(),
     updateRow: vi.fn(),
+    bulkUpdateRows: vi.fn(),
     deleteRow: vi.fn(),
     reorderRows: vi.fn(),
     bulkDeleteRows: vi.fn(),
@@ -517,6 +518,88 @@ describe('useDatabasesStore', () => {
       await store.createRow();
 
       expect(store.rows).toHaveLength(1);
+    });
+  });
+
+  describe('bulkUpdateRows', () => {
+    function rowOf(id: string, cells: Record<string, unknown>, extra: object = {}) {
+      return {
+        id,
+        databaseId: 'db-1',
+        position: 0,
+        cells,
+        createdById: 'u-1',
+        createdAt: '',
+        updatedAt: '',
+        ...extra,
+      };
+    }
+
+    async function loaded(rows: ReturnType<typeof rowOf>[]) {
+      mockedService.getDatabase.mockResolvedValue({
+        database: {
+          id: 'db-1',
+          name: 'T',
+          organizationId: 'org-1',
+          pageId: null,
+          createdAt: '',
+          updatedAt: '',
+          properties: [],
+          views: [
+            {
+              id: 'v-1',
+              databaseId: 'db-1',
+              name: 'T',
+              type: 'TABLE' as const,
+              position: 0,
+              config: null,
+            },
+          ],
+          rows,
+        },
+      });
+      const store = useDatabasesStore();
+      await store.fetchDatabase('db-1');
+      return store;
+    }
+
+    it('sends every row in one call and puts the saved rows in the store', async () => {
+      const store = await loaded([rowOf('r1', { a: 1 }), rowOf('r2', { a: 2 })]);
+      mockedService.bulkUpdateRows.mockResolvedValue({
+        rows: [rowOf('r1', { a: 10 }), rowOf('r2', { a: 20 })],
+      });
+
+      await store.bulkUpdateRows([
+        { rowId: 'r1', cells: { a: 10 } },
+        { rowId: 'r2', cells: { a: 20 } },
+      ]);
+
+      expect(mockedService.bulkUpdateRows).toHaveBeenCalledTimes(1);
+      expect(mockedService.bulkUpdateRows).toHaveBeenCalledWith('org-1', 'db-1', [
+        { rowId: 'r1', cells: { a: 10 } },
+        { rowId: 'r2', cells: { a: 20 } },
+      ]);
+      expect(store.rows.map((r) => (r.cells as { a: number }).a)).toEqual([10, 20]);
+    });
+
+    it('keeps the rows unchanged when the save fails', async () => {
+      const store = await loaded([rowOf('r1', { a: 1 })]);
+      mockedService.bulkUpdateRows.mockRejectedValue(new Error('ROW_NOT_FOUND'));
+
+      await expect(store.bulkUpdateRows([{ rowId: 'r1', cells: { a: 9 } }])).rejects.toThrow();
+      expect((store.rows[0]!.cells as { a: number }).a).toBe(1);
+    });
+
+    it('reloads the rows when a repeating row handed its series on', async () => {
+      const store = await loaded([rowOf('r1', { done: false }, { recurrenceRule: 'FREQ=DAILY' })]);
+      mockedService.bulkUpdateRows.mockResolvedValue({
+        rows: [rowOf('r1', { done: true }, { recurrenceRule: null })],
+      });
+      mockedService.getDatabase.mockClear();
+
+      await store.bulkUpdateRows([{ rowId: 'r1', cells: { done: true } }]);
+
+      expect(mockedService.getDatabase).toHaveBeenCalledWith('org-1', 'db-1');
     });
   });
 

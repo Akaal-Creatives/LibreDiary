@@ -308,7 +308,7 @@
       "searchTasks": "कार्य खोजें",
       "noTasksFound": "कोई कार्य नहीं मिला",
       "saveDependencies": "सहेजें",
-      "saveFailed": "कुछ बदलाव सहेजे नहीं गए ({count})। पंक्तियाँ फिर से लोड की गईं।",
+      "saveFailed": "बदलाव सहेजे नहीं गए। पंक्तियाँ फिर से लोड की गईं।",
       "quarter": "ति{n}",
       "barLabel": "{task}, {start} से {end}",
       "milestoneLabel": "{task}, {date} को माइलस्टोन",

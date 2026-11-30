@@ -28,6 +28,7 @@ const { mockService, resetMocks } = vi.hoisted(() => {
     createRow: vi.fn(),
     getRow: vi.fn(),
     updateRow: vi.fn(),
+    bulkUpdateRows: vi.fn(),
     deleteRow: vi.fn(),
     reorderRows: vi.fn(),
     bulkDeleteRows: vi.fn(),
@@ -368,6 +369,73 @@ describe('Databases Routes', () => {
       });
 
       expect(response.statusCode).toBe(404);
+    });
+  });
+
+  describe('PATCH /organizations/:orgId/databases/:databaseId/rows (bulk)', () => {
+    const url = '/organizations/org-123/databases/db-1/rows';
+
+    it('updates the rows in one call and does not reach the single-row route', async () => {
+      mockService.bulkUpdateRows.mockResolvedValue([
+        { id: 'r1', cells: { start: '2026-11-05' } },
+        { id: 'r2', cells: { start: '2026-11-06' } },
+      ]);
+
+      const response = await app.inject({
+        method: 'PATCH',
+        url,
+        payload: {
+          rows: [
+            { rowId: 'r1', cells: { start: '2026-11-05' } },
+            { rowId: 'r2', cells: { start: '2026-11-06' } },
+          ],
+        },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(JSON.parse(response.body).data.rows).toHaveLength(2);
+      expect(mockService.bulkUpdateRows).toHaveBeenCalledWith('org-123', 'db-1', [
+        { rowId: 'r1', cells: { start: '2026-11-05' } },
+        { rowId: 'r2', cells: { start: '2026-11-06' } },
+      ]);
+      expect(mockService.updateRow).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an empty batch', { rows: [] }],
+      ['a missing rows field', {}],
+      [
+        'a duplicate rowId',
+        {
+          rows: [
+            { rowId: 'r1', cells: {} },
+            { rowId: 'r1', cells: {} },
+          ],
+        },
+      ],
+      [
+        'too many rows',
+        { rows: Array.from({ length: 201 }, (_, i) => ({ rowId: `r${i}`, cells: {} })) },
+      ],
+    ])('refuses %s with 400', async (_label, payload) => {
+      const response = await app.inject({ method: 'PATCH', url, payload });
+
+      expect(response.statusCode).toBe(400);
+      expect(JSON.parse(response.body).error.code).toBe('VALIDATION_ERROR');
+      expect(mockService.bulkUpdateRows).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 when a row is not in the database', async () => {
+      mockService.bulkUpdateRows.mockRejectedValue(new Error('ROW_NOT_FOUND'));
+
+      const response = await app.inject({
+        method: 'PATCH',
+        url,
+        payload: { rows: [{ rowId: 'r-other', cells: {} }] },
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(JSON.parse(response.body).error.code).toBe('ROW_NOT_FOUND');
     });
   });
 

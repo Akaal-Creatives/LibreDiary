@@ -308,7 +308,7 @@
       "searchTasks": "搜索任务",
       "noTasksFound": "未找到任务",
       "saveDependencies": "保存",
-      "saveFailed": "部分更改未保存（{count}）。已重新加载各行。",
+      "saveFailed": "更改未保存。已重新加载各行。",
       "quarter": "第{n}季度",
       "barLabel": "{task}，{start} 至 {end}",
       "milestoneLabel": "{task}，里程碑 {date}",

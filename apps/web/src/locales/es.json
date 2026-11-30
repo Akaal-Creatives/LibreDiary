@@ -308,7 +308,7 @@
       "searchTasks": "Buscar tareas",
       "noTasksFound": "No se encontraron tareas",
       "saveDependencies": "Guardar",
-      "saveFailed": "Algunos cambios no se guardaron ({count}). Las filas se volvieron a cargar.",
+      "saveFailed": "Los cambios no se guardaron. Las filas se volvieron a cargar.",
       "quarter": "T{n}",
       "barLabel": "{task}, del {start} al {end}",
       "milestoneLabel": "{task}, hito el {date}",

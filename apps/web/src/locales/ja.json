@@ -308,7 +308,7 @@
       "searchTasks": "タスクを検索",
       "noTasksFound": "タスクが見つかりません",
       "saveDependencies": "保存",
-      "saveFailed": "一部の変更を保存できませんでした ({count})。行を再読み込みしました。",
+      "saveFailed": "変更を保存できませんでした。行を再読み込みしました。",
       "quarter": "Q{n}",
       "barLabel": "{task}、{start}〜{end}",
       "milestoneLabel": "{task}、{date} のマイルストーン",

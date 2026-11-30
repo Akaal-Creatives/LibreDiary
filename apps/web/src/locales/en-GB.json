@@ -313,7 +313,7 @@
       "searchTasks": "Search tasks",
       "noTasksFound": "No tasks found",
       "saveDependencies": "Save",
-      "saveFailed": "Some changes were not saved ({count}). The rows were reloaded.",
+      "saveFailed": "The changes were not saved. The rows were reloaded.",
       "quarter": "Q{n}",
       "barLabel": "{task}, {start} to {end}",
       "milestoneLabel": "{task}, milestone on {date}",

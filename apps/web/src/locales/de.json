@@ -308,7 +308,7 @@
       "searchTasks": "Aufgaben suchen",
       "noTasksFound": "Keine Aufgaben gefunden",
       "saveDependencies": "Speichern",
-      "saveFailed": "Einige Änderungen wurden nicht gespeichert ({count}). Die Zeilen wurden neu geladen.",
+      "saveFailed": "Die Änderungen wurden nicht gespeichert. Die Zeilen wurden neu geladen.",
       "quarter": "Q{n}",
       "barLabel": "{task}, {start} bis {end}",
       "milestoneLabel": "{task}, Meilenstein am {date}",

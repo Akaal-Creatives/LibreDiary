@@ -79,6 +79,7 @@ import {
   createRow,
   getRow,
   updateRow,
+  bulkUpdateRows,
   deleteRow,
   reorderRows,
   bulkDeleteRows,
@@ -418,6 +419,105 @@ describe('Databases Service', () => {
       mockPrisma.databaseRow.findFirst.mockResolvedValue(null);
 
       await expect(getRow('org-1', 'db-1', 'row-999')).rejects.toThrow('ROW_NOT_FOUND');
+    });
+  });
+
+  describe('bulkUpdateRows', () => {
+    const r1 = { id: 'r1', databaseId: 'db-1', cells: { start: '2026-11-01', title: 'A' } };
+    const r2 = { id: 'r2', databaseId: 'db-1', cells: { start: '2026-11-02', title: 'B' } };
+
+    beforeEach(() => {
+      mockRecurrence.handleRowCompletion.mockReset();
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseRow.findMany.mockResolvedValue([r2, r1]);
+      mockPrisma.databaseRow.update.mockImplementation(
+        (args: { where: { id: string }; data: { cells: unknown } }) => ({
+          id: args.where.id,
+          cells: args.data.cells,
+        })
+      );
+      mockPrisma.$transaction.mockImplementation((ops: unknown[]) => Promise.all(ops));
+    });
+
+    it('merges each row and writes them in one transaction, in input order', async () => {
+      const result = await bulkUpdateRows('org-1', 'db-1', [
+        { rowId: 'r1', cells: { start: '2026-11-05' } },
+        { rowId: 'r2', cells: { start: '2026-11-06' } },
+      ]);
+
+      expect(mockPrisma.database.findFirst).toHaveBeenCalledWith({
+        where: { id: 'db-1', organizationId: 'org-1' },
+      });
+      expect(mockPrisma.databaseRow.findMany).toHaveBeenCalledWith({
+        where: { id: { in: ['r1', 'r2'] }, databaseId: 'db-1' },
+      });
+      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.databaseRow.update).toHaveBeenNthCalledWith(1, {
+        where: { id: 'r1' },
+        data: { cells: { start: '2026-11-05', title: 'A' } },
+      });
+      expect(result.map((r) => r.id)).toEqual(['r1', 'r2']);
+      expect(result[1]!.cells).toEqual({ start: '2026-11-06', title: 'B' });
+    });
+
+    it('refuses a database of another organisation and writes nothing', async () => {
+      mockPrisma.database.findFirst.mockResolvedValue(null);
+
+      await expect(bulkUpdateRows('org-1', 'db-x', [{ rowId: 'r1', cells: {} }])).rejects.toThrow(
+        'DATABASE_NOT_FOUND'
+      );
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses the whole batch when one row is not in the database', async () => {
+      mockPrisma.databaseRow.findMany.mockResolvedValue([r1]);
+
+      await expect(
+        bulkUpdateRows('org-1', 'db-1', [
+          { rowId: 'r1', cells: { start: '2026-11-05' } },
+          { rowId: 'r-other', cells: { start: '2026-11-06' } },
+        ])
+      ).rejects.toThrow('ROW_NOT_FOUND');
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      expect(mockPrisma.databaseRow.update).not.toHaveBeenCalled();
+    });
+
+    it('runs no completion check when the transaction fails', async () => {
+      mockPrisma.$transaction.mockRejectedValue(new Error('deadlock'));
+
+      await expect(
+        bulkUpdateRows('org-1', 'db-1', [{ rowId: 'r1', cells: { start: '2026-11-05' } }])
+      ).rejects.toThrow('deadlock');
+      expect(mockRecurrence.handleRowCompletion).not.toHaveBeenCalled();
+    });
+
+    it('runs the completion check once per changed row after the commit', async () => {
+      await bulkUpdateRows('org-1', 'db-1', [
+        { rowId: 'r1', cells: { start: '2026-11-05' } },
+        { rowId: 'r2', cells: { start: '2026-11-02' } },
+      ]);
+
+      // r2 did not change, so only r1 is checked
+      expect(mockRecurrence.handleRowCompletion).toHaveBeenCalledTimes(1);
+      expect(mockRecurrence.handleRowCompletion).toHaveBeenCalledWith(r1, r1.cells, {
+        start: '2026-11-05',
+        title: 'A',
+      });
+    });
+
+    it('refuses an empty batch as a programmer error', async () => {
+      await expect(bulkUpdateRows('org-1', 'db-1', [])).rejects.toThrow();
+      expect(mockPrisma.database.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('refuses duplicate row ids as a programmer error', async () => {
+      await expect(
+        bulkUpdateRows('org-1', 'db-1', [
+          { rowId: 'r1', cells: {} },
+          { rowId: 'r1', cells: {} },
+        ])
+      ).rejects.toThrow('duplicate rowId');
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     });
   });
 
