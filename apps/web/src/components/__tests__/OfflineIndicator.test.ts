@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import OfflineIndicator from '../OfflineIndicator.vue';
+import { i18n, loadLocaleMessages, SUPPORTED_LOCALES, type LocaleCode } from '@/i18n';
 
 describe('OfflineIndicator', () => {
   let originalOnLine: boolean;
@@ -37,7 +38,7 @@ describe('OfflineIndicator', () => {
 
     const wrapper = mount(OfflineIndicator);
     expect(wrapper.find('.offline-indicator').exists()).toBe(true);
-    expect(wrapper.text()).toContain('You are currently offline');
+    expect(wrapper.text()).toContain('You are offline. Some features may be unavailable.');
   });
 
   it('should respond to online/offline events', async () => {
@@ -103,5 +104,32 @@ describe('OfflineIndicator', () => {
 
     addSpy.mockRestore();
     removeSpy.mockRestore();
+  });
+
+  it('has the banner text in every full locale', async () => {
+    // en-US holds US spelling overrides only and falls back to en-GB.
+    const locales = (Object.keys(SUPPORTED_LOCALES) as LocaleCode[]).filter((l) => l !== 'en-US');
+    expect(locales).toHaveLength(16);
+    for (const locale of locales) {
+      await loadLocaleMessages(locale);
+      const messages = i18n.global.getLocaleMessage(locale) as { offline?: { banner?: string } };
+      expect(messages.offline?.banner, locale).toBeTruthy();
+    }
+  });
+
+  it('shows the banner in the active locale', async () => {
+    Object.defineProperty(navigator, 'onLine', {
+      value: false,
+      writable: true,
+      configurable: true,
+    });
+    await loadLocaleMessages('fr');
+    i18n.global.locale.value = 'fr';
+    try {
+      const wrapper = mount(OfflineIndicator);
+      expect(wrapper.text()).toContain('Vous êtes hors ligne.');
+    } finally {
+      i18n.global.locale.value = 'en-GB';
+    }
   });
 });

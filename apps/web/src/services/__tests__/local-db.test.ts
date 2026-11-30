@@ -1,0 +1,128 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+// Installs the IDB* globals that idb checks against.
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { openDB } from 'idb';
+import {
+  LOCAL_DB_VERSION,
+  OFFLINE_QUEUE_STORAGE_KEY,
+  closeLocalDb,
+  localDbName,
+  openLocalDb,
+} from '../local-db';
+import { wipeLocalData } from '../local-wipe';
+import { createCacheStorage } from '@/test/cache-storage';
+
+async function dbNames(): Promise<string[]> {
+  return (await indexedDB.databases()).map((d) => d.name ?? '').sort();
+}
+
+describe('local-db', () => {
+  beforeEach(() => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+  });
+
+  afterEach(async () => {
+    await closeLocalDb();
+    vi.unstubAllGlobals();
+  });
+
+  it('names the database per user', () => {
+    expect(localDbName('user-1')).toBe('librediary:user-1');
+  });
+
+  it('rejects an empty or path-like user id', () => {
+    expect(() => localDbName('')).toThrow();
+    expect(() => localDbName('a/b')).toThrow();
+    expect(() => localDbName('a b')).toThrow();
+  });
+
+  it('creates the versioned schema', async () => {
+    const db = await openLocalDb('user-1');
+    expect(db.name).toBe('librediary:user-1');
+    expect(db.version).toBe(LOCAL_DB_VERSION);
+    expect([...db.objectStoreNames]).toEqual(['meta']);
+
+    await db.put('meta', 'v', 'k');
+    expect(await db.get('meta', 'k')).toBe('v');
+  });
+
+  it('reuses one connection per user and switches on a new user', async () => {
+    const a = await openLocalDb('user-1');
+    expect(await openLocalDb('user-1')).toBe(a);
+
+    const b = await openLocalDb('user-2');
+    expect(b.name).toBe('librediary:user-2');
+    // The first connection is closed, so using it throws.
+    expect(() => a.transaction('meta')).toThrow();
+  });
+
+  it('keeps data per user apart', async () => {
+    await (await openLocalDb('user-1')).put('meta', 'one', 'k');
+    await (await openLocalDb('user-2')).put('meta', 'two', 'k');
+    expect(await (await openLocalDb('user-1')).get('meta', 'k')).toBe('one');
+  });
+});
+
+describe('wipeLocalData', () => {
+  beforeEach(() => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    vi.stubGlobal('caches', createCacheStorage());
+  });
+
+  afterEach(async () => {
+    await closeLocalDb();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  async function seed() {
+    await (await openLocalDb('user-1')).put('meta', 'x', 'k');
+    // Another user's database on the same device, and a non-LibreDiary one.
+    (await openDB('librediary:user-2', 1, { upgrade: (db) => db.createObjectStore('s') })).close();
+    (await openDB('other-app', 1, { upgrade: (db) => db.createObjectStore('s') })).close();
+
+    for (const name of ['page-content', 'api-cache', 'uploads-cache', 'workbox-precache-v2']) {
+      await (await caches.open(name)).put('https://app.example.com/x', new Response('x'));
+    }
+    localStorage.setItem(OFFLINE_QUEUE_STORAGE_KEY, '[{"id":"capture-1"}]');
+  }
+
+  it('removes every LibreDiary database, user-data cache and the queue', async () => {
+    await seed();
+
+    await wipeLocalData('user-1');
+
+    expect(await dbNames()).toEqual(['other-app']);
+    expect((await caches.keys()).sort()).toEqual(['workbox-precache-v2']);
+    expect(localStorage.getItem(OFFLINE_QUEUE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('closes the open connection so the delete is not blocked', async () => {
+    const db = await openLocalDb('user-1');
+    await wipeLocalData('user-1');
+    expect(await dbNames()).toEqual([]);
+    expect(() => db.transaction('meta')).toThrow();
+  });
+
+  it('falls back to the user database when databases() is missing', async () => {
+    await seed();
+    // Shadow the prototype method on this factory instance only.
+    Object.defineProperty(indexedDB, 'databases', { value: undefined, configurable: true });
+
+    await wipeLocalData('user-1');
+
+    delete (indexedDB as { databases?: unknown }).databases;
+    expect(await dbNames()).toEqual(['librediary:user-2', 'other-app']);
+  });
+
+  it('reports a failed step and still runs the others', async () => {
+    await seed();
+    vi.spyOn(caches, 'delete').mockRejectedValue(new Error('cache delete failed'));
+
+    await expect(wipeLocalData('user-1')).rejects.toBeInstanceOf(AggregateError);
+
+    expect(await dbNames()).toEqual(['other-app']);
+    expect(localStorage.getItem(OFFLINE_QUEUE_STORAGE_KEY)).toBeNull();
+  });
+});

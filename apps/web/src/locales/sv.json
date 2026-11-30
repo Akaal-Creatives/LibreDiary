@@ -1008,5 +1008,8 @@
     "errorImage": "En bild i zip-filen är för stor eller har en filtyp som inte är tillåten.",
     "errorNetwork": "Uppladdningen avbröts. Kontrollera anslutningen och försök igen.",
     "errorGeneric": "Importen misslyckades. Försök igen."
+  },
+  "offline": {
+    "banner": "Du är offline. Vissa funktioner kanske inte är tillgängliga."
   }
 }

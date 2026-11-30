@@ -1,7 +1,10 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { usePagesStore } from '@/stores/pages';
+import { useAuthStore } from '@/stores/auth';
+import { useEncryption } from '@/composables/useEncryption';
+import { OFFLINE_QUEUE_STORAGE_KEY } from '@/services/local-db';
 
-const STORAGE_KEY = 'librediary:offline-queue';
+const STORAGE_KEY = OFFLINE_QUEUE_STORAGE_KEY;
 
 export interface QueuedCapture {
   id: string;
@@ -10,6 +13,57 @@ export interface QueuedCapture {
   parentId: string | null;
   orgId: string;
   createdAt: string;
+  /** Set once the page exists, so a retry after a failed body write does not create it again. */
+  pageId?: string;
+}
+
+const HTML_ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+/**
+ * Turn a plain-text capture body into editor HTML: one paragraph per
+ * non-empty line, with all markup escaped.
+ */
+export function captureBodyToHtml(body: string): string {
+  return body
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => `<p>${line.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c] ?? c)}</p>`)
+    .join('');
+}
+
+type CaptureContent = Pick<QueuedCapture, 'title' | 'body' | 'parentId' | 'pageId'>;
+
+/**
+ * Create the page for a capture (unless it already has a pageId), then write
+ * its body. onCreated runs as soon as the page exists, so a caller can keep
+ * the id if the body write fails.
+ */
+export async function writeCapturePage(
+  pagesStore: ReturnType<typeof usePagesStore>,
+  capture: CaptureContent,
+  onCreated: (pageId: string) => void = () => {}
+): Promise<string> {
+  let pageId = capture.pageId;
+  if (!pageId) {
+    const page = await pagesStore.createPage({
+      title: capture.title || 'Untitled',
+      parentId: capture.parentId ?? undefined,
+    });
+    pageId = page.id;
+    onCreated(pageId);
+  }
+  const htmlContent = captureBodyToHtml(capture.body);
+  if (htmlContent) {
+    await pagesStore.updatePageData(pageId, { htmlContent });
+  }
+  return pageId;
 }
 
 function generateId(): string {
@@ -35,6 +89,8 @@ function saveQueue(queue: QueuedCapture[]): void {
  */
 export function useOfflineQueue() {
   const pagesStore = usePagesStore();
+  const authStore = useAuthStore();
+  const { isUnlocked } = useEncryption();
 
   const queue = ref<QueuedCapture[]>(loadQueue());
   const processing = ref(false);
@@ -53,36 +109,50 @@ export function useOfflineQueue() {
     return item.id;
   }
 
+  /**
+   * A capture belongs to the org it was made in. The pages store works on the
+   * current org only, so other orgs' captures wait until it is current.
+   * Content for an encrypted org must be encrypted, so it waits for unlock.
+   */
+  function isReplayable(item: QueuedCapture): boolean {
+    if (item.orgId !== authStore.currentOrganizationId) return false;
+    return !(authStore.currentOrganization?.isEncrypted && !isUnlocked.value);
+  }
+
+  function persistItem(item: QueuedCapture): void {
+    queue.value = queue.value.map((q) => (q.id === item.id ? { ...item } : q));
+    saveQueue(queue.value);
+  }
+
+  /** Returns false when the item failed and stays queued for a retry. */
+  async function replay(item: QueuedCapture): Promise<boolean> {
+    try {
+      await writeCapturePage(pagesStore, item, (pageId) => {
+        item.pageId = pageId;
+        persistItem(item);
+      });
+      remove(item.id);
+      return true;
+    } catch (error) {
+      console.warn('Failed to process queued capture:', item.id, error);
+      return false;
+    }
+  }
+
   async function processQueue(): Promise<number> {
     if (processing.value || queue.value.length === 0) return 0;
 
     processing.value = true;
     let processed = 0;
-
     try {
-      const items = [...queue.value];
-
+      const items = queue.value.filter(isReplayable).map((q) => ({ ...q }));
       for (const item of items) {
-        try {
-          await pagesStore.createPage({
-            title: item.title || 'Untitled',
-            parentId: item.parentId ?? undefined,
-          });
-
-          // Remove successfully processed item
-          queue.value = queue.value.filter((q) => q.id !== item.id);
-          saveQueue(queue.value);
-          processed++;
-        } catch (error) {
-          // Leave failed items in the queue for retry
-          console.warn('Failed to process queued capture:', item.id, error);
-          break;
-        }
+        if (!(await replay(item))) break;
+        processed++;
       }
     } finally {
       processing.value = false;
     }
-
     return processed;
   }
 

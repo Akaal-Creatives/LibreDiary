@@ -62,7 +62,19 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     config.body = JSON.stringify(body);
   }
 
-  const response = await fetch(`${API_BASE}${endpoint}`, config);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${endpoint}`, config);
+  } catch (error) {
+    // fetch rejects with a TypeError when the network is down or the request
+    // is blocked (offline, DNS, CORS). Anything else (an abort) passes through.
+    if (error instanceof TypeError) {
+      throw new ApiError('NETWORK_ERROR', 'Unable to reach the server', {
+        cause: error.message,
+      });
+    }
+    throw error;
+  }
 
   // Capture CSRF token from response header for cross-origin deployments
   captureCsrfToken(response);

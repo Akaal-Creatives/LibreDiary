@@ -1008,5 +1008,8 @@
     "errorImage": "Un’immagine nello zip è troppo grande o ha un tipo di file non consentito.",
     "errorNetwork": "Il caricamento si è interrotto. Controlla la connessione e riprova.",
     "errorGeneric": "L’importazione non è riuscita. Riprova."
+  },
+  "offline": {
+    "banner": "Sei offline. Alcune funzionalità potrebbero non essere disponibili."
   }
 }

@@ -14,6 +14,7 @@
 
 import { ref } from 'vue';
 import { encryptionService } from '../services/encryption.service';
+import { wipeLocalData } from '../services/local-wipe';
 
 /**
  * Lazy-load the crypto module on first use.
@@ -141,9 +142,11 @@ export function useEncryption() {
   }
 
   /**
-   * Lock E2EE — clear all keys from memory.
+   * Lock E2EE — clear all keys from memory, then wipe local offline data.
+   * The keys are cleared synchronously, before the first await.
+   * @throws AggregateError when part of the local data could not be wiped
    */
-  function lock(): void {
+  async function lock(): Promise<void> {
     // Zero out key data before releasing
     if (masterKey.value) masterKey.value.fill(0);
     if (privateKey.value) privateKey.value.fill(0);
@@ -153,6 +156,8 @@ export function useEncryption() {
     privateKey.value = null;
     isUnlocked.value = false;
     workspaceKeys.clear();
+
+    await wipeLocalData();
   }
 
   /**

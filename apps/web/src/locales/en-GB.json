@@ -1021,5 +1021,8 @@
     "errorImage": "An image in the zip is too large or has a file type that is not allowed.",
     "errorNetwork": "The upload stopped. Check your connection, then try again.",
     "errorGeneric": "The import failed. Try again."
+  },
+  "offline": {
+    "banner": "You are offline. Some features may be unavailable."
   }
 }

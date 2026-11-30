@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 const isOffline = ref(!navigator.onLine);
 
@@ -26,9 +29,7 @@ onUnmounted(() => {
   <Transition name="offline-slide">
     <div v-if="isOffline" class="offline-indicator" role="alert" aria-live="assertive">
       <span class="offline-indicator__icon" aria-hidden="true">&#9888;</span>
-      <span class="offline-indicator__text">
-        You are currently offline. Some features may be unavailable.
-      </span>
+      <span class="offline-indicator__text">{{ t('offline.banner') }}</span>
     </div>
   </Transition>
 </template>

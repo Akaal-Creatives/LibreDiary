@@ -1008,5 +1008,8 @@
     "errorImage": "Une image du zip est trop volumineuse ou a un type de fichier non autorisé.",
     "errorNetwork": "L’envoi s’est interrompu. Vérifiez votre connexion, puis réessayez.",
     "errorGeneric": "L’import a échoué. Réessayez."
+  },
+  "offline": {
+    "banner": "Vous êtes hors ligne. Certaines fonctionnalités peuvent être indisponibles."
   }
 }

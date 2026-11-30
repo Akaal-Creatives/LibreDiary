@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import type { User, Organization, OrgRole } from '@librediary/shared';
 import { authService, type OrgMembership } from '@/services';
 import { clearWsTokenCache } from '@/composables/useCollaboration';
+import { wipeLocalData } from '@/services/local-wipe';
 
 export const useAuthStore = defineStore('auth', () => {
   // State
@@ -128,6 +129,7 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function logout(): Promise<void> {
     loading.value = true;
+    const userId = user.value?.id;
     try {
       await authService.logout();
     } catch {
@@ -139,6 +141,13 @@ export const useAuthStore = defineStore('auth', () => {
       currentOrganizationId.value = null;
       localStorage.removeItem('currentOrganizationId');
       clearWsTokenCache();
+      // Remove offline data (IndexedDB, SW caches, offline queue). A failure
+      // must not keep the user signed in, so report it and go on.
+      try {
+        await wipeLocalData(userId);
+      } catch (error) {
+        console.error('Failed to wipe local data on logout:', error);
+      }
       loading.value = false;
     }
   }

@@ -5,10 +5,18 @@ import { createPinia, setActivePinia } from 'pinia';
 import { useOfflineQueue, _resetOfflineQueue } from '../useOfflineQueue';
 import { usePagesStore } from '@/stores/pages';
 
+const authState = vi.hoisted(() => ({
+  currentOrganizationId: 'org-1' as string | null,
+  currentOrganization: { id: 'org-1', isEncrypted: false } as { id: string; isEncrypted: boolean },
+}));
+const encryptionState = vi.hoisted(() => ({ isUnlocked: { value: false } }));
+
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: vi.fn(() => ({
-    currentOrganizationId: 'org-1',
-  })),
+  useAuthStore: vi.fn(() => authState),
+}));
+
+vi.mock('@/composables/useEncryption', () => ({
+  useEncryption: vi.fn(() => ({ isUnlocked: encryptionState.isUnlocked })),
 }));
 
 vi.mock('@/services', () => ({
@@ -35,6 +43,9 @@ describe('useOfflineQueue', () => {
     setActivePinia(createPinia());
     _resetOfflineQueue();
     localStorage.clear();
+    authState.currentOrganizationId = 'org-1';
+    authState.currentOrganization = { id: 'org-1', isEncrypted: false };
+    encryptionState.isUnlocked.value = false;
 
     // Default: online
     Object.defineProperty(navigator, 'onLine', {
@@ -206,5 +217,126 @@ describe('useOfflineQueue', () => {
     expect(count2).toBe(0);
 
     unmount();
+  });
+
+  describe('replay keeps body and orgId', () => {
+    it('writes the body as escaped HTML paragraphs after creating the page', async () => {
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+      const pagesStore = usePagesStore();
+      vi.spyOn(pagesStore, 'createPage').mockResolvedValue({ id: 'new-page' } as never);
+      const update = vi.spyOn(pagesStore, 'updatePageData').mockResolvedValue({} as never);
+
+      result.enqueue({
+        title: 'Note',
+        body: 'first line\n\nsecond <b>line</b> & more',
+        parentId: null,
+        orgId: 'org-1',
+      });
+
+      expect(await result.processQueue()).toBe(1);
+      expect(update).toHaveBeenCalledWith('new-page', {
+        htmlContent: '<p>first line</p><p>second &lt;b&gt;line&lt;/b&gt; &amp; more</p>',
+      });
+      expect(result.pending.value).toHaveLength(0);
+      unmount();
+    });
+
+    it('does not write content when the body is empty', async () => {
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+      const pagesStore = usePagesStore();
+      vi.spyOn(pagesStore, 'createPage').mockResolvedValue({ id: 'new-page' } as never);
+      const update = vi.spyOn(pagesStore, 'updatePageData');
+
+      result.enqueue({ title: 'Note', body: '   ', parentId: null, orgId: 'org-1' });
+
+      expect(await result.processQueue()).toBe(1);
+      expect(update).not.toHaveBeenCalled();
+      unmount();
+    });
+
+    it('leaves a capture for another organisation in the queue', async () => {
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+      const pagesStore = usePagesStore();
+      const create = vi.spyOn(pagesStore, 'createPage').mockResolvedValue({ id: 'p' } as never);
+
+      result.enqueue({ title: 'Other org', body: '', parentId: null, orgId: 'org-2' });
+      result.enqueue({ title: 'This org', body: '', parentId: null, orgId: 'org-1' });
+
+      expect(await result.processQueue()).toBe(1);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(create).toHaveBeenCalledWith({ title: 'This org', parentId: undefined });
+      expect(result.pending.value.map((q) => q.orgId)).toEqual(['org-2']);
+      unmount();
+    });
+
+    it('replays a capture once its organisation becomes current', async () => {
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+      const pagesStore = usePagesStore();
+      const create = vi.spyOn(pagesStore, 'createPage').mockResolvedValue({ id: 'p' } as never);
+
+      result.enqueue({ title: 'Other org', body: '', parentId: null, orgId: 'org-2' });
+      expect(await result.processQueue()).toBe(0);
+
+      authState.currentOrganizationId = 'org-2';
+      authState.currentOrganization = { id: 'org-2', isEncrypted: false };
+      expect(await result.processQueue()).toBe(1);
+      expect(create).toHaveBeenCalledTimes(1);
+      unmount();
+    });
+
+    it('keeps a capture with a body queued while an encrypted org is locked', async () => {
+      authState.currentOrganization = { id: 'org-1', isEncrypted: true };
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+      const pagesStore = usePagesStore();
+      const create = vi.spyOn(pagesStore, 'createPage');
+      const update = vi.spyOn(pagesStore, 'updatePageData');
+
+      result.enqueue({ title: 'Secret', body: 'secret text', parentId: null, orgId: 'org-1' });
+
+      expect(await result.processQueue()).toBe(0);
+      expect(create).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+      expect(result.pending.value).toHaveLength(1);
+      unmount();
+    });
+
+    it('replays an encrypted-org capture once unlocked', async () => {
+      authState.currentOrganization = { id: 'org-1', isEncrypted: true };
+      encryptionState.isUnlocked.value = true;
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+      const pagesStore = usePagesStore();
+      vi.spyOn(pagesStore, 'createPage').mockResolvedValue({ id: 'p' } as never);
+      const update = vi.spyOn(pagesStore, 'updatePageData').mockResolvedValue({} as never);
+
+      result.enqueue({ title: 'Secret', body: 'secret text', parentId: null, orgId: 'org-1' });
+
+      expect(await result.processQueue()).toBe(1);
+      expect(update).toHaveBeenCalledWith('p', { htmlContent: '<p>secret text</p>' });
+      unmount();
+    });
+
+    it('does not create the page twice when the body write fails', async () => {
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+      const pagesStore = usePagesStore();
+      const create = vi
+        .spyOn(pagesStore, 'createPage')
+        .mockResolvedValue({ id: 'created-once' } as never);
+      const update = vi
+        .spyOn(pagesStore, 'updatePageData')
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({} as never);
+
+      result.enqueue({ title: 'Note', body: 'text', parentId: null, orgId: 'org-1' });
+
+      expect(await result.processQueue()).toBe(0);
+      expect(result.pending.value[0]!.pageId).toBe('created-once');
+      const stored = JSON.parse(localStorage.getItem('librediary:offline-queue') ?? '[]');
+      expect(stored[0].pageId).toBe('created-once');
+
+      expect(await result.processQueue()).toBe(1);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(update).toHaveBeenLastCalledWith('created-once', { htmlContent: '<p>text</p>' });
+      unmount();
+    });
   });
 });
