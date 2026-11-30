@@ -322,6 +322,20 @@
         "month": "Mois",
         "quarter": "Trimestre"
       }
+    },
+    "offline": {
+      "localCopy": "Copie hors ligne. Vos modifications seront synchronisées dès votre retour en ligne.",
+      "pending": "{count} modification en attente de synchronisation | {count} modifications en attente de synchronisation",
+      "dropped": "Le serveur a refusé {count} modification hors ligne, elle a été supprimée. | Le serveur a refusé {count} modifications hors ligne, elles ont été supprimées.",
+      "conflicts": "Une modification hors ligne a remplacé une valeur plus récente. Ouvrez le repère sur la cellule pour la voir. | {count} modifications hors ligne ont remplacé des valeurs plus récentes. Ouvrez les repères sur les cellules pour les voir."
+    },
+    "conflict": {
+      "open": "Afficher la valeur remplacée par cette modification",
+      "title": "Valeur remplacée",
+      "description": "Pendant que vous étiez hors ligne, quelqu'un d'autre a modifié cette cellule. Votre modification a remplacé sa valeur :",
+      "restore": "Restaurer sa valeur",
+      "keep": "Garder la mienne",
+      "failed": "La modification n'a pas pu être enregistrée. Réessayez."
     }
   },
   "editor": {

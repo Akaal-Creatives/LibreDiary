@@ -143,9 +143,28 @@ describe('Databases Service', () => {
 
       await databasesService.createRow('org-1', 'db-1', { cells: { 'prop-1': 'Hello' } });
 
-      expect(mockApi.post).toHaveBeenCalledWith('/organizations/org-1/databases/db-1/rows', {
-        cells: { 'prop-1': 'Hello' },
-      });
+      expect(mockApi.post).toHaveBeenCalledWith(
+        '/organizations/org-1/databases/db-1/rows',
+        { cells: { 'prop-1': 'Hello' } },
+        undefined
+      );
+    });
+
+    it('sends the Idempotency-Key header and the client row id', async () => {
+      mockApi.post.mockResolvedValue({ row: { id: 'client-row-0000001' } });
+
+      await databasesService.createRow(
+        'org-1',
+        'db-1',
+        { id: 'client-row-0000001', cells: {} },
+        'offline-key-0001'
+      );
+
+      expect(mockApi.post).toHaveBeenCalledWith(
+        '/organizations/org-1/databases/db-1/rows',
+        { id: 'client-row-0000001', cells: {} },
+        { 'Idempotency-Key': 'offline-key-0001' }
+      );
     });
   });
 

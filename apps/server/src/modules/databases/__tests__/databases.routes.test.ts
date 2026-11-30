@@ -317,7 +317,10 @@ describe('Databases Routes', () => {
 
   describe('POST /organizations/:orgId/databases/:databaseId/rows', () => {
     it('should create a row and return 201', async () => {
-      mockService.createRow.mockResolvedValue({ id: 'row-1', cells: { 'prop-1': 'Hello' } });
+      mockService.createRow.mockResolvedValue({
+        status: 201,
+        body: { row: { id: 'row-1', cells: { 'prop-1': 'Hello' } } },
+      });
 
       const response = await app.inject({
         method: 'POST',
@@ -331,7 +334,7 @@ describe('Databases Routes', () => {
     });
 
     it('should create a row with empty body', async () => {
-      mockService.createRow.mockResolvedValue({ id: 'row-1', cells: {} });
+      mockService.createRow.mockResolvedValue({ status: 201, body: { row: { id: 'row-1' } } });
 
       const response = await app.inject({
         method: 'POST',
@@ -341,13 +344,88 @@ describe('Databases Routes', () => {
 
       expect(response.statusCode).toBe(201);
     });
+
+    it('passes a valid Idempotency-Key and a client row id to the service', async () => {
+      mockService.createRow.mockResolvedValue({ status: 201, body: { row: { id: 'r' } } });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/databases/db-1/rows',
+        headers: { 'idempotency-key': 'offline-key-0001' },
+        payload: { id: 'client-row-0000001', cells: {} },
+      });
+
+      expect(response.statusCode).toBe(201);
+      expect(mockService.createRow).toHaveBeenCalledWith(
+        'org-123',
+        'db-1',
+        expect.any(String),
+        { id: 'client-row-0000001', cells: {} },
+        'offline-key-0001'
+      );
+    });
+
+    it('refuses a malformed Idempotency-Key', async () => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/databases/db-1/rows',
+        headers: { 'idempotency-key': 'bad key!' },
+        payload: {},
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(JSON.parse(response.body).error.code).toBe('INVALID_IDEMPOTENCY_KEY');
+      expect(mockService.createRow).not.toHaveBeenCalled();
+    });
+
+    it('refuses a malformed client row id', async () => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/databases/db-1/rows',
+        payload: { id: 'short' },
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(mockService.createRow).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['ROW_ID_TAKEN', 409],
+      ['ROW_CREATE_IN_PROGRESS', 409],
+      ['IDEMPOTENCY_KEY_REUSED', 422],
+    ])('maps %s to HTTP %i', async (code, status) => {
+      mockService.createRow.mockRejectedValue(new Error(code));
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/databases/db-1/rows',
+        headers: { 'idempotency-key': 'offline-key-0001' },
+        payload: {},
+      });
+
+      expect(response.statusCode).toBe(status);
+      expect(JSON.parse(response.body).error.code).toBe(code);
+    });
+
+    it('replays the stored status and body', async () => {
+      mockService.createRow.mockResolvedValue({ status: 201, body: { row: { id: 'first' } } });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/databases/db-1/rows',
+        headers: { 'idempotency-key': 'offline-key-0001' },
+        payload: {},
+      });
+
+      expect(JSON.parse(response.body).data.row.id).toBe('first');
+    });
   });
 
   describe('PATCH /organizations/:orgId/databases/:databaseId/rows/:rowId', () => {
     it('should update a row', async () => {
       mockService.updateRow.mockResolvedValue({
-        id: 'row-1',
-        cells: { 'prop-1': 'Updated' },
+        row: { id: 'row-1', cells: { 'prop-1': 'Updated' } },
+        conflicts: [],
       });
 
       const response = await app.inject({
@@ -369,6 +447,54 @@ describe('Databases Routes', () => {
       });
 
       expect(response.statusCode).toBe(404);
+    });
+  });
+
+  describe('PATCH rows/:rowId with a base (offline edit)', () => {
+    it('returns the conflicts with the row', async () => {
+      mockService.updateRow.mockResolvedValue({
+        row: { id: 'row-1', cells: { s: 'Open' } },
+        conflicts: [{ propertyId: 's', overwritten: 'Blocked' }],
+      });
+
+      const response = await app.inject({
+        method: 'PATCH',
+        url: '/organizations/org-123/databases/db-1/rows/row-1',
+        payload: { cells: { s: 'Open' }, baseVersion: 2, baseCells: { s: 'Done' } },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(JSON.parse(response.body).data.conflicts).toEqual([
+        { propertyId: 's', overwritten: 'Blocked' },
+      ]);
+    });
+
+    it.each([
+      ['baseVersion without baseCells', { cells: { s: 1 }, baseVersion: 2 }],
+      ['baseCells without baseVersion', { cells: { s: 1 }, baseCells: { s: 0 } }],
+      ['a base cell that is not changed', { cells: { s: 1 }, baseVersion: 2, baseCells: { t: 0 } }],
+      ['a negative baseVersion', { cells: { s: 1 }, baseVersion: -1, baseCells: { s: 0 } }],
+    ])('refuses %s', async (_name, payload) => {
+      const response = await app.inject({
+        method: 'PATCH',
+        url: '/organizations/org-123/databases/db-1/rows/row-1',
+        payload,
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(mockService.updateRow).not.toHaveBeenCalled();
+    });
+
+    it('maps ROW_BUSY to 409', async () => {
+      mockService.updateRow.mockRejectedValue(new Error('ROW_BUSY'));
+
+      const response = await app.inject({
+        method: 'PATCH',
+        url: '/organizations/org-123/databases/db-1/rows/row-1',
+        payload: { cells: { s: 1 } },
+      });
+
+      expect(response.statusCode).toBe(409);
     });
   });
 

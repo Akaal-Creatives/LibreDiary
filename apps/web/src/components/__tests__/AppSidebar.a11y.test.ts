@@ -30,6 +30,7 @@ vi.mock('@/stores', () => ({
     databaseList: [],
     loadDatabases: vi.fn(),
     fetchDatabases: vi.fn().mockResolvedValue([]),
+    syncOutbox: vi.fn().mockResolvedValue(null),
     createDatabase: vi.fn(),
   }),
   useOfflineStore: () => ({

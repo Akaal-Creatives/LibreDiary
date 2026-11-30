@@ -107,8 +107,8 @@ export const api = {
     return request<T>(endpoint, { method: 'GET' });
   },
 
-  post<T>(endpoint: string, body?: unknown): Promise<T> {
-    return request<T>(endpoint, { method: 'POST', body });
+  post<T>(endpoint: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+    return request<T>(endpoint, { method: 'POST', body, headers });
   },
 
   put<T>(endpoint: string, body?: unknown): Promise<T> {

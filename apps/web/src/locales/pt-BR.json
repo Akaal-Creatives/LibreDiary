@@ -322,6 +322,20 @@
         "month": "Mês",
         "quarter": "Trimestre"
       }
+    },
+    "offline": {
+      "localCopy": "Cópia offline. Suas alterações serão sincronizadas quando você voltar a ficar online.",
+      "pending": "{count} alteração aguardando sincronização | {count} alterações aguardando sincronização",
+      "dropped": "O servidor recusou {count} alteração offline, que foi removida. | O servidor recusou {count} alterações offline, que foram removidas.",
+      "conflicts": "Uma alteração offline substituiu um valor mais recente. Abra o marcador na célula para vê-lo. | {count} alterações offline substituíram valores mais recentes. Abra os marcadores nas células para vê-los."
+    },
+    "conflict": {
+      "open": "Mostrar o valor que esta alteração substituiu",
+      "title": "Valor substituído",
+      "description": "Enquanto você estava offline, outra pessoa alterou esta célula. Sua alteração substituiu o valor dela:",
+      "restore": "Restaurar o valor dela",
+      "keep": "Manter o meu",
+      "failed": "Não foi possível salvar a alteração. Tente novamente."
     }
   },
   "editor": {

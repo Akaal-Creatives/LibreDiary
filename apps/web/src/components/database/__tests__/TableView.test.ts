@@ -225,7 +225,8 @@ describe('TableView', () => {
     expect(mockDatabasesService.createRow).toHaveBeenCalledWith(
       'org-1',
       'db-1',
-      expect.objectContaining({ cells: { 'prop-1': 'New entry' } })
+      expect.objectContaining({ cells: { 'prop-1': 'New entry' } }),
+      expect.any(String)
     );
   });
 

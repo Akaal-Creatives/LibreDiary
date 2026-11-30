@@ -322,6 +322,20 @@
         "month": "Ay",
         "quarter": "Çeyrek"
       }
+    },
+    "offline": {
+      "localCopy": "Çevrimdışı kopya. Değişiklikleriniz yeniden çevrimiçi olduğunuzda eşitlenir.",
+      "pending": "{count} değişiklik eşitlenmeyi bekliyor | {count} değişiklik eşitlenmeyi bekliyor",
+      "dropped": "Sunucu {count} çevrimdışı değişikliği reddetti ve kaldırıldı. | Sunucu {count} çevrimdışı değişikliği reddetti ve kaldırıldılar.",
+      "conflicts": "Bir çevrimdışı değişiklik daha yeni bir değerin yerini aldı. Görmek için hücredeki işareti açın. | {count} çevrimdışı değişiklik daha yeni değerlerin yerini aldı. Görmek için hücrelerdeki işaretleri açın."
+    },
+    "conflict": {
+      "open": "Bu değişikliğin yerini aldığı değeri göster",
+      "title": "Değiştirilen değer",
+      "description": "Siz çevrimdışıyken başka biri bu hücreyi değiştirdi. Sizin değişikliğiniz onların değerinin yerini aldı:",
+      "restore": "Onların değerini geri yükle",
+      "keep": "Benimkini koru",
+      "failed": "Değişiklik kaydedilemedi. Yeniden deneyin."
     }
   },
   "editor": {

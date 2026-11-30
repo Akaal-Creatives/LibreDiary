@@ -5,6 +5,7 @@ import * as recurrenceService from './recurrence.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
+import { isValidIdempotencyKey } from '../../utils/idempotency.js';
 import {
   createPropertySchema,
   updatePropertySchema,
@@ -118,6 +119,26 @@ const errorMap: ErrorMap = {
     code: 'INVALID_PROPERTY_CONFIG',
     message:
       'The completion property must be a checkbox, or a select with the given done option, in this database',
+  },
+  ROW_ID_TAKEN: {
+    status: 409,
+    code: 'ROW_ID_TAKEN',
+    message: 'A row with this id already exists',
+  },
+  ROW_CREATE_IN_PROGRESS: {
+    status: 409,
+    code: 'ROW_CREATE_IN_PROGRESS',
+    message: 'A request with this Idempotency-Key is still running',
+  },
+  IDEMPOTENCY_KEY_REUSED: {
+    status: 422,
+    code: 'IDEMPOTENCY_KEY_REUSED',
+    message: 'This Idempotency-Key was used for a different request',
+  },
+  ROW_BUSY: {
+    status: 409,
+    code: 'ROW_BUSY',
+    message: 'The row changed too often during the update. Try again',
   },
   ROW_NOT_RECURRING: {
     status: 400,
@@ -398,6 +419,17 @@ export async function databasesRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.post<{ Params: DatabaseParams }>(
     '/:databaseId/rows',
     async (request: FastifyRequest<{ Params: DatabaseParams }>, reply: FastifyReply) => {
+      // Optional, so existing API clients keep working; the web app always sends it
+      const key = request.headers['idempotency-key'];
+      if (key !== undefined && !isValidIdempotencyKey(key)) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'INVALID_IDEMPOTENCY_KEY',
+            message: 'Idempotency-Key must be 8 to 128 letters, digits, - or _',
+          },
+        });
+      }
       const body = createRowSchema.safeParse(request.body);
       if (!body.success) {
         return reply.status(400).send({
@@ -411,16 +443,14 @@ export async function databasesRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       try {
-        const row = await databasesService.createRow(
+        const result = await databasesService.createRow(
           request.params.orgId,
           request.params.databaseId,
           getAuthUser(request).id,
-          body.data
+          body.data,
+          key
         );
-        return reply.status(201).send({
-          success: true,
-          data: { row },
-        });
+        return reply.status(result.status).send({ success: true, data: result.body });
       } catch (error) {
         return mapServiceError(error, reply, errorMap);
       }
@@ -475,7 +505,7 @@ export async function databasesRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       try {
-        const row = await databasesService.updateRow(
+        const { row, conflicts } = await databasesService.updateRow(
           request.params.orgId,
           request.params.databaseId,
           request.params.rowId,
@@ -483,7 +513,7 @@ export async function databasesRoutes(fastify: FastifyInstance): Promise<void> {
         );
         return {
           success: true,
-          data: { row },
+          data: { row, conflicts },
         };
       } catch (error) {
         return mapServiceError(error, reply, errorMap);

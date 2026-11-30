@@ -98,6 +98,8 @@ export type {
   UpdateRowInput as UpdateRowServiceInput,
   CreateViewInput as CreateViewServiceInput,
   UpdateViewInput as UpdateViewServiceInput,
+} from '@librediary/shared';
+export type {
   SetRecurrenceInput as SetRecurrenceServiceInput,
   SetRecurrenceStatusInput as SetRecurrenceStatusServiceInput,
   CreateAutomationInput as CreateAutomationServiceInput,

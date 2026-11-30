@@ -41,7 +41,14 @@ describe('local-db', () => {
     const db = await openLocalDb('user-1');
     expect(db.name).toBe('librediary:user-1');
     expect(db.version).toBe(LOCAL_DB_VERSION);
-    expect([...db.objectStoreNames]).toEqual(['cachedPages', 'encryptedDocs', 'meta', 'snapshots']);
+    expect([...db.objectStoreNames]).toEqual([
+      'cachedPages',
+      'dbConflicts',
+      'dbOutbox',
+      'encryptedDocs',
+      'meta',
+      'snapshots',
+    ]);
 
     await db.put('meta', 'v', 'k');
     expect(await db.get('meta', 'k')).toBe('v');
@@ -55,7 +62,14 @@ describe('local-db', () => {
     v1.close();
 
     const db = await openLocalDb('user-1');
-    expect([...db.objectStoreNames]).toEqual(['cachedPages', 'encryptedDocs', 'meta', 'snapshots']);
+    expect([...db.objectStoreNames]).toEqual([
+      'cachedPages',
+      'dbConflicts',
+      'dbOutbox',
+      'encryptedDocs',
+      'meta',
+      'snapshots',
+    ]);
     expect(await db.get('meta', 'k')).toBe('kept');
   });
 
@@ -70,9 +84,28 @@ describe('local-db', () => {
     v2.close();
 
     const db = await openLocalDb('user-1');
-    expect(db.version).toBe(3);
+    expect(db.version).toBe(LOCAL_DB_VERSION);
     expect(await db.get('encryptedDocs', 'org-1/page-1')).toEqual(new Uint8Array([1, 2, 3]));
     expect(db.transaction('cachedPages').store.indexNames.contains('byOrg')).toBe(true);
+  });
+
+  it('upgrades a version 3 database, keeps its snapshots and adds the outbox', async () => {
+    const v3 = await openDB('librediary:user-1', 3, {
+      upgrade: (db) => {
+        db.createObjectStore('meta');
+        db.createObjectStore('encryptedDocs');
+        db.createObjectStore('cachedPages').createIndex('byOrg', 'orgId');
+        db.createObjectStore('snapshots');
+      },
+    });
+    await v3.put('snapshots', [{ id: 'p1' }], 'org-1/tree');
+    v3.close();
+
+    const db = await openLocalDb('user-1');
+    expect(db.version).toBe(4);
+    expect(await db.get('snapshots', 'org-1/tree')).toEqual([{ id: 'p1' }]);
+    expect(db.transaction('dbOutbox').store.autoIncrement).toBe(true);
+    expect(db.transaction('dbConflicts').store.indexNames.contains('byDatabase')).toBe(true);
   });
 
   it('reuses one connection per user and switches on a new user', async () => {

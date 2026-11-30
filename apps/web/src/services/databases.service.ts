@@ -5,60 +5,25 @@ import type {
   DatabaseView,
   DatabaseRow,
   DatabaseWithRelations,
-  PropertyType,
-  ViewType,
   RecurrenceStatus,
   Automation,
   AutomationLog,
   AutomationTriggerType,
   AutomationActionType,
+  RowCellConflict,
+  CreateDatabaseInput,
+  UpdateDatabaseInput,
+  CreatePropertyInput,
+  UpdatePropertyInput,
+  CreateRowInput,
+  UpdateRowInput,
+  CreateViewInput,
+  UpdateViewInput,
 } from '@librediary/shared';
 
 // ===========================================
 // TYPES
 // ===========================================
-
-export interface CreateDatabaseInput {
-  name: string;
-  pageId?: string;
-}
-
-export interface UpdateDatabaseInput {
-  name?: string;
-  pageId?: string | null;
-}
-
-export interface CreatePropertyInput {
-  name: string;
-  type: PropertyType;
-  config?: Record<string, unknown>;
-}
-
-export interface UpdatePropertyInput {
-  name?: string;
-  type?: PropertyType;
-  config?: Record<string, unknown> | null;
-}
-
-export interface CreateRowInput {
-  cells?: Record<string, unknown>;
-}
-
-export interface UpdateRowInput {
-  cells?: Record<string, unknown>;
-}
-
-export interface CreateViewInput {
-  name: string;
-  type: ViewType;
-  config?: Record<string, unknown>;
-}
-
-export interface UpdateViewInput {
-  name?: string;
-  type?: ViewType;
-  config?: Record<string, unknown> | null;
-}
 
 export interface SetRecurrenceInput {
   recurrenceRule: string;
@@ -183,24 +148,28 @@ export const databasesService = {
 
   // --- Row CRUD ---
 
+  /** With an idempotency key, a retry returns the first response and makes no new row. */
   async createRow(
     orgId: string,
     databaseId: string,
-    input: CreateRowInput
+    input: CreateRowInput,
+    idempotencyKey?: string
   ): Promise<{ row: DatabaseRow }> {
     return api.post<{ row: DatabaseRow }>(
       `/organizations/${orgId}/databases/${databaseId}/rows`,
-      input
+      input,
+      idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
     );
   },
 
+  /** `conflicts`: cell values this update overwrote (only with a base). */
   async updateRow(
     orgId: string,
     databaseId: string,
     rowId: string,
     input: UpdateRowInput
-  ): Promise<{ row: DatabaseRow }> {
-    return api.patch<{ row: DatabaseRow }>(
+  ): Promise<{ row: DatabaseRow; conflicts: RowCellConflict[] }> {
+    return api.patch<{ row: DatabaseRow; conflicts: RowCellConflict[] }>(
       `/organizations/${orgId}/databases/${databaseId}/rows/${rowId}`,
       input
     );

@@ -606,6 +606,8 @@ model DatabaseRow {
   databaseId String
   position   Int    @default(0)
   cells      Json   @default("{}")
+  // Bumped by a trigger (012_database_row_version.sql) on every change to cells
+  version    Int    @default(0)
   createdById String
 
   // Recurrence

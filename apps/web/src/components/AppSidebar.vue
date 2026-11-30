@@ -139,11 +139,21 @@ async function refreshOfflinePages() {
     console.warn('Failed to read the offline pages:', e);
   }
   offlineStore.autoSync();
+  syncDatabaseChanges();
 }
 
-// Back online: update the kept pages (when auto-sync is on).
+/** Send the database changes made offline (the store reports the outcome). */
+function syncDatabaseChanges() {
+  databasesStore.syncOutbox().catch((error: unknown) => {
+    console.error('Failed to send the offline database changes:', error);
+  });
+}
+
+// Back online: update the kept pages (when auto-sync is on) and send the
+// database changes made offline.
 function handleOnline() {
   offlineStore.autoSync();
+  syncDatabaseChanges();
 }
 onMounted(() => window.addEventListener('online', handleOnline));
 onUnmounted(() => window.removeEventListener('online', handleOnline));

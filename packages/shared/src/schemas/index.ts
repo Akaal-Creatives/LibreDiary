@@ -311,13 +311,32 @@ export const updateViewSchema = z.object({
   config: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
+/** A row id made by the client, so an offline create can be retried safely. */
+export const CLIENT_ROW_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
 export const createRowSchema = z.object({
+  id: z.string().regex(CLIENT_ROW_ID_PATTERN).optional(),
   cells: z.record(z.string(), z.unknown()).optional(),
 });
 
-export const updateRowSchema = z.object({
-  cells: z.record(z.string(), z.unknown()).optional(),
-});
+export const updateRowSchema = z
+  .object({
+    cells: z.record(z.string(), z.unknown()).optional(),
+    /**
+     * Offline edits: the row version and the cell values the client started
+     * from. A cell whose server value moved away from its base value since
+     * then is a conflict: the new value still wins, and the response returns
+     * the overwritten value.
+     */
+    baseVersion: z.number().int().min(0).optional(),
+    baseCells: z.record(z.string(), z.unknown()).optional(),
+  })
+  .refine((v) => (v.baseVersion === undefined) === (v.baseCells === undefined), {
+    message: 'Send baseVersion and baseCells together',
+  })
+  .refine((v) => !v.baseCells || Object.keys(v.baseCells).every((k) => k in (v.cells ?? {})), {
+    message: 'Each baseCells key must also be in cells',
+  });
 
 /** Most rows one bulk update may change. */
 export const BULK_ROW_UPDATE_MAX = 200;

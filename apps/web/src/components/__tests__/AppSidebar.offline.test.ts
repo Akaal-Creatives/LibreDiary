@@ -5,7 +5,10 @@ import { ApiError } from '@/services/api';
 const mocks = vi.hoisted(() => ({
   fetchDatabases: vi.fn(),
   toastError: vi.fn(),
+  toastWarning: vi.fn(),
+  toastInfo: vi.fn(),
   autoSync: vi.fn(),
+  syncOutbox: vi.fn(),
 }));
 
 vi.mock('vue-router', () => ({
@@ -27,7 +30,11 @@ vi.mock('@/stores', () => ({
     fetchPageTree: vi.fn().mockResolvedValue(undefined),
     fetchFavorites: vi.fn().mockResolvedValue(undefined),
   }),
-  useDatabasesStore: () => ({ databaseList: [], fetchDatabases: mocks.fetchDatabases }),
+  useDatabasesStore: () => ({
+    databaseList: [],
+    fetchDatabases: mocks.fetchDatabases,
+    syncOutbox: mocks.syncOutbox,
+  }),
   useOfflineStore: () => ({
     keptPageIds: new Set<string>(),
     refresh: vi.fn().mockResolvedValue(undefined),
@@ -37,7 +44,12 @@ vi.mock('@/stores', () => ({
 
 vi.mock('@/composables', () => ({
   useTheme: () => ({ theme: 'light', toggleTheme: vi.fn() }),
-  useToast: () => ({ error: mocks.toastError, success: vi.fn() }),
+  useToast: () => ({
+    error: mocks.toastError,
+    success: vi.fn(),
+    warning: mocks.toastWarning,
+    info: mocks.toastInfo,
+  }),
 }));
 
 vi.mock('@/composables/useKeyboardShortcuts', () => ({
@@ -77,6 +89,7 @@ enableAutoUnmount(afterEach);
 describe('AppSidebar offline', () => {
   beforeEach(() => {
     mocks.fetchDatabases.mockReset();
+    mocks.syncOutbox.mockReset().mockResolvedValue(null);
     mocks.toastError.mockReset();
     mocks.autoSync.mockReset();
   });
@@ -110,5 +123,17 @@ describe('AppSidebar offline', () => {
     wrapper.unmount();
     window.dispatchEvent(new Event('online'));
     expect(mocks.autoSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the offline database changes when the connection comes back', async () => {
+    mocks.fetchDatabases.mockResolvedValue(undefined);
+    mountSidebar();
+    await flushPromises();
+    mocks.syncOutbox.mockClear();
+
+    window.dispatchEvent(new Event('online'));
+    await flushPromises();
+
+    expect(mocks.syncOutbox).toHaveBeenCalledTimes(1);
   });
 });

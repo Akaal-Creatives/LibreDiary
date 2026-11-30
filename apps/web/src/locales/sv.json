@@ -322,6 +322,20 @@
         "month": "Månad",
         "quarter": "Kvartal"
       }
+    },
+    "offline": {
+      "localCopy": "Offlinekopia. Dina ändringar synkas när du är online igen.",
+      "pending": "{count} ändring väntar på synkning | {count} ändringar väntar på synkning",
+      "dropped": "Servern avvisade {count} offlineändring, så den togs bort. | Servern avvisade {count} offlineändringar, så de togs bort.",
+      "conflicts": "En offlineändring ersatte ett nyare värde. Öppna markeringen på cellen för att se det. | {count} offlineändringar ersatte nyare värden. Öppna markeringarna på cellerna för att se dem."
+    },
+    "conflict": {
+      "open": "Visa värdet som ändringen ersatte",
+      "title": "Ersatt värde",
+      "description": "Medan du var offline ändrade någon annan den här cellen. Din ändring ersatte deras värde:",
+      "restore": "Återställ deras värde",
+      "keep": "Behåll mitt",
+      "failed": "Ändringen kunde inte sparas. Försök igen."
     }
   },
   "editor": {

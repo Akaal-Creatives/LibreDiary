@@ -7,9 +7,10 @@
  */
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { DatabaseRow } from '@librediary/shared';
 
 export const LOCAL_DB_PREFIX = 'librediary:';
-export const LOCAL_DB_VERSION = 3;
+export const LOCAL_DB_VERSION = 4;
 
 /** localStorage key of the quick-capture offline queue. */
 export const OFFLINE_QUEUE_STORAGE_KEY = 'librediary:offline-queue';
@@ -40,13 +41,73 @@ export interface LocalDbSchema extends DBSchema {
     indexes: { byOrg: string };
   };
   /**
-   * Workspace data for offline navigation, keyed `{orgId}/tree` and
-   * `{orgId}/favorites`. Page records here never hold htmlContent.
+   * Workspace data for offline use, keyed `{orgId}/tree`, `{orgId}/favorites`
+   * and `{orgId}/database/{databaseId}`. Page records here never hold htmlContent.
    */
   snapshots: {
     key: string;
     value: unknown;
   };
+  /** Database row changes waiting for the server, in the order they were made. */
+  dbOutbox: {
+    key: number;
+    value: DbOutboxEntry;
+  };
+  /** Cell values an offline edit overwrote on the server (rule D2). */
+  dbConflicts: {
+    key: string;
+    value: DbConflictRecord;
+    indexes: { byDatabase: string };
+  };
+}
+
+interface DbOutboxBase {
+  /** Set by IndexedDB (auto-increment): the replay order. */
+  seq?: number;
+  orgId: string;
+  databaseId: string;
+  rowId: string;
+  /** ISO 8601 UTC. */
+  queuedAt: string;
+}
+
+/** A queued row change. */
+export type DbOutboxEntry =
+  | (DbOutboxBase & {
+      kind: 'create';
+      /** The row as shown locally; its id is client-made. */
+      row: DatabaseRow;
+      /** Made when queued, so every retry sends the same key. */
+      idempotencyKey: string;
+    })
+  | (DbOutboxBase & {
+      kind: 'update';
+      cells: Record<string, unknown>;
+      /** Row version and cell values before the edit. */
+      baseVersion: number;
+      baseCells: Record<string, unknown>;
+    })
+  | (DbOutboxBase & { kind: 'delete' });
+
+export type NewDbOutboxEntry = DbOutboxEntry extends infer E
+  ? E extends DbOutboxEntry
+    ? Omit<E, 'seq'>
+    : never
+  : never;
+
+export interface DbConflictRecord {
+  /** `{orgId}/{databaseId}/{rowId}/{propertyId}` */
+  key: string;
+  /** `{orgId}/{databaseId}`, for the byDatabase index. */
+  database: string;
+  orgId: string;
+  databaseId: string;
+  rowId: string;
+  propertyId: string;
+  /** The server value that the offline edit replaced. */
+  overwritten: unknown;
+  /** ISO 8601 UTC. */
+  at: string;
 }
 
 export interface CachedPageRecord {
@@ -86,6 +147,10 @@ function upgrade(db: IDBPDatabase<LocalDbSchema>, oldVersion: number): void {
   if (oldVersion < 3) {
     db.createObjectStore('cachedPages').createIndex('byOrg', 'orgId');
     db.createObjectStore('snapshots');
+  }
+  if (oldVersion < 4) {
+    db.createObjectStore('dbOutbox', { keyPath: 'seq', autoIncrement: true });
+    db.createObjectStore('dbConflicts', { keyPath: 'key' }).createIndex('byDatabase', 'database');
   }
 }
 
