@@ -322,6 +322,20 @@
         "month": "Maand",
         "quarter": "Kwartaal"
       }
+    },
+    "offline": {
+      "localCopy": "Offline kopie. Je wijzigingen worden gesynchroniseerd zodra je weer online bent.",
+      "pending": "{count} wijziging wacht op synchronisatie | {count} wijzigingen wachten op synchronisatie",
+      "dropped": "De server heeft {count} offline wijziging geweigerd, deze is verwijderd. | De server heeft {count} offline wijzigingen geweigerd, deze zijn verwijderd.",
+      "conflicts": "Een offline wijziging heeft een nieuwere waarde vervangen. Open de markering op de cel om die te zien. | {count} offline wijzigingen hebben nieuwere waarden vervangen. Open de markeringen op de cellen om ze te zien."
+    },
+    "conflict": {
+      "open": "Toon de waarde die deze wijziging verving",
+      "title": "Vervangen waarde",
+      "description": "Terwijl je offline was, heeft iemand anders deze cel gewijzigd. Jouw wijziging heeft hun waarde vervangen:",
+      "restore": "Hun waarde herstellen",
+      "keep": "Mijn waarde houden",
+      "failed": "De wijziging kon niet worden opgeslagen. Probeer het opnieuw."
     }
   },
   "editor": {

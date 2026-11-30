@@ -322,6 +322,20 @@
         "month": "Mese",
         "quarter": "Trimestre"
       }
+    },
+    "offline": {
+      "localCopy": "Copia offline. Le modifiche verranno sincronizzate quando tornerai online.",
+      "pending": "{count} modifica in attesa di sincronizzazione | {count} modifiche in attesa di sincronizzazione",
+      "dropped": "Il server ha rifiutato {count} modifica offline, che è stata rimossa. | Il server ha rifiutato {count} modifiche offline, che sono state rimosse.",
+      "conflicts": "Una modifica offline ha sostituito un valore più recente. Apri l'indicatore sulla cella per vederlo. | {count} modifiche offline hanno sostituito valori più recenti. Apri gli indicatori sulle celle per vederli."
+    },
+    "conflict": {
+      "open": "Mostra il valore sostituito da questa modifica",
+      "title": "Valore sostituito",
+      "description": "Mentre eri offline, qualcun altro ha modificato questa cella. La tua modifica ha sostituito il suo valore:",
+      "restore": "Ripristina il suo valore",
+      "keep": "Mantieni il mio",
+      "failed": "Impossibile salvare la modifica. Riprova."
     }
   },
   "editor": {

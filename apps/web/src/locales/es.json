@@ -322,6 +322,20 @@
         "month": "Mes",
         "quarter": "Trimestre"
       }
+    },
+    "offline": {
+      "localCopy": "Copia sin conexión. Tus cambios se sincronizarán cuando vuelvas a estar en línea.",
+      "pending": "{count} cambio pendiente de sincronizar | {count} cambios pendientes de sincronizar",
+      "dropped": "El servidor rechazó {count} cambio sin conexión y se eliminó. | El servidor rechazó {count} cambios sin conexión y se eliminaron.",
+      "conflicts": "Un cambio sin conexión reemplazó un valor más reciente. Abre el marcador de la celda para verlo. | {count} cambios sin conexión reemplazaron valores más recientes. Abre los marcadores de las celdas para verlos."
+    },
+    "conflict": {
+      "open": "Mostrar el valor que reemplazó este cambio",
+      "title": "Valor reemplazado",
+      "description": "Mientras estabas sin conexión, otra persona cambió esta celda. Tu cambio reemplazó su valor:",
+      "restore": "Restaurar su valor",
+      "keep": "Mantener el mío",
+      "failed": "No se pudo guardar el cambio. Inténtalo de nuevo."
     }
   },
   "editor": {

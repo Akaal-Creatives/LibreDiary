@@ -322,6 +322,20 @@
         "month": "Miesiąc",
         "quarter": "Kwartał"
       }
+    },
+    "offline": {
+      "localCopy": "Kopia offline. Zmiany zostaną zsynchronizowane, gdy wrócisz do trybu online.",
+      "pending": "Zmiany oczekujące na synchronizację: {count} | Zmiany oczekujące na synchronizację: {count}",
+      "dropped": "Serwer odrzucił zmiany offline ({count}) i zostały one usunięte. | Serwer odrzucił zmiany offline ({count}) i zostały one usunięte.",
+      "conflicts": "Zmiana offline zastąpiła nowszą wartość. Otwórz znacznik w komórce, aby ją zobaczyć. | Zmiany offline ({count}) zastąpiły nowsze wartości. Otwórz znaczniki w komórkach, aby je zobaczyć."
+    },
+    "conflict": {
+      "open": "Pokaż wartość zastąpioną przez tę zmianę",
+      "title": "Zastąpiona wartość",
+      "description": "Gdy byłeś offline, ktoś inny zmienił tę komórkę. Twoja zmiana zastąpiła jego wartość:",
+      "restore": "Przywróć jego wartość",
+      "keep": "Zachowaj moją",
+      "failed": "Nie udało się zapisać zmiany. Spróbuj ponownie."
     }
   },
   "editor": {

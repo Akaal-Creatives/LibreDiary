@@ -1,58 +1,30 @@
+import { isDeepStrictEqual } from 'node:util';
 import { prisma } from '../../lib/prisma.js';
-import type { PropertyType, ViewType } from '../../generated/prisma/client.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import type {
+  RowCellConflict,
+  CreateDatabaseInput,
+  UpdateDatabaseInput,
+  CreatePropertyInput,
+  UpdatePropertyInput,
+  CreateRowInput,
+  UpdateRowInput,
+  CreateViewInput,
+  UpdateViewInput,
+} from '@librediary/shared';
 import { triggerWebhooks } from '../webhooks/webhook-delivery.service.js';
 import { logAudit } from '../audit/audit.service.js';
 import { logger } from '../../lib/logger.js';
 import { runAutomations } from './automation-engine.js';
 import { handleRowCompletion, validateCompletionConfig } from './recurrence.service.js';
 import { findRowInOrg } from './row-lookup.js';
-
-// ===========================================
-// TYPES
-// ===========================================
-
-export interface CreateDatabaseInput {
-  name: string;
-  pageId?: string;
-}
-
-export interface UpdateDatabaseInput {
-  name?: string;
-  pageId?: string | null;
-}
-
-export interface CreatePropertyInput {
-  name: string;
-  type: PropertyType;
-  config?: Record<string, unknown>;
-}
-
-export interface UpdatePropertyInput {
-  name?: string;
-  type?: PropertyType;
-  config?: Record<string, unknown> | null;
-}
-
-export interface CreateRowInput {
-  cells?: Record<string, unknown>;
-}
-
-export interface UpdateRowInput {
-  cells?: Record<string, unknown>;
-}
-
-export interface CreateViewInput {
-  name: string;
-  type: ViewType;
-  config?: Record<string, unknown>;
-}
-
-export interface UpdateViewInput {
-  name?: string;
-  type?: ViewType;
-  config?: Record<string, unknown> | null;
-}
+import {
+  claimIdempotencyKey,
+  hashRequest,
+  markIdempotencySucceeded,
+  releaseIdempotencyKey,
+  type IdempotencyTarget,
+} from '../../utils/idempotency.js';
 
 // ===========================================
 // HELPER
@@ -365,12 +337,33 @@ export async function reorderProperties(orgId: string, databaseId: string, order
 // ROW CRUD
 // ===========================================
 
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
+
+function isRecordNotFound(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
+}
+
+/** The response of a row create: a new row, or the replay of an earlier one. */
+export interface CreateRowResult {
+  status: number;
+  body: unknown;
+}
+
+/**
+ * Create a row. With an Idempotency-Key, a retry of the same request returns
+ * the first response and creates nothing (idempotent-writes): the key claim,
+ * the row and the stored response commit together. A client-made row id that
+ * is already in use (any database) is refused, never overwritten.
+ */
 export async function createRow(
   orgId: string,
   databaseId: string,
   userId: string,
-  input: CreateRowInput
-) {
+  input: CreateRowInput,
+  idempotencyKey?: string
+): Promise<CreateRowResult> {
   const database = await prisma.database.findFirst({
     where: { id: databaseId, organizationId: orgId },
   });
@@ -379,20 +372,57 @@ export async function createRow(
     throw new Error('DATABASE_NOT_FOUND');
   }
 
-  const position = await getNextRowPosition(databaseId);
+  const target: IdempotencyTarget | null = idempotencyKey
+    ? { organizationId: orgId, scope: `row-create:${databaseId}:${userId}`, key: idempotencyKey }
+    : null;
 
-  const row = await prisma.databaseRow.create({
-    data: {
-      databaseId,
-      createdById: userId,
-      position,
-      cells: (input.cells ?? {}) as Prisma.InputJsonValue,
-    },
-  });
+  if (target) {
+    const claim = await claimIdempotencyKey(target, hashRequest(JSON.stringify(input)));
+    switch (claim.outcome) {
+      case 'run':
+        break;
+      case 'replay':
+        return { status: claim.status, body: claim.body };
+      case 'in_progress':
+        throw new Error('ROW_CREATE_IN_PROGRESS');
+      case 'mismatch':
+        throw new Error('IDEMPOTENCY_KEY_REUSED');
+      default: {
+        const never: never = claim;
+        throw new Error(`Unknown idempotency outcome: ${JSON.stringify(never)}`);
+      }
+    }
+  }
+
+  let row;
+  try {
+    const position = await getNextRowPosition(databaseId);
+    row = await prisma.$transaction(async (tx) => {
+      const created = await tx.databaseRow.create({
+        data: {
+          ...(input.id !== undefined && { id: input.id }),
+          databaseId,
+          createdById: userId,
+          position,
+          cells: (input.cells ?? {}) as Prisma.InputJsonValue,
+        },
+      });
+      if (target) await markIdempotencySucceeded(tx, target, 201, { row: created });
+      return created;
+    });
+  } catch (error) {
+    if (target) {
+      await releaseIdempotencyKey(target).catch((err: unknown) => {
+        logger.error({ err, databaseId }, 'Failed to release a row create idempotency key');
+      });
+    }
+    if (isUniqueViolation(error)) throw new Error('ROW_ID_TAKEN', { cause: error });
+    throw error;
+  }
 
   void runAutomations(databaseId, 'ROW_CREATED', row.id);
 
-  return row;
+  return { status: 201, body: { row } };
 }
 
 export async function getRow(orgId: string, databaseId: string, rowId: string) {
@@ -405,7 +435,9 @@ type RowRecord = Awaited<ReturnType<typeof findRowInOrg>>;
 function mergeRowCells(row: RowRecord, incoming: Record<string, unknown>) {
   const existingCells = (row.cells as Record<string, unknown>) ?? {};
   const mergedCells = { ...existingCells, ...incoming };
-  const changedPropertyIds = Object.keys(incoming).filter((k) => incoming[k] !== existingCells[k]);
+  const changedPropertyIds = Object.keys(incoming).filter(
+    (k) => !isDeepStrictEqual(incoming[k], existingCells[k])
+  );
   return { existingCells, mergedCells, changedPropertyIds };
 }
 
@@ -443,21 +475,65 @@ async function afterRowUpdate<T extends object>(
   return updated;
 }
 
+/** Tries of the read-merge-write in updateRow before it gives up. */
+const ROW_UPDATE_ATTEMPTS = 3;
+
+/**
+ * Conflict rule D2 for an offline edit: last write wins per cell. A cell is a
+ * conflict when its server value moved away from the client's base value and
+ * is not already the new value. The new value still wins; the conflict
+ * returns the value it overwrote. Missing and null count as the same value.
+ * The values decide, not the version: a database without the version trigger
+ * still finds every conflict.
+ */
+/** A missing cell and a null cell hold the same value. */
+function sameCellValue(a: unknown, b: unknown): boolean {
+  return isDeepStrictEqual(a ?? null, b ?? null);
+}
+
+function findCellConflicts(row: RowRecord, input: UpdateRowInput): RowCellConflict[] {
+  if (input.baseCells === undefined) return [];
+  const current = (row.cells as Record<string, unknown>) ?? {};
+  const incoming = input.cells ?? {};
+  const conflicts: RowCellConflict[] = [];
+  for (const [propertyId, base] of Object.entries(input.baseCells)) {
+    const now = current[propertyId];
+    if (sameCellValue(now, base) || sameCellValue(now, incoming[propertyId])) continue;
+    conflicts.push({ propertyId, overwritten: now ?? null });
+  }
+  return conflicts;
+}
+
+/**
+ * Update the cells of a row. The write only lands on the version that was
+ * read, so a concurrent change to another cell is never lost: on a race the
+ * row is read and merged again.
+ */
 export async function updateRow(
   orgId: string,
   databaseId: string,
   rowId: string,
   input: UpdateRowInput
 ) {
-  const row = await findRowInOrg(orgId, databaseId, rowId);
-  const merge = mergeRowCells(row, input.cells ?? {});
+  for (let attempt = 0; attempt < ROW_UPDATE_ATTEMPTS; attempt++) {
+    const row = await findRowInOrg(orgId, databaseId, rowId);
+    const merge = mergeRowCells(row, input.cells ?? {});
+    const conflicts = findCellConflicts(row, input);
 
-  const updated = await prisma.databaseRow.update({
-    where: { id: rowId },
-    data: { cells: merge.mergedCells as Prisma.InputJsonValue },
-  });
+    let updated;
+    try {
+      updated = await prisma.databaseRow.update({
+        where: { id: rowId, version: row.version },
+        data: { cells: merge.mergedCells as Prisma.InputJsonValue },
+      });
+    } catch (error) {
+      if (isRecordNotFound(error)) continue; // changed or deleted since the read
+      throw error;
+    }
 
-  return afterRowUpdate(databaseId, row, merge, updated);
+    return { row: await afterRowUpdate(databaseId, row, merge, updated), conflicts };
+  }
+  throw new Error('ROW_BUSY');
 }
 
 /**

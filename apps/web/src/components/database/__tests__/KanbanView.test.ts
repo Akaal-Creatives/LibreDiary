@@ -324,7 +324,8 @@ describe('KanbanView', () => {
           'prop-status': 'Todo',
           'prop-title': 'New task',
         }),
-      })
+      }),
+      expect.any(String)
     );
   });
 
@@ -546,7 +547,8 @@ describe('KanbanView', () => {
       'db-1',
       expect.objectContaining({
         cells: { 'prop-title': 'No status' },
-      })
+      }),
+      expect.any(String)
     );
   });
 

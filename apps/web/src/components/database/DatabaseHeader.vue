@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import GanttViewIcon from './gantt/GanttViewIcon.vue';
+import DatabaseOfflineStatus from './DatabaseOfflineStatus.vue';
 import { ref, nextTick, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useDatabasesStore } from '@/stores';
@@ -105,6 +106,7 @@ async function deleteView(viewId: string) {
       <h1 v-else class="database-name" @click="startEditing">
         {{ databasesStore.currentDatabase?.name ?? $t('pages.untitled') }}
       </h1>
+      <DatabaseOfflineStatus />
     </div>
 
     <!-- View Tabs -->

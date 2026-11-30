@@ -5,6 +5,7 @@ import TableBulkActions from './TableBulkActions.vue';
 import TableColumnHeader from './TableColumnHeader.vue';
 import AddPropertyPopover from './AddPropertyPopover.vue';
 import TableRowDragCell from './TableRowDragCell.vue';
+import CellConflictMarker from './CellConflictMarker.vue';
 import type { PropertyType } from '@librediary/shared';
 import { useTimer, type TimerTarget } from '@/composables/useTimer';
 import { useColumnResize } from '@/composables/useColumnResize';
@@ -15,6 +16,10 @@ import { useColumnDragDrop } from '@/composables/useColumnDragDrop';
 
 const databasesStore = useDatabasesStore();
 const timer = useTimer();
+
+function conflictFor(rowId: string, propertyId: string) {
+  return databasesStore.conflicts.find((c) => c.rowId === rowId && c.propertyId === propertyId);
+}
 
 const { isResizing, getColumnWidth, onResizeStart, onResizeHandleDblClick } =
   useColumnResize(databasesStore);
@@ -204,6 +209,12 @@ async function handleSaveCell(rowId: string, propId: string, propType: string, v
                 :type="prop.type"
                 :config="(prop.config as Record<string, unknown>) ?? null"
                 :row-cells="row.cells as Record<string, unknown>"
+              />
+              <CellConflictMarker
+                v-if="conflictFor(row.id, prop.id)"
+                :conflict="conflictFor(row.id, prop.id)!"
+                :type="prop.type"
+                :config="(prop.config as Record<string, unknown>) ?? null"
               />
             </td>
             <!-- Empty add-column spacer -->

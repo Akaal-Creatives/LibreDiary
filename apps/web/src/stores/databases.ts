@@ -12,6 +12,21 @@ import type {
 } from '@librediary/shared';
 import { applyViewToRows } from '@librediary/shared';
 import { databasesService } from '@/services';
+import { ApiError } from '@/services/api';
+import {
+  applyOutbox,
+  enqueueChange,
+  listConflicts,
+  listOutbox,
+  loadDatabaseSnapshot,
+  newClientId,
+  removeConflict,
+  replayOutbox,
+  saveDatabaseSnapshot,
+  type DbConflictRecord,
+  type NewDbOutboxEntry,
+  type ReplayResult,
+} from '@/services/database-offline';
 import { getTemplate } from '@/components/database/databaseTemplates';
 import type {
   CreateDatabaseServiceInput,
@@ -26,6 +41,12 @@ import type {
   UpdateAutomationServiceInput,
 } from '@/services';
 import { useAuthStore } from './auth';
+import { useToast } from '@/composables/useToast';
+import { i18n } from '@/i18n';
+
+/** First wait before a stopped replay tries again; it doubles up to the maximum. */
+export const OUTBOX_RETRY_BASE_MS = 5_000;
+const OUTBOX_RETRY_MAX_MS = 60_000;
 
 export const useDatabasesStore = defineStore('databases', () => {
   // ===========================================
@@ -41,6 +62,15 @@ export const useDatabasesStore = defineStore('databases', () => {
   const loading = ref(false);
   const relatedDatabases = ref<Map<string, DatabaseWithRelations>>(new Map());
   const automations = ref<Automation[]>([]);
+  /** Queued offline changes of the current database. */
+  const pendingCount = ref(0);
+  /** Cell values that offline edits of the current database overwrote (rule D2). */
+  const conflicts = ref<DbConflictRecord[]>([]);
+  /** The current database came from the local copy, not the server. */
+  const fromLocalCopy = ref(false);
+  let syncing: Promise<ReplayResult | null> | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryDelay = OUTBOX_RETRY_BASE_MS;
 
   // ===========================================
   // GETTERS
@@ -79,6 +109,43 @@ export const useDatabasesStore = defineStore('databases', () => {
     return authStore.currentOrganizationId;
   }
 
+  function signedInUserId(): string | null {
+    return useAuthStore().user?.id ?? null;
+  }
+
+  function isNetworkError(error: unknown): boolean {
+    return error instanceof ApiError && error.code === 'NETWORK_ERROR';
+  }
+
+  /**
+   * Show the queued changes and the conflicts of a database over the rows
+   * from the server. Without a signed-in user there is no local store.
+   */
+  async function applyLocalState(orgId: string, databaseId: string): Promise<void> {
+    const userId = signedInUserId();
+    if (!userId) return;
+    const [entries, found] = await Promise.all([
+      listOutbox(userId, orgId, databaseId),
+      listConflicts(userId, orgId, databaseId),
+    ]);
+    if (currentDatabaseId.value !== databaseId) return;
+    rows.value = applyOutbox(rows.value, entries);
+    pendingCount.value = entries.length;
+    conflicts.value = found;
+  }
+
+  /**
+   * Queue a change of the current database. When the browser says it is
+   * online (the server may still be down), start a replay at once.
+   */
+  async function queueChange(entry: NewDbOutboxEntry): Promise<void> {
+    const userId = signedInUserId();
+    if (!userId) throw new Error('Not signed in');
+    if (!(await enqueueChange(userId, entry))) throw new Error('Signed out during the change');
+    pendingCount.value++;
+    if (navigator.onLine) requestSync();
+  }
+
   function setDatabaseData(db: DatabaseWithRelations) {
     databases.value.set(db.id, db);
     currentDatabaseId.value = db.id;
@@ -108,16 +175,129 @@ export const useDatabasesStore = defineStore('databases', () => {
     }
   }
 
+  /**
+   * Load a database from the server and keep a local copy of it. With no
+   * network, load the local copy instead. Queued changes show on top.
+   */
   async function fetchDatabase(databaseId: string): Promise<DatabaseWithRelations> {
     const orgId = getOrgId();
+    const userId = signedInUserId();
     loading.value = true;
     try {
-      const data = await databasesService.getDatabase(orgId, databaseId);
-      setDatabaseData(data.database);
-      return data.database;
+      let database: DatabaseWithRelations;
+      try {
+        database = (await databasesService.getDatabase(orgId, databaseId)).database;
+        fromLocalCopy.value = false;
+        if (userId) {
+          saveDatabaseSnapshot(userId, orgId, database).catch((error: unknown) => {
+            console.warn('Failed to keep a local copy of the database:', error);
+          });
+        }
+      } catch (error) {
+        if (!isNetworkError(error) || !userId) throw error;
+        const copy = await loadDatabaseSnapshot(userId, orgId, databaseId);
+        if (!copy) throw error;
+        database = copy;
+        fromLocalCopy.value = true;
+      }
+      pendingCount.value = 0;
+      conflicts.value = [];
+      setDatabaseData(database);
+      await applyLocalState(orgId, databaseId);
+      if (!fromLocalCopy.value && pendingCount.value > 0) requestSync();
+      return database;
     } finally {
       loading.value = false;
     }
+  }
+
+  function cancelRetry(): void {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    retryDelay = OUTBOX_RETRY_BASE_MS;
+  }
+
+  /** Try a stopped replay again later, waiting longer each time. */
+  function scheduleRetry(): void {
+    if (retryTimer) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      requestSync();
+    }, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, OUTBOX_RETRY_MAX_MS);
+  }
+
+  /** Tell the user about changes the server refused and values that were overwritten. */
+  function reportReplay(result: ReplayResult): void {
+    const toast = useToast();
+    const { t } = i18n.global;
+    if (result.dropped.length > 0) {
+      toast.warning(t('databases.offline.dropped', result.dropped.length));
+    }
+    if (result.conflicts > 0) {
+      toast.info(t('databases.offline.conflicts', result.conflicts));
+    }
+  }
+
+  /** Start a replay in the background. Errors are logged; the retry timer tries again. */
+  function requestSync(): void {
+    syncOutbox().catch((error: unknown) => {
+      console.error('Failed to send the offline database changes:', error);
+      scheduleRetry();
+    });
+  }
+
+  /**
+   * Send the queued changes of every database, oldest first, until the
+   * outbox is empty (changes queued during a replay go in the next round).
+   * Only one replay runs at a time. A replay that stops tries again on a
+   * timer. Resolves null when offline or signed out.
+   */
+  function syncOutbox(): Promise<ReplayResult | null> {
+    if (syncing) return syncing;
+    syncing = (async () => {
+      const userId = signedInUserId();
+      if (!userId || !navigator.onLine) return null;
+      const total: ReplayResult = { applied: [], dropped: [], conflicts: 0, stopped: false };
+      for (;;) {
+        const round = await replayOutbox(userId);
+        total.applied.push(...round.applied);
+        total.dropped.push(...round.dropped);
+        total.conflicts += round.conflicts;
+        if (round.stopped) {
+          total.stopped = true;
+          break;
+        }
+        if (round.applied.length + round.dropped.length === 0) break;
+      }
+      if (total.stopped) scheduleRetry();
+      else cancelRetry();
+
+      const dbId = currentDatabaseId.value;
+      const touched = [...total.applied, ...total.dropped.map((d) => d.entry)].some(
+        (e) => e.databaseId === dbId
+      );
+      if (dbId && touched) await reloadRows(dbId);
+      reportReplay(total);
+      return total;
+    })().finally(() => {
+      syncing = null;
+    });
+    return syncing;
+  }
+
+  /** Forget a conflict: the value that won stays. */
+  async function dismissConflict(key: string): Promise<void> {
+    const userId = signedInUserId();
+    if (!userId) throw new Error('Not signed in');
+    await removeConflict(userId, key);
+    conflicts.value = conflicts.value.filter((c) => c.key !== key);
+  }
+
+  /** Put the overwritten value back, then forget the conflict. */
+  async function restoreConflict(conflict: DbConflictRecord): Promise<void> {
+    await updateRowCell(conflict.rowId, conflict.propertyId, conflict.overwritten);
+    await dismissConflict(conflict.key);
   }
 
   async function fetchRelatedDatabase(databaseId: string): Promise<DatabaseWithRelations> {
@@ -243,28 +423,111 @@ export const useDatabasesStore = defineStore('databases', () => {
   // API ACTIONS - ROW CRUD
   // ===========================================
 
+  /**
+   * Create a row. The row id and the Idempotency-Key are made here, so a
+   * retry of a request that reached the server makes no second row. With no
+   * network, or when changes are already queued, the row is queued and shows
+   * at once.
+   */
   async function createRow(input?: CreateRowServiceInput): Promise<DatabaseRow> {
     const orgId = getOrgId();
     const dbId = currentDatabaseId.value!;
-    const data = await databasesService.createRow(orgId, dbId, input ?? {});
-    rows.value.push(data.row);
-    return data.row;
+    const id = newClientId();
+    const idempotencyKey = newClientId();
+    const cells = input?.cells ?? {};
+    if (pendingCount.value === 0) {
+      try {
+        const data = await databasesService.createRow(orgId, dbId, { id, cells }, idempotencyKey);
+        rows.value.push(data.row);
+        return data.row;
+      } catch (error) {
+        if (!isNetworkError(error)) throw error;
+      }
+    }
+    const now = new Date().toISOString();
+    const row: DatabaseRow = {
+      id,
+      databaseId: dbId,
+      position: rows.value.reduce((max, r) => Math.max(max, r.position), -1) + 1,
+      cells,
+      version: 0,
+      createdById: signedInUserId() ?? '',
+      createdAt: now,
+      updatedAt: now,
+      recurrenceRule: null,
+      recurrenceStatus: null,
+      nextOccurrenceAt: null,
+      recurrenceParentId: null,
+    };
+    await queueChange({
+      kind: 'create',
+      orgId,
+      databaseId: dbId,
+      rowId: id,
+      row,
+      idempotencyKey,
+      queuedAt: now,
+    });
+    rows.value.push(row);
+    return row;
+  }
+
+  /** Queue a cell update with the values it started from (rule D2). */
+  async function queueRowUpdate(
+    orgId: string,
+    dbId: string,
+    before: DatabaseRow,
+    cells: Record<string, unknown>
+  ): Promise<DatabaseRow> {
+    const baseCells = Object.fromEntries(
+      Object.keys(cells).map((k) => [k, (before.cells as Record<string, unknown>)[k] ?? null])
+    );
+    await queueChange({
+      kind: 'update',
+      orgId,
+      databaseId: dbId,
+      rowId: before.id,
+      cells,
+      baseVersion: before.version ?? 0,
+      baseCells,
+      queuedAt: new Date().toISOString(),
+    });
+    const updated = { ...before, cells: { ...before.cells, ...cells } };
+    patchRow(updated);
+    return updated;
   }
 
   async function updateRow(rowId: string, input: UpdateRowServiceInput): Promise<DatabaseRow> {
     const orgId = getOrgId();
     const dbId = currentDatabaseId.value!;
     const before = rows.value.find((r) => r.id === rowId);
-    const data = await databasesService.updateRow(orgId, dbId, rowId, input);
-    const idx = rows.value.findIndex((r) => r.id === rowId);
-    if (idx !== -1) {
-      rows.value[idx] = data.row;
+    const cells = input.cells ?? {};
+    if (pendingCount.value > 0) {
+      if (!before) throw new Error(`Row ${rowId} is not loaded`);
+      return queueRowUpdate(orgId, dbId, before, cells);
     }
+    let data;
+    try {
+      data = await databasesService.updateRow(orgId, dbId, rowId, input);
+    } catch (error) {
+      if (!isNetworkError(error) || !before) throw error;
+      return queueRowUpdate(orgId, dbId, before, cells);
+    }
+    await applySavedRow(dbId, before, data.row);
+    return data.row;
+  }
+
+  /** Put a row the server saved into the list. */
+  async function applySavedRow(
+    dbId: string,
+    before: DatabaseRow | undefined,
+    saved: DatabaseRow
+  ): Promise<void> {
+    patchRow(saved);
     // Repeat on completion: the server made the next row and moved the series to it
-    if (before?.recurrenceRule && data.row.recurrenceRule === null) {
+    if (before?.recurrenceRule && saved.recurrenceRule === null) {
       await reloadRows(dbId);
     }
-    return data.row;
   }
 
   /**
@@ -291,8 +554,17 @@ export const useDatabasesStore = defineStore('databases', () => {
 
   /** Load the rows again without the loading state of fetchDatabase. */
   async function reloadRows(databaseId: string): Promise<void> {
-    const data = await databasesService.getDatabase(getOrgId(), databaseId);
-    if (currentDatabaseId.value === databaseId) rows.value = data.database.rows;
+    const orgId = getOrgId();
+    const data = await databasesService.getDatabase(orgId, databaseId);
+    if (currentDatabaseId.value !== databaseId) return;
+    rows.value = data.database.rows;
+    const userId = signedInUserId();
+    if (userId) {
+      saveDatabaseSnapshot(userId, orgId, data.database).catch((error: unknown) => {
+        console.warn('Failed to keep a local copy of the database:', error);
+      });
+    }
+    await applyLocalState(orgId, databaseId);
   }
 
   async function updateRowCell(
@@ -306,7 +578,24 @@ export const useDatabasesStore = defineStore('databases', () => {
   async function deleteRow(rowId: string): Promise<void> {
     const orgId = getOrgId();
     const dbId = currentDatabaseId.value!;
-    await databasesService.deleteRow(orgId, dbId, rowId);
+    let queue = pendingCount.value > 0;
+    if (!queue) {
+      try {
+        await databasesService.deleteRow(orgId, dbId, rowId);
+      } catch (error) {
+        if (!isNetworkError(error)) throw error;
+        queue = true;
+      }
+    }
+    if (queue) {
+      await queueChange({
+        kind: 'delete',
+        orgId,
+        databaseId: dbId,
+        rowId,
+        queuedAt: new Date().toISOString(),
+      });
+    }
     rows.value = rows.value.filter((r) => r.id !== rowId);
   }
 
@@ -479,6 +768,10 @@ export const useDatabasesStore = defineStore('databases', () => {
     activeViewId.value = null;
     relatedDatabases.value.clear();
     automations.value = [];
+    pendingCount.value = 0;
+    conflicts.value = [];
+    fromLocalCopy.value = false;
+    cancelRetry();
   }
 
   return {
@@ -492,6 +785,9 @@ export const useDatabasesStore = defineStore('databases', () => {
     loading,
     relatedDatabases,
     automations,
+    pendingCount,
+    conflicts,
+    fromLocalCopy,
     // Getters
     currentDatabase,
     databaseList,
@@ -524,6 +820,10 @@ export const useDatabasesStore = defineStore('databases', () => {
     setRowRecurrence,
     skipRowOccurrence,
     setRowRecurrenceStatus,
+    // Offline
+    syncOutbox,
+    dismissConflict,
+    restoreConflict,
     // API Actions - Views
     createView,
     updateView,

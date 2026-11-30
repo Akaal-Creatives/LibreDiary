@@ -327,6 +327,20 @@
         "month": "Month",
         "quarter": "Quarter"
       }
+    },
+    "offline": {
+      "localCopy": "Offline copy. Your changes sync when you are back online.",
+      "pending": "{count} change waiting to sync | {count} changes waiting to sync",
+      "dropped": "The server refused {count} offline change, so it was removed. | The server refused {count} offline changes, so they were removed.",
+      "conflicts": "An offline change replaced a newer value. Open the marker on the cell to see it. | {count} offline changes replaced newer values. Open the markers on the cells to see them."
+    },
+    "conflict": {
+      "open": "Show the value this change replaced",
+      "title": "Replaced value",
+      "description": "While you were offline, someone else changed this cell. Your change replaced their value:",
+      "restore": "Restore their value",
+      "keep": "Keep mine",
+      "failed": "The change could not be saved. Try again."
     }
   },
   "editor": {

@@ -322,6 +322,20 @@
         "month": "Monat",
         "quarter": "Quartal"
       }
+    },
+    "offline": {
+      "localCopy": "Offline-Kopie. Deine Änderungen werden synchronisiert, sobald du wieder online bist.",
+      "pending": "{count} Änderung wartet auf Synchronisierung | {count} Änderungen warten auf Synchronisierung",
+      "dropped": "Der Server hat {count} Offline-Änderung abgelehnt, sie wurde entfernt. | Der Server hat {count} Offline-Änderungen abgelehnt, sie wurden entfernt.",
+      "conflicts": "Eine Offline-Änderung hat einen neueren Wert ersetzt. Öffne die Markierung an der Zelle, um ihn zu sehen. | {count} Offline-Änderungen haben neuere Werte ersetzt. Öffne die Markierungen an den Zellen, um sie zu sehen."
+    },
+    "conflict": {
+      "open": "Den ersetzten Wert anzeigen",
+      "title": "Ersetzter Wert",
+      "description": "Während du offline warst, hat jemand diese Zelle geändert. Deine Änderung hat diesen Wert ersetzt:",
+      "restore": "Ihren Wert wiederherstellen",
+      "keep": "Meinen behalten",
+      "failed": "Die Änderung konnte nicht gespeichert werden. Versuche es erneut."
     }
   },
   "editor": {

@@ -322,6 +322,20 @@
         "month": "月",
         "quarter": "季度"
       }
+    },
+    "offline": {
+      "localCopy": "离线副本。恢复联网后，你的更改将会同步。",
+      "pending": "{count} 项更改等待同步",
+      "dropped": "服务器拒绝了 {count} 项离线更改，已将其移除。",
+      "conflicts": "{count} 项离线更改替换了较新的值。打开单元格上的标记即可查看。"
+    },
+    "conflict": {
+      "open": "显示此更改替换的值",
+      "title": "被替换的值",
+      "description": "你离线期间，其他人更改了此单元格。你的更改替换了对方的值：",
+      "restore": "恢复对方的值",
+      "keep": "保留我的值",
+      "failed": "无法保存更改。请重试。"
     }
   },
   "editor": {

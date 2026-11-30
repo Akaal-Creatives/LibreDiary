@@ -279,6 +279,8 @@ export interface DatabaseRow {
   databaseId: string;
   position: number;
   cells: Record<string, unknown>;
+  /** Goes up by one each time the cells change on the server. */
+  version: number;
   createdById: string;
   createdAt: string;
   updatedAt: string;
@@ -286,6 +288,13 @@ export interface DatabaseRow {
   recurrenceStatus: RecurrenceStatus | null;
   nextOccurrenceAt: string | null;
   recurrenceParentId: string | null;
+}
+
+/** A cell value that an offline edit overwrote on the server (rule D2). */
+export interface RowCellConflict {
+  propertyId: string;
+  /** The server value before the edit replaced it. */
+  overwritten: unknown;
 }
 
 export interface DatabaseWithRelations extends Database {

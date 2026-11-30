@@ -38,6 +38,12 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
       aggregate: vi.fn(),
       count: vi.fn(),
     },
+    idempotencyKey: {
+      create: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    },
     $transaction: vi.fn(),
   };
 
@@ -66,6 +72,7 @@ const { mockRecurrence } = vi.hoisted(() => ({
 }));
 vi.mock('../recurrence.service.js', () => mockRecurrence);
 
+import { Prisma } from '../../../generated/prisma/client.js';
 import {
   createDatabase,
   getDatabase,
@@ -92,7 +99,18 @@ import {
 describe('Databases Service', () => {
   beforeEach(() => {
     resetMocks();
+    // An interactive transaction runs its callback on the same mock client
+    mockPrisma.$transaction.mockImplementation((arg: unknown) =>
+      typeof arg === 'function' ? arg(mockPrisma) : Promise.all(arg as Promise<unknown>[])
+    );
   });
+
+  function prismaError(code: string) {
+    return new Prisma.PrismaClientKnownRequestError(`prisma ${code}`, {
+      code,
+      clientVersion: 'test',
+    });
+  }
 
   // ===========================================
   // DATABASE CRUD
@@ -381,7 +399,8 @@ describe('Databases Service', () => {
       const result = await createRow('org-1', 'db-1', 'user-1', {
         cells: { 'prop-1': 'Hello' },
       });
-      expect(result.position).toBe(3);
+      expect(result.status).toBe(201);
+      expect((result.body as { row: { position: number } }).row.position).toBe(3);
     });
 
     it('should create a row with empty cells if none provided', async () => {
@@ -394,7 +413,110 @@ describe('Databases Service', () => {
       });
 
       const result = await createRow('org-1', 'db-1', 'user-1', {});
-      expect(result.cells).toEqual({});
+      expect((result.body as { row: { cells: unknown } }).row.cells).toEqual({});
+    });
+
+    it('uses the client-made row id', async () => {
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseRow.aggregate.mockResolvedValue({ _max: { position: null } });
+      mockPrisma.databaseRow.create.mockResolvedValue({ id: 'client-row-0000001' });
+
+      await createRow('org-1', 'db-1', 'user-1', { id: 'client-row-0000001' });
+
+      expect(mockPrisma.databaseRow.create.mock.calls[0]![0].data.id).toBe('client-row-0000001');
+    });
+
+    it('refuses a client row id that is already in use', async () => {
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseRow.aggregate.mockResolvedValue({ _max: { position: null } });
+      mockPrisma.databaseRow.create.mockRejectedValue(prismaError('P2002'));
+
+      await expect(
+        createRow('org-1', 'db-1', 'user-1', { id: 'row-of-another-db-1' })
+      ).rejects.toThrow('ROW_ID_TAKEN');
+    });
+
+    describe('with an Idempotency-Key', () => {
+      const key = 'offline-key-0001';
+      const created = { id: 'client-row-0000001', position: 0, cells: { t: 'A' } };
+
+      beforeEach(() => {
+        mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+        mockPrisma.databaseRow.aggregate.mockResolvedValue({ _max: { position: null } });
+      });
+
+      it('creates the row and stores the response in the same transaction', async () => {
+        mockPrisma.idempotencyKey.create.mockResolvedValue({});
+        mockPrisma.databaseRow.create.mockResolvedValue(created);
+
+        const result = await createRow(
+          'org-1',
+          'db-1',
+          'user-1',
+          { id: created.id, cells: created.cells },
+          key
+        );
+
+        expect(result).toEqual({ status: 201, body: { row: created } });
+        expect(mockPrisma.idempotencyKey.create.mock.calls[0]![0].data).toMatchObject({
+          organizationId: 'org-1',
+          scope: 'row-create:db-1:user-1',
+          key,
+        });
+        expect(mockPrisma.idempotencyKey.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ status: 'succeeded', responseStatus: 201 }),
+          })
+        );
+      });
+
+      it('replays a retried create and makes no second row', async () => {
+        mockPrisma.idempotencyKey.create.mockRejectedValue(prismaError('P2002'));
+        const input = { id: created.id, cells: created.cells };
+        const { createHash } = await import('node:crypto');
+        const requestHash = createHash('sha256')
+          .update(JSON.stringify(input))
+          .update('\0')
+          .digest('hex');
+        mockPrisma.idempotencyKey.findUnique.mockResolvedValue({
+          requestHash,
+          status: 'succeeded',
+          responseStatus: 201,
+          responseBody: { row: created },
+        });
+
+        const result = await createRow('org-1', 'db-1', 'user-1', input, key);
+
+        expect(result).toEqual({ status: 201, body: { row: created } });
+        expect(mockPrisma.databaseRow.create).not.toHaveBeenCalled();
+      });
+
+      it('refuses the same key with a different body', async () => {
+        mockPrisma.idempotencyKey.create.mockRejectedValue(prismaError('P2002'));
+        mockPrisma.idempotencyKey.findUnique.mockResolvedValue({
+          requestHash: 'another-request',
+          status: 'succeeded',
+          responseStatus: 201,
+          responseBody: {},
+        });
+
+        await expect(createRow('org-1', 'db-1', 'user-1', { cells: {} }, key)).rejects.toThrow(
+          'IDEMPOTENCY_KEY_REUSED'
+        );
+        expect(mockPrisma.databaseRow.create).not.toHaveBeenCalled();
+      });
+
+      it('releases the key when the create fails, so a retry can run', async () => {
+        mockPrisma.idempotencyKey.create.mockResolvedValue({});
+        mockPrisma.databaseRow.create.mockRejectedValue(new Error('db down'));
+        mockPrisma.idempotencyKey.updateMany.mockResolvedValue({ count: 1 });
+
+        await expect(createRow('org-1', 'db-1', 'user-1', {}, key)).rejects.toThrow('db down');
+        expect(mockPrisma.idempotencyKey.updateMany).toHaveBeenCalledWith({
+          where: expect.objectContaining({ key, status: 'in_progress' }),
+          data: { status: 'failed' },
+        });
+      });
     });
 
     it('should throw DATABASE_NOT_FOUND when database does not exist', async () => {
@@ -538,10 +660,11 @@ describe('Databases Service', () => {
       });
 
       expect(mockPrisma.databaseRow.update).toHaveBeenCalledWith({
-        where: { id: 'row-1' },
+        where: { id: 'row-1', version: undefined },
         data: { cells: { 'prop-1': 'New Title', 'prop-2': 'Keep' } },
       });
-      expect(result.cells).toEqual({ 'prop-1': 'New Title', 'prop-2': 'Keep' });
+      expect(result.row.cells).toEqual({ 'prop-1': 'New Title', 'prop-2': 'Keep' });
+      expect(result.conflicts).toEqual([]);
     });
 
     it('passes the cells before and after to the completion check', async () => {
@@ -574,7 +697,7 @@ describe('Databases Service', () => {
 
       const result = await updateRow('org-1', 'db-1', 'row-1', { cells: { done: true } });
 
-      expect(result).toMatchObject({ recurrenceRule: null, recurrenceStatus: null });
+      expect(result.row).toMatchObject({ recurrenceRule: null, recurrenceStatus: null });
     });
 
     it('keeps the saved cell when the completion copy fails', async () => {
@@ -585,7 +708,109 @@ describe('Databases Service', () => {
 
       const result = await updateRow('org-1', 'db-1', 'row-1', { cells: { done: true } });
 
-      expect(result.cells).toEqual({ done: true });
+      expect(result.row.cells).toEqual({ done: true });
+    });
+
+    it('writes only on the version it read, and merges again after a race', async () => {
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseRow.findFirst
+        .mockResolvedValueOnce({ id: 'row-1', version: 4, cells: { a: 1 } })
+        .mockResolvedValueOnce({ id: 'row-1', version: 5, cells: { a: 1, b: 2 } });
+      mockPrisma.databaseRow.update
+        .mockRejectedValueOnce(prismaError('P2025'))
+        .mockResolvedValueOnce({ id: 'row-1', version: 6, cells: { a: 9, b: 2 } });
+
+      await updateRow('org-1', 'db-1', 'row-1', { cells: { a: 9 } });
+
+      expect(mockPrisma.databaseRow.update).toHaveBeenLastCalledWith({
+        where: { id: 'row-1', version: 5 },
+        data: { cells: { a: 9, b: 2 } },
+      });
+    });
+
+    it('gives up with ROW_BUSY when the row keeps changing', async () => {
+      mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+      mockPrisma.databaseRow.findFirst.mockResolvedValue({ id: 'row-1', version: 1, cells: {} });
+      mockPrisma.databaseRow.update.mockRejectedValue(prismaError('P2025'));
+
+      await expect(updateRow('org-1', 'db-1', 'row-1', { cells: { a: 1 } })).rejects.toThrow(
+        'ROW_BUSY'
+      );
+      expect(mockPrisma.databaseRow.update).toHaveBeenCalledTimes(3);
+    });
+
+    describe('conflict rule D2 (offline edits)', () => {
+      function serverRow(version: number, cells: Record<string, unknown>) {
+        mockPrisma.database.findFirst.mockResolvedValue({ id: 'db-1' });
+        mockPrisma.databaseRow.findFirst.mockResolvedValue({ id: 'row-1', version, cells });
+        mockPrisma.databaseRow.update.mockImplementation(({ data }) =>
+          Promise.resolve({ id: 'row-1', version: version + 1, cells: data.cells })
+        );
+      }
+
+      it('reports no conflict when the row did not change since the base', async () => {
+        serverRow(3, { status: 'Done' });
+        const result = await updateRow('org-1', 'db-1', 'row-1', {
+          cells: { status: 'Open' },
+          baseVersion: 3,
+          baseCells: { status: 'Done' },
+        });
+        expect(result.conflicts).toEqual([]);
+      });
+
+      it('lets the last write win and returns the overwritten value', async () => {
+        // Client B changed status to "Blocked" while client A was offline
+        serverRow(4, { status: 'Blocked' });
+        const result = await updateRow('org-1', 'db-1', 'row-1', {
+          cells: { status: 'Open' },
+          baseVersion: 3,
+          baseCells: { status: 'Done' },
+        });
+        expect(result.row.cells).toEqual({ status: 'Open' });
+        expect(result.conflicts).toEqual([{ propertyId: 'status', overwritten: 'Blocked' }]);
+      });
+
+      it('finds the conflict from the values even when the version did not move', async () => {
+        // A database without the version trigger keeps version 0
+        serverRow(0, { status: 'Blocked' });
+        const result = await updateRow('org-1', 'db-1', 'row-1', {
+          cells: { status: 'Open' },
+          baseVersion: 0,
+          baseCells: { status: 'Done' },
+        });
+        expect(result.conflicts).toEqual([{ propertyId: 'status', overwritten: 'Blocked' }]);
+      });
+
+      it('reports no conflict when two clients changed different cells', async () => {
+        serverRow(4, { status: 'Done', owner: 'Sam' });
+        const result = await updateRow('org-1', 'db-1', 'row-1', {
+          cells: { status: 'Open' },
+          baseVersion: 3,
+          baseCells: { status: 'Done' },
+        });
+        expect(result.row.cells).toEqual({ status: 'Open', owner: 'Sam' });
+        expect(result.conflicts).toEqual([]);
+      });
+
+      it('reports no conflict when the server already has the new value', async () => {
+        serverRow(4, { tags: ['a', 'b'] });
+        const result = await updateRow('org-1', 'db-1', 'row-1', {
+          cells: { tags: ['a', 'b'] },
+          baseVersion: 3,
+          baseCells: { tags: ['a'] },
+        });
+        expect(result.conflicts).toEqual([]);
+      });
+
+      it('treats a missing cell and a null base as the same value', async () => {
+        serverRow(4, {});
+        const result = await updateRow('org-1', 'db-1', 'row-1', {
+          cells: { note: 'x' },
+          baseVersion: 3,
+          baseCells: { note: null },
+        });
+        expect(result.conflicts).toEqual([]);
+      });
     });
 
     it('skips the completion check when no cell changed', async () => {
