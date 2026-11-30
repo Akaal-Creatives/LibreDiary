@@ -9,7 +9,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 export const LOCAL_DB_PREFIX = 'librediary:';
-export const LOCAL_DB_VERSION = 1;
+export const LOCAL_DB_VERSION = 2;
 
 /** localStorage key of the quick-capture offline queue. */
 export const OFFLINE_QUEUE_STORAGE_KEY = 'librediary:offline-queue';
@@ -19,6 +19,15 @@ export interface LocalDbSchema extends DBSchema {
   meta: {
     key: string;
     value: unknown;
+  };
+  /**
+   * Yjs state of pages in encrypted workspaces, keyed `{orgId}/{pageId}`.
+   * The value is one update, encrypted with the workspace key. Pages in
+   * other workspaces use y-indexeddb, one database per page.
+   */
+  encryptedDocs: {
+    key: string;
+    value: Uint8Array;
   };
 }
 
@@ -39,6 +48,9 @@ export function localDbName(userId: string): string {
 function upgrade(db: IDBPDatabase<LocalDbSchema>, oldVersion: number): void {
   if (oldVersion < 1) {
     db.createObjectStore('meta');
+  }
+  if (oldVersion < 2) {
+    db.createObjectStore('encryptedDocs');
   }
 }
 

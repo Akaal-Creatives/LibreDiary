@@ -1010,6 +1010,9 @@
     "errorGeneric": "Importen misslyckades. Försök igen."
   },
   "offline": {
-    "banner": "Du är offline. Vissa funktioner kanske inte är tillgängliga."
+    "banner": "Du är offline. Vissa funktioner kanske inte är tillgängliga.",
+    "sessionExpired": "Din session har gått ut. Dina ändringar är sparade på den här enheten. Logga in igen för att synkronisera dem.",
+    "signIn": "Logga in",
+    "pageUnavailable": "Den här sidan är inte tillgänglig offline. Öppna den en gång online för att spara en kopia på den här enheten."
   }
 }

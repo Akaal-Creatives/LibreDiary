@@ -21,7 +21,10 @@ const mockPagesStore = vi.hoisted(() => ({
   hasPageContent: vi.fn().mockReturnValue(false),
 }));
 
+const routerPush = vi.hoisted(() => vi.fn());
+
 const mockAuthStore = vi.hoisted(() => ({
+  expireSession: vi.fn(),
   currentOrganizationId: 'org-1',
   currentOrganization: { id: 'org-1', isEncrypted: false },
   user: { id: 'user-1', name: 'Test User', email: 'test@example.com' },
@@ -35,7 +38,11 @@ const editorHolder = vi.hoisted(() => ({
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let collab: Record<string, any>;
-let collabOptions: { onSynced?: () => void } = {};
+let collabOptions: {
+  onSynced?: () => void;
+  onAuthenticationFailed?: (reason: string) => void;
+  openLocal?: (doc: Y.Doc, name: string) => Promise<unknown>;
+} = {};
 
 /** Mark the doc synced and fire onSynced, as useCollaboration does. */
 function sync() {
@@ -44,7 +51,11 @@ function sync() {
 }
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({
+    push: routerPush,
+    replace: vi.fn(),
+    currentRoute: { value: { fullPath: '/app/pages/page-1' } },
+  }),
   useRoute: () => ({ params: { pageId: 'page-1' } }),
 }));
 
@@ -60,7 +71,7 @@ vi.mock('@/stores', () => ({
 }));
 
 vi.mock('@/composables', () => ({
-  useCollaboration: (options: { onSynced?: () => void }) => {
+  useCollaboration: (options: typeof collabOptions) => {
     collabOptions = options;
     return collab;
   },
@@ -102,6 +113,8 @@ vi.mock('@/components/PageCoverImage.vue', () => ({ default: { template: '<div /
 vi.mock('@/components/skeletons/EditorSkeleton.vue', () => ({ default: { template: '<div />' } }));
 
 import PageView from '../PageView.vue';
+import { ApiError } from '@/services/api';
+import { i18n } from '@/i18n';
 
 const schema = getSchema([StarterKit]);
 const fakeEditor = { schema };
@@ -141,6 +154,8 @@ describe('PageView — seed from htmlContent (#315)', () => {
     collab = {
       isConnected: ref(true),
       isSynced: ref(false),
+      isLocalLoaded: ref(true),
+      sessionExpired: ref(false),
       connectionError: ref<string | null>(null),
       connectedUsers: ref([]),
       ydoc: shallowRef<Y.Doc | null>(ydoc),
@@ -234,6 +249,30 @@ describe('PageView — seed from htmlContent (#315)', () => {
     expect(textOf(ydoc)).toBe('Second body');
   });
 
+  it('does not seed before the local copy has loaded', async () => {
+    collab.isLocalLoaded.value = false;
+    mountPage();
+    sync();
+    await flushPromises();
+
+    expect(ydoc.getXmlFragment('default').length).toBe(0);
+  });
+
+  it('keeps the offline edits of the local copy instead of seeding the HTML', async () => {
+    collab.isLocalLoaded.value = false;
+    mountPage();
+    await flushPromises();
+
+    // The local copy loads with an edit made offline, then the server syncs
+    Y.applyUpdate(ydoc, paragraphUpdate('Offline edit'));
+    collab.isLocalLoaded.value = true;
+    await nextTick();
+    sync();
+    await flushPromises();
+
+    expect(textOf(ydoc)).toBe('Offline edit');
+  });
+
   it('seeds decrypted HTML in an encrypted workspace', async () => {
     mockAuthStore.currentOrganization = { id: 'org-1', isEncrypted: true };
 
@@ -256,6 +295,81 @@ describe('PageView — seed from htmlContent (#315)', () => {
     await flushPromises();
 
     expect(ydoc.getXmlFragment('default').length).toBe(0);
+  });
+});
+
+describe('PageView — offline and expired session', () => {
+  let ydoc: Y.Doc;
+  const t = i18n.global.t;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setActivePinia(createPinia());
+    ydoc = new Y.Doc();
+    editorHolder.current = shallowRef(fakeEditor);
+    collab = {
+      isConnected: ref(false),
+      isSynced: ref(false),
+      isLocalLoaded: ref(true),
+      sessionExpired: ref(false),
+      connectionError: ref<string | null>(null),
+      connectedUsers: ref([]),
+      ydoc: shallowRef<Y.Doc | null>(ydoc),
+      provider: shallowRef(null),
+      disconnect: vi.fn(),
+    };
+    mockAuthStore.currentOrganization = { id: 'org-1', isEncrypted: false };
+    mockPagesStore.fetchPage.mockRejectedValue(
+      new ApiError('NETWORK_ERROR', 'Unable to reach the server')
+    );
+  });
+
+  it('opens the local copy when the page fetch fails offline', async () => {
+    Y.applyUpdate(ydoc, paragraphUpdate('Cached offline'));
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('.page-error').exists()).toBe(false);
+    expect(wrapper.find('.page-content').exists()).toBe(true);
+  });
+
+  it('says the page is not available offline when there is no local copy', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('.page-error').text()).toContain(t('offline.pageUnavailable'));
+  });
+
+  it('keeps the editor and asks the user to sign in when the session expired', async () => {
+    mockPagesStore.fetchPage.mockResolvedValue({ title: 'P', htmlContent: '<p>x</p>' });
+    collab.isLocalLoaded.value = false;
+    const wrapper = mountPage();
+    await flushPromises();
+    Y.applyUpdate(ydoc, paragraphUpdate('Edited offline'));
+    collab.isLocalLoaded.value = true;
+    await flushPromises();
+
+    collab.sessionExpired.value = true;
+    collabOptions.onAuthenticationFailed?.('Failed to get token');
+    await flushPromises();
+
+    expect(wrapper.find('.page-error').exists()).toBe(false);
+    expect(wrapper.text()).toContain(t('offline.sessionExpired'));
+
+    await wrapper.find('.session-sign-in').trigger('click');
+    expect(mockAuthStore.expireSession).toHaveBeenCalled();
+    expect(routerPush).toHaveBeenCalledWith({
+      name: 'login',
+      query: { redirect: '/app/pages/page-1' },
+    });
+  });
+
+  it('has no local copy for a locked encrypted workspace (D1)', async () => {
+    mockAuthStore.currentOrganization = { id: 'org-1', isEncrypted: true };
+    mountPage();
+    await flushPromises();
+
+    await expect(collabOptions.openLocal?.(new Y.Doc(), 'org-1/page-1')).resolves.toBeNull();
   });
 });
 

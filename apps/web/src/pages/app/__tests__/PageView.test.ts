@@ -31,6 +31,8 @@ const mockAuthStore = vi.hoisted(() => ({
 let mockCollabRefs: {
   isConnected: ReturnType<typeof ref<boolean>>;
   isSynced: ReturnType<typeof ref<boolean>>;
+  isLocalLoaded: ReturnType<typeof ref<boolean>>;
+  sessionExpired: ReturnType<typeof ref<boolean>>;
   isConnecting: ReturnType<typeof ref<boolean>>;
   connectionError: ReturnType<typeof ref<string | null>>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -173,6 +175,8 @@ describe('PageView', () => {
     mockCollabRefs = {
       isConnected: ref(false),
       isSynced: ref(true),
+      isLocalLoaded: ref(true),
+      sessionExpired: ref(false),
       isConnecting: ref(false),
       connectionError: ref<string | null>(null),
       connectedUsers: ref([]),

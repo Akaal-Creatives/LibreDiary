@@ -1010,6 +1010,9 @@
     "errorGeneric": "L’importazione non è riuscita. Riprova."
   },
   "offline": {
-    "banner": "Sei offline. Alcune funzionalità potrebbero non essere disponibili."
+    "banner": "Sei offline. Alcune funzionalità potrebbero non essere disponibili.",
+    "sessionExpired": "La sessione è scaduta. Le modifiche sono salvate su questo dispositivo. Accedi di nuovo per sincronizzarle.",
+    "signIn": "Accedi",
+    "pageUnavailable": "Questa pagina non è disponibile offline. Aprila una volta online per conservarne una copia su questo dispositivo."
   }
 }

@@ -1010,6 +1010,9 @@
     "errorGeneric": "L’import a échoué. Réessayez."
   },
   "offline": {
-    "banner": "Vous êtes hors ligne. Certaines fonctionnalités peuvent être indisponibles."
+    "banner": "Vous êtes hors ligne. Certaines fonctionnalités peuvent être indisponibles.",
+    "sessionExpired": "Votre session a expiré. Vos modifications sont enregistrées sur cet appareil. Reconnectez-vous pour les synchroniser.",
+    "signIn": "Se connecter",
+    "pageUnavailable": "Cette page n'est pas disponible hors ligne. Ouvrez-la une fois en ligne pour en garder une copie sur cet appareil."
   }
 }

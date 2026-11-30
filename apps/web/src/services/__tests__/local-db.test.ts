@@ -41,10 +41,22 @@ describe('local-db', () => {
     const db = await openLocalDb('user-1');
     expect(db.name).toBe('librediary:user-1');
     expect(db.version).toBe(LOCAL_DB_VERSION);
-    expect([...db.objectStoreNames]).toEqual(['meta']);
+    expect([...db.objectStoreNames]).toEqual(['encryptedDocs', 'meta']);
 
     await db.put('meta', 'v', 'k');
     expect(await db.get('meta', 'k')).toBe('v');
+  });
+
+  it('upgrades a version 1 database and keeps its data', async () => {
+    const v1 = await openDB('librediary:user-1', 1, {
+      upgrade: (db) => db.createObjectStore('meta'),
+    });
+    await v1.put('meta', 'kept', 'k');
+    v1.close();
+
+    const db = await openLocalDb('user-1');
+    expect([...db.objectStoreNames]).toEqual(['encryptedDocs', 'meta']);
+    expect(await db.get('meta', 'k')).toBe('kept');
   });
 
   it('reuses one connection per user and switches on a new user', async () => {
