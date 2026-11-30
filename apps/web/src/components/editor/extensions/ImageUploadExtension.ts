@@ -1,9 +1,9 @@
 import Image from '@tiptap/extension-image';
-import type { ChainedCommands } from '@tiptap/core';
 import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import type { Component } from 'vue';
 import type * as Y from 'yjs';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
+import { filesService } from '@/services';
 import ImageNodeView from '@/components/annotations/ImageNodeView.vue';
 
 /**
@@ -41,37 +41,33 @@ export const ImageUploadExtension = Image.extend({
   addCommands() {
     return {
       ...this.parent?.(),
-      uploadImage:
-        (file: File, orgId?: string) =>
-        ({ chain }: { chain: () => ChainedCommands }) => {
-          const effectiveOrgId = orgId ?? (this.options as { orgId?: string | null }).orgId;
-          if (!effectiveOrgId) {
-            console.error('Image upload failed: no orgId configured');
-            return false;
-          }
+      uploadImage: (file: File, orgId?: string) => () => {
+        const effectiveOrgId = orgId ?? (this.options as { orgId?: string | null }).orgId;
+        if (!effectiveOrgId) {
+          console.error('Image upload failed: no orgId configured');
+          return false;
+        }
 
-          const formData = new FormData();
-          formData.append('file', file);
-
-          const apiBase = import.meta.env.VITE_API_URL || '/api/v1';
-          return fetch(`${apiBase}/organizations/${effectiveOrgId}/files`, {
-            method: 'POST',
-            body: formData,
-            credentials: 'include',
+        filesService
+          .uploadFile(effectiveOrgId, file)
+          .then(({ file: uploaded }) => {
+            if (!uploaded.url) {
+              throw new Error(`Uploaded file ${uploaded.id} has no URL`);
+            }
+            // The upload is async: use the live editor, not the command's chain,
+            // which is bound to a transaction that has already been dispatched.
+            if (this.editor.isDestroyed) return;
+            this.editor
+              .chain()
+              .focus()
+              .setImage({ src: resolveUploadUrl(uploaded.url), alt: file.name })
+              .run();
           })
-            .then((res) => res.json())
-            .then((data) => {
-              if (data.success && data.data?.url) {
-                chain()
-                  .focus()
-                  .setImage({ src: resolveUploadUrl(data.data.url), alt: file.name })
-                  .run();
-              }
-            })
-            .catch((err) => {
-              console.error('Image upload failed:', err);
-            });
-        },
+          .catch((err: unknown) => {
+            console.error('Image upload failed:', err);
+          });
+        return true;
+      },
     };
   },
 });

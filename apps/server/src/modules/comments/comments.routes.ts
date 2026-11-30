@@ -161,7 +161,9 @@ export default async function commentsRoutes(fastify: FastifyInstance): Promise<
       const unresolvedOnly = request.query.unresolvedOnly === 'true';
 
       try {
-        const count = await commentsService.getCommentCount(pageId, { unresolvedOnly });
+        const count = await commentsService.getCommentCount(request.organizationId!, pageId, {
+          unresolvedOnly,
+        });
 
         return {
           success: true,

@@ -386,9 +386,21 @@ export async function resolveComment(commentId: string, userId: string, resolve:
 }
 
 /**
- * Get count of comments for a page
+ * Get count of comments for a page. The page must belong to the organisation.
  */
-export async function getCommentCount(pageId: string, options: GetCommentCountOptions = {}) {
+export async function getCommentCount(
+  organizationId: string,
+  pageId: string,
+  options: GetCommentCountOptions = {}
+) {
+  const page = await prisma.page.findFirst({
+    where: { id: pageId, organizationId },
+    select: { id: true },
+  });
+  if (!page) {
+    throw new Error('PAGE_NOT_FOUND');
+  }
+
   const whereClause: {
     pageId: string;
     isResolved?: boolean;
