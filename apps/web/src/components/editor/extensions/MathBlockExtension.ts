@@ -1,9 +1,10 @@
 import 'katex/dist/katex.min.css';
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { ChainedCommands } from '@tiptap/core';
-import { VueNodeViewRenderer } from '@tiptap/vue-3';
+import { NodeViewWrapper, VueNodeViewRenderer } from '@tiptap/vue-3';
 import type { Component } from 'vue';
 import { defineComponent, ref, watch, onMounted, h } from 'vue';
+import type { VNode } from 'vue';
 import { sanitiseKatexHtml } from '@/utils/sanitise';
 
 /** Minimal KaTeX interface for dynamic import */
@@ -130,7 +131,7 @@ const MathNodeView = defineComponent({
     }
 
     return () => {
-      const children = [];
+      const children: VNode[] = [];
 
       // Edit button
       children.push(
@@ -174,12 +175,12 @@ const MathNodeView = defineComponent({
       }
 
       return h(
-        'div',
+        NodeViewWrapper,
         {
           class: 'math-block',
           'data-type': 'mathBlock',
         },
-        children
+        () => children
       );
     };
   },

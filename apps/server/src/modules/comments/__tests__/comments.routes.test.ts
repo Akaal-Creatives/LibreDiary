@@ -471,9 +471,21 @@ describe('Comments Routes', () => {
       expect(response.statusCode).toBe(200);
       const body = JSON.parse(response.body);
       expect(body.data.count).toBe(3);
-      expect(mockCommentsService.getCommentCount).toHaveBeenCalledWith('page-123', {
+      expect(mockCommentsService.getCommentCount).toHaveBeenCalledWith('org-123', 'page-123', {
         unresolvedOnly: true,
       });
+    });
+
+    it('returns 404 for a page outside the organisation', async () => {
+      mockCommentsService.getCommentCount.mockRejectedValue(new Error('PAGE_NOT_FOUND'));
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/pages/page-x/comments/count',
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(JSON.parse(response.body).error.code).toBe('PAGE_NOT_FOUND');
     });
   });
 

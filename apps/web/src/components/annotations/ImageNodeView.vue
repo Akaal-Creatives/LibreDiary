@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { NodeViewWrapper } from '@tiptap/vue-3';
 import * as Y from 'yjs';
 import AnnotationLayer from './AnnotationLayer.vue';
 import AnnotationToolbar from './AnnotationToolbar.vue';
@@ -70,7 +71,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="image-node-view" data-drag-handle>
+  <NodeViewWrapper class="image-node-view" data-drag-handle>
     <div class="image-node-view__image-wrapper" role="img" :aria-label="imageAlt">
       <img
         ref="imageRef"
@@ -139,7 +140,7 @@ onBeforeUnmount(() => {
         @annotation:delete="removeAnnotation"
       />
     </div>
-  </div>
+  </NodeViewWrapper>
 </template>
 
 <style scoped>

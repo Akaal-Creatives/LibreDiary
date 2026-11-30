@@ -1,8 +1,9 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { ChainedCommands } from '@tiptap/core';
-import { VueNodeViewRenderer } from '@tiptap/vue-3';
+import { NodeViewWrapper, VueNodeViewRenderer } from '@tiptap/vue-3';
 import type { Component } from 'vue';
 import { defineComponent, ref, watch, onMounted, h } from 'vue';
+import type { VNode } from 'vue';
 import { sanitiseMermaidSvg } from '@/utils/sanitise';
 
 /** Minimal Mermaid interface for dynamic import */
@@ -101,7 +102,7 @@ const MermaidNodeView = defineComponent({
     }
 
     return () => {
-      const children = [];
+      const children: VNode[] = [];
 
       // Edit button
       children.push(
@@ -148,12 +149,12 @@ const MermaidNodeView = defineComponent({
       }
 
       return h(
-        'div',
+        NodeViewWrapper,
         {
           class: 'mermaid-block',
           'data-type': 'mermaidDiagram',
         },
-        children
+        () => children
       );
     };
   },

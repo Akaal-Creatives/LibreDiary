@@ -674,21 +674,40 @@ describe('Comments Service', () => {
   });
 
   describe('getCommentCount', () => {
+    beforeEach(() => {
+      mockPrisma.page.findFirst.mockResolvedValue({ id: 'page-123' });
+    });
+
     it('should return count of comments for a page', async () => {
       mockPrisma.comment.count.mockResolvedValue(5);
 
-      const result = await commentsService.getCommentCount('page-123');
+      const result = await commentsService.getCommentCount('org-123', 'page-123');
 
       expect(result).toBe(5);
+      expect(mockPrisma.page.findFirst).toHaveBeenCalledWith({
+        where: { id: 'page-123', organizationId: 'org-123' },
+        select: { id: true },
+      });
       expect(mockPrisma.comment.count).toHaveBeenCalledWith({
         where: { pageId: 'page-123' },
       });
     });
 
+    it('refuses the count for a page of another organisation', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(null);
+
+      await expect(commentsService.getCommentCount('org-123', 'page-x')).rejects.toThrow(
+        'PAGE_NOT_FOUND'
+      );
+      expect(mockPrisma.comment.count).not.toHaveBeenCalled();
+    });
+
     it('should return count of unresolved comments', async () => {
       mockPrisma.comment.count.mockResolvedValue(3);
 
-      const result = await commentsService.getCommentCount('page-123', { unresolvedOnly: true });
+      const result = await commentsService.getCommentCount('org-123', 'page-123', {
+        unresolvedOnly: true,
+      });
 
       expect(result).toBe(3);
       expect(mockPrisma.comment.count).toHaveBeenCalledWith({

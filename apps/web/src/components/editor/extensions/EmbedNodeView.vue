@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
+import { NodeViewWrapper } from '@tiptap/vue-3';
 import { matchProvider, toEmbedUrl, getProviderLabel } from './embed/embedProviders';
 import type { EmbedProvider } from './embed/embedProviders';
 
@@ -79,7 +80,7 @@ function onIframeLoad() {
 </script>
 
 <template>
-  <div class="embed-block" data-drag-handle>
+  <NodeViewWrapper class="embed-block" data-drag-handle>
     <!-- Edit mode -->
     <div v-if="editing" class="embed-edit">
       <input
@@ -127,7 +128,7 @@ function onIframeLoad() {
         />
       </div>
     </template>
-  </div>
+  </NodeViewWrapper>
 </template>
 
 <style scoped>
