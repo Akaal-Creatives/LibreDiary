@@ -42,4 +42,17 @@ describe('logout wipes local data (real wipe)', () => {
     expect(localStorage.getItem(OFFLINE_QUEUE_STORAGE_KEY)).toBeNull();
     expect(store.user).toBeNull();
   });
+
+  it('keeps local data when the session expires', async () => {
+    await (await openLocalDb('user-1')).put('meta', 'x', 'k');
+    localStorage.setItem(OFFLINE_QUEUE_STORAGE_KEY, '[]');
+
+    const store = useAuthStore();
+    store.setUser(user);
+    store.expireSession();
+
+    expect(store.user).toBeNull();
+    expect((await indexedDB.databases()).map((d) => d.name)).toEqual(['librediary:user-1']);
+    expect(localStorage.getItem(OFFLINE_QUEUE_STORAGE_KEY)).toBe('[]');
+  });
 });

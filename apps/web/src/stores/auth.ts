@@ -153,6 +153,18 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
+   * The server no longer accepts the session. Clear the signed-in state so
+   * the user can sign in again, but keep the local offline data: unsynced
+   * offline edits sync after the next sign-in. Use logout() to sign out.
+   */
+  function expireSession(): void {
+    user.value = null;
+    organizations.value = [];
+    memberships.value = [];
+    clearWsTokenCache();
+  }
+
+  /**
    * Verify email with token
    */
   async function verifyEmail(token: string): Promise<void> {
@@ -221,6 +233,7 @@ export const useAuthStore = defineStore('auth', () => {
     register,
     acceptInvite,
     logout,
+    expireSession,
     verifyEmail,
     resendVerificationEmail,
     completeOnboarding,

@@ -1010,6 +1010,9 @@
     "errorGeneric": "Der Import ist fehlgeschlagen. Versuche es erneut."
   },
   "offline": {
-    "banner": "Du bist offline. Einige Funktionen sind eventuell nicht verfügbar."
+    "banner": "Du bist offline. Einige Funktionen sind eventuell nicht verfügbar.",
+    "sessionExpired": "Deine Sitzung ist abgelaufen. Deine Änderungen sind auf diesem Gerät gespeichert. Melde dich erneut an, um sie zu synchronisieren.",
+    "signIn": "Anmelden",
+    "pageUnavailable": "Diese Seite ist offline nicht verfügbar. Öffne sie einmal online, um eine Kopie auf diesem Gerät zu behalten."
   }
 }

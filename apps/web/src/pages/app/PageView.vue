@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, onUnmounted, defineAsyncComponent } from 'vue';
+import { useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
+import type * as Y from 'yjs';
+import type { Page } from '@librediary/shared';
 import { usePagesStore, useSyncStore, useAuthStore } from '@/stores';
 import { useCollaboration } from '@/composables';
+import { useEncryption } from '@/composables/useEncryption';
+import { ApiError } from '@/services/api';
+import { openLocalDoc, type DocCipher } from '@/services/local-ydoc';
 import { TiptapEditor, AiBubbleMenu } from '@/components/editor';
 import { useMarkdownExport } from '@/composables';
 import { usePagePanels } from '@/composables/usePagePanels';
@@ -9,8 +16,9 @@ import { commentsService } from '@/services/comments.service';
 import PageBreadcrumbs from '@/components/PageBreadcrumbs.vue';
 import EmojiPicker from '@/components/EmojiPicker.vue';
 import PageCoverImage from '@/components/PageCoverImage.vue';
+import PageConnectionBanner from '@/components/PageConnectionBanner.vue';
 import EditorSkeleton from '@/components/skeletons/EditorSkeleton.vue';
-import { seedYDocFromHtml } from '@/utils/seedYDoc';
+import { seedYDocFromHtml, YJS_FIELD } from '@/utils/seedYDoc';
 
 // Lazy-load heavy modals — loaded on-demand when opened
 const ShareModal = defineAsyncComponent(() => import('@/components/ShareModal.vue'));
@@ -22,6 +30,9 @@ const CommentsPanel = defineAsyncComponent(() => import('@/components/CommentsPa
 const pagesStore = usePagesStore();
 const syncStore = useSyncStore();
 const authStore = useAuthStore();
+const router = useRouter();
+const { t } = useI18n();
+const encryption = useEncryption();
 
 const props = defineProps<{
   pageId: string;
@@ -69,6 +80,9 @@ const htmlLoadedForPageId = ref<string | null>(null);
 let titleSaveTimeout: ReturnType<typeof setTimeout> | null = null;
 let contentSaveTimeout: ReturnType<typeof setTimeout> | null = null;
 
+// The page fetch failed with no network; the local copy may still hold the page
+const pageFetchFailedOffline = ref(false);
+
 // Collaboration document name (orgId/pageId)
 const documentName = computed(() => {
   const orgId = authStore.currentOrganizationId;
@@ -109,9 +123,12 @@ const {
   ydoc,
   provider,
   disconnect: disconnectCollaboration,
+  isLocalLoaded,
+  sessionExpired,
 } = useCollaboration({
   documentName: () => documentName.value,
   enabled: () => !!documentName.value,
+  openLocal: openLocalCopy,
   onSynced: () => {
     // Once synced, we can hide the loading state
     if (loading.value) {
@@ -119,6 +136,9 @@ const {
     }
   },
   onAuthenticationFailed: (reason) => {
+    // An expired session keeps the editor and the local edits; a banner asks
+    // the user to sign in again.
+    if (sessionExpired.value) return;
     error.value = `Collaboration failed: ${reason}`;
     loading.value = false;
   },
@@ -135,10 +155,19 @@ const {
  * which stores it as yjsState.
  */
 watch(
-  () => [isSynced.value, ydoc.value, editorRef.value?.editor, htmlLoadedForPageId.value] as const,
-  ([synced, doc, editorInstance, loadedFor]) => {
+  () =>
+    [
+      isLocalLoaded.value,
+      isSynced.value,
+      ydoc.value,
+      editorRef.value?.editor,
+      htmlLoadedForPageId.value,
+    ] as const,
+  ([localLoaded, synced, doc, editorInstance, loadedFor]) => {
     if (initialContentInserted.value) return;
-    if (!synced || !doc || !editorInstance || loadedFor !== props.pageId) return;
+    // The local copy must be in the doc first, or offline edits would be seeded over
+    const ready = localLoaded && synced && loadedFor === props.pageId;
+    if (!ready || !doc || !editorInstance) return;
     initialContentInserted.value = true;
 
     const html = originalHtmlContent.value;
@@ -148,6 +177,58 @@ watch(
     seedYDocFromHtml(doc, editorInstance.schema, html);
   }
 );
+
+/**
+ * Open the local copy of this page (offline editing). An encrypted workspace
+ * keeps its copy encrypted with the workspace key (decision D1), so it has no
+ * local copy while it is locked.
+ */
+async function openLocalCopy(doc: Y.Doc, docName: string) {
+  const userId = authStore.user?.id;
+  const org = authStore.currentOrganization;
+  const [orgId, pageId] = docName.split('/');
+  if (!userId || !orgId || !pageId || org?.id !== orgId) return null;
+
+  if (!org.isEncrypted) return openLocalDoc(doc, { userId, orgId, pageId, cipher: null });
+  const cipher = await workspaceCipher(orgId);
+  return cipher ? openLocalDoc(doc, { userId, orgId, pageId, cipher }) : null;
+}
+
+/** The cipher for an encrypted workspace, or null while it is locked. */
+async function workspaceCipher(orgId: string): Promise<DocCipher | null> {
+  if (!encryption.isUnlocked.value) return null;
+  const key = await encryption.getWorkspaceKey(orgId);
+  if (!key) return null;
+  return {
+    encrypt: (data) => encryption.encryptBinary(data, key),
+    decrypt: (data) => encryption.decryptBinary(data, key),
+  };
+}
+
+function hasLocalContent(doc: Y.Doc | null): boolean {
+  return !!doc && doc.getXmlFragment(YJS_FIELD).length > 0;
+}
+
+// The local copy has content: show the editor now, without waiting for the
+// server. Offline, a failed page fetch falls back to it as well.
+watch(
+  () => [isLocalLoaded.value, pageFetchFailedOffline.value] as const,
+  ([localLoaded, fetchFailed]) => {
+    if (!localLoaded) return;
+    if (hasLocalContent(ydoc.value)) {
+      loading.value = false;
+    } else if (fetchFailed) {
+      error.value = t('offline.pageUnavailable');
+      loading.value = false;
+    }
+  }
+);
+
+/** The session expired: sign in again. Local edits stay and sync afterwards. */
+function signInAgain() {
+  authStore.expireSession();
+  router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } });
+}
 
 /**
  * Check if the page is empty (untitled and no content)
@@ -262,6 +343,7 @@ async function loadPage() {
   hasBeenModified.value = false;
   initialContentInserted.value = false; // Reset for new page
   htmlLoadedForPageId.value = null;
+  pageFetchFailedOffline.value = false;
   const pageId = props.pageId;
   pagesStore.setCurrentPage(pageId);
 
@@ -269,19 +351,7 @@ async function loadPage() {
     const page = await pagesStore.fetchPage(pageId);
     // The user moved to another page while this fetch ran: drop the result
     if (props.pageId !== pageId) return;
-    pageTitle.value = page.title;
-    pageContent.value = page.htmlContent || '';
-    // Store original htmlContent separately - this won't be overwritten by editor updates
-    originalHtmlContent.value = page.htmlContent || '';
-    htmlLoadedForPageId.value = pageId;
-
-    // Mark as modified if it already has content (existing page)
-    if (page.htmlContent && page.htmlContent.trim() && page.htmlContent !== '<p></p>') {
-      hasBeenModified.value = true;
-    }
-    if (page.title && page.title !== 'Untitled') {
-      hasBeenModified.value = true;
-    }
+    applyLoadedPage(page, pageId);
 
     // Eagerly fetch comment count so the badge updates without opening the panel
     refreshCommentCount();
@@ -289,26 +359,54 @@ async function loadPage() {
     // Expand ancestors in sidebar
     pagesStore.expandToPage(props.pageId);
 
-    // Cached page — show content immediately, no need to wait for collaboration sync
-    if (pagesStore.hasPageContent(props.pageId)) {
-      loading.value = false;
-    } else if (isSynced.value) {
-      // First visit but already synced — show content immediately
-      loading.value = false;
-    } else {
-      // First visit — wait for collaboration sync with timeout
-      setTimeout(() => {
-        if (loading.value) {
-          console.warn('Collaboration sync timeout - showing editor anyway');
-          loading.value = false;
-        }
-      }, 5000);
-    }
+    showContentWhenReady();
   } catch (e) {
-    error.value = 'Failed to load page';
-    console.error(e);
-    loading.value = false;
+    if (props.pageId !== pageId) return;
+    handleLoadError(e);
   }
+}
+
+function applyLoadedPage(page: Pick<Page, 'title' | 'htmlContent'>, pageId: string) {
+  const html = page.htmlContent || '';
+  pageTitle.value = page.title;
+  pageContent.value = html;
+  // Store original htmlContent separately - this won't be overwritten by editor updates
+  originalHtmlContent.value = html;
+  htmlLoadedForPageId.value = pageId;
+
+  // Mark as modified if it already has content or a title (existing page)
+  const hasContent = !!html.trim() && html !== '<p></p>';
+  const hasTitle = !!page.title && page.title !== 'Untitled';
+  if (hasContent || hasTitle) hasBeenModified.value = true;
+}
+
+function showContentWhenReady() {
+  // Cached page, or already synced, or a local copy: show content immediately
+  const ready =
+    pagesStore.hasPageContent(props.pageId) || isSynced.value || hasLocalContent(ydoc.value);
+  if (ready) {
+    loading.value = false;
+    return;
+  }
+  // First visit — wait for collaboration sync with timeout
+  setTimeout(() => {
+    if (loading.value) {
+      console.warn('Collaboration sync timeout - showing editor anyway');
+      loading.value = false;
+    }
+  }, 5000);
+}
+
+function handleLoadError(e: unknown) {
+  if (e instanceof ApiError && e.code === 'NETWORK_ERROR') {
+    // Offline: the watch on the local copy shows it, or reports that the
+    // page is not available offline.
+    pageFetchFailedOffline.value = true;
+    return;
+  }
+  error.value = 'Failed to load page';
+  console.error(e);
+  loading.value = false;
 }
 
 function updateTitle(event: Event) {
@@ -445,9 +543,11 @@ function formatDate(dateString: string): string {
     <!-- Page Content -->
     <div v-else class="page-content">
       <!-- Connection Status -->
-      <div v-if="connectionError" class="connection-error">
-        <span>Connection error: {{ connectionError }}</span>
-      </div>
+      <PageConnectionBanner
+        :session-expired="sessionExpired"
+        :connection-error="connectionError"
+        @sign-in="signInAgain"
+      />
 
       <!-- Cover Image -->
       <PageCoverImage
@@ -715,16 +815,6 @@ function formatDate(dateString: string): string {
 
 .error-retry:hover {
   background: var(--color-accent-hover);
-}
-
-/* Connection Error */
-.connection-error {
-  padding: var(--space-3) var(--space-4);
-  margin: 0 var(--space-4) var(--space-4);
-  font-size: var(--text-sm);
-  color: var(--color-warning);
-  background: var(--color-warning-subtle);
-  border-radius: var(--radius-md);
 }
 
 /* Page Header */

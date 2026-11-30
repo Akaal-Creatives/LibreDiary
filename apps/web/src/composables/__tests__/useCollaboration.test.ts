@@ -46,7 +46,7 @@ vi.stubGlobal('fetch', mockFetch);
 vi.stubEnv('VITE_API_URL', 'http://localhost:3000');
 
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { useCollaboration } from '../useCollaboration';
+import { useCollaboration, clearWsTokenCache, SessionExpiredError } from '../useCollaboration';
 
 // Helper to run composable in component context
 function withSetup<T>(composableFn: () => T): { result: T; unmount: () => void } {
@@ -418,6 +418,140 @@ describe('useCollaboration', () => {
       expect(mockProviderDestroy).toHaveBeenCalled();
       expect(mockDocDestroy).toHaveBeenCalled();
 
+      unmount();
+    });
+  });
+  describe('Local copy (offline)', () => {
+    it('loads the local copy before the provider connects', async () => {
+      let finishLoad!: () => void;
+      const openLocal = vi.fn(
+        () =>
+          new Promise<null>((resolve) => {
+            finishLoad = () => resolve(null);
+          })
+      );
+
+      const { result, unmount } = withSetup(() =>
+        useCollaboration({ documentName: () => 'org-1/page-1', openLocal })
+      );
+      await flushPromises();
+
+      expect(openLocal).toHaveBeenCalledWith(result.ydoc.value, 'org-1/page-1');
+      expect(result.isLocalLoaded.value).toBe(false);
+      expect(HocuspocusProvider).not.toHaveBeenCalled();
+
+      finishLoad();
+      await flushPromises();
+      expect(result.isLocalLoaded.value).toBe(true);
+      expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
+      unmount();
+    });
+
+    it('does not attach to a page the user left while the local copy loaded', async () => {
+      const docName = ref('org-1/page-1');
+      const persistence = { destroy: vi.fn().mockResolvedValue(undefined), stop: vi.fn() };
+      let finishFirst!: () => void;
+      const openLocal = vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishFirst = () => resolve(persistence);
+            })
+        )
+        .mockResolvedValue(null);
+
+      const { unmount } = withSetup(() =>
+        useCollaboration({ documentName: () => docName.value, openLocal })
+      );
+      await flushPromises();
+      docName.value = 'org-1/page-2';
+      await nextTick();
+      await flushPromises();
+      finishFirst();
+      await flushPromises();
+
+      expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
+      expect(mockProviderCallArgs[0]).toMatchObject({ name: 'org-1/page-2' });
+      expect(persistence.destroy).toHaveBeenCalled();
+      unmount();
+    });
+
+    it('connects without a local copy when it fails to load', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const openLocal = vi.fn().mockRejectedValue(new Error('quota'));
+
+      const { result, unmount } = withSetup(() =>
+        useCollaboration({ documentName: () => 'org-1/page-1', openLocal })
+      );
+      await flushPromises();
+
+      expect(result.isLocalLoaded.value).toBe(true);
+      expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalled();
+      unmount();
+    });
+
+    it('saves and releases the local copy on disconnect', async () => {
+      const persistence = { destroy: vi.fn().mockResolvedValue(undefined), stop: vi.fn() };
+      const { result, unmount } = withSetup(() =>
+        useCollaboration({
+          documentName: () => 'org-1/page-1',
+          openLocal: vi.fn().mockResolvedValue(persistence),
+        })
+      );
+      await flushPromises();
+
+      result.disconnect();
+      expect(persistence.destroy).toHaveBeenCalledTimes(1);
+      expect(result.isLocalLoaded.value).toBe(false);
+      unmount();
+    });
+  });
+
+  describe('WS token on reconnect', () => {
+    type TokenFn = () => Promise<string>;
+    const tokenFn = () => (mockProviderCallArgs[0] as { token: TokenFn }).token;
+
+    beforeEach(() => {
+      clearWsTokenCache();
+    });
+
+    it('passes a function, so each (re)connect fetches a current token', async () => {
+      const { unmount } = withSetup(() => useCollaboration({ documentName: () => 'org-1/page-1' }));
+      await flushPromises();
+
+      expect(typeof tokenFn()).toBe('function');
+      await expect(tokenFn()()).resolves.toBe('mock-ws-token');
+      unmount();
+    });
+
+    it('flags an expired session and fails the auth, keeping the doc', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 401, json: () => Promise.resolve({}) });
+      const { result, unmount } = withSetup(() =>
+        useCollaboration({ documentName: () => 'org-1/page-1' })
+      );
+      await flushPromises();
+      const doc = result.ydoc.value;
+
+      await expect(tokenFn()()).rejects.toBeInstanceOf(SessionExpiredError);
+      expect(result.sessionExpired.value).toBe(true);
+      expect(result.ydoc.value).toBe(doc);
+      expect(mockDocDestroy).not.toHaveBeenCalled();
+      unmount();
+    });
+
+    it('sends an empty token when offline, so the provider can retry later', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      const { result, unmount } = withSetup(() =>
+        useCollaboration({ documentName: () => 'org-1/page-1' })
+      );
+      await flushPromises();
+
+      await expect(tokenFn()()).resolves.toBe('');
+      expect(result.sessionExpired.value).toBe(false);
+      expect(warn).toHaveBeenCalled();
       unmount();
     });
   });

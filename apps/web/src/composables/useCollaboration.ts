@@ -1,6 +1,7 @@
 import { ref, shallowRef, onUnmounted, watch, toValue, type MaybeRefOrGetter } from 'vue';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
+import type { LocalDocPersistence } from '@/services/local-ydoc';
 
 export interface CollaborationUser {
   name: string;
@@ -17,6 +18,20 @@ export interface UseCollaborationOptions {
   onDisconnect?: () => void;
   onSynced?: () => void;
   onAuthenticationFailed?: (reason: string) => void;
+  /**
+   * Load the local copy of the document into `doc` and keep it saved.
+   * Resolves (null: no local copy for this document) before the provider
+   * connects, so the server sync merges into the local state.
+   */
+  openLocal?: (doc: Y.Doc, documentName: string) => Promise<LocalDocPersistence | null>;
+}
+
+/** The server refused the session: the user must sign in again. */
+export class SessionExpiredError extends Error {
+  constructor() {
+    super('The session has expired');
+    this.name = 'SessionExpiredError';
+  }
 }
 
 // Cache the WS token to avoid fetching on every connection
@@ -31,6 +46,8 @@ export function clearWsTokenCache() {
  * Fetch a WebSocket authentication token from the API
  * This token is short-lived (5 minutes) and used for WebSocket auth
  * since httpOnly cookies can't be accessed by JavaScript
+ * @returns null when the token could not be fetched (offline, server error)
+ * @throws SessionExpiredError when the server answers 401
  */
 async function getWsToken(): Promise<string | null> {
   // Check cache first (with 30 second buffer before expiry)
@@ -39,31 +56,36 @@ async function getWsToken(): Promise<string | null> {
   }
 
   try {
-    // Use same origin to leverage Vite's proxy in development
-    // This ensures cookies are sent properly (same-origin requests)
-    const response = await fetch('/api/v1/auth/ws-token', {
-      method: 'GET',
-      credentials: 'include', // Include cookies for authentication
-    });
-
-    if (!response.ok) {
-      console.warn('Failed to fetch WS token:', response.status);
-      return null;
-    }
-
-    const data = await response.json();
-    if (data.success && data.data?.token) {
-      cachedWsToken = {
-        token: data.data.token,
-        expiresAt: Date.now() + data.data.expiresIn,
-      };
-      return data.data.token;
-    }
+    return await fetchWsToken();
   } catch (error) {
+    if (error instanceof SessionExpiredError) throw error;
     console.warn('Error fetching WS token:', error);
+    return null;
+  }
+}
+
+async function fetchWsToken(): Promise<string | null> {
+  // Use same origin to leverage Vite's proxy in development
+  // This ensures cookies are sent properly (same-origin requests)
+  const response = await fetch('/api/v1/auth/ws-token', {
+    method: 'GET',
+    credentials: 'include', // Include cookies for authentication
+  });
+
+  if (response.status === 401) {
+    cachedWsToken = null;
+    throw new SessionExpiredError();
+  }
+  if (!response.ok) {
+    console.warn('Failed to fetch WS token:', response.status);
+    return null;
   }
 
-  return null;
+  const data = await response.json();
+  const token: string | undefined = data.success ? data.data?.token : undefined;
+  if (!token) return null;
+  cachedWsToken = { token, expiresAt: Date.now() + data.data.expiresIn };
+  return token;
 }
 
 export function useCollaboration(options: UseCollaborationOptions) {
@@ -75,11 +97,41 @@ export function useCollaboration(options: UseCollaborationOptions) {
   const isSynced = ref(false);
   const isConnecting = ref(false);
   const connectionError = ref<string | null>(null);
+  /** The local copy of the document is loaded (or there is none to load). */
+  const isLocalLoaded = ref(false);
+  /** The session expired. Local edits are kept; the user must sign in to sync. */
+  const sessionExpired = ref(false);
   const connectedUsers = ref<CollaborationUser[]>([]);
 
   // Yjs document and provider (use shallowRef to avoid reactivity issues)
   const ydoc = shallowRef<Y.Doc | null>(null);
   const provider = shallowRef<HocuspocusProvider | null>(null);
+  let local: LocalDocPersistence | null = null;
+  // Incremented by every connect() and disconnect(): an older connect() that
+  // is still awaiting must not attach to a newer document.
+  let generation = 0;
+
+  // Called by the provider on every (re)connect, so each attempt gets a
+  // fresh token. A throw makes the provider report authenticationFailed.
+  async function provideToken(): Promise<string> {
+    try {
+      return (await getWsToken()) ?? '';
+    } catch (error) {
+      if (error instanceof SessionExpiredError) sessionExpired.value = true;
+      throw error;
+    }
+  }
+
+  async function loadLocal(doc: Y.Doc, docName: string): Promise<LocalDocPersistence | null> {
+    if (!options.openLocal) return null;
+    try {
+      return await options.openLocal(doc, docName);
+    } catch (error) {
+      // No local copy (private mode, quota): go on with the server only.
+      console.warn('Failed to load the local copy of the document:', error);
+      return null;
+    }
+  }
 
   // Derive WebSocket URL from VITE_API_URL (strips /api/v1 suffix)
   function getWebSocketUrl(docName: string): string {
@@ -95,24 +147,36 @@ export function useCollaboration(options: UseCollaborationOptions) {
     const isEnabled = toValue(options.enabled) ?? true;
 
     // Don't connect if disabled or no document name
-    if (!isEnabled || !docName || provider.value) return;
+    if (!isEnabled || !docName || ydoc.value) return;
 
+    const gen = ++generation;
     currentDocumentName = docName;
     isConnecting.value = true;
     connectionError.value = null;
+    sessionExpired.value = false;
 
-    // Fetch WS token for authentication
-    const wsToken = await getWsToken();
-
-    // Create Yjs document
-    ydoc.value = new Y.Doc();
+    // Load the local copy before the provider connects, so the editor works
+    // offline and the server sync merges into the local state.
+    const doc = new Y.Doc();
+    ydoc.value = doc;
+    const persistence = await loadLocal(doc, docName);
+    if (gen !== generation) {
+      // disconnect() or a newer connect() ran meanwhile
+      persistence?.destroy().catch((error: unknown) => {
+        console.warn('Failed to save the local copy of the document:', error);
+      });
+      doc.destroy();
+      return;
+    }
+    local = persistence;
+    isLocalLoaded.value = true;
 
     // Create Hocuspocus provider with token
     provider.value = new HocuspocusProvider({
       url: getWebSocketUrl(docName),
       name: docName,
-      document: ydoc.value,
-      token: wsToken || undefined, // Pass the WS token for authentication
+      document: doc,
+      token: provideToken,
       // Connection handlers
       onConnect: () => {
         isConnected.value = true;
@@ -154,14 +218,24 @@ export function useCollaboration(options: UseCollaborationOptions) {
 
   // Disconnect and cleanup
   function disconnect() {
+    generation++;
     if (provider.value) {
       provider.value.destroy();
       provider.value = null;
+    }
+    if (local) {
+      // Writes pending local changes, then releases the database
+      local.destroy().catch((error: unknown) => {
+        console.warn('Failed to save the local copy of the document:', error);
+      });
+      local = null;
     }
     if (ydoc.value) {
       ydoc.value.destroy();
       ydoc.value = null;
     }
+    isLocalLoaded.value = false;
+    sessionExpired.value = false;
     isConnected.value = false;
     isSynced.value = false;
     isConnecting.value = false;
@@ -186,7 +260,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
       if (docName !== currentDocumentName) {
         disconnect();
         connect();
-      } else if (!provider.value) {
+      } else if (!ydoc.value) {
         // Not connected yet, connect now
         connect();
       }
@@ -206,6 +280,8 @@ export function useCollaboration(options: UseCollaborationOptions) {
     isConnecting,
     connectionError,
     connectedUsers,
+    isLocalLoaded,
+    sessionExpired,
     // Refs
     ydoc,
     provider,

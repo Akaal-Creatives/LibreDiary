@@ -1010,6 +1010,9 @@
     "errorGeneric": "Import nie powiódł się. Spróbuj ponownie."
   },
   "offline": {
-    "banner": "Jesteś offline. Niektóre funkcje mogą być niedostępne."
+    "banner": "Jesteś offline. Niektóre funkcje mogą być niedostępne.",
+    "sessionExpired": "Twoja sesja wygasła. Zmiany są zapisane na tym urządzeniu. Zaloguj się ponownie, aby je zsynchronizować.",
+    "signIn": "Zaloguj się",
+    "pageUnavailable": "Ta strona nie jest dostępna offline. Otwórz ją raz online, aby zachować kopię na tym urządzeniu."
   }
 }

@@ -59,6 +59,7 @@
     "vue-konva": "^4.0.1",
     "vue-router": "^5.5.3",
     "vuestic-ui": "^1.10.0",
+    "y-indexeddb": "^9.0.12",
     "yjs": "^13.6.33"
   },
   "devDependencies": {

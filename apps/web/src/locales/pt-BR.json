@@ -1010,6 +1010,9 @@
     "errorGeneric": "A importação falhou. Tente de novo."
   },
   "offline": {
-    "banner": "Você está offline. Alguns recursos podem não estar disponíveis."
+    "banner": "Você está offline. Alguns recursos podem não estar disponíveis.",
+    "sessionExpired": "Sua sessão expirou. Suas alterações estão salvas neste dispositivo. Entre novamente para sincronizá-las.",
+    "signIn": "Entrar",
+    "pageUnavailable": "Esta página não está disponível offline. Abra-a uma vez online para manter uma cópia neste dispositivo."
   }
 }

@@ -9,7 +9,14 @@
 
 import { deleteDB } from 'idb';
 import { USER_DATA_CACHES } from '@/pwa/runtime-caching';
-import { LOCAL_DB_PREFIX, OFFLINE_QUEUE_STORAGE_KEY, closeLocalDb, localDbName } from './local-db';
+import {
+  LOCAL_DB_PREFIX,
+  OFFLINE_QUEUE_STORAGE_KEY,
+  closeLocalDb,
+  localDbName,
+  openLocalDb,
+} from './local-db';
+import { YDOC_DB_META_PREFIX, stopAllLocalDocs } from './local-ydoc';
 
 async function localDbNames(userId: string | undefined): Promise<string[]> {
   if (typeof indexedDB.databases === 'function') {
@@ -18,8 +25,15 @@ async function localDbNames(userId: string | undefined): Promise<string[]> {
       .map((info) => info.name)
       .filter((name): name is string => !!name && name.startsWith(LOCAL_DB_PREFIX));
   }
-  // No databases() (older browsers): delete the user's own database only.
-  return userId ? [localDbName(userId)] : [];
+  // No databases() (older browsers): delete the user's own database and the
+  // page databases it recorded.
+  if (!userId) return [];
+  const db = await openLocalDb(userId);
+  const keys = await db.getAllKeys('meta');
+  const pageDbs = keys
+    .filter((key) => key.startsWith(YDOC_DB_META_PREFIX))
+    .map((key) => key.slice(YDOC_DB_META_PREFIX.length));
+  return [localDbName(userId), ...pageDbs];
 }
 
 /**
@@ -29,17 +43,22 @@ async function localDbNames(userId: string | undefined): Promise<string[]> {
 export async function wipeLocalData(userId?: string): Promise<void> {
   const failures: unknown[] = [];
 
+  // Stop local page persistence before anything else (and before the first
+  // await), so no write lands after the wipe or under a zeroed key.
+  const stopped = stopAllLocalDocs();
+
   localStorage.removeItem(OFFLINE_QUEUE_STORAGE_KEY);
 
   if (typeof indexedDB !== 'undefined') {
-    await closeLocalDb();
-    try {
-      const names = await localDbNames(userId);
-      const results = await Promise.allSettled(names.map((name) => deleteDB(name)));
-      for (const r of results) if (r.status === 'rejected') failures.push(r.reason);
-    } catch (error) {
+    await stopped;
+    const names = await localDbNames(userId).catch((error: unknown) => {
       failures.push(error);
-    }
+      return [];
+    });
+    // A database with an open connection cannot be deleted.
+    await closeLocalDb();
+    const results = await Promise.allSettled(names.map((name) => deleteDB(name)));
+    for (const r of results) if (r.status === 'rejected') failures.push(r.reason);
   }
 
   if (typeof caches !== 'undefined') {

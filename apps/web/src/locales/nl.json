@@ -1010,6 +1010,9 @@
     "errorGeneric": "De import is mislukt. Probeer het opnieuw."
   },
   "offline": {
-    "banner": "Je bent offline. Sommige functies zijn mogelijk niet beschikbaar."
+    "banner": "Je bent offline. Sommige functies zijn mogelijk niet beschikbaar.",
+    "sessionExpired": "Je sessie is verlopen. Je wijzigingen zijn op dit apparaat opgeslagen. Log opnieuw in om ze te synchroniseren.",
+    "signIn": "Inloggen",
+    "pageUnavailable": "Deze pagina is offline niet beschikbaar. Open hem één keer online om een kopie op dit apparaat te bewaren."
   }
 }

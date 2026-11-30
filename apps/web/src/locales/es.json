@@ -1010,6 +1010,9 @@
     "errorGeneric": "La importación ha fallado. Vuelve a intentarlo."
   },
   "offline": {
-    "banner": "Estás sin conexión. Es posible que algunas funciones no estén disponibles."
+    "banner": "Estás sin conexión. Es posible que algunas funciones no estén disponibles.",
+    "sessionExpired": "Tu sesión ha caducado. Tus cambios están guardados en este dispositivo. Inicia sesión de nuevo para sincronizarlos.",
+    "signIn": "Iniciar sesión",
+    "pageUnavailable": "Esta página no está disponible sin conexión. Ábrela una vez con conexión para guardar una copia en este dispositivo."
   }
 }

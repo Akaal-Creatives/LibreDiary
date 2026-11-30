@@ -1010,6 +1010,9 @@
     "errorGeneric": "İçe aktarma başarısız oldu. Yeniden deneyin."
   },
   "offline": {
-    "banner": "Çevrimdışısınız. Bazı özellikler kullanılamayabilir."
+    "banner": "Çevrimdışısınız. Bazı özellikler kullanılamayabilir.",
+    "sessionExpired": "Oturumunuzun süresi doldu. Değişiklikleriniz bu cihazda kayıtlı. Eşitlemek için yeniden oturum açın.",
+    "signIn": "Oturum aç",
+    "pageUnavailable": "Bu sayfa çevrimdışı kullanılamıyor. Bu cihazda bir kopyasını tutmak için sayfayı bir kez çevrimiçiyken açın."
   }
 }
