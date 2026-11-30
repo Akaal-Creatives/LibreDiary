@@ -1008,5 +1008,8 @@
     "errorImage": "zip 中的某个图片太大，或文件类型不被允许。",
     "errorNetwork": "上传已中断。请检查网络连接后重试。",
     "errorGeneric": "导入失败。请重试。"
+  },
+  "offline": {
+    "banner": "您已离线。部分功能可能无法使用。"
   }
 }

@@ -3,7 +3,8 @@ import { ref, watch, nextTick, computed, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { usePagesStore } from '@/stores/pages';
 import { useInbox } from '@/composables/useInbox';
-import { useOfflineQueue } from '@/composables/useOfflineQueue';
+import { useOfflineQueue, writeCapturePage } from '@/composables/useOfflineQueue';
+import { ApiError } from '@/services/api';
 import { useToast } from '@/composables/useToast';
 import { useAuthStore } from '@/stores/auth';
 import { useSidebar } from '@/composables/useSidebar';
@@ -67,41 +68,48 @@ function handleBackdropClick(event: MouseEvent) {
   }
 }
 
+/** The chosen parent, else the inbox, else the root when the inbox fails. */
+async function resolveParentId(): Promise<string | null> {
+  if (parentId.value) return parentId.value;
+  return ensureInbox().catch(() => null);
+}
+
+function isNetworkError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'NETWORK_ERROR';
+}
+
+async function saveOnline(capture: Parameters<typeof offlineQueue.enqueue>[0]) {
+  let pageId: string | undefined;
+  try {
+    await writeCapturePage(pagesStore, capture, (id) => {
+      pageId = id;
+    });
+    toast.success(t('quickCapture.saved'));
+  } catch (error) {
+    // navigator.onLine can be true with no route to the server: queue it.
+    if (!isNetworkError(error)) throw error;
+    offlineQueue.enqueue({ ...capture, pageId });
+    toast.info(t('quickCapture.queuedOffline'));
+  }
+}
+
 async function handleSave() {
   if (saving.value || !title.value.trim()) return;
 
   saving.value = true;
-
   try {
-    // Resolve parent — default to inbox
-    let targetParentId = parentId.value;
-    if (!targetParentId) {
-      try {
-        targetParentId = await ensureInbox();
-      } catch {
-        // If inbox creation fails, save to root
-        targetParentId = null;
-      }
-    }
+    const capture = {
+      title: title.value.trim(),
+      body: body.value.trim(),
+      parentId: await resolveParentId(),
+      orgId: authStore.currentOrganizationId ?? '',
+    };
 
-    if (!navigator.onLine) {
-      // Queue for later
-      const orgId = authStore.currentOrganizationId ?? '';
-      offlineQueue.enqueue({
-        title: title.value.trim(),
-        body: body.value.trim(),
-        parentId: targetParentId,
-        orgId,
-      });
-      toast.info(t('quickCapture.queuedOffline'));
+    if (navigator.onLine) {
+      await saveOnline(capture);
     } else {
-      // Create page immediately
-      await pagesStore.createPage({
-        title: title.value.trim(),
-        parentId: targetParentId ?? undefined,
-      });
-
-      toast.success(t('quickCapture.saved'));
+      offlineQueue.enqueue(capture);
+      toast.info(t('quickCapture.queuedOffline'));
     }
 
     emit('close');

@@ -1008,5 +1008,8 @@
     "errorImage": "Ein Bild in der ZIP-Datei ist zu groß oder hat einen nicht erlaubten Dateityp.",
     "errorNetwork": "Der Upload wurde unterbrochen. Prüfe deine Verbindung und versuche es erneut.",
     "errorGeneric": "Der Import ist fehlgeschlagen. Versuche es erneut."
+  },
+  "offline": {
+    "banner": "Du bist offline. Einige Funktionen sind eventuell nicht verfügbar."
   }
 }

@@ -1008,5 +1008,8 @@
     "errorImage": "Obraz w pliku zip jest za duży lub ma niedozwolony typ pliku.",
     "errorNetwork": "Przesyłanie zostało przerwane. Sprawdź połączenie i spróbuj ponownie.",
     "errorGeneric": "Import nie powiódł się. Spróbuj ponownie."
+  },
+  "offline": {
+    "banner": "Jesteś offline. Niektóre funkcje mogą być niedostępne."
   }
 }

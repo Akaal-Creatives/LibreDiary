@@ -1008,5 +1008,8 @@
     "errorImage": "Una imagen del zip es demasiado grande o tiene un tipo de archivo no permitido.",
     "errorNetwork": "La subida se ha detenido. Comprueba tu conexión y vuelve a intentarlo.",
     "errorGeneric": "La importación ha fallado. Vuelve a intentarlo."
+  },
+  "offline": {
+    "banner": "Estás sin conexión. Es posible que algunas funciones no estén disponibles."
   }
 }

@@ -1008,5 +1008,8 @@
     "errorImage": "Zip içindeki bir görsel çok büyük ya da izin verilmeyen bir dosya türünde.",
     "errorNetwork": "Yükleme durdu. Bağlantınızı kontrol edip yeniden deneyin.",
     "errorGeneric": "İçe aktarma başarısız oldu. Yeniden deneyin."
+  },
+  "offline": {
+    "banner": "Çevrimdışısınız. Bazı özellikler kullanılamayabilir."
   }
 }

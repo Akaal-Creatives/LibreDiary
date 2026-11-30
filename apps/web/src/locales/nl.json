@@ -1008,5 +1008,8 @@
     "errorImage": "Een afbeelding in de zip is te groot of heeft een bestandstype dat niet is toegestaan.",
     "errorNetwork": "Het uploaden is gestopt. Controleer je verbinding en probeer het opnieuw.",
     "errorGeneric": "De import is mislukt. Probeer het opnieuw."
+  },
+  "offline": {
+    "banner": "Je bent offline. Sommige functies zijn mogelijk niet beschikbaar."
   }
 }

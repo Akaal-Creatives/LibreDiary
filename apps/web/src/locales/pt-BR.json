@@ -1008,5 +1008,8 @@
     "errorImage": "Uma imagem no zip é grande demais ou tem um tipo de arquivo não permitido.",
     "errorNetwork": "O envio parou. Verifique sua conexão e tente de novo.",
     "errorGeneric": "A importação falhou. Tente de novo."
+  },
+  "offline": {
+    "banner": "Você está offline. Alguns recursos podem não estar disponíveis."
   }
 }

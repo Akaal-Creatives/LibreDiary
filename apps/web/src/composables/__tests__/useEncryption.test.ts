@@ -18,6 +18,9 @@ const mockCrypto = vi.hoisted(() => ({
   deserialise: vi.fn(),
 }));
 
+const wipeMock = vi.hoisted(() => ({ wipeLocalData: vi.fn() }));
+vi.mock('../../services/local-wipe', () => wipeMock);
+
 const mockEncryptionService = vi.hoisted(() => ({
   encryptionService: {
     setup: vi.fn(),
@@ -163,9 +166,30 @@ describe('useEncryption', () => {
       await unlock('my-passphrase');
       expect(isUnlocked.value).toBe(true);
 
-      lock();
+      wipeMock.wipeLocalData.mockResolvedValue(undefined);
+      const done = lock();
+      // Keys are cleared before the wipe is awaited.
       expect(isUnlocked.value).toBe(false);
       expect(masterKey.value).toBeNull();
+      await done;
+    });
+
+    it('wipes local offline data', async () => {
+      wipeMock.wipeLocalData.mockResolvedValue(undefined);
+      const { lock } = useEncryption();
+
+      await lock();
+
+      expect(wipeMock.wipeLocalData).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports a failed wipe after clearing the keys', async () => {
+      const failure = new AggregateError([new Error('x')], 'Failed to wipe local data');
+      wipeMock.wipeLocalData.mockRejectedValue(failure);
+      const { lock, isUnlocked } = useEncryption();
+
+      await expect(lock()).rejects.toBe(failure);
+      expect(isUnlocked.value).toBe(false);
     });
   });
 

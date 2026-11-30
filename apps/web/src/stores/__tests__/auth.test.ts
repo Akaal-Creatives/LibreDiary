@@ -16,6 +16,9 @@ vi.mock('@/services', () => ({
   },
 }));
 
+const wipeMock = vi.hoisted(() => ({ wipeLocalData: vi.fn() }));
+vi.mock('@/services/local-wipe', () => wipeMock);
+
 const localStorageMock = {
   getItem: vi.fn(),
   setItem: vi.fn(),
@@ -275,6 +278,32 @@ describe('Auth Store', () => {
 
       expect(store.user).toBeNull();
       expect(store.loading).toBe(false);
+    });
+
+    it('wipes local data for the signed-out user', async () => {
+      vi.mocked(authService.logout).mockResolvedValue(undefined);
+      wipeMock.wipeLocalData.mockResolvedValue(undefined);
+      const store = useAuthStore();
+      store.setUser(mockUser);
+
+      await store.logout();
+
+      expect(wipeMock.wipeLocalData).toHaveBeenCalledWith('u1');
+    });
+
+    it('still signs out and reports the error when the wipe fails', async () => {
+      vi.mocked(authService.logout).mockResolvedValue(undefined);
+      const failure = new AggregateError([new Error('x')], 'Failed to wipe local data');
+      wipeMock.wipeLocalData.mockRejectedValue(failure);
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const store = useAuthStore();
+      store.setUser(mockUser);
+
+      await store.logout();
+
+      expect(store.user).toBeNull();
+      expect(store.loading).toBe(false);
+      expect(consoleError).toHaveBeenCalledWith('Failed to wipe local data on logout:', failure);
     });
   });
 

@@ -22,6 +22,45 @@ describe('api module', () => {
   }
 
   // ===========================================
+  // NETWORK FAILURES
+  // ===========================================
+
+  describe('network failures', () => {
+    it('maps a fetch rejection to ApiError NETWORK_ERROR', async () => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new TypeError('Failed to fetch')
+      );
+      const { api, ApiError } = await loadApi();
+
+      const error = await api.get('/organizations/o1/pages').catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).not.toBeInstanceOf(TypeError);
+      expect((error as InstanceType<typeof ApiError>).code).toBe('NETWORK_ERROR');
+    });
+
+    it('maps a rejection on a write to NETWORK_ERROR too', async () => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new TypeError('NetworkError when attempting to fetch resource.')
+      );
+      const { api } = await loadApi();
+
+      await expect(api.post('/organizations/o1/pages', { title: 'x' })).rejects.toMatchObject({
+        name: 'ApiError',
+        code: 'NETWORK_ERROR',
+      });
+    });
+
+    it('does not hide an aborted request as a network error', async () => {
+      const abort = new DOMException('The operation was aborted.', 'AbortError');
+      (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(abort);
+      const { api } = await loadApi();
+
+      await expect(api.get('/organizations/o1/pages')).rejects.toBe(abort);
+    });
+  });
+
+  // ===========================================
   // HTTP METHODS
   // ===========================================
 
