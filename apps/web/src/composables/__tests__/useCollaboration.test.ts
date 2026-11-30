@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { useSyncStore } from '@/stores/sync';
 import { ref, nextTick, defineComponent, h } from 'vue';
 import { mount, flushPromises } from '@vue/test-utils';
 
@@ -69,6 +71,7 @@ function withSetup<T>(composableFn: () => T): { result: T; unmount: () => void }
 
 describe('useCollaboration', () => {
   beforeEach(() => {
+    setActivePinia(createPinia());
     vi.clearAllMocks();
     mockProviderCallArgs = [];
   });
@@ -421,6 +424,37 @@ describe('useCollaboration', () => {
       unmount();
     });
   });
+  describe('Sync status', () => {
+    it('reports the page connection and unconfirmed edits to the header status', async () => {
+      const { result, unmount } = withSetup(() =>
+        useCollaboration({ documentName: 'org-123/page-456', enabled: true })
+      );
+      await nextTick();
+      await flushPromises();
+      const options = mockProviderCallArgs[0] as {
+        onStatus: (e: { status: string }) => void;
+        onUnsyncedChanges: (e: { number: number }) => void;
+      };
+      const sync = useSyncStore();
+
+      options.onStatus({ status: 'disconnected' });
+      options.onUnsyncedChanges({ number: 2 });
+      expect(sync.docs.get('org-123/page-456')).toEqual({
+        status: 'disconnected',
+        unsynced: true,
+      });
+      expect(sync.headerState).toBe('offline');
+
+      options.onStatus({ status: 'connected' });
+      options.onUnsyncedChanges({ number: 0 });
+      expect(sync.docs.get('org-123/page-456')).toEqual({ status: 'connected', unsynced: false });
+
+      result.disconnect();
+      expect(sync.docs.has('org-123/page-456')).toBe(false);
+      unmount();
+    });
+  });
+
   describe('Local copy (offline)', () => {
     it('loads the local copy before the provider connects', async () => {
       let finishLoad!: () => void;

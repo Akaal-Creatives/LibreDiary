@@ -1057,6 +1057,21 @@
     "autoSync": "Update kept pages automatically",
     "autoSyncHint": "Download the latest version of kept pages when the app opens and when the connection comes back.",
     "limitBelowKept": "The limit cannot be lower than the space your kept pages use.",
-    "limitFailed": "The storage limit could not be changed. Try again."
+    "limitFailed": "The storage limit could not be changed. Try again.",
+    "uploads": {
+      "waiting": "Image waiting to upload",
+      "dropped": "The server refused {count} image added offline, so it was removed. | The server refused {count} images added offline, so they were removed."
+    }
+  },
+  "sync": {
+    "pending": "Waiting to save",
+    "saving": "Saving",
+    "saved": "All changes saved",
+    "error": "Failed to save",
+    "offline": "Offline",
+    "offlineWaiting": "Offline: {count} change waiting | Offline: {count} changes waiting",
+    "syncing": "Syncing {count} change | Syncing {count} changes",
+    "conflict": "{count} overwritten value | {count} overwritten values",
+    "synced": "Synced"
   }
 }

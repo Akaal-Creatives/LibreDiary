@@ -1044,6 +1044,21 @@
     "autoSync": "Uppdatera behållna sidor automatiskt",
     "autoSyncHint": "Laddar ner den senaste versionen av behållna sidor när appen öppnas och när anslutningen kommer tillbaka.",
     "limitBelowKept": "Gränsen kan inte vara lägre än utrymmet som dina behållna sidor använder.",
-    "limitFailed": "Lagringsgränsen kunde inte ändras. Försök igen."
+    "limitFailed": "Lagringsgränsen kunde inte ändras. Försök igen.",
+    "uploads": {
+      "waiting": "Bilden väntar på uppladdning",
+      "dropped": "Servern avvisade {count} bild som lades till offline, så den togs bort. | Servern avvisade {count} bilder som lades till offline, så de togs bort."
+    }
+  },
+  "sync": {
+    "pending": "Väntar på att sparas",
+    "saving": "Sparar",
+    "saved": "Alla ändringar sparade",
+    "error": "Det gick inte att spara",
+    "offline": "Offline",
+    "offlineWaiting": "Offline: {count} ändring väntar | Offline: {count} ändringar väntar",
+    "syncing": "Synkroniserar {count} ändring | Synkroniserar {count} ändringar",
+    "conflict": "{count} överskrivet värde | {count} överskrivna värden",
+    "synced": "Synkroniserad"
   }
 }

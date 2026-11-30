@@ -1044,6 +1044,21 @@
     "autoSync": "Mettre à jour les pages gardées automatiquement",
     "autoSyncHint": "Télécharge la dernière version des pages gardées à l'ouverture de l'application et au retour de la connexion.",
     "limitBelowKept": "La limite ne peut pas être inférieure à l'espace utilisé par vos pages gardées.",
-    "limitFailed": "Impossible de modifier la limite de stockage. Réessayez."
+    "limitFailed": "Impossible de modifier la limite de stockage. Réessayez.",
+    "uploads": {
+      "waiting": "Image en attente d'envoi",
+      "dropped": "Le serveur a refusé {count} image ajoutée hors ligne, elle a été retirée. | Le serveur a refusé {count} images ajoutées hors ligne, elles ont été retirées."
+    }
+  },
+  "sync": {
+    "pending": "En attente d'enregistrement",
+    "saving": "Enregistrement",
+    "saved": "Toutes les modifications sont enregistrées",
+    "error": "Échec de l'enregistrement",
+    "offline": "Hors ligne",
+    "offlineWaiting": "Hors ligne : {count} modification en attente | Hors ligne : {count} modifications en attente",
+    "syncing": "Synchronisation de {count} modification | Synchronisation de {count} modifications",
+    "conflict": "{count} valeur remplacée | {count} valeurs remplacées",
+    "synced": "Synchronisé"
   }
 }

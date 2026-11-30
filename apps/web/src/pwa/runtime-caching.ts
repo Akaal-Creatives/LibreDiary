@@ -78,6 +78,10 @@ export function buildRuntimeCaching(apiUrl: string | undefined): RuntimeCaching[
       options: {
         cacheName: 'uploads-cache',
         expiration: { maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 },
+        // An <img> from a cross-origin API gets an opaque response (status 0).
+        // CacheFirst keeps only status 200 by default, so those images would
+        // never be there offline. Upload keys are random and never reused.
+        cacheableResponse: { statuses: [0, 200] },
       },
     },
     {

@@ -5,7 +5,7 @@ import * as recurrenceService from './recurrence.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
-import { isValidIdempotencyKey } from '../../utils/idempotency.js';
+import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/idempotency.js';
 import {
   createPropertySchema,
   updatePropertySchema,
@@ -420,16 +420,8 @@ export async function databasesRoutes(fastify: FastifyInstance): Promise<void> {
     '/:databaseId/rows',
     async (request: FastifyRequest<{ Params: DatabaseParams }>, reply: FastifyReply) => {
       // Optional, so existing API clients keep working; the web app always sends it
-      const key = request.headers['idempotency-key'];
-      if (key !== undefined && !isValidIdempotencyKey(key)) {
-        return reply.status(400).send({
-          success: false,
-          error: {
-            code: 'INVALID_IDEMPOTENCY_KEY',
-            message: 'Idempotency-Key must be 8 to 128 letters, digits, - or _',
-          },
-        });
-      }
+      const key = readIdempotencyKey(request.headers);
+      if (key === null) return reply.status(400).send(INVALID_IDEMPOTENCY_KEY_BODY);
       const body = createRowSchema.safeParse(request.body);
       if (!body.success) {
         return reply.status(400).send({

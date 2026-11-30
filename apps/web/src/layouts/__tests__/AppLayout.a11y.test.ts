@@ -35,7 +35,7 @@ vi.mock('@/stores', () => ({
     databases: [],
     loadDatabases: vi.fn(),
   }),
-  useSyncStore: () => ({ status: 'idle', statusMessage: '' }),
+  useSyncStore: () => ({ headerState: 'idle', headerMessage: '' }),
   useOrganizationsStore: () => ({
     currentOrganization: null,
     organizations: [],

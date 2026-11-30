@@ -197,6 +197,23 @@ describe('databases store offline editing', () => {
     expect(await listOutbox(USER)).toEqual([]);
   });
 
+  it('counts the queued changes of every database for the header status', async () => {
+    mockService.getDatabase.mockResolvedValueOnce({ database: database([row('r1', { t: 'A' })]) });
+    const store = reload();
+    await store.fetchDatabase(DB);
+    setOnline(false);
+    mockService.updateRow.mockRejectedValue(offline());
+
+    await store.updateRowCell('r1', 't', 'B');
+    expect(store.totalPending).toBe(1);
+
+    // A fresh store (a reload) counts from the local outbox
+    const fresh = reload();
+    await fresh.refreshTotals();
+    expect(fresh.totalPending).toBe(1);
+    expect(fresh.totalConflicts).toBe(0);
+  });
+
   it('runs one replay at a time', async () => {
     mockService.getDatabase.mockResolvedValue({ database: database([row('r1', { t: 'A' })]) });
     const store = reload();

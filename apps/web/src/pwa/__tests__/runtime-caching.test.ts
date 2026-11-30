@@ -89,6 +89,11 @@ describe('buildRuntimeCaching', () => {
       ).toBe(true);
     });
 
+    it('keeps the opaque responses of cross-origin images, so viewed images work offline', () => {
+      const entry = buildRuntimeCaching(API).find((e) => e.options?.cacheName === 'uploads-cache');
+      expect(entry?.options?.cacheableResponse?.statuses).toEqual([0, 200]);
+    });
+
     it('does not match the same path on another origin', () => {
       expect(
         matches(routeFor(API, 'api-cache'), 'https://evil.example.org/api/v1/organizations/o/pages')

@@ -39,6 +39,10 @@ vi.mock('@/stores', () => ({
     autoSync: vi.fn(),
     toggleKeep: vi.fn(),
   }),
+  useUploadsStore: () => ({
+    refresh: vi.fn().mockResolvedValue(undefined),
+    requestSync: vi.fn(),
+  }),
   useOrganizationsStore: () => ({
     currentOrganization: { id: 'org-1', name: 'Test Org' },
     organizations: [{ id: 'org-1', name: 'Test Org' }],

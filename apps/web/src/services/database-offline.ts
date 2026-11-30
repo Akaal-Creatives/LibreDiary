@@ -111,6 +111,15 @@ export async function listOutbox(
   return all.filter((e) => e.orgId === orgId && e.databaseId === databaseId);
 }
 
+/** How many changes and conflicts the user has, in every database. */
+export async function countOfflineState(
+  userId: string
+): Promise<{ pending: number; conflicts: number }> {
+  const db = await openLocalDb(userId);
+  const [pending, conflicts] = await Promise.all([db.count('dbOutbox'), db.count('dbConflicts')]);
+  return { pending, conflicts };
+}
+
 async function removeOutboxEntry(userId: string, seq: number, epoch: number): Promise<void> {
   const db = await openLocalDbForWrite(userId, epoch);
   if (!db) return;

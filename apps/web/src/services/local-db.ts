@@ -10,7 +10,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { DatabaseRow } from '@librediary/shared';
 
 export const LOCAL_DB_PREFIX = 'librediary:';
-export const LOCAL_DB_VERSION = 4;
+export const LOCAL_DB_VERSION = 5;
 
 /** localStorage key of the quick-capture offline queue. */
 export const OFFLINE_QUEUE_STORAGE_KEY = 'librediary:offline-queue';
@@ -59,6 +59,27 @@ export interface LocalDbSchema extends DBSchema {
     value: DbConflictRecord;
     indexes: { byDatabase: string };
   };
+  /** Images added to a page offline, waiting for upload; keyed by the client-made id. */
+  uploadOutbox: {
+    key: string;
+    value: UploadOutboxEntry;
+  };
+}
+
+export interface UploadOutboxEntry {
+  /** Client-made; also the Idempotency-Key and the `pending-upload:{id}` image src. */
+  id: string;
+  orgId: string;
+  pageId: string | null;
+  name: string;
+  type: string;
+  /** The file bytes; encrypted with the workspace key when `encrypted`. */
+  data: Uint8Array;
+  encrypted: boolean;
+  /** ISO 8601 UTC. */
+  queuedAt: string;
+  /** Set once the server stored the file; the entry then waits for the page to swap the src. */
+  url?: string;
 }
 
 interface DbOutboxBase {
@@ -151,6 +172,9 @@ function upgrade(db: IDBPDatabase<LocalDbSchema>, oldVersion: number): void {
   if (oldVersion < 4) {
     db.createObjectStore('dbOutbox', { keyPath: 'seq', autoIncrement: true });
     db.createObjectStore('dbConflicts', { keyPath: 'key' }).createIndex('byDatabase', 'database');
+  }
+  if (oldVersion < 5) {
+    db.createObjectStore('uploadOutbox', { keyPath: 'id' });
   }
 }
 

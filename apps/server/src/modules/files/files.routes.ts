@@ -3,6 +3,7 @@ import * as filesService from './files.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
+import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/idempotency.js';
 
 // ===========================================
 // TYPE DEFINITIONS
@@ -40,6 +41,16 @@ const errorMap: ErrorMap = {
     code: 'FILE_TYPE_NOT_ALLOWED',
     message: 'This file type is not allowed for security reasons',
   },
+  FILE_UPLOAD_IN_PROGRESS: {
+    status: 409,
+    code: 'FILE_UPLOAD_IN_PROGRESS',
+    message: 'An upload with this Idempotency-Key is still running',
+  },
+  IDEMPOTENCY_KEY_REUSED: {
+    status: 422,
+    code: 'IDEMPOTENCY_KEY_REUSED',
+    message: 'Idempotency-Key was already used with another file',
+  },
 };
 
 // ===========================================
@@ -56,6 +67,9 @@ export async function filesRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.post<{ Params: OrgParams }>(
     '/',
     async (request: FastifyRequest<{ Params: OrgParams }>, reply: FastifyReply) => {
+      // Optional: the web app sends it for an image queued offline
+      const key = readIdempotencyKey(request.headers);
+      if (key === null) return reply.status(400).send(INVALID_IDEMPOTENCY_KEY_BODY);
       try {
         const data = await request.file();
         if (!data) {
@@ -76,17 +90,27 @@ export async function filesRoutes(fastify: FastifyInstance): Promise<void> {
             )
           : undefined;
 
-        const file = await filesService.uploadFile(
-          request.params.orgId,
-          getAuthUser(request).id,
-          {
-            buffer,
-            originalName: data.filename,
-            mimeType: data.mimetype,
-            size: buffer.length,
-          },
-          pageId ? { pageId } : undefined
-        );
+        const upload = {
+          buffer,
+          originalName: data.filename,
+          mimeType: data.mimetype,
+          size: buffer.length,
+        };
+        const options = pageId ? { pageId } : undefined;
+        const userId = getAuthUser(request).id;
+
+        if (key !== undefined) {
+          const result = await filesService.uploadFileOnce(
+            request.params.orgId,
+            userId,
+            upload,
+            key,
+            options
+          );
+          return reply.status(result.status).send({ success: true, data: result.body });
+        }
+
+        const file = await filesService.uploadFile(request.params.orgId, userId, upload, options);
 
         return reply.status(201).send({
           success: true,

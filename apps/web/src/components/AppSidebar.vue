@@ -2,7 +2,13 @@
 import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { useAuthStore, usePagesStore, useDatabasesStore, useOfflineStore } from '@/stores';
+import {
+  useAuthStore,
+  usePagesStore,
+  useDatabasesStore,
+  useOfflineStore,
+  useUploadsStore,
+} from '@/stores';
 import { OfflineCacheFullError } from '@/services/offline-cache';
 import { KeepOfflineError } from '@/stores/offline';
 import { useTheme, useToast } from '@/composables';
@@ -30,6 +36,7 @@ const route = useRoute();
 const authStore = useAuthStore();
 const pagesStore = usePagesStore();
 const databasesStore = useDatabasesStore();
+const uploadsStore = useUploadsStore();
 const offlineStore = useOfflineStore();
 const { theme, toggleTheme } = useTheme();
 const toast = useToast();
@@ -142,11 +149,17 @@ async function refreshOfflinePages() {
   syncDatabaseChanges();
 }
 
-/** Send the database changes made offline (the store reports the outcome). */
+/** Send the database changes and images made offline (the stores report the outcome). */
 function syncDatabaseChanges() {
   databasesStore.syncOutbox().catch((error: unknown) => {
     console.error('Failed to send the offline database changes:', error);
   });
+  uploadsStore
+    .refresh()
+    .then(() => uploadsStore.requestSync())
+    .catch((error: unknown) => {
+      console.error('Failed to upload the offline images:', error);
+    });
 }
 
 // Back online: update the kept pages (when auto-sync is on) and send the

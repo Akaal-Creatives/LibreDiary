@@ -269,7 +269,6 @@ function buildExtensions(
     ImageUploadExtension.configure({
       inline: false,
       allowBase64: false,
-      // @ts-expect-error -- orgId is added by ImageUploadExtension.addOptions(), not in ImageOptions
       orgId: props.orgId ?? null,
       ydoc,
     }),

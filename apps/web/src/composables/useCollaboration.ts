@@ -2,6 +2,7 @@ import { ref, shallowRef, onUnmounted, watch, toValue, type MaybeRefOrGetter } f
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 import type { LocalDocPersistence } from '@/services/local-ydoc';
+import { removeDocSyncState, setDocSyncState } from '@/services/doc-sync-state';
 
 export interface CollaborationUser {
   name: string;
@@ -178,6 +179,12 @@ export function useCollaboration(options: UseCollaborationOptions) {
       document: doc,
       token: provideToken,
       // Connection handlers
+      onStatus: ({ status }) => {
+        setDocSyncState(docName, { status });
+      },
+      onUnsyncedChanges: ({ number }) => {
+        setDocSyncState(docName, { unsynced: number > 0 });
+      },
       onConnect: () => {
         isConnected.value = true;
         isConnecting.value = false;
@@ -219,6 +226,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
   // Disconnect and cleanup
   function disconnect() {
     generation++;
+    if (currentDocumentName) removeDocSyncState(currentDocumentName);
     if (provider.value) {
       provider.value.destroy();
       provider.value = null;

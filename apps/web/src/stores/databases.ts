@@ -18,6 +18,7 @@ import {
   enqueueChange,
   listConflicts,
   listOutbox,
+  countOfflineState,
   loadDatabaseSnapshot,
   newClientId,
   removeConflict,
@@ -68,6 +69,9 @@ export const useDatabasesStore = defineStore('databases', () => {
   const conflicts = ref<DbConflictRecord[]>([]);
   /** The current database came from the local copy, not the server. */
   const fromLocalCopy = ref(false);
+  /** Queued changes and conflicts of every database, for the header sync status. */
+  const totalPending = ref(0);
+  const totalConflicts = ref(0);
   let syncing: Promise<ReplayResult | null> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let retryDelay = OUTBOX_RETRY_BASE_MS;
@@ -134,6 +138,20 @@ export const useDatabasesStore = defineStore('databases', () => {
     conflicts.value = found;
   }
 
+  /** Count the queued changes and conflicts of every database again. */
+  async function refreshTotals(): Promise<void> {
+    const userId = signedInUserId();
+    const counts = userId ? await countOfflineState(userId) : { pending: 0, conflicts: 0 };
+    totalPending.value = counts.pending;
+    totalConflicts.value = counts.conflicts;
+  }
+
+  function refreshTotalsInBackground(): void {
+    refreshTotals().catch((error: unknown) => {
+      console.error('Failed to count the offline database changes:', error);
+    });
+  }
+
   /**
    * Queue a change of the current database. When the browser says it is
    * online (the server may still be down), start a replay at once.
@@ -143,6 +161,7 @@ export const useDatabasesStore = defineStore('databases', () => {
     if (!userId) throw new Error('Not signed in');
     if (!(await enqueueChange(userId, entry))) throw new Error('Signed out during the change');
     pendingCount.value++;
+    totalPending.value++;
     if (navigator.onLine) requestSync();
   }
 
@@ -282,6 +301,7 @@ export const useDatabasesStore = defineStore('databases', () => {
       return total;
     })().finally(() => {
       syncing = null;
+      refreshTotalsInBackground();
     });
     return syncing;
   }
@@ -292,6 +312,7 @@ export const useDatabasesStore = defineStore('databases', () => {
     if (!userId) throw new Error('Not signed in');
     await removeConflict(userId, key);
     conflicts.value = conflicts.value.filter((c) => c.key !== key);
+    refreshTotalsInBackground();
   }
 
   /** Put the overwritten value back, then forget the conflict. */
@@ -771,6 +792,8 @@ export const useDatabasesStore = defineStore('databases', () => {
     pendingCount.value = 0;
     conflicts.value = [];
     fromLocalCopy.value = false;
+    totalPending.value = 0;
+    totalConflicts.value = 0;
     cancelRetry();
   }
 
@@ -788,6 +811,8 @@ export const useDatabasesStore = defineStore('databases', () => {
     pendingCount,
     conflicts,
     fromLocalCopy,
+    totalPending,
+    totalConflicts,
     // Getters
     currentDatabase,
     databaseList,
@@ -823,6 +848,7 @@ export const useDatabasesStore = defineStore('databases', () => {
     // Offline
     syncOutbox,
     dismissConflict,
+    refreshTotals,
     restoreConflict,
     // API Actions - Views
     createView,
