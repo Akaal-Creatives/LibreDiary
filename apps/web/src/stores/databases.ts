@@ -267,6 +267,28 @@ export const useDatabasesStore = defineStore('databases', () => {
     return data.row;
   }
 
+  /**
+   * Update several rows in one request. The server saves all of them or none,
+   * so on an error the store keeps its rows unchanged.
+   */
+  async function bulkUpdateRows(
+    items: ReadonlyArray<{ rowId: string; cells: Record<string, unknown> }>
+  ): Promise<DatabaseRow[]> {
+    const orgId = getOrgId();
+    const dbId = currentDatabaseId.value!;
+    const data = await databasesService.bulkUpdateRows(orgId, dbId, items);
+    let seriesMoved = false;
+    for (const updated of data.rows) {
+      const idx = rows.value.findIndex((r) => r.id === updated.id);
+      if (idx === -1) continue;
+      if (rows.value[idx]!.recurrenceRule && updated.recurrenceRule === null) seriesMoved = true;
+      rows.value[idx] = updated;
+    }
+    // Repeat on completion: the server made the next row and moved the series to it
+    if (seriesMoved) await reloadRows(dbId);
+    return data.rows;
+  }
+
   /** Load the rows again without the loading state of fetchDatabase. */
   async function reloadRows(databaseId: string): Promise<void> {
     const data = await databasesService.getDatabase(getOrgId(), databaseId);
@@ -494,6 +516,7 @@ export const useDatabasesStore = defineStore('databases', () => {
     // API Actions - Rows
     createRow,
     updateRow,
+    bulkUpdateRows,
     updateRowCell,
     deleteRow,
     reorderRows,

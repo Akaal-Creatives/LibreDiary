@@ -308,7 +308,7 @@
       "searchTasks": "Buscar tarefas",
       "noTasksFound": "Nenhuma tarefa encontrada",
       "saveDependencies": "Salvar",
-      "saveFailed": "Algumas alterações não foram salvas ({count}). As linhas foram recarregadas.",
+      "saveFailed": "As alterações não foram salvas. As linhas foram recarregadas.",
       "quarter": "T{n}",
       "barLabel": "{task}, de {start} a {end}",
       "milestoneLabel": "{task}, marco em {date}",

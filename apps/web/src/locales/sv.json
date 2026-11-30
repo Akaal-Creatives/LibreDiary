@@ -308,7 +308,7 @@
       "searchTasks": "Sök uppgifter",
       "noTasksFound": "Inga uppgifter hittades",
       "saveDependencies": "Spara",
-      "saveFailed": "Vissa ändringar sparades inte ({count}). Raderna lästes in igen.",
+      "saveFailed": "Ändringarna sparades inte. Raderna lästes in igen.",
       "quarter": "K{n}",
       "barLabel": "{task}, {start} till {end}",
       "milestoneLabel": "{task}, milstolpe {date}",

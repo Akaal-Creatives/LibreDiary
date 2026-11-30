@@ -319,6 +319,24 @@ export const updateRowSchema = z.object({
   cells: z.record(z.string(), z.unknown()).optional(),
 });
 
+/** Most rows one bulk update may change. */
+export const BULK_ROW_UPDATE_MAX = 200;
+
+export const bulkUpdateRowsSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        rowId: z.string().min(1).max(100),
+        cells: z.record(z.string(), z.unknown()),
+      })
+    )
+    .min(1)
+    .max(BULK_ROW_UPDATE_MAX)
+    .refine((rows) => new Set(rows.map((r) => r.rowId)).size === rows.length, {
+      message: 'Each rowId may appear only once',
+    }),
+});
+
 export const reorderSchema = z.object({
   orderedIds: z.array(z.string().min(1)).min(1),
 });
@@ -524,6 +542,7 @@ export type CreateViewInput = z.infer<typeof createViewSchema>;
 export type UpdateViewInput = z.infer<typeof updateViewSchema>;
 export type CreateRowInput = z.infer<typeof createRowSchema>;
 export type UpdateRowInput = z.infer<typeof updateRowSchema>;
+export type BulkUpdateRowsInput = z.infer<typeof bulkUpdateRowsSchema>;
 export type ReorderInput = z.infer<typeof reorderSchema>;
 export type CreateTemplateInput = z.infer<typeof createTemplateSchema>;
 export type UpdateTemplateInput = z.infer<typeof updateTemplateSchema>;

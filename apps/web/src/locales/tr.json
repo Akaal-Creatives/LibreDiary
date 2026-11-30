@@ -308,7 +308,7 @@
       "searchTasks": "Görev ara",
       "noTasksFound": "Görev bulunamadı",
       "saveDependencies": "Kaydet",
-      "saveFailed": "Bazı değişiklikler kaydedilmedi ({count}). Satırlar yeniden yüklendi.",
+      "saveFailed": "Değişiklikler kaydedilmedi. Satırlar yeniden yüklendi.",
       "quarter": "Ç{n}",
       "barLabel": "{task}, {start} - {end}",
       "milestoneLabel": "{task}, {date} tarihinde kilometre taşı",

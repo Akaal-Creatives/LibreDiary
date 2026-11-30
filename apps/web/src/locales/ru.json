@@ -308,7 +308,7 @@
       "searchTasks": "Искать задачи",
       "noTasksFound": "Задачи не найдены",
       "saveDependencies": "Сохранить",
-      "saveFailed": "Некоторые изменения не сохранены ({count}). Строки загружены заново.",
+      "saveFailed": "Изменения не сохранены. Строки загружены заново.",
       "quarter": "Кв{n}",
       "barLabel": "{task}, с {start} по {end}",
       "milestoneLabel": "{task}, веха {date}",

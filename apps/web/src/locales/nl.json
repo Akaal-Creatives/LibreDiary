@@ -308,7 +308,7 @@
       "searchTasks": "Taken zoeken",
       "noTasksFound": "Geen taken gevonden",
       "saveDependencies": "Opslaan",
-      "saveFailed": "Sommige wijzigingen zijn niet opgeslagen ({count}). De rijen zijn opnieuw geladen.",
+      "saveFailed": "De wijzigingen zijn niet opgeslagen. De rijen zijn opnieuw geladen.",
       "quarter": "K{n}",
       "barLabel": "{task}, {start} tot {end}",
       "milestoneLabel": "{task}, mijlpaal op {date}",

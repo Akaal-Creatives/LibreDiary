@@ -9,6 +9,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n';
 import type { DayRange, GanttTask, GanttZoom } from '@librediary/shared';
 import {
+  BULK_ROW_UPDATE_MAX,
   cascadeSchedule,
   criticalPath,
   findCycle,
@@ -204,44 +205,32 @@ function planMove(bar: GanttBar, range: DayRange): Map<string, DayRange> {
   return new Map([[bar.id, range], ...result.value]);
 }
 
-/** Saves in flight at once: the API rate limit is per client, so a long cascade is paced. */
-const SAVE_CONCURRENCY = 4;
-
 /**
- * Save the changed rows in dependency order (the order of `changes`). After
- * the first failure no new save starts, so the saved rows are a prefix of the
- * chain, and the rows are loaded again to show what the server holds.
+ * Save the changed rows with the bulk endpoint. Each request is one
+ * transaction, so a cascade of up to BULK_ROW_UPDATE_MAX rows is saved whole
+ * or not at all. A longer cascade goes in chunks, in dependency order (the
+ * order of `changes`); after a failed chunk no further chunk is sent, and the
+ * rows are loaded again to show what the server holds.
  */
 async function commit(changes: ReadonlyMap<string, DayRange>): Promise<boolean> {
-  const pending: Array<{ id: string; cells: Record<string, unknown> }> = [];
+  const pending: Array<{ rowId: string; cells: Record<string, unknown> }> = [];
   for (const [id, range] of changes) {
     const before = barById.value.get(id);
     if (!before) throw new Error(`Gantt commit: no bar for row ${id}`);
     if (before.start === range.start && before.end === range.end) continue;
-    pending.push({ id, cells: cellsForRange(config.value, before, range) });
+    pending.push({ rowId: id, cells: cellsForRange(config.value, before, range) });
   }
   if (pending.length === 0) return true;
   saving.value = true;
   try {
-    let next = 0;
-    let saved = 0;
-    let failed = false;
-    const worker = async () => {
-      while (!failed && next < pending.length) {
-        const write = pending[next++]!;
-        try {
-          await databasesStore.updateRow(write.id, { cells: write.cells });
-          saved++;
-        } catch {
-          failed = true;
-        }
+    for (let i = 0; i < pending.length; i += BULK_ROW_UPDATE_MAX) {
+      try {
+        await databasesStore.bulkUpdateRows(pending.slice(i, i + BULK_ROW_UPDATE_MAX));
+      } catch {
+        toast.error(t('databases.gantt.saveFailed'));
+        if (databaseId.value) await databasesStore.reloadRows(databaseId.value);
+        return false;
       }
-    };
-    await Promise.all(Array.from({ length: Math.min(SAVE_CONCURRENCY, pending.length) }, worker));
-    if (failed) {
-      toast.error(t('databases.gantt.saveFailed', { count: pending.length - saved }));
-      if (databaseId.value) await databasesStore.reloadRows(databaseId.value);
-      return false;
     }
     return true;
   } finally {

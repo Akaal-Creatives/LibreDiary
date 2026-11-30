@@ -308,7 +308,7 @@
       "searchTasks": "ابحث في المهام",
       "noTasksFound": "لم يتم العثور على مهام",
       "saveDependencies": "حفظ",
-      "saveFailed": "لم تُحفظ بعض التغييرات ({count}). أُعيد تحميل الصفوف.",
+      "saveFailed": "لم تُحفظ التغييرات. أُعيد تحميل الصفوف.",
       "quarter": "ر{n}",
       "barLabel": "{task}، من {start} إلى {end}",
       "milestoneLabel": "{task}، معلم في {date}",

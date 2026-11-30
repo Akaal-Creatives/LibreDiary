@@ -253,10 +253,15 @@ Uses Meilisearch when available, falls back to PostgreSQL full-text search.
 | Method | Path                                         | Auth   | Description      |
 | ------ | -------------------------------------------- | ------ | ---------------- |
 | POST   | `.../databases/:databaseId/rows`             | Member | Create row       |
+| PATCH  | `.../databases/:databaseId/rows`             | Member | Bulk update rows |
 | PATCH  | `.../databases/:databaseId/rows/:rowId`      | Member | Update row       |
 | DELETE | `.../databases/:databaseId/rows/:rowId`      | Member | Delete row       |
 | POST   | `.../databases/:databaseId/rows/reorder`     | Member | Reorder rows     |
 | POST   | `.../databases/:databaseId/rows/bulk-delete` | Member | Bulk delete rows |
+
+`PATCH .../databases/:databaseId/rows` changes the cells of more than one row in one request. Send `{ "rows": [{ "rowId": "...", "cells": { ... } }] }` with 1 to 200 items. Each `rowId` can occur only one time. The server merges the new cells into the cells of each row.
+
+The server saves all rows in one transaction. If one row fails, the server saves no row. A `rowId` that is not in the database returns `404 ROW_NOT_FOUND`. An empty list, a list with more than 200 items or a duplicate `rowId` returns `400 VALIDATION_ERROR`. The response contains the saved rows in the request order.
 
 ### Views
 

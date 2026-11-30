@@ -7,6 +7,7 @@ const { mockDatabasesService } = vi.hoisted(() => ({
   mockDatabasesService: {
     getDatabase: vi.fn(),
     updateRow: vi.fn(),
+    bulkUpdateRows: vi.fn(),
     updateView: vi.fn(),
   },
 }));
@@ -86,11 +87,19 @@ function plan(): DatabaseRow[] {
 }
 
 function echoUpdate() {
-  mockDatabasesService.updateRow.mockImplementation(
-    async (_org: string, _db: string, rowId: string, input: { cells: Record<string, unknown> }) => {
+  mockDatabasesService.bulkUpdateRows.mockImplementation(
+    async (
+      _org: string,
+      _db: string,
+      items: Array<{ rowId: string; cells: Record<string, unknown> }>
+    ) => {
       const store = useDatabasesStore();
-      const current = store.rows.find((r) => r.id === rowId)!;
-      return { row: { ...current, cells: { ...(current.cells as object), ...input.cells } } };
+      return {
+        rows: items.map(({ rowId, cells }) => {
+          const current = store.rows.find((r) => r.id === rowId)!;
+          return { ...current, cells: { ...(current.cells as object), ...cells } };
+        }),
+      };
     }
   );
 }
@@ -103,10 +112,18 @@ function barOf(wrapper: VueWrapper, title: string) {
   return bar;
 }
 
+/** Cells written per row, by the bulk endpoint (drags) or one row at a time (pickers). */
 function writes(): Record<string, Record<string, unknown>> {
-  return Object.fromEntries(
-    mockDatabasesService.updateRow.mock.calls.map(([, , id, input]) => [id, input.cells])
+  const bulk = mockDatabasesService.bulkUpdateRows.mock.calls.flatMap(([, , items]) =>
+    (items as Array<{ rowId: string; cells: Record<string, unknown> }>).map(
+      (i) => [i.rowId, i.cells] as const
+    )
   );
+  const single = mockDatabasesService.updateRow.mock.calls.map(
+    ([, , id, input]) =>
+      [id as string, (input as { cells: Record<string, unknown> }).cells] as const
+  );
+  return Object.fromEntries([...bulk, ...single]);
 }
 
 describe('GanttView', () => {
@@ -192,7 +209,7 @@ describe('GanttView', () => {
     await flushPromises();
     expect(writes()).toEqual({ side: { start: '2027-01-05', end: '2027-01-06' } });
 
-    mockDatabasesService.updateRow.mockClear();
+    mockDatabasesService.bulkUpdateRows.mockClear();
     await barOf(wrapper, 'Side job').trigger('keydown', { key: 'ArrowLeft', shiftKey: true });
     await flushPromises();
     expect(writes()).toEqual({ side: { start: '2027-01-05', end: '2027-01-05' } });
@@ -201,7 +218,7 @@ describe('GanttView', () => {
 
   it('reloads the rows and says so when a save fails', async () => {
     setup(plan());
-    mockDatabasesService.updateRow.mockRejectedValue(new Error('offline'));
+    mockDatabasesService.bulkUpdateRows.mockRejectedValue(new Error('offline'));
     mockDatabasesService.getDatabase.mockResolvedValue({ database: { rows: plan() } });
     const wrapper = mount(GanttView);
     await flushPromises();
@@ -211,31 +228,44 @@ describe('GanttView', () => {
     expect(mockDatabasesService.getDatabase).toHaveBeenCalledWith('org-1', 'db-1');
   });
 
-  it('paces a long cascade and starts no new save after a failure', async () => {
-    const rows = Array.from({ length: 12 }, (_, i) => {
-      const d = String(4 + i).padStart(2, '0');
-      return row(`c${i}`, `Step ${i}`, `2027-01-${d}`, `2027-01-${d}`, i ? [`c${i - 1}`] : [], i);
+  it('saves a 150-row cascade in one request, in dependency order', async () => {
+    const rows = Array.from({ length: 150 }, (_, i) => {
+      const day = new Date(Date.UTC(2027, 0, 4 + i)).toISOString().slice(0, 10);
+      return row(`c${i}`, `Step ${i}`, day, day, i ? [`c${i - 1}`] : [], i);
     });
     setup(rows);
-    let inFlight = 0;
-    let most = 0;
-    mockDatabasesService.updateRow.mockImplementation(async () => {
-      inFlight++;
-      most = Math.max(most, inFlight);
-      await new Promise((r) => setTimeout(r, 0));
-      inFlight--;
-      throw new Error('rate limited');
+    echoUpdate();
+    const wrapper = mount(GanttView);
+    await flushPromises();
+
+    await barOf(wrapper, 'Step 0').trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    expect(mockDatabasesService.bulkUpdateRows).toHaveBeenCalledTimes(1);
+    const items = mockDatabasesService.bulkUpdateRows.mock.calls[0]![2] as Array<{ rowId: string }>;
+    expect(items).toHaveLength(150);
+    expect(items[0]!.rowId).toBe('c0');
+    expect(mockDatabasesService.updateRow).not.toHaveBeenCalled();
+  });
+
+  it('sends a cascade longer than the bulk limit in chunks and stops after a failed chunk', async () => {
+    const rows = Array.from({ length: 450 }, (_, i) => {
+      const day = new Date(Date.UTC(2027, 0, 4 + i)).toISOString().slice(0, 10);
+      return row(`c${i}`, `Step ${i}`, day, day, i ? [`c${i - 1}`] : [], i);
     });
+    setup(rows);
+    mockDatabasesService.bulkUpdateRows
+      .mockResolvedValueOnce({ rows: [] })
+      .mockRejectedValueOnce(new Error('rate limited'));
     mockDatabasesService.getDatabase.mockResolvedValue({ database: { rows } });
     const wrapper = mount(GanttView);
     await flushPromises();
 
     await barOf(wrapper, 'Step 0').trigger('keydown', { key: 'ArrowRight' });
     await vi.waitFor(() => expect(mockDatabasesService.getDatabase).toHaveBeenCalled());
-    expect(most).toBeLessThanOrEqual(4);
-    expect(mockDatabasesService.updateRow.mock.calls.length).toBeLessThanOrEqual(4);
-    // Saves start in dependency order
-    expect(mockDatabasesService.updateRow.mock.calls[0]![2]).toBe('c0');
+    const calls = mockDatabasesService.bulkUpdateRows.mock.calls;
+    expect(calls).toHaveLength(2);
+    expect((calls[0]![2] as unknown[]).length).toBe(200);
+    expect((calls[1]![2] as Array<{ rowId: string }>)[0]!.rowId).toBe('c200');
   });
 
   it('highlights the critical path', async () => {

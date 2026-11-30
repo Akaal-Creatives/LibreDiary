@@ -399,37 +399,35 @@ export async function getRow(orgId: string, databaseId: string, rowId: string) {
   return findRowInOrg(orgId, databaseId, rowId);
 }
 
-export async function updateRow(
-  orgId: string,
-  databaseId: string,
-  rowId: string,
-  input: UpdateRowInput
-) {
-  const row = await findRowInOrg(orgId, databaseId, rowId);
+type RowRecord = Awaited<ReturnType<typeof findRowInOrg>>;
 
-  // Merge cells: spread new values over existing
+/** New cells spread over the row's cells, and the ids of the cells that changed. */
+function mergeRowCells(row: RowRecord, incoming: Record<string, unknown>) {
   const existingCells = (row.cells as Record<string, unknown>) ?? {};
-  const incomingCells = input.cells ?? {};
-  const mergedCells = { ...existingCells, ...incomingCells };
+  const mergedCells = { ...existingCells, ...incoming };
+  const changedPropertyIds = Object.keys(incoming).filter((k) => incoming[k] !== existingCells[k]);
+  return { existingCells, mergedCells, changedPropertyIds };
+}
 
-  const updated = await prisma.databaseRow.update({
-    where: { id: rowId },
-    data: { cells: mergedCells as Prisma.InputJsonValue },
-  });
-
-  // Fire PROPERTY_UPDATED automations for each property whose value changed
-  const changedPropertyIds = Object.keys(incomingCells).filter(
-    (k) => incomingCells[k] !== existingCells[k]
-  );
-  for (const propId of changedPropertyIds) {
-    void runAutomations(databaseId, 'PROPERTY_UPDATED', rowId, propId);
+/**
+ * Side effects of a saved row update: PROPERTY_UPDATED automations for each
+ * changed cell, then repeat on completion. Call only after the write commits.
+ */
+async function afterRowUpdate<T extends object>(
+  databaseId: string,
+  row: RowRecord,
+  merge: ReturnType<typeof mergeRowCells>,
+  updated: T
+): Promise<T> {
+  for (const propId of merge.changedPropertyIds) {
+    void runAutomations(databaseId, 'PROPERTY_UPDATED', row.id, propId);
   }
 
   // Repeat on completion: the next row is created before the response, so a
   // client that reloads the rows sees it
-  if (changedPropertyIds.length > 0) {
+  if (merge.changedPropertyIds.length > 0) {
     try {
-      const next = await handleRowCompletion(row, existingCells, mergedCells);
+      const next = await handleRowCompletion(row, merge.existingCells, merge.mergedCells);
       // The done row handed the series to the new row (see completeOccurrence)
       if (next) {
         return { ...updated, recurrenceRule: null, recurrenceStatus: null, nextOccurrenceAt: null };
@@ -437,13 +435,77 @@ export async function updateRow(
     } catch (err) {
       // The cell update is saved; a failed copy must not turn it into an error
       logger.error(
-        { err, databaseId, rowId },
+        { err, databaseId, rowId: row.id },
         'Failed to create the next occurrence on completion'
       );
     }
   }
-
   return updated;
+}
+
+export async function updateRow(
+  orgId: string,
+  databaseId: string,
+  rowId: string,
+  input: UpdateRowInput
+) {
+  const row = await findRowInOrg(orgId, databaseId, rowId);
+  const merge = mergeRowCells(row, input.cells ?? {});
+
+  const updated = await prisma.databaseRow.update({
+    where: { id: rowId },
+    data: { cells: merge.mergedCells as Prisma.InputJsonValue },
+  });
+
+  return afterRowUpdate(databaseId, row, merge, updated);
+}
+
+/**
+ * Update several rows of one database in one transaction: every row is
+ * saved, or none is. A row id that is not in the database refuses the whole
+ * batch. Automations and repeat on completion run per row after the commit.
+ */
+export async function bulkUpdateRows(
+  orgId: string,
+  databaseId: string,
+  items: ReadonlyArray<{ rowId: string; cells: Record<string, unknown> }>
+) {
+  if (items.length === 0) throw new Error('bulkUpdateRows: empty batch');
+
+  const database = await prisma.database.findFirst({
+    where: { id: databaseId, organizationId: orgId },
+  });
+  if (!database) throw new Error('DATABASE_NOT_FOUND');
+
+  const ids = items.map((i) => i.rowId);
+  // The route schema refuses duplicates, so one here is a programmer error
+  if (new Set(ids).size !== ids.length) throw new Error('bulkUpdateRows: duplicate rowId');
+
+  const rows = await prisma.databaseRow.findMany({
+    where: { id: { in: ids }, databaseId },
+  });
+  const rowById = new Map(rows.map((r) => [r.id, r]));
+  if (ids.some((id) => !rowById.has(id))) throw new Error('ROW_NOT_FOUND');
+
+  const plans = items.map((item) => {
+    const row = rowById.get(item.rowId)!; // every id was checked above
+    return { row, merge: mergeRowCells(row, item.cells) };
+  });
+
+  const updatedRows = await prisma.$transaction(
+    plans.map(({ row, merge }) =>
+      prisma.databaseRow.update({
+        where: { id: row.id },
+        data: { cells: merge.mergedCells as Prisma.InputJsonValue },
+      })
+    )
+  );
+
+  const results = [];
+  for (const [i, { row, merge }] of plans.entries()) {
+    results.push(await afterRowUpdate(databaseId, row, merge, updatedRows[i]!));
+  }
+  return results;
 }
 
 export async function deleteRow(orgId: string, databaseId: string, rowId: string) {

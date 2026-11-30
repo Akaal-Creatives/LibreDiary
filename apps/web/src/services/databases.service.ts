@@ -206,6 +206,18 @@ export const databasesService = {
     );
   },
 
+  /** Update several rows in one transaction: all are saved or none is. */
+  async bulkUpdateRows(
+    orgId: string,
+    databaseId: string,
+    rows: ReadonlyArray<{ rowId: string; cells: Record<string, unknown> }>
+  ): Promise<{ rows: DatabaseRow[] }> {
+    return api.patch<{ rows: DatabaseRow[] }>(
+      `/organizations/${orgId}/databases/${databaseId}/rows`,
+      { rows }
+    );
+  },
+
   async deleteRow(orgId: string, databaseId: string, rowId: string): Promise<{ message: string }> {
     return api.delete<{ message: string }>(
       `/organizations/${orgId}/databases/${databaseId}/rows/${rowId}`

@@ -308,7 +308,7 @@
       "searchTasks": "Szukaj zadań",
       "noTasksFound": "Nie znaleziono zadań",
       "saveDependencies": "Zapisz",
-      "saveFailed": "Niektóre zmiany nie zostały zapisane ({count}). Wiersze zostały wczytane ponownie.",
+      "saveFailed": "Zmiany nie zostały zapisane. Wiersze zostały wczytane ponownie.",
       "quarter": "Q{n}",
       "barLabel": "{task}, od {start} do {end}",
       "milestoneLabel": "{task}, kamień milowy {date}",

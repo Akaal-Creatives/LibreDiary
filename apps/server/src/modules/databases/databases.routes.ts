@@ -12,6 +12,7 @@ import {
   updateViewSchema,
   createRowSchema,
   updateRowSchema,
+  bulkUpdateRowsSchema,
   reorderSchema,
   validatePropertyConfig,
 } from '@librediary/shared/schemas';
@@ -420,6 +421,38 @@ export async function databasesRoutes(fastify: FastifyInstance): Promise<void> {
           success: true,
           data: { row },
         });
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+    }
+  );
+
+  /**
+   * PATCH /:databaseId/rows
+   * Update several rows in one transaction: all are saved or none is
+   */
+  fastify.patch<{ Params: DatabaseParams }>(
+    '/:databaseId/rows',
+    async (request: FastifyRequest<{ Params: DatabaseParams }>, reply: FastifyReply) => {
+      const body = bulkUpdateRowsSchema.safeParse(request.body);
+      if (!body.success) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid request body',
+            details: body.error.flatten().fieldErrors,
+          },
+        });
+      }
+
+      try {
+        const rows = await databasesService.bulkUpdateRows(
+          request.params.orgId,
+          request.params.databaseId,
+          body.data.rows
+        );
+        return { success: true, data: { rows } };
       } catch (error) {
         return mapServiceError(error, reply, errorMap);
       }

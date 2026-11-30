@@ -308,7 +308,7 @@
       "searchTasks": "Cerca attività",
       "noTasksFound": "Nessuna attività trovata",
       "saveDependencies": "Salva",
-      "saveFailed": "Alcune modifiche non sono state salvate ({count}). Le righe sono state ricaricate.",
+      "saveFailed": "Le modifiche non sono state salvate. Le righe sono state ricaricate.",
       "quarter": "T{n}",
       "barLabel": "{task}, dal {start} al {end}",
       "milestoneLabel": "{task}, traguardo il {date}",

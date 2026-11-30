@@ -308,7 +308,7 @@
       "searchTasks": "Rechercher des tâches",
       "noTasksFound": "Aucune tâche trouvée",
       "saveDependencies": "Enregistrer",
-      "saveFailed": "Certaines modifications n’ont pas été enregistrées ({count}). Les lignes ont été rechargées.",
+      "saveFailed": "Les modifications n’ont pas été enregistrées. Les lignes ont été rechargées.",
       "quarter": "T{n}",
       "barLabel": "{task}, du {start} au {end}",
       "milestoneLabel": "{task}, jalon le {date}",
