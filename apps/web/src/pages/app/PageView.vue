@@ -9,6 +9,7 @@ import { useCollaboration } from '@/composables';
 import { ApiError } from '@/services/api';
 import { openCachedDoc } from '@/services/offline-cache';
 import { workspaceCipher } from '@/composables/useWorkspaceCipher';
+import { viewEpoch } from '@/composables/viewEpoch';
 import { TiptapEditor, AiBubbleMenu } from '@/components/editor';
 import { useMarkdownExport } from '@/composables';
 import { usePagePanels } from '@/composables/usePagePanels';
@@ -72,6 +73,8 @@ const initialContentInserted = ref(false);
 // Store the original htmlContent from the API for initial content insertion
 // This is separate from pageContent which tracks live editor content
 const originalHtmlContent = ref('');
+// originalHtmlContent is the ciphertext of a page fetched while locked
+let loadedLocked = false;
 // The pageId whose htmlContent is in originalHtmlContent (null until fetched)
 const htmlLoadedForPageId = ref<string | null>(null);
 
@@ -272,16 +275,7 @@ watch(
       clearTimeout(contentSaveTimeout);
       contentSaveTimeout = null;
     }
-    if (oldId && hasBeenModified.value && pageContent.value) {
-      const content = pageContent.value;
-      const hasContent =
-        content && content.trim() && content !== '<p></p>' && content !== '<p><br></p>';
-      if (hasContent) {
-        pagesStore
-          .updatePageData(oldId, { htmlContent: content })
-          .catch((e) => console.error('Failed to flush content save:', e));
-      }
-    }
+    if (oldId) void flushContent(oldId);
     // Cleanup old page if it was empty — fire-and-forget
     if (oldId) {
       cleanupEmptyPage(oldId).catch(() => {});
@@ -295,7 +289,29 @@ watch(
   }
 );
 
+/** Saving the ciphertext of a locked fetch would encrypt it a second time. */
+function isUntouchedCiphertext(): boolean {
+  return loadedLocked && pageContent.value === originalHtmlContent.value;
+}
+
+/** Save pending content before the user leaves the page or the view goes away. */
+async function flushContent(pageId: string) {
+  const content = pageContent.value;
+  if (!hasBeenModified.value || !content.trim()) return;
+  if (content === '<p></p>' || content === '<p><br></p>') return;
+  if (isUntouchedCiphertext()) return;
+  try {
+    await pagesStore.updatePageData(pageId, { htmlContent: content });
+  } catch (e) {
+    console.error('Failed to flush content save:', e);
+  }
+}
+
+const mountedEpoch = viewEpoch.value;
+
 onUnmounted(async () => {
+  // A remount (after an unlock) shows the same page again: the user did not leave it
+  const remounting = viewEpoch.value !== mountedEpoch;
   // Clear any pending save timeouts
   if (titleSaveTimeout) {
     clearTimeout(titleSaveTimeout);
@@ -304,19 +320,9 @@ onUnmounted(async () => {
     clearTimeout(contentSaveTimeout);
   }
 
-  // Flush pending content save before unmounting
-  if (hasBeenModified.value && pageContent.value) {
-    const content = pageContent.value;
-    const hasContent =
-      content && content.trim() && content !== '<p></p>' && content !== '<p><br></p>';
-    if (hasContent) {
-      try {
-        await pagesStore.updatePageData(props.pageId, { htmlContent: content });
-      } catch (e) {
-        console.error('Failed to flush content save on unmount:', e);
-      }
-    }
-  }
+  await flushContent(props.pageId);
+
+  if (remounting) return;
 
   // Cleanup empty page when leaving
   await cleanupEmptyPage(props.pageId);
@@ -361,6 +367,7 @@ function applyLoadedPage(page: Pick<Page, 'title' | 'htmlContent'>, pageId: stri
   pageContent.value = html;
   // Store original htmlContent separately - this won't be overwritten by editor updates
   originalHtmlContent.value = html;
+  loadedLocked = pagesStore.isCiphertext(pageId);
   htmlLoadedForPageId.value = pageId;
 
   // Mark as modified if it already has content or a title (existing page)

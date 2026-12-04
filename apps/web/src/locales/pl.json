@@ -1060,5 +1060,24 @@
     "syncing": "Synchronizowanie zmian: {count} | Synchronizowanie zmian: {count}",
     "conflict": "Nadpisane wartości: {count} | Nadpisane wartości: {count}",
     "synced": "Zsynchronizowano"
+  },
+  "encryption": {
+    "unlockTitle": "Odblokuj tę przestrzeń roboczą",
+    "unlockBody": "Twoje hasło nigdy nie opuszcza tego urządzenia.",
+    "passphraseLabel": "Hasło szyfrowania",
+    "showPassphrase": "Pokaż hasło",
+    "hidePassphrase": "Ukryj hasło",
+    "unlock": "Odblokuj",
+    "unlocking": "Odblokowywanie…",
+    "notNow": "Nie teraz",
+    "forgotPassphrase": "Nie pamiętasz hasła?",
+    "errorEmpty": "Wpisz hasło.",
+    "errorWrong": "To hasło jest nieprawidłowe. Spróbuj ponownie.",
+    "errorNetwork": "Odblokowanie wymaga połączenia z siecią.",
+    "errorFailed": "Nie udało się odblokować przestrzeni roboczej. Spróbuj ponownie.",
+    "errorNoAccess": "Nie masz jeszcze dostępu do tej przestrzeni roboczej. Poproś administratora o jego przyznanie.",
+    "lockedBanner": "Ta przestrzeń robocza jest zablokowana. Do czasu odblokowania nie można zapisywać ani czytać treści.",
+    "lockedBannerNoSetup": "Ta przestrzeń robocza jest zablokowana. Aby zapisywać i czytać treści, ustaw hasło w ustawieniach przestrzeni roboczej.",
+    "errorStatus": "Nie udało się odczytać stanu szyfrowania. Spróbuj ponownie."
   }
 }

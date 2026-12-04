@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useFilesStore } from '../files';
 import { useAuthStore } from '../auth';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 import { filesService } from '@/services/files.service';
 
 // Mock the files service
@@ -179,33 +180,30 @@ describe('Files Store — E2EE integration', () => {
       expect(mockEncryption.encryptBinary).not.toHaveBeenCalled();
     });
 
-    it('should NOT encrypt when encryption is not unlocked', async () => {
+    it('should refuse to upload when encryption is not unlocked', async () => {
       setupAuthStore(true);
       mockEncryption.isUnlocked.value = false;
-
-      const mockFileInfo = createMockFileInfo();
-      vi.mocked(filesService.uploadFile).mockResolvedValue({ file: mockFileInfo });
+      mockEncryption.getWorkspaceKey.mockResolvedValue(null);
 
       const store = useFilesStore();
       const file = new File(['hello'], 'test.txt', { type: 'text/plain' });
-      await store.uploadFile(file);
 
-      expect(mockEncryption.encryptBinary).not.toHaveBeenCalled();
+      await expect(store.uploadFile(file)).rejects.toThrow(WorkspaceLockedError);
+      expect(filesService.uploadFile).not.toHaveBeenCalled();
+      expect(store.uploading).toBe(false);
     });
 
-    it('should NOT encrypt when workspace key is unavailable', async () => {
+    it('should refuse to upload when the workspace key is unavailable', async () => {
       setupAuthStore(true);
       mockEncryption.isUnlocked.value = true;
       mockEncryption.getWorkspaceKey.mockResolvedValue(null);
 
-      const mockFileInfo = createMockFileInfo();
-      vi.mocked(filesService.uploadFile).mockResolvedValue({ file: mockFileInfo });
-
       const store = useFilesStore();
       const file = new File(['hello'], 'test.txt', { type: 'text/plain' });
-      await store.uploadFile(file);
 
-      expect(mockEncryption.encryptBinary).not.toHaveBeenCalled();
+      await expect(store.uploadFile(file)).rejects.toThrow(WorkspaceLockedError);
+      expect(filesService.uploadFile).not.toHaveBeenCalled();
+      expect(store.uploading).toBe(false);
     });
   });
 

@@ -4,6 +4,7 @@ import type { User, Organization, OrgRole } from '@librediary/shared';
 import { authService, type OrgMembership } from '@/services';
 import { clearWsTokenCache } from '@/composables/useCollaboration';
 import { wipeLocalData } from '@/services/local-wipe';
+import { useEncryption } from '@/composables/useEncryption';
 
 export const useAuthStore = defineStore('auth', () => {
   // State
@@ -32,9 +33,24 @@ export const useAuthStore = defineStore('auth', () => {
     return memberships.value.find((m) => m.organizationId === orgId)?.role ?? null;
   }
 
+  // Whose E2EE keys may be in memory. It outlives expireSession().
+  let keyHolderId: string | null = null;
+
+  /** Sign a user in. Another user never inherits the keys in memory. */
+  function adoptUser(next: User) {
+    if (keyHolderId && next.id !== keyHolderId) {
+      const encryption = useEncryption();
+      encryption.clearKeys();
+      encryption.isSetUp.value = false;
+    }
+    keyHolderId = next.id;
+    user.value = next;
+  }
+
   // Actions
   function setUser(newUser: User | null) {
-    user.value = newUser;
+    if (newUser) adoptUser(newUser);
+    else user.value = null;
   }
 
   function setOrganizations(orgs: Organization[], membershipList?: OrgMembership[]) {
@@ -65,7 +81,7 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true;
     try {
       const data = await authService.getCurrentUser();
-      user.value = data.user;
+      adoptUser(data.user);
       setOrganizations(data.organizations, data.memberships);
     } catch {
       // Not authenticated or session expired
@@ -85,7 +101,7 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true;
     try {
       const data = await authService.login({ email, password });
-      user.value = data.user;
+      adoptUser(data.user);
       setOrganizations(data.organizations, data.memberships);
     } finally {
       loading.value = false;
@@ -104,7 +120,7 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true;
     try {
       const data = await authService.register({ email, password, inviteToken, name });
-      user.value = data.user;
+      adoptUser(data.user);
       setOrganizations(data.organizations, data.memberships);
     } finally {
       loading.value = false;
@@ -141,6 +157,11 @@ export const useAuthStore = defineStore('auth', () => {
       currentOrganizationId.value = null;
       localStorage.removeItem('currentOrganizationId');
       clearWsTokenCache();
+      // The next person on this tab must not inherit the keys. No await between
+      // this and the wipe, so that no local write runs under a zeroed key.
+      const encryption = useEncryption();
+      encryption.clearKeys();
+      encryption.isSetUp.value = false;
       // Remove offline data (IndexedDB, SW caches, offline queue). A failure
       // must not keep the user signed in, so report it and go on.
       try {
@@ -197,7 +218,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function refreshUser(): Promise<void> {
     try {
       const data = await authService.getCurrentUser();
-      user.value = data.user;
+      adoptUser(data.user);
       setOrganizations(data.organizations, data.memberships);
     } catch {
       // Session may have expired

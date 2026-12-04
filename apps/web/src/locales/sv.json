@@ -1060,5 +1060,24 @@
     "syncing": "Synkroniserar {count} ändring | Synkroniserar {count} ändringar",
     "conflict": "{count} överskrivet värde | {count} överskrivna värden",
     "synced": "Synkroniserad"
+  },
+  "encryption": {
+    "unlockTitle": "Lås upp den här arbetsytan",
+    "unlockBody": "Din lösenfras lämnar aldrig den här enheten.",
+    "passphraseLabel": "Lösenfras för kryptering",
+    "showPassphrase": "Visa lösenfrasen",
+    "hidePassphrase": "Dölj lösenfrasen",
+    "unlock": "Lås upp",
+    "unlocking": "Låser upp…",
+    "notNow": "Inte nu",
+    "forgotPassphrase": "Glömt lösenfrasen?",
+    "errorEmpty": "Ange din lösenfras.",
+    "errorWrong": "Lösenfrasen är inte rätt. Försök igen.",
+    "errorNetwork": "Det krävs en nätverksanslutning för att låsa upp.",
+    "errorFailed": "Det gick inte att låsa upp arbetsytan. Försök igen.",
+    "errorNoAccess": "Du har inte åtkomst till den här arbetsytan ännu. Be en administratör att ge dig det.",
+    "lockedBanner": "Den här arbetsytan är låst. Innehåll kan inte sparas eller läsas förrän du låser upp den.",
+    "lockedBannerNoSetup": "Den här arbetsytan är låst. Ange en lösenfras i arbetsytans inställningar för att spara eller läsa innehåll.",
+    "errorStatus": "Det gick inte att läsa krypteringsstatusen. Försök igen."
   }
 }

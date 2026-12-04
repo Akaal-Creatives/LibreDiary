@@ -1060,5 +1060,24 @@
     "syncing": "{count} değişiklik eşitleniyor",
     "conflict": "{count} değerin üzerine yazıldı",
     "synced": "Eşitlendi"
+  },
+  "encryption": {
+    "unlockTitle": "Bu çalışma alanının kilidini aç",
+    "unlockBody": "Parola ifadeniz bu cihazdan asla çıkmaz.",
+    "passphraseLabel": "Şifreleme parola ifadesi",
+    "showPassphrase": "Parola ifadesini göster",
+    "hidePassphrase": "Parola ifadesini gizle",
+    "unlock": "Kilidi aç",
+    "unlocking": "Kilit açılıyor…",
+    "notNow": "Şimdi değil",
+    "forgotPassphrase": "Parola ifadenizi mi unuttunuz?",
+    "errorEmpty": "Parola ifadenizi girin.",
+    "errorWrong": "Bu parola ifadesi doğru değil. Tekrar deneyin.",
+    "errorNetwork": "Kilidi açmak için ağ bağlantısı gerekir.",
+    "errorFailed": "Çalışma alanının kilidi açılamadı. Tekrar deneyin.",
+    "errorNoAccess": "Bu çalışma alanına henüz erişiminiz yok. Bir yöneticiden erişim vermesini isteyin.",
+    "lockedBanner": "Bu çalışma alanı kilitli. Kilidi açana kadar içerik kaydedilemez veya okunamaz.",
+    "lockedBannerNoSetup": "Bu çalışma alanı kilitli. İçerik kaydetmek veya okumak için çalışma alanı ayarlarından bir parola ifadesi belirleyin.",
+    "errorStatus": "Şifreleme durumu okunamadı. Tekrar deneyin."
   }
 }

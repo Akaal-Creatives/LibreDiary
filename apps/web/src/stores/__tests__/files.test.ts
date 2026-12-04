@@ -18,7 +18,9 @@ vi.mock('@/services/files.service', () => ({
 // Mock auth store
 vi.mock('../auth', () => ({
   useAuthStore: () => ({
+    user: { id: 'user-1' },
     currentOrganizationId: 'org-1',
+    currentOrganization: { id: 'org-1', isEncrypted: false },
   }),
 }));
 

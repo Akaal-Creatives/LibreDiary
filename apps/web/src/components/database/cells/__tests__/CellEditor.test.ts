@@ -96,6 +96,7 @@ vi.mock('@/stores/auth', () => ({
 }));
 
 import CellEditor from '../CellEditor.vue';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 
 describe('CellEditor', () => {
   beforeEach(() => {
@@ -756,5 +757,21 @@ describe('CellEditor', () => {
       const input = wrapper.find('input[type="text"]');
       expect((input.element as HTMLInputElement).value).toBe('1h 23m');
     });
+  });
+
+  it('adds no file to the cell when the workspace is locked', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockUploadFile.mockRejectedValueOnce(new WorkspaceLockedError());
+    const wrapper = mount(CellEditor, { props: { value: [], type: 'FILES' } });
+    await flushPromises();
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [new File(['a'], 'a.txt')] });
+
+    await input.trigger('change');
+    await flushPromises();
+
+    expect(mockUploadFile).toHaveBeenCalled();
+    expect(wrapper.emitted('save')).toBeUndefined();
+    errorSpy.mockRestore();
   });
 });

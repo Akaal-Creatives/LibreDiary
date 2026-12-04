@@ -1060,5 +1060,24 @@
     "syncing": "{count} wijziging synchroniseren | {count} wijzigingen synchroniseren",
     "conflict": "{count} overschreven waarde | {count} overschreven waarden",
     "synced": "Gesynchroniseerd"
+  },
+  "encryption": {
+    "unlockTitle": "Deze werkruimte ontgrendelen",
+    "unlockBody": "Je wachtwoordzin verlaat dit apparaat nooit.",
+    "passphraseLabel": "Wachtwoordzin voor versleuteling",
+    "showPassphrase": "Wachtwoordzin tonen",
+    "hidePassphrase": "Wachtwoordzin verbergen",
+    "unlock": "Ontgrendelen",
+    "unlocking": "Bezig met ontgrendelen…",
+    "notNow": "Niet nu",
+    "forgotPassphrase": "Wachtwoordzin vergeten?",
+    "errorEmpty": "Voer je wachtwoordzin in.",
+    "errorWrong": "Die wachtwoordzin klopt niet. Probeer het opnieuw.",
+    "errorNetwork": "Voor ontgrendelen is een netwerkverbinding nodig.",
+    "errorFailed": "De werkruimte kon niet worden ontgrendeld. Probeer het opnieuw.",
+    "errorNoAccess": "Je hebt nog geen toegang tot deze werkruimte. Vraag een beheerder om toegang.",
+    "lockedBanner": "Deze werkruimte is vergrendeld. Inhoud kan pas worden opgeslagen of gelezen nadat je haar ontgrendelt.",
+    "lockedBannerNoSetup": "Deze werkruimte is vergrendeld. Stel een wachtwoordzin in bij de werkruimte-instellingen om inhoud op te slaan of te lezen.",
+    "errorStatus": "De versleutelingsstatus kon niet worden gelezen. Probeer het opnieuw."
   }
 }

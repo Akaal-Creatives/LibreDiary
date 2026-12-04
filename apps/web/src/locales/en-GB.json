@@ -1073,5 +1073,24 @@
     "syncing": "Syncing {count} change | Syncing {count} changes",
     "conflict": "{count} overwritten value | {count} overwritten values",
     "synced": "Synced"
+  },
+  "encryption": {
+    "unlockTitle": "Unlock this workspace",
+    "unlockBody": "Your passphrase never leaves this device.",
+    "passphraseLabel": "Encryption passphrase",
+    "showPassphrase": "Show passphrase",
+    "hidePassphrase": "Hide passphrase",
+    "unlock": "Unlock",
+    "unlocking": "Unlocking…",
+    "notNow": "Not now",
+    "forgotPassphrase": "Forgot passphrase?",
+    "errorEmpty": "Enter your passphrase.",
+    "errorWrong": "That passphrase is not correct. Try again.",
+    "errorNetwork": "Unlocking needs a network connection.",
+    "errorFailed": "The workspace could not be unlocked. Try again.",
+    "errorNoAccess": "You do not have access to this workspace yet. Ask an admin to grant it.",
+    "lockedBanner": "This workspace is locked. Content cannot be saved or read until you unlock it.",
+    "lockedBannerNoSetup": "This workspace is locked. To save or read content, set a passphrase in workspace settings.",
+    "errorStatus": "The encryption status could not be read. Try again."
   }
 }

@@ -1060,5 +1060,24 @@
     "syncing": "Sincronizando {count} cambio | Sincronizando {count} cambios",
     "conflict": "{count} valor sobrescrito | {count} valores sobrescritos",
     "synced": "Sincronizado"
+  },
+  "encryption": {
+    "unlockTitle": "Desbloquear este espacio de trabajo",
+    "unlockBody": "Su frase de contraseña nunca sale de este dispositivo.",
+    "passphraseLabel": "Frase de contraseña de cifrado",
+    "showPassphrase": "Mostrar la frase de contraseña",
+    "hidePassphrase": "Ocultar la frase de contraseña",
+    "unlock": "Desbloquear",
+    "unlocking": "Desbloqueando…",
+    "notNow": "Ahora no",
+    "forgotPassphrase": "¿Olvidó la frase de contraseña?",
+    "errorEmpty": "Introduzca su frase de contraseña.",
+    "errorWrong": "La frase de contraseña no es correcta. Inténtelo de nuevo.",
+    "errorNetwork": "Para desbloquear se necesita conexión a la red.",
+    "errorFailed": "No se pudo desbloquear el espacio de trabajo. Inténtelo de nuevo.",
+    "errorNoAccess": "Todavía no tiene acceso a este espacio de trabajo. Pida a un administrador que se lo conceda.",
+    "lockedBanner": "Este espacio de trabajo está bloqueado. No se puede guardar ni leer contenido hasta que lo desbloquee.",
+    "lockedBannerNoSetup": "Este espacio de trabajo está bloqueado. Para guardar o leer contenido, defina una frase de contraseña en los ajustes del espacio de trabajo.",
+    "errorStatus": "No se pudo leer el estado del cifrado. Inténtelo de nuevo."
   }
 }

@@ -8,6 +8,8 @@ import { filesService } from '@/services/files.service';
 import { useToast } from '@/composables/useToast';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
 import { useEncryption } from '@/composables/useEncryption';
+import { i18n } from '@/i18n';
+import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
 import { encryptionService } from '@/services/encryption.service';
 import RecoveryKeyModal from '@/components/RecoveryKeyModal.vue';
 import EncryptionRecoveryModal from '@/components/EncryptionRecoveryModal.vue';
@@ -65,8 +67,30 @@ const recoveryKeyValue = ref('');
 const pendingEnableAfterRecovery = ref(false);
 const showRecoveryModal = ref(false);
 
+/**
+ * isSetUp is false after a reload until the server answers. Setting up a second
+ * passphrase would replace the keys, so ask first. False: do not go on.
+ */
+async function readEncryptionStatus(orgId: string): Promise<boolean> {
+  if (encryption.isSetUp.value) return true;
+  try {
+    encryptionEnabling.value = true;
+    await encryption.checkStatus();
+  } catch (error) {
+    console.error('Failed to read the encryption status:', error);
+    toast.error(i18n.global.t('encryption.errorStatus'));
+    return false;
+  } finally {
+    encryptionEnabling.value = false;
+  }
+  return authStore.currentOrganizationId === orgId;
+}
+
 async function handleEnableEncryption() {
-  if (!authStore.currentOrganizationId) return;
+  const orgId = authStore.currentOrganizationId;
+  if (!orgId) return;
+
+  if (!(await readEncryptionStatus(orgId))) return;
 
   if (!encryption.isSetUp.value) {
     // Prompt for passphrase setup inline
@@ -97,7 +121,7 @@ async function handleEnableEncryption() {
   }
 
   if (!encryption.isUnlocked.value) {
-    toast.error('Please unlock your encryption keys first.');
+    useUnlockPrompt().request();
     return;
   }
 

@@ -1060,5 +1060,24 @@
     "syncing": "변경 {count}개 동기화 중",
     "conflict": "덮어쓴 값 {count}개",
     "synced": "동기화됨"
+  },
+  "encryption": {
+    "unlockTitle": "이 워크스페이스 잠금 해제",
+    "unlockBody": "암호 문구는 이 기기를 벗어나지 않습니다.",
+    "passphraseLabel": "암호화 암호 문구",
+    "showPassphrase": "암호 문구 표시",
+    "hidePassphrase": "암호 문구 숨기기",
+    "unlock": "잠금 해제",
+    "unlocking": "잠금 해제 중…",
+    "notNow": "나중에",
+    "forgotPassphrase": "암호 문구를 잊으셨나요?",
+    "errorEmpty": "암호 문구를 입력하세요.",
+    "errorWrong": "암호 문구가 올바르지 않습니다. 다시 시도하세요.",
+    "errorNetwork": "잠금을 해제하려면 네트워크 연결이 필요합니다.",
+    "errorFailed": "워크스페이스의 잠금을 해제할 수 없습니다. 다시 시도하세요.",
+    "errorNoAccess": "아직 이 워크스페이스에 대한 액세스 권한이 없습니다. 관리자에게 권한을 요청하세요.",
+    "lockedBanner": "이 워크스페이스는 잠겨 있습니다. 잠금을 해제하기 전에는 콘텐츠를 저장하거나 읽을 수 없습니다.",
+    "lockedBannerNoSetup": "이 워크스페이스는 잠겨 있습니다. 콘텐츠를 저장하거나 읽으려면 워크스페이스 설정에서 암호 문구를 설정하세요.",
+    "errorStatus": "암호화 상태를 읽을 수 없습니다. 다시 시도하세요."
   }
 }

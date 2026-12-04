@@ -5,6 +5,7 @@ import { pagesService } from '@/services';
 import type { CreatePageInput, UpdatePageInput, MovePageInput, FavoriteWithPage } from '@/services';
 import { useAuthStore } from './auth';
 import { useEncryption } from '@/composables/useEncryption';
+import { currentWorkspaceKey, WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 import { ApiError } from '@/services/api';
 import {
   loadFavoritesSnapshot,
@@ -33,6 +34,8 @@ export const usePagesStore = defineStore('pages', () => {
   const trashedPages = ref<Page[]>([]);
   const expandedPageIds = ref<Set<string>>(new Set());
   const fetchedPageIds = ref<Set<string>>(new Set());
+  // Pages whose htmlContent in memory is still ciphertext: never served from memory
+  const lockedPageIds = ref<Set<string>>(new Set());
   const loading = ref(false);
   const favoritesLoading = ref(false);
   const trashLoading = ref(false);
@@ -107,50 +110,49 @@ export const usePagesStore = defineStore('pages', () => {
   // ===========================================
 
   /**
-   * Check if the current org is encrypted and encryption is unlocked.
-   * Returns the workspace key if available, null otherwise.
-   */
-  async function getEncryptionKey(): Promise<Uint8Array | null> {
-    const authStore = useAuthStore();
-    if (!authStore.currentOrganization?.isEncrypted) return null;
-
-    const { isUnlocked, getWorkspaceKey } = useEncryption();
-    if (!isUnlocked.value) return null;
-
-    const orgId = authStore.currentOrganizationId;
-    if (!orgId) return null;
-
-    return getWorkspaceKey(orgId);
-  }
-
-  /**
    * Decrypt page htmlContent if the workspace is encrypted.
    * Returns the page with decrypted content, or as-is if not encrypted.
    */
   async function decryptPageContent(page: Page): Promise<Page> {
-    if (!page.htmlContent) return page;
+    if (!page.htmlContent) {
+      lockedPageIds.value.delete(page.id);
+      return page;
+    }
 
-    const key = await getEncryptionKey();
-    if (!key) return page;
+    const state = await currentWorkspaceKey();
+    if (state.kind === 'locked') lockedPageIds.value.add(page.id);
+    else lockedPageIds.value.delete(page.id);
+    // Plain or locked: return the page unchanged
+    if (state.kind !== 'key') return page;
 
     const { decryptContent } = useEncryption();
-    const decrypted = await decryptContent(page.htmlContent, key);
+    const decrypted = await decryptContent(page.htmlContent, state.key);
     return { ...page, htmlContent: decrypted };
   }
 
   /**
    * Encrypt htmlContent in an update payload if the workspace is encrypted.
    * Returns the input as-is if not encrypted or no htmlContent is present.
+   * @throws WorkspaceLockedError when content would be sent unencrypted
    */
   async function encryptUpdateInput(input: UpdatePageInput): Promise<UpdatePageInput> {
     if (!input.htmlContent) return input;
 
-    const key = await getEncryptionKey();
-    if (!key) return input;
-
-    const { encryptContent } = useEncryption();
-    const encrypted = await encryptContent(input.htmlContent, key);
-    return { ...input, htmlContent: encrypted };
+    const state = await currentWorkspaceKey();
+    switch (state.kind) {
+      case 'plain':
+        return input;
+      case 'locked':
+        throw new WorkspaceLockedError();
+      case 'key': {
+        const { encryptContent } = useEncryption();
+        return { ...input, htmlContent: await encryptContent(input.htmlContent, state.key) };
+      }
+      default: {
+        const unknownState: never = state;
+        throw new Error(`Unknown workspace key state: ${JSON.stringify(unknownState)}`);
+      }
+    }
   }
 
   /**
@@ -283,6 +285,11 @@ export const usePagesStore = defineStore('pages', () => {
     return fetchedPageIds.value.has(pageId);
   }
 
+  /** The page was fetched while locked, so its htmlContent is not readable text. */
+  function isCiphertext(pageId: string): boolean {
+    return lockedPageIds.value.has(pageId);
+  }
+
   // ===========================================
   // API ACTIONS - PAGE CRUD
   // ===========================================
@@ -324,7 +331,7 @@ export const usePagesStore = defineStore('pages', () => {
     const orgId = getOrgId();
     const cached = pages.value.get(pageId);
 
-    if (cached && fetchedPageIds.value.has(pageId)) {
+    if (cached && fetchedPageIds.value.has(pageId) && !isCiphertext(pageId)) {
       // Background refresh — no loading state
       pagesService
         .getPage(orgId, pageId)
@@ -568,6 +575,7 @@ export const usePagesStore = defineStore('pages', () => {
     toggleExpanded,
     expandToPage,
     hasPageContent,
+    isCiphertext,
     // API Actions - CRUD
     fetchPageTree,
     fetchPage,

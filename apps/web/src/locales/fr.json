@@ -1060,5 +1060,24 @@
     "syncing": "Synchronisation de {count} modification | Synchronisation de {count} modifications",
     "conflict": "{count} valeur remplacée | {count} valeurs remplacées",
     "synced": "Synchronisé"
+  },
+  "encryption": {
+    "unlockTitle": "Déverrouiller cet espace de travail",
+    "unlockBody": "Votre phrase secrète ne quitte jamais cet appareil.",
+    "passphraseLabel": "Phrase secrète de chiffrement",
+    "showPassphrase": "Afficher la phrase secrète",
+    "hidePassphrase": "Masquer la phrase secrète",
+    "unlock": "Déverrouiller",
+    "unlocking": "Déverrouillage…",
+    "notNow": "Pas maintenant",
+    "forgotPassphrase": "Phrase secrète oubliée ?",
+    "errorEmpty": "Saisissez votre phrase secrète.",
+    "errorWrong": "Cette phrase secrète est incorrecte. Réessayez.",
+    "errorNetwork": "Le déverrouillage nécessite une connexion réseau.",
+    "errorFailed": "Impossible de déverrouiller l’espace de travail. Réessayez.",
+    "errorNoAccess": "Vous n’avez pas encore accès à cet espace de travail. Demandez à un administrateur de vous l’accorder.",
+    "lockedBanner": "Cet espace de travail est verrouillé. Le contenu ne peut être ni enregistré ni lu tant que vous ne l’avez pas déverrouillé.",
+    "lockedBannerNoSetup": "Cet espace de travail est verrouillé. Pour enregistrer ou lire du contenu, définissez une phrase secrète dans les paramètres de l’espace de travail.",
+    "errorStatus": "Impossible de lire l’état du chiffrement. Réessayez."
   }
 }
