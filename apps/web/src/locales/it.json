@@ -1045,6 +1045,7 @@
     "autoSyncHint": "Scarica l'ultima versione delle pagine mantenute all'apertura dell'app e al ritorno della connessione.",
     "limitBelowKept": "Il limite non può essere inferiore allo spazio usato dalle pagine mantenute.",
     "limitFailed": "Impossibile modificare il limite di spazio. Riprova.",
+    "pageChangesDropped": "Non è stato possibile salvare una modifica alla pagina fatta offline | Non è stato possibile salvare {count} modifiche alle pagine fatte offline",
     "uploads": {
       "waiting": "Immagine in attesa di caricamento",
       "dropped": "Il server ha rifiutato {count} immagine aggiunta offline, che è stata rimossa. | Il server ha rifiutato {count} immagini aggiunte offline, che sono state rimosse."

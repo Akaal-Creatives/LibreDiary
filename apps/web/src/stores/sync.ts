@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue';
 import { i18n } from '@/i18n';
 import { useDatabasesStore } from './databases';
 import { useUploadsStore } from './uploads';
+import { usePagesStore } from './pages';
 import {
   docSyncStates,
   removeDocSyncState,
@@ -76,12 +77,18 @@ export const useSyncStore = defineStore('sync', () => {
 
   /**
    * Changes on this device that the server does not have yet: one per queued
-   * database change, one per queued image, one per open page with edits the
+   * database change, one per queued image, one per page with a queued title or
+   * icon, one per open page with edits the
    * server has not confirmed.
    */
   const pendingCount = computed(() => {
     const pages = [...docs.value.values()].filter((d) => d.unsynced).length;
-    return useDatabasesStore().totalPending + useUploadsStore().entries.length + pages;
+    return (
+      useDatabasesStore().totalPending +
+      useUploadsStore().entries.length +
+      usePagesStore().pendingPagePatches +
+      pages
+    );
   });
 
   /** Database cells whose value an offline edit overwrote, in every database. */

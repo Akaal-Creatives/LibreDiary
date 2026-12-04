@@ -1045,6 +1045,7 @@
     "autoSyncHint": "Télécharge la dernière version des pages gardées à l'ouverture de l'application et au retour de la connexion.",
     "limitBelowKept": "La limite ne peut pas être inférieure à l'espace utilisé par vos pages gardées.",
     "limitFailed": "Impossible de modifier la limite de stockage. Réessayez.",
+    "pageChangesDropped": "Une modification de page faite hors ligne n’a pas pu être enregistrée | {count} modifications de page faites hors ligne n’ont pas pu être enregistrées",
     "uploads": {
       "waiting": "Image en attente d'envoi",
       "dropped": "Le serveur a refusé {count} image ajoutée hors ligne, elle a été retirée. | Le serveur a refusé {count} images ajoutées hors ligne, elles ont été retirées."

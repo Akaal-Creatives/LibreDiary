@@ -1045,6 +1045,7 @@
     "autoSyncHint": "Uygulama açıldığında ve bağlantı geri geldiğinde tutulan sayfaların en son sürümünü indirir.",
     "limitBelowKept": "Sınır, tutulan sayfaların kullandığı alandan düşük olamaz.",
     "limitFailed": "Depolama sınırı değiştirilemedi. Yeniden deneyin.",
+    "pageChangesDropped": "Çevrimdışı yapılan {count} sayfa değişikliği kaydedilemedi",
     "uploads": {
       "waiting": "Görsel yüklenmeyi bekliyor",
       "dropped": "Sunucu çevrimdışı eklenen {count} görseli reddetti, görseller kaldırıldı."

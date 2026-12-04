@@ -206,5 +206,8 @@
     "gantt": {
       "colourBy": "Color by"
     }
+  },
+  "offline": {
+    "pageChangesDropped": "A page change made offline could not be saved | {count} page changes made offline could not be saved"
   }
 }

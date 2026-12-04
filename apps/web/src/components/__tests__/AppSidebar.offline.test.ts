@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   toastInfo: vi.fn(),
   autoSync: vi.fn(),
   syncOutbox: vi.fn(),
+  syncPageOutbox: vi.fn(),
   refreshUploads: vi.fn(),
   syncUploads: vi.fn(),
 }));
@@ -25,6 +26,7 @@ vi.mock('@/stores', () => ({
     currentOrganizationId: 'org-1',
   }),
   usePagesStore: () => ({
+    syncPageOutbox: mocks.syncPageOutbox,
     pageTree: [],
     rootPages: [],
     favorites: [],
@@ -96,6 +98,7 @@ describe('AppSidebar offline', () => {
   beforeEach(() => {
     mocks.fetchDatabases.mockReset();
     mocks.syncOutbox.mockReset().mockResolvedValue(null);
+    mocks.syncPageOutbox.mockReset().mockResolvedValue(undefined);
     mocks.refreshUploads.mockReset().mockResolvedValue(undefined);
     mocks.syncUploads.mockReset();
     mocks.toastError.mockReset();
@@ -138,11 +141,13 @@ describe('AppSidebar offline', () => {
     mountSidebar();
     await flushPromises();
     mocks.syncOutbox.mockClear();
+    mocks.syncPageOutbox.mockClear();
 
     window.dispatchEvent(new Event('online'));
     await flushPromises();
 
     expect(mocks.syncOutbox).toHaveBeenCalledTimes(1);
+    expect(mocks.syncPageOutbox).toHaveBeenCalledTimes(1);
   });
 
   it('uploads the images added offline on open and when the connection comes back', async () => {

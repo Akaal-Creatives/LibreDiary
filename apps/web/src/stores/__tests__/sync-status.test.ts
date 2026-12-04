@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { SYNCED_FLASH_MS, useSyncStore } from '../sync';
 import { useDatabasesStore } from '../databases';
 import { useUploadsStore } from '../uploads';
+import { usePagesStore } from '../pages';
 import type { UploadOutboxEntry } from '@/services/upload-offline';
 
 function queuedImage(id: string): UploadOutboxEntry {
@@ -46,6 +47,14 @@ describe('sync store: header status', () => {
     expect(sync.pendingCount).toBe(4);
     expect(sync.headerState).toBe('syncing');
     expect(sync.headerMessage).toBe('Syncing 4 changes');
+  });
+
+  it('counts queued page title and icon changes', () => {
+    const sync = useSyncStore();
+    sync.setOnline(false);
+    usePagesStore().pendingPagePatches = 2;
+    expect(sync.pendingCount).toBe(2);
+    expect(sync.headerMessage).toBe('Offline: 2 changes waiting');
   });
 
   it('shows the pending count while offline, then "synced" after reconnect', async () => {

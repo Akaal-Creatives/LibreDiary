@@ -428,9 +428,14 @@ describe('usePagesStore', () => {
 
         const result = await store.updatePageData('page-1', { title: 'Updated' });
 
-        expect(pagesService.updatePage).toHaveBeenCalledWith('org-1', 'page-1', {
-          title: 'Updated',
-        });
+        expect(pagesService.updatePage).toHaveBeenCalledWith(
+          'org-1',
+          'page-1',
+          {
+            title: 'Updated',
+          },
+          expect.anything()
+        );
         expect(result.title).toBe('Updated');
         expect(store.pages.get('page-1')?.title).toBe('Updated');
       });

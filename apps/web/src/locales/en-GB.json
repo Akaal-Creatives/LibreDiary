@@ -1058,6 +1058,7 @@
     "autoSyncHint": "Download the latest version of kept pages when the app opens and when the connection comes back.",
     "limitBelowKept": "The limit cannot be lower than the space your kept pages use.",
     "limitFailed": "The storage limit could not be changed. Try again.",
+    "pageChangesDropped": "A page change made offline could not be saved | {count} page changes made offline could not be saved",
     "uploads": {
       "waiting": "Image waiting to upload",
       "dropped": "The server refused {count} image added offline, so it was removed. | The server refused {count} images added offline, so they were removed."

@@ -4,6 +4,8 @@ import { useAuthStore } from './auth';
 import { useToast } from '@/composables/useToast';
 import { workspaceCipher } from '@/composables/useWorkspaceCipher';
 import { i18n } from '@/i18n';
+import { onLocalWipe } from '@/services/local-db';
+import { createRetryBackoff } from '@/services/retry-backoff';
 import {
   listUploads,
   loadUploadBlob,
@@ -14,10 +16,6 @@ import {
   type UploadReplayResult,
 } from '@/services/upload-offline';
 
-/** First wait before a stopped upload replay tries again; it doubles up to the maximum. */
-const RETRY_BASE_MS = 5_000;
-const RETRY_MAX_MS = 60_000;
-
 /** Images added offline: the queue, the local previews and the upload replay. */
 export const useUploadsStore = defineStore('uploads', () => {
   /** Queued images of the signed-in user, all workspaces. */
@@ -25,8 +23,7 @@ export const useUploadsStore = defineStore('uploads', () => {
   /** Object URLs of the local bytes, by queue id. */
   const previews = new Map<string, Promise<string | null>>();
   let syncing: Promise<UploadReplayResult | null> | null = null;
-  let retryTimer: ReturnType<typeof setTimeout> | null = null;
-  let retryDelay = RETRY_BASE_MS;
+  const backoff = createRetryBackoff(() => requestSync());
 
   /** Server URL by queue id, for the images that are uploaded but not yet swapped in the page. */
   const readyUrls = computed(
@@ -95,25 +92,10 @@ export const useUploadsStore = defineStore('uploads', () => {
     await refresh();
   }
 
-  function cancelRetry(): void {
-    if (retryTimer) clearTimeout(retryTimer);
-    retryTimer = null;
-    retryDelay = RETRY_BASE_MS;
-  }
-
-  function scheduleRetry(): void {
-    if (retryTimer) return;
-    retryTimer = setTimeout(() => {
-      retryTimer = null;
-      requestSync();
-    }, retryDelay);
-    retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
-  }
-
   function requestSync(): void {
     sync().catch((error: unknown) => {
       console.error('Failed to upload the offline images:', error);
-      scheduleRetry();
+      backoff.schedule();
     });
   }
 
@@ -124,8 +106,8 @@ export const useUploadsStore = defineStore('uploads', () => {
       const userId = signedInUserId();
       if (!userId || !navigator.onLine) return null;
       const result = await replayUploads(userId, workspaceCipher);
-      if (result.stopped) scheduleRetry();
-      else cancelRetry();
+      if (result.stopped) backoff.schedule();
+      else backoff.cancel();
       result.dropped.forEach(({ entry }) => forgetPreview(entry.id));
       if (result.dropped.length > 0) {
         useToast().warning(i18n.global.t('offline.uploads.dropped', result.dropped.length));
@@ -139,10 +121,13 @@ export const useUploadsStore = defineStore('uploads', () => {
   }
 
   function reset(): void {
-    cancelRetry();
+    backoff.cancel();
     for (const id of [...previews.keys()]) forgetPreview(id);
     entries.value = [];
   }
+
+  // A logout or lock deleted the queue
+  onLocalWipe(reset);
 
   return {
     entries,

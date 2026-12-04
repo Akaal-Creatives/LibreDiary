@@ -1045,6 +1045,7 @@
     "autoSyncHint": "Downloadt de nieuwste versie van bewaarde pagina's als de app opent en als de verbinding terugkomt.",
     "limitBelowKept": "De limiet kan niet lager zijn dan de ruimte van je bewaarde pagina's.",
     "limitFailed": "De opslaglimiet kon niet worden gewijzigd. Probeer het opnieuw.",
+    "pageChangesDropped": "Een offline gemaakte paginawijziging kon niet worden opgeslagen | {count} offline gemaakte paginawijzigingen konden niet worden opgeslagen",
     "uploads": {
       "waiting": "Afbeelding wacht op upload",
       "dropped": "De server heeft {count} offline toegevoegde afbeelding geweigerd, deze is verwijderd. | De server heeft {count} offline toegevoegde afbeeldingen geweigerd, deze zijn verwijderd."

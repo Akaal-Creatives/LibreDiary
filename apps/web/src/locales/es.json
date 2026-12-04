@@ -1045,6 +1045,7 @@
     "autoSyncHint": "Descarga la última versión de las páginas mantenidas al abrir la aplicación y al volver la conexión.",
     "limitBelowKept": "El límite no puede ser menor que el espacio que usan tus páginas mantenidas.",
     "limitFailed": "No se pudo cambiar el límite de almacenamiento. Inténtalo de nuevo.",
+    "pageChangesDropped": "No se pudo guardar un cambio de página hecho sin conexión | No se pudieron guardar {count} cambios de página hechos sin conexión",
     "uploads": {
       "waiting": "Imagen pendiente de subir",
       "dropped": "El servidor rechazó {count} imagen añadida sin conexión y se eliminó. | El servidor rechazó {count} imágenes añadidas sin conexión y se eliminaron."
