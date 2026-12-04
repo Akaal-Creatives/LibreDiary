@@ -1,5 +1,10 @@
 export type EmbedProvider = 'youtube' | 'vimeo' | 'figma' | 'maps';
 
+/** True for the domain itself or one of its subdomains, never for a look-alike. */
+function isHost(hostname: string, domain: string): boolean {
+  return hostname === domain || hostname.endsWith(`.${domain}`);
+}
+
 export function matchProvider(url: string): EmbedProvider | null {
   let parsed: URL;
   try {
@@ -7,69 +12,58 @@ export function matchProvider(url: string): EmbedProvider | null {
   } catch {
     return null;
   }
-  const { hostname, pathname } = parsed;
-  if (hostname.includes('youtube.com') || hostname === 'youtu.be') return 'youtube';
-  if (hostname.includes('vimeo.com')) return 'vimeo';
+  const { protocol, hostname, pathname } = parsed;
+  if (protocol !== 'https:' && protocol !== 'http:') return null;
+  if (isHost(hostname, 'youtube.com') || hostname === 'youtu.be') return 'youtube';
+  if (isHost(hostname, 'vimeo.com')) return 'vimeo';
   if (
-    hostname.includes('figma.com') &&
+    isHost(hostname, 'figma.com') &&
     (pathname.startsWith('/file') || pathname.startsWith('/proto'))
   )
     return 'figma';
   if (
-    (hostname.includes('google.com') && pathname.startsWith('/maps')) ||
-    hostname.includes('maps.google.com')
+    (isHost(hostname, 'google.com') && pathname.startsWith('/maps')) ||
+    isHost(hostname, 'maps.google.com')
   )
     return 'maps';
   return null;
 }
 
+function toYouTubeEmbedUrl({ hostname, pathname, searchParams }: URL): string | null {
+  const id =
+    hostname === 'youtu.be'
+      ? pathname.slice(1)
+      : searchParams.get('v') || pathname.match(/^\/(?:embed|shorts)\/([\w-]+)/)?.[1];
+  // The id goes into the path of the embed URL, so it must not carry "/", "?", "#" or "&".
+  return id && /^[\w-]+$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+}
+
 export function toEmbedUrl(url: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  const { hostname, pathname, searchParams } = parsed;
+  const provider = matchProvider(url);
+  if (provider === null) return null;
+  const parsed = new URL(url);
 
-  // YouTube
-  if (hostname.includes('youtube.com')) {
-    const v = searchParams.get('v');
-    if (v) return `https://www.youtube-nocookie.com/embed/${v}`;
-    const embedMatch = pathname.match(/^\/embed\/([a-zA-Z0-9_-]+)/);
-    if (embedMatch) return `https://www.youtube-nocookie.com/embed/${embedMatch[1]}`;
-    const shortsMatch = pathname.match(/^\/shorts\/([a-zA-Z0-9_-]+)/);
-    if (shortsMatch) return `https://www.youtube-nocookie.com/embed/${shortsMatch[1]}`;
+  switch (provider) {
+    case 'youtube':
+      return toYouTubeEmbedUrl(parsed);
+    case 'vimeo': {
+      const id = parsed.pathname.match(/^\/(\d+)/)?.[1];
+      return id ? `https://player.vimeo.com/video/${id}` : null;
+    }
+    case 'figma':
+      return `https://www.figma.com/embed?embed_host=librediary&url=${encodeURIComponent(url)}`;
+    case 'maps':
+      if (parsed.pathname.includes('/embed')) return url;
+      return `https://maps.google.com/maps?q=${encodeURIComponent(url)}&output=embed`;
   }
-  if (hostname === 'youtu.be') {
-    const id = pathname.slice(1).split('?')[0];
-    if (id) return `https://www.youtube-nocookie.com/embed/${id}`;
-  }
+}
 
-  // Vimeo
-  if (hostname.includes('vimeo.com')) {
-    const m = pathname.match(/^\/(\d+)/);
-    if (m) return `https://player.vimeo.com/video/${m[1]}`;
-  }
-
-  // Figma
-  if (
-    hostname.includes('figma.com') &&
-    (pathname.startsWith('/file') || pathname.startsWith('/proto'))
-  ) {
-    return `https://www.figma.com/embed?embed_host=librediary&url=${encodeURIComponent(url)}`;
-  }
-
-  // Google Maps
-  if (
-    (hostname.includes('google.com') && pathname.startsWith('/maps')) ||
-    hostname.includes('maps.google.com')
-  ) {
-    if (pathname.includes('/embed')) return url;
-    return `https://maps.google.com/maps?q=${encodeURIComponent(url)}&output=embed`;
-  }
-
-  return null;
+/**
+ * The only source for an iframe src. A stored embedUrl can be set by anyone who can write
+ * the document, so it is always derived again from the page URL.
+ */
+export function deriveEmbedUrl(url: unknown): string | null {
+  return typeof url === 'string' ? toEmbedUrl(url) : null;
 }
 
 export function getProviderLabel(provider: EmbedProvider): string {

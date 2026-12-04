@@ -210,7 +210,7 @@ export const MathBlockExtension = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'mathBlock' }), 0];
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'mathBlock' })];
   },
 
   addStorage() {
