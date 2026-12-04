@@ -15,6 +15,7 @@ import {
   closeLocalDb,
   invalidateLocalWrites,
   localDbName,
+  notifyLocalWipe,
   openLocalDb,
 } from './local-db';
 import { YDOC_DB_META_PREFIX, stopAllLocalDocs } from './local-ydoc';
@@ -68,6 +69,8 @@ export async function wipeLocalData(userId?: string): Promise<void> {
     const results = await Promise.allSettled(USER_DATA_CACHES.map((name) => caches.delete(name)));
     for (const r of results) if (r.status === 'rejected') failures.push(r.reason);
   }
+
+  notifyLocalWipe();
 
   if (failures.length > 0) {
     throw new AggregateError(failures, 'Failed to wipe local data');

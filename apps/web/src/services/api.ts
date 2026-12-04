@@ -35,9 +35,32 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   headers?: Record<string, string>;
+  /** Give up after this long, as if the server could not be reached. */
+  timeoutMs?: number;
+}
+
+/** An abort signal that fires after `ms`, and the way to stop its timer. */
+function timeLimit(ms: number | undefined) {
+  if (ms === undefined) return { signal: undefined, clear: () => undefined };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+}
+
+function timedOut(): ApiError {
+  return new ApiError('NETWORK_ERROR', 'The server did not answer in time');
 }
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  const limit = timeLimit(options.timeoutMs);
+  try {
+    return await send<T>(endpoint, options, limit.signal);
+  } finally {
+    limit.clear();
+  }
+}
+
+function requestConfig(options: RequestOptions, signal: AbortSignal | undefined): RequestInit {
   const { method = 'GET', body, headers = {} } = options;
 
   const allHeaders: Record<string, string> = { ...headers };
@@ -54,6 +77,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     method,
     headers: allHeaders,
     credentials: 'include',
+    ...(signal && { signal }),
   };
 
   // Only set Content-Type and body when there's actually a body to send
@@ -62,10 +86,45 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     config.body = JSON.stringify(body);
   }
 
+  return config;
+}
+
+/** The error of a refused request, from the body of the answer. */
+function serverError(error: ApiResponse<unknown>['error']): ApiError {
+  return new ApiError(
+    error?.code ?? 'UNKNOWN_ERROR',
+    error?.message ?? 'An unexpected error occurred',
+    error?.details
+  );
+}
+
+async function readData<T>(response: Response, signal: AbortSignal | undefined): Promise<T> {
+  let data: ApiResponse<T>;
+  try {
+    data = await response.json();
+  } catch {
+    if (signal?.aborted) throw timedOut();
+    throw new ApiError(
+      'PARSE_ERROR',
+      `Server returned an unexpected response (HTTP ${response.status})`
+    );
+  }
+
+  if (!data.success) throw serverError(data.error);
+
+  return data.data as T;
+}
+
+async function send<T>(
+  endpoint: string,
+  options: RequestOptions,
+  signal: AbortSignal | undefined
+): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${endpoint}`, config);
+    response = await fetch(`${API_BASE}${endpoint}`, requestConfig(options, signal));
   } catch (error) {
+    if (signal?.aborted) throw timedOut();
     // fetch rejects with a TypeError when the network is down or the request
     // is blocked (offline, DNS, CORS). Anything else (an abort) passes through.
     if (error instanceof TypeError) {
@@ -79,25 +138,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
   // Capture CSRF token from response header for cross-origin deployments
   captureCsrfToken(response);
 
-  let data: ApiResponse<T>;
-  try {
-    data = await response.json();
-  } catch {
-    throw new ApiError(
-      'PARSE_ERROR',
-      `Server returned an unexpected response (HTTP ${response.status})`
-    );
-  }
-
-  if (!data.success) {
-    throw new ApiError(
-      data.error?.code ?? 'UNKNOWN_ERROR',
-      data.error?.message ?? 'An unexpected error occurred',
-      data.error?.details
-    );
-  }
-
-  return data.data as T;
+  return readData<T>(response, signal);
 }
 
 export type UploadProgressCallback = (loaded: number, total: number) => void;
@@ -115,8 +156,8 @@ export const api = {
     return request<T>(endpoint, { method: 'PUT', body });
   },
 
-  patch<T>(endpoint: string, body?: unknown): Promise<T> {
-    return request<T>(endpoint, { method: 'PATCH', body });
+  patch<T>(endpoint: string, body?: unknown, options?: { timeoutMs?: number }): Promise<T> {
+    return request<T>(endpoint, { method: 'PATCH', body, ...options });
   },
 
   delete<T>(endpoint: string): Promise<T> {

@@ -13,12 +13,73 @@ import {
   saveFavoritesSnapshot,
   saveTreeSnapshot,
 } from '@/services/offline-cache';
+import { localWriteEpoch, onLocalWipe } from '@/services/local-db';
+import {
+  PAGE_PATCH_TIMEOUT_MS,
+  discardPagePatchFields,
+  isPagePatch,
+  listPagePatches,
+  queuePagePatch,
+  replayPagePatches,
+  withPageOutboxLock,
+  type PagePatch,
+  type PageReplayResult,
+} from '@/services/page-offline';
+import { createRetryBackoff } from '@/services/retry-backoff';
+import { useToast } from '@/composables/useToast';
+import { i18n } from '@/i18n';
 
 /** `{userId}/{orgId}`: whose workspace a tree or favourites list belongs to. */
 type CacheOwner = { userId: string; orgId: string; key: string };
 
 function isNetworkError(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'NETWORK_ERROR';
+}
+
+/** The queued title and icon changes of one workspace, by page id. */
+type QueuedPatches = Map<string, PagePatch>;
+
+/**
+ * Read the queue to lay it over a server answer. A failed read must not fail
+ * the fetch: the answer then shows as it came.
+ */
+async function queuedPatches(owner: CacheOwner | null): Promise<QueuedPatches> {
+  if (!owner) return new Map();
+  try {
+    const entries = await listPagePatches(owner.userId);
+    return new Map(
+      entries.filter((e) => e.orgId === owner.orgId).map((e) => [e.pageId, e.patch] as const)
+    );
+  } catch (error) {
+    console.warn('Failed to read the queued page changes:', error);
+    return new Map();
+  }
+}
+
+/** The title and icon of an update, without the fields that have no value. */
+function pagePatchOf({ title, icon }: UpdatePageInput): PagePatch {
+  return {
+    ...(title !== undefined && { title }),
+    ...(icon !== undefined && { icon }),
+  };
+}
+
+function withQueued<T extends Page>(page: T, patches: QueuedPatches): T {
+  const patch = patches.get(page.id);
+  return patch ? { ...page, ...patch } : page;
+}
+
+function favoritesWithQueued(list: FavoriteWithPage[], patches: QueuedPatches): FavoriteWithPage[] {
+  if (patches.size === 0) return list;
+  return list.map((fav) => ({ ...fav, page: withQueued(fav.page, patches) }));
+}
+
+function treeWithQueued(tree: PageWithChildren[], patches: QueuedPatches): PageWithChildren[] {
+  if (patches.size === 0) return tree;
+  return tree.map((node) => ({
+    ...withQueued(node, patches),
+    children: treeWithQueued(node.children ?? [], patches),
+  }));
 }
 
 export const usePagesStore = defineStore('pages', () => {
@@ -39,6 +100,15 @@ export const usePagesStore = defineStore('pages', () => {
   const loading = ref(false);
   const favoritesLoading = ref(false);
   const trashLoading = ref(false);
+  /** Page title and icon changes of the signed-in user that wait for the server. */
+  const pendingPagePatches = ref(0);
+  let outboxSync: Promise<void> | null = null;
+  const outboxBackoff = createRetryBackoff(() => requestPageOutboxSync());
+  // A logout or lock deleted the queue
+  onLocalWipe(() => {
+    outboxBackoff.cancel();
+    pendingPagePatches.value = 0;
+  });
   // Whose workspace the tree and the favourites in memory belong to. Only
   // these are written to the offline cache, so data from another workspace
   // or user is never saved under the current one.
@@ -307,17 +377,19 @@ export const usePagesStore = defineStore('pages', () => {
     try {
       if (owner && treeOwner.value !== owner.key) {
         const cached = await loadTreeSnapshot(owner.userId, owner.orgId).catch(() => null);
+        const patches = await queuedPatches(owner);
         if (cached && request === treeRequest && cacheOwner()?.key === owner.key) {
-          setPageTree(cached);
+          setPageTree(treeWithQueued(cached, patches));
           treeOwner.value = owner.key;
           loading.value = false;
         }
       }
       try {
         const data = await pagesService.getPageTree(orgId);
+        const patches = await queuedPatches(owner);
         if (request !== treeRequest) return;
         treeOwner.value = owner?.key ?? null;
-        setPageTree(data.pages);
+        setPageTree(treeWithQueued(data.pages, patches));
       } catch (error) {
         if (isNetworkError(error) && owner && treeOwner.value === owner.key) return;
         throw error;
@@ -327,8 +399,15 @@ export const usePagesStore = defineStore('pages', () => {
     }
   }
 
+  /** A page from the server, readable and with its queued changes on top. */
+  async function readServerPage(page: Page, owner: CacheOwner | null): Promise<Page> {
+    const decrypted = await decryptPageContent(page);
+    return withQueued(decrypted, await queuedPatches(owner));
+  }
+
   async function fetchPage(pageId: string): Promise<Page> {
     const orgId = getOrgId();
+    const owner = cacheOwner();
     const cached = pages.value.get(pageId);
 
     if (cached && fetchedPageIds.value.has(pageId) && !isCiphertext(pageId)) {
@@ -336,8 +415,7 @@ export const usePagesStore = defineStore('pages', () => {
       pagesService
         .getPage(orgId, pageId)
         .then(async (data) => {
-          const decrypted = await decryptPageContent(data.page);
-          updatePage(decrypted);
+          updatePage(await readServerPage(data.page, owner));
         })
         .catch((error: unknown) => {
           console.debug('Background page refresh failed — using cached data', error);
@@ -349,10 +427,10 @@ export const usePagesStore = defineStore('pages', () => {
     loading.value = true;
     try {
       const data = await pagesService.getPage(orgId, pageId);
-      const decrypted = await decryptPageContent(data.page);
-      updatePage(decrypted);
+      const page = await readServerPage(data.page, owner);
+      updatePage(page);
       fetchedPageIds.value.add(pageId);
-      return decrypted;
+      return page;
     } finally {
       loading.value = false;
     }
@@ -376,18 +454,129 @@ export const usePagesStore = defineStore('pages', () => {
     return createPage({ title: 'Untitled Canvas', type: 'canvas', parentId: parentId ?? null });
   }
 
-  async function updatePageData(pageId: string, input: UpdatePageInput): Promise<Page> {
-    const orgId = getOrgId();
-    const encryptedInput = await encryptUpdateInput(input);
-    const data = await pagesService.updatePage(orgId, pageId, encryptedInput);
-    const decrypted = await decryptPageContent(data.page);
-    updatePage(decrypted);
-    // Update in favorites if present
-    const favIndex = favorites.value.findIndex((f) => f.pageId === pageId);
+  /** Put a changed page in the map, the tree and the favourites. */
+  function applyPage(page: Page): void {
+    updatePage(page);
+    const favIndex = favorites.value.findIndex((f) => f.pageId === page.id);
     if (favIndex !== -1) {
-      favorites.value[favIndex] = { ...favorites.value[favIndex]!, page: decrypted };
+      favorites.value[favIndex] = { ...favorites.value[favIndex]!, page };
     }
-    return decrypted;
+  }
+
+  async function updatePageData(pageId: string, input: UpdatePageInput): Promise<Page> {
+    // All read before the first await: a logout or lock during the request
+    // must not let the change land in a new database
+    const orgId = getOrgId();
+    const userId = useAuthStore().user?.id;
+    const epoch = localWriteEpoch();
+    const encryptedInput = await encryptUpdateInput(input);
+    const send = async (options?: { timeoutMs: number }) => {
+      const data = await pagesService.updatePage(
+        orgId,
+        pageId,
+        encryptedInput,
+        ...(options ? [options] : [])
+      );
+      const decrypted = await decryptPageContent(data.page);
+      applyPage(decrypted);
+      return decrypted;
+    };
+    if (!userId || !isPagePatch(input)) return send();
+    return saveOrQueuePatch({ userId, orgId, pageId, patch: pagePatchOf(input), epoch }, () =>
+      send({ timeoutMs: PAGE_PATCH_TIMEOUT_MS })
+    );
+  }
+
+  // ===========================================
+  // OFFLINE TITLE AND ICON CHANGES
+  // ===========================================
+
+  interface PatchSave {
+    userId: string;
+    orgId: string;
+    pageId: string;
+    patch: PagePatch;
+    epoch: number;
+  }
+
+  /** Send a title or icon change; with no network, keep it for later. */
+  function saveOrQueuePatch(save: PatchSave, send: () => Promise<Page>): Promise<Page> {
+    const { userId, orgId, pageId, patch, epoch } = save;
+    const local = pages.value.get(pageId);
+    return withPageOutboxLock(userId, async () => {
+      let saved: Page;
+      try {
+        saved = await send();
+      } catch (error) {
+        if (!isNetworkError(error) || !local) throw error;
+        if (!(await queuePagePatch(userId, orgId, pageId, patch, epoch))) throw error;
+        const changed = { ...(pages.value.get(pageId) ?? local), ...patch };
+        // Not in the map: the user is in another workspace now
+        if (pages.value.has(pageId)) applyPage(changed);
+        await refreshPageOutboxCount(userId);
+        if (navigator.onLine) outboxBackoff.schedule();
+        return changed;
+      }
+      try {
+        await discardPagePatchFields(userId, orgId, pageId, patch, epoch);
+        await refreshPageOutboxCount(userId);
+      } catch (error) {
+        // The server has the change: the save did not fail
+        console.warn('Failed to clear the queued page change:', error);
+      }
+      return saved;
+    });
+  }
+
+  async function refreshPageOutboxCount(userId: string): Promise<void> {
+    const { length } = await listPagePatches(userId);
+    if (useAuthStore().user?.id === userId) pendingPagePatches.value = length;
+  }
+
+  /** Show the server answers of the current workspace and report the refusals. */
+  async function applyReplay(userId: string, result: PageReplayResult): Promise<void> {
+    if (result.dropped.length > 0) {
+      useToast().warning(i18n.global.t('offline.pageChangesDropped', result.dropped.length));
+    }
+    for (const { entry, page } of result.sent) {
+      const owner = cacheOwner();
+      if (owner?.userId !== userId || owner.orgId !== entry.orgId) continue;
+      const readable = await readServerPage(page, owner);
+      if (cacheOwner()?.key === owner.key) applyPage(readable);
+    }
+  }
+
+  async function runPageOutboxSync(): Promise<void> {
+    const userId = useAuthStore().user?.id;
+    if (!userId) {
+      outboxBackoff.cancel();
+      pendingPagePatches.value = 0;
+      return;
+    }
+    await refreshPageOutboxCount(userId);
+    if (!navigator.onLine) return;
+    const result = await replayPagePatches(userId, localWriteEpoch(), (done) =>
+      applyReplay(userId, done)
+    );
+    await refreshPageOutboxCount(userId);
+    // Stopped, or changed while it was sent: try again later
+    if (result.stopped || pendingPagePatches.value > 0) outboxBackoff.schedule();
+    else outboxBackoff.cancel();
+  }
+
+  /** Send the queued title and icon changes. One run at a time. */
+  function syncPageOutbox(): Promise<void> {
+    outboxSync ??= runPageOutboxSync().finally(() => {
+      outboxSync = null;
+    });
+    return outboxSync;
+  }
+
+  function requestPageOutboxSync(): void {
+    syncPageOutbox().catch((error: unknown) => {
+      console.error('Failed to send the offline page changes:', error);
+      outboxBackoff.schedule();
+    });
   }
 
   async function trashPage(pageId: string): Promise<void> {
@@ -447,16 +636,18 @@ export const usePagesStore = defineStore('pages', () => {
     try {
       if (owner && favoritesOwner.value !== owner.key) {
         const cached = await loadFavoritesSnapshot(owner.userId, owner.orgId).catch(() => null);
+        const patches = await queuedPatches(owner);
         if (cached && request === favoritesRequest && cacheOwner()?.key === owner.key) {
-          favorites.value = cached;
+          favorites.value = favoritesWithQueued(cached, patches);
           favoritesOwner.value = owner.key;
         }
       }
       try {
         const data = await pagesService.getFavorites(orgId);
+        const patches = await queuedPatches(owner);
         if (request !== favoritesRequest) return;
         favoritesOwner.value = owner?.key ?? null;
-        favorites.value = data.favorites;
+        favorites.value = favoritesWithQueued(data.favorites, patches);
       } catch (error) {
         if (isNetworkError(error) && owner && favoritesOwner.value === owner.key) return;
         throw error;
@@ -547,6 +738,8 @@ export const usePagesStore = defineStore('pages', () => {
     favoritesOwner.value = null;
     treeRequest++;
     favoritesRequest++;
+    outboxBackoff.cancel();
+    pendingPagePatches.value = 0;
   }
 
   return {
@@ -583,6 +776,9 @@ export const usePagesStore = defineStore('pages', () => {
     createCanvas,
     updatePageData,
     trashPage,
+    // Offline title and icon changes
+    pendingPagePatches,
+    syncPageOutbox,
     // API Actions - Hierarchy
     movePage,
     fetchAncestors,

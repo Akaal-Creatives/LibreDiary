@@ -1045,6 +1045,7 @@
     "autoSyncHint": "Pobiera najnowszą wersję zachowanych stron po otwarciu aplikacji i po powrocie połączenia.",
     "limitBelowKept": "Limit nie może być mniejszy niż miejsce zajęte przez zachowane strony.",
     "limitFailed": "Nie udało się zmienić limitu miejsca. Spróbuj ponownie.",
+    "pageChangesDropped": "Nie udało się zapisać zmiany strony wprowadzonej offline | Nie udało się zapisać zmian stron wprowadzonych offline ({count})",
     "uploads": {
       "waiting": "Obraz czeka na przesłanie",
       "dropped": "Serwer odrzucił obrazy dodane offline ({count}), zostały usunięte. | Serwer odrzucił obrazy dodane offline ({count}), zostały usunięte."

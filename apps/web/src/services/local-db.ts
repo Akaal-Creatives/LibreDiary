@@ -10,7 +10,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { DatabaseRow } from '@librediary/shared';
 
 export const LOCAL_DB_PREFIX = 'librediary:';
-export const LOCAL_DB_VERSION = 5;
+export const LOCAL_DB_VERSION = 6;
 
 /** localStorage key of the quick-capture offline queue. */
 export const OFFLINE_QUEUE_STORAGE_KEY = 'librediary:offline-queue';
@@ -64,6 +64,22 @@ export interface LocalDbSchema extends DBSchema {
     key: string;
     value: UploadOutboxEntry;
   };
+  /** Page title and icon changes made offline, one entry per page. */
+  pageOutbox: {
+    key: string;
+    value: PageOutboxEntry;
+  };
+}
+
+export interface PageOutboxEntry {
+  /** `{orgId}/{pageId}` */
+  key: string;
+  orgId: string;
+  pageId: string;
+  /** Titles are not encrypted on the server, so they are plain text here too. */
+  patch: { title?: string; icon?: string | null };
+  /** ISO 8601 UTC. Later on every change, so a replay can tell a changed entry. */
+  queuedAt: string;
 }
 
 export interface UploadOutboxEntry {
@@ -176,6 +192,9 @@ function upgrade(db: IDBPDatabase<LocalDbSchema>, oldVersion: number): void {
   if (oldVersion < 5) {
     db.createObjectStore('uploadOutbox', { keyPath: 'id' });
   }
+  if (oldVersion < 6) {
+    db.createObjectStore('pageOutbox', { keyPath: 'key' });
+  }
 }
 
 let current: { name: string; db: Promise<LocalDb> } | null = null;
@@ -183,6 +202,18 @@ let current: { name: string; db: Promise<LocalDb> } | null = null;
 // Incremented by wipeLocalData() before its first await. A write that
 // started before a wipe must not land after it.
 let writeEpoch = 0;
+
+const wipeListeners = new Set<() => void>();
+
+/** Run `listener` after every wipe: counts held in memory are then wrong. */
+export function onLocalWipe(listener: () => void): void {
+  wipeListeners.add(listener);
+}
+
+/** Called by wipeLocalData() when it has deleted. */
+export function notifyLocalWipe(): void {
+  wipeListeners.forEach((listener) => listener());
+}
 
 /** Mark the start of a local write; pass the result to localWriteAllowed(). */
 export function localWriteEpoch(): number {

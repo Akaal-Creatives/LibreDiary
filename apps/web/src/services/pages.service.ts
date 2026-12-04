@@ -63,8 +63,17 @@ export const pagesService = {
   /**
    * Update a page
    */
-  async updatePage(orgId: string, pageId: string, input: UpdatePageInput): Promise<{ page: Page }> {
-    return api.patch<{ page: Page }>(`/organizations/${orgId}/pages/${pageId}`, input);
+  async updatePage(
+    orgId: string,
+    pageId: string,
+    input: UpdatePageInput,
+    options?: { timeoutMs?: number }
+  ): Promise<{ page: Page }> {
+    const url = `/organizations/${orgId}/pages/${pageId}`;
+    // Pass options only when there are some
+    return options
+      ? api.patch<{ page: Page }>(url, input, options)
+      : api.patch<{ page: Page }>(url, input);
   },
 
   /**

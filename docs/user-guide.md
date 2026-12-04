@@ -413,6 +413,7 @@ LibreDiary is a web app that you can install. An installed app opens in its own 
 
 - You can read and edit each page that you opened on this device. To keep a page on this device at all times, open the menu of the page in the sidebar. Then select **Keep offline**.
 - You can read each database that you opened on this device. You can add rows, change cells and delete rows. Other database changes need a connection.
+- You can change the title and the icon of a page that you opened on this device. Your device keeps the change and sends it to the server when the connection comes back.
 - You can add an image to a page. The image shows on your device at once. Other people see a placeholder until your device sends the image to the server.
 - Images that you looked at before show offline.
 
@@ -427,7 +428,11 @@ The header shows the sync status:
 | Synced                     | The server has all of your changes. This status shows for 3 seconds. |
 | 1 overwritten value        | A database change that you made offline replaced a newer value.      |
 
-One change is one database change, one image, or one page with edits that the server did not confirm.
+One change is one database change, one image, or one page with edits that the server did not confirm. A page with a new title or icon that waits on your device also counts as one change.
+
+### Page titles and icons
+
+The last change to reach the server stays. Another person can change a title or an icon while you are offline. Your change then replaces their change when your device sends it. LibreDiary does not show a marker and does not keep their value.
 
 ### Overwritten values
 
@@ -442,7 +447,7 @@ Two people can change the same database cell while one of them is offline. The l
 - The copy is in this browser only. Another browser or device does not have it.
 - When you sign out or lock encryption, LibreDiary deletes the copy and all changes that wait on this device.
 - In an encrypted workspace, your device sends images only while the workspace is unlocked.
-- The server can refuse a change. For example, a deleted row or an image type that is not permitted. LibreDiary then deletes the change and shows a message.
+- The server can refuse a change. For example, a deleted row, a page in the trash or an image type that is not permitted. LibreDiary then deletes the change and shows a message.
 
 ---
 

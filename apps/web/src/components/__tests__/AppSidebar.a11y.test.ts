@@ -14,6 +14,7 @@ vi.mock('@/stores', () => ({
     logout: vi.fn(),
   }),
   usePagesStore: () => ({
+    syncPageOutbox: vi.fn().mockResolvedValue(undefined),
     currentPage: null,
     pages: [],
     pageTree: [],

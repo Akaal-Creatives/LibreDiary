@@ -149,8 +149,11 @@ async function refreshOfflinePages() {
   syncDatabaseChanges();
 }
 
-/** Send the database changes and images made offline (the stores report the outcome). */
+/** Send the changes and images made offline (the stores report the outcome). */
 function syncDatabaseChanges() {
+  pagesStore.syncPageOutbox().catch((error: unknown) => {
+    console.error('Failed to send the offline page changes:', error);
+  });
   databasesStore.syncOutbox().catch((error: unknown) => {
     console.error('Failed to send the offline database changes:', error);
   });
@@ -163,7 +166,7 @@ function syncDatabaseChanges() {
 }
 
 // Back online: update the kept pages (when auto-sync is on) and send the
-// database changes made offline.
+// changes made offline.
 function handleOnline() {
   offlineStore.autoSync();
   syncDatabaseChanges();

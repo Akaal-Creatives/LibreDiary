@@ -325,9 +325,14 @@ describe('Pages Store — E2EE integration', () => {
 
       await store.updatePageData('page-1', { title: 'New Title' });
 
-      expect(pagesService.updatePage).toHaveBeenCalledWith('org-1', 'page-1', {
-        title: 'New Title',
-      });
+      expect(pagesService.updatePage).toHaveBeenCalledWith(
+        'org-1',
+        'page-1',
+        {
+          title: 'New Title',
+        },
+        expect.anything()
+      );
     });
 
     it('should pass through non-content updates without encryption', async () => {
@@ -345,9 +350,14 @@ describe('Pages Store — E2EE integration', () => {
 
       // No htmlContent in the update — encryption should not be called
       expect(mockEncryption.encryptContent).not.toHaveBeenCalled();
-      expect(pagesService.updatePage).toHaveBeenCalledWith('org-1', 'page-1', {
-        title: 'New Title',
-      });
+      expect(pagesService.updatePage).toHaveBeenCalledWith(
+        'org-1',
+        'page-1',
+        {
+          title: 'New Title',
+        },
+        expect.anything()
+      );
     });
 
     it('should decrypt the returned page after encrypted save', async () => {

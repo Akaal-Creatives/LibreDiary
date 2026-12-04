@@ -1045,6 +1045,7 @@
     "autoSyncHint": "Laddar ner den senaste versionen av behållna sidor när appen öppnas och när anslutningen kommer tillbaka.",
     "limitBelowKept": "Gränsen kan inte vara lägre än utrymmet som dina behållna sidor använder.",
     "limitFailed": "Lagringsgränsen kunde inte ändras. Försök igen.",
+    "pageChangesDropped": "En sidändring som gjordes offline kunde inte sparas | {count} sidändringar som gjordes offline kunde inte sparas",
     "uploads": {
       "waiting": "Bilden väntar på uppladdning",
       "dropped": "Servern avvisade {count} bild som lades till offline, så den togs bort. | Servern avvisade {count} bilder som lades till offline, så de togs bort."

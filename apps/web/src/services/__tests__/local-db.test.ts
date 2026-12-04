@@ -47,6 +47,7 @@ describe('local-db', () => {
       'dbOutbox',
       'encryptedDocs',
       'meta',
+      'pageOutbox',
       'snapshots',
       'uploadOutbox',
     ]);
@@ -69,6 +70,7 @@ describe('local-db', () => {
       'dbOutbox',
       'encryptedDocs',
       'meta',
+      'pageOutbox',
       'snapshots',
       'uploadOutbox',
     ]);
@@ -128,9 +130,33 @@ describe('local-db', () => {
     v4.close();
 
     const db = await openLocalDb('user-1');
-    expect(db.version).toBe(5);
+    expect(db.version).toBe(LOCAL_DB_VERSION);
     expect(await db.getAll('dbOutbox')).toEqual([{ kind: 'delete', rowId: 'r1', seq: 1 }]);
     expect(db.transaction('uploadOutbox').store.keyPath).toBe('id');
+  });
+
+  it('upgrades a version 5 database, keeps its upload queue and adds the page outbox', async () => {
+    const v5 = await openDB('librediary:user-1', 5, {
+      upgrade: (db) => {
+        db.createObjectStore('meta');
+        db.createObjectStore('encryptedDocs');
+        db.createObjectStore('cachedPages').createIndex('byOrg', 'orgId');
+        db.createObjectStore('snapshots');
+        db.createObjectStore('dbOutbox', { keyPath: 'seq', autoIncrement: true });
+        db.createObjectStore('dbConflicts', { keyPath: 'key' }).createIndex(
+          'byDatabase',
+          'database'
+        );
+        db.createObjectStore('uploadOutbox', { keyPath: 'id' });
+      },
+    });
+    await v5.add('uploadOutbox', { id: 'img-1' });
+    v5.close();
+
+    const db = await openLocalDb('user-1');
+    expect(db.version).toBe(6);
+    expect(await db.getAll('uploadOutbox')).toEqual([{ id: 'img-1' }]);
+    expect(db.transaction('pageOutbox').store.keyPath).toBe('key');
   });
 
   it('reuses one connection per user and switches on a new user', async () => {

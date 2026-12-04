@@ -1045,6 +1045,7 @@
     "autoSyncHint": "在应用打开和网络恢复时下载离线保留页面的最新版本。",
     "limitBelowKept": "上限不能低于离线保留页面所占用的空间。",
     "limitFailed": "无法更改存储上限。请重试。",
+    "pageChangesDropped": "离线时所做的 {count} 项页面更改未能保存",
     "uploads": {
       "waiting": "图片等待上传",
       "dropped": "服务器拒绝了离线添加的 {count} 张图片，已将其移除。"
