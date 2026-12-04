@@ -141,12 +141,8 @@ export function useEncryption() {
     isSetUp.value = true;
   }
 
-  /**
-   * Lock E2EE — clear all keys from memory, then wipe local offline data.
-   * The keys are cleared synchronously, before the first await.
-   * @throws AggregateError when part of the local data could not be wiped
-   */
-  async function lock(): Promise<void> {
+  /** Zero and drop every key held in memory. Synchronous. */
+  function clearKeys(): void {
     // Zero out key data before releasing
     if (masterKey.value) masterKey.value.fill(0);
     if (privateKey.value) privateKey.value.fill(0);
@@ -156,7 +152,15 @@ export function useEncryption() {
     privateKey.value = null;
     isUnlocked.value = false;
     workspaceKeys.clear();
+  }
 
+  /**
+   * Lock E2EE — clear all keys from memory, then wipe local offline data.
+   * The keys are cleared synchronously, before the first await.
+   * @throws AggregateError when part of the local data could not be wiped
+   */
+  async function lock(): Promise<void> {
+    clearKeys();
     await wipeLocalData();
   }
 
@@ -313,6 +317,7 @@ export function useEncryption() {
     setupEncryption,
     unlock,
     lock,
+    clearKeys,
     encryptContent,
     decryptContent,
     encryptBinary,

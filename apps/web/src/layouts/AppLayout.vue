@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { RouterView } from 'vue-router';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppHeader from '@/components/AppHeader.vue';
@@ -8,6 +8,12 @@ import OnboardingTour from '@/components/OnboardingTour.vue';
 import OfflineIndicator from '@/components/OfflineIndicator.vue';
 import MobileBottomNav from '@/components/MobileBottomNav.vue';
 import QuickCaptureSheet from '@/components/QuickCaptureSheet.vue';
+import UnlockWorkspaceDialog from '@/components/UnlockWorkspaceDialog.vue';
+import WorkspaceLockedBanner from '@/components/WorkspaceLockedBanner.vue';
+import EncryptionRecoveryModal from '@/components/EncryptionRecoveryModal.vue';
+import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
+import { viewEpoch } from '@/composables/viewEpoch';
+import { useAuthStore } from '@/stores/auth';
 import { useTheme } from '@/composables';
 import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts';
 import { useSidebar } from '@/composables/useSidebar';
@@ -17,6 +23,44 @@ import { APP_VERSION } from '@/utils/version';
 useTheme();
 
 const sidebar = useSidebar();
+
+// Ask for the passphrase after sign-in, reload and workspace switches. Only this
+// layout does so: never the admin layout or a public page.
+const authStore = useAuthStore();
+const unlockPrompt = useUnlockPrompt();
+
+watch(
+  [
+    () => authStore.user?.id,
+    () => authStore.currentOrganizationId,
+    () => authStore.currentOrganization?.isEncrypted,
+  ],
+  () => {
+    unlockPrompt.autoPrompt().catch((error: unknown) => {
+      console.error('Failed to prompt for the passphrase:', error);
+    });
+  },
+  { immediate: true }
+);
+
+const showRecovery = ref(false);
+let recovered = false;
+
+function openRecovery() {
+  unlockPrompt.open.value = false;
+  recovered = false;
+  showRecovery.value = true;
+}
+
+function handleRecovered() {
+  recovered = true;
+  unlockPrompt.completeUnlock();
+}
+
+function closeRecovery() {
+  showRecovery.value = false;
+  if (!recovered) unlockPrompt.request();
+}
 
 const showQuickCapture = ref(false);
 
@@ -134,8 +178,9 @@ function handleBackdropClick() {
     <div class="app-main">
       <AppHeader class="app-header" />
       <main id="main-content" class="app-content">
+        <WorkspaceLockedBanner />
         <div class="app-content-body">
-          <RouterView />
+          <RouterView :key="viewEpoch" />
         </div>
         <footer class="app-footer">
           <span class="app-footer-text">
@@ -170,6 +215,12 @@ function handleBackdropClick() {
     <QuickCaptureSheet :open="showQuickCapture" @close="closeQuickCapture" />
 
     <KeyboardShortcutsModal />
+    <UnlockWorkspaceDialog @forgot="openRecovery" />
+    <EncryptionRecoveryModal
+      :open="showRecovery"
+      @recovered="handleRecovered"
+      @close="closeRecovery"
+    />
     <OnboardingTour />
   </div>
 </template>

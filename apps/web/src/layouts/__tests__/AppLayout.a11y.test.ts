@@ -13,6 +13,14 @@ vi.mock('@/composables/useKeyboardShortcuts', () => ({
   }),
 }));
 
+vi.mock('@/composables/useUnlockPrompt', () => ({
+  useUnlockPrompt: () => ({ autoPrompt: async () => {} }),
+}));
+
+vi.mock('@/stores/auth', () => ({
+  useAuthStore: () => ({ user: null }),
+}));
+
 vi.mock('@/composables/useSidebar', () => ({
   useSidebar: () => ({
     isOverlay: { value: false },
@@ -63,6 +71,9 @@ describe('AppLayout accessibility', () => {
           OfflineIndicator: { template: '<div />' },
           MobileBottomNav: { template: '<div />' },
           QuickCaptureSheet: { template: '<div />' },
+          UnlockWorkspaceDialog: { template: '<div />' },
+          WorkspaceLockedBanner: { template: '<div />' },
+          EncryptionRecoveryModal: { template: '<div />' },
           RouterView: { template: '<div />' },
           Transition: true,
         },

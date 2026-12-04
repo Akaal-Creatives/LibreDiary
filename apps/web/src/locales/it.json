@@ -1060,5 +1060,24 @@
     "syncing": "Sincronizzazione di {count} modifica | Sincronizzazione di {count} modifiche",
     "conflict": "{count} valore sovrascritto | {count} valori sovrascritti",
     "synced": "Sincronizzato"
+  },
+  "encryption": {
+    "unlockTitle": "Sblocca questo spazio di lavoro",
+    "unlockBody": "La tua passphrase non lascia mai questo dispositivo.",
+    "passphraseLabel": "Passphrase di crittografia",
+    "showPassphrase": "Mostra passphrase",
+    "hidePassphrase": "Nascondi passphrase",
+    "unlock": "Sblocca",
+    "unlocking": "Sblocco in corso…",
+    "notNow": "Non ora",
+    "forgotPassphrase": "Passphrase dimenticata?",
+    "errorEmpty": "Inserisci la passphrase.",
+    "errorWrong": "La passphrase non è corretta. Riprova.",
+    "errorNetwork": "Per sbloccare serve una connessione di rete.",
+    "errorFailed": "Impossibile sbloccare lo spazio di lavoro. Riprova.",
+    "errorNoAccess": "Non hai ancora accesso a questo spazio di lavoro. Chiedi a un amministratore di concederlo.",
+    "lockedBanner": "Questo spazio di lavoro è bloccato. I contenuti non possono essere salvati né letti finché non lo sblocchi.",
+    "lockedBannerNoSetup": "Questo spazio di lavoro è bloccato. Per salvare o leggere i contenuti, imposta una passphrase nelle impostazioni dello spazio di lavoro.",
+    "errorStatus": "Impossibile leggere lo stato della crittografia. Riprova."
   }
 }

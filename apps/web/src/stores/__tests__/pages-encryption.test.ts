@@ -10,8 +10,10 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
+import { flushPromises } from '@vue/test-utils';
 import { usePagesStore } from '../pages';
 import { useAuthStore } from '../auth';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 import { pagesService } from '@/services/pages.service';
 import type { Page } from '@librediary/shared';
 
@@ -285,19 +287,47 @@ describe('Pages Store — E2EE integration', () => {
       });
     });
 
-    it('should NOT encrypt when encryption is not unlocked', async () => {
+    it('should refuse to send content when encryption is not unlocked', async () => {
       setupAuthStore(true);
       mockEncryption.isUnlocked.value = false;
-
-      const savedPage = makePage({ htmlContent: '<p>Content</p>' });
-      vi.mocked(pagesService.updatePage).mockResolvedValue({ page: savedPage });
 
       const store = usePagesStore();
       store.pages.set('page-1', makePage());
 
-      await store.updatePageData('page-1', { htmlContent: '<p>Content</p>' });
+      await expect(
+        store.updatePageData('page-1', { htmlContent: '<p>Content</p>' })
+      ).rejects.toThrow(WorkspaceLockedError);
+      expect(pagesService.updatePage).not.toHaveBeenCalled();
+    });
 
-      expect(mockEncryption.encryptContent).not.toHaveBeenCalled();
+    it('should refuse to send content when the workspace key is unavailable', async () => {
+      setupAuthStore(true);
+      mockEncryption.isUnlocked.value = true;
+      mockEncryption.getWorkspaceKey.mockResolvedValue(null);
+
+      const store = usePagesStore();
+      store.pages.set('page-1', makePage());
+
+      await expect(
+        store.updatePageData('page-1', { htmlContent: '<p>Content</p>' })
+      ).rejects.toThrow(WorkspaceLockedError);
+      expect(pagesService.updatePage).not.toHaveBeenCalled();
+    });
+
+    it('should still send title updates while locked', async () => {
+      setupAuthStore(true);
+      vi.mocked(pagesService.updatePage).mockResolvedValue({
+        page: makePage({ title: 'New Title', htmlContent: null }),
+      });
+
+      const store = usePagesStore();
+      store.pages.set('page-1', makePage());
+
+      await store.updatePageData('page-1', { title: 'New Title' });
+
+      expect(pagesService.updatePage).toHaveBeenCalledWith('org-1', 'page-1', {
+        title: 'New Title',
+      });
     });
 
     it('should pass through non-content updates without encryption', async () => {
@@ -337,6 +367,79 @@ describe('Pages Store — E2EE integration', () => {
 
       // The returned page should have decrypted content
       expect(result.htmlContent).toBe('<p>Decrypted result</p>');
+    });
+  });
+
+  describe('an unresolved session counts as locked', () => {
+    async function expectRefused() {
+      const store = usePagesStore();
+      await expect(
+        store.updatePageData('page-1', { htmlContent: '<p>secret</p>' })
+      ).rejects.toThrow(WorkspaceLockedError);
+      expect(pagesService.updatePage).not.toHaveBeenCalled();
+    }
+
+    it('refuses content after the session expired', async () => {
+      const auth = setupAuthStore(true);
+      mockEncryption.isUnlocked.value = true;
+      mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
+      auth.expireSession();
+
+      expect(auth.currentOrganizationId).toBe('org-1');
+      await expectRefused();
+    });
+
+    it('refuses content when the current organisation is not resolved', async () => {
+      const auth = setupAuthStore(false);
+      auth.setOrganizations([]);
+      await expectRefused();
+    });
+
+    it('refuses content without a signed-in user', async () => {
+      setupAuthStore(false).setUser(null);
+      await expectRefused();
+    });
+  });
+
+  describe('pages fetched while locked', () => {
+    function unlock() {
+      mockEncryption.isUnlocked.value = true;
+      mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
+      mockEncryption.decryptContent.mockResolvedValue('<p>clear</p>');
+    }
+
+    beforeEach(() => {
+      vi.mocked(pagesService.getPage).mockResolvedValue({
+        page: makePage({ htmlContent: 'CIPHER' }),
+      });
+    });
+
+    it('are fetched and decrypted again once the key is there', async () => {
+      setupAuthStore(true);
+      const store = usePagesStore();
+      await store.fetchPage('page-1');
+      expect(store.isCiphertext('page-1')).toBe(true);
+
+      unlock();
+      const page = await store.fetchPage('page-1');
+
+      expect(page.htmlContent).toBe('<p>clear</p>');
+      expect(store.isCiphertext('page-1')).toBe(false);
+    });
+
+    it('include a cached page that a locked background refresh overwrote', async () => {
+      setupAuthStore(true);
+      unlock();
+      const store = usePagesStore();
+      await store.fetchPage('page-1');
+
+      mockEncryption.isUnlocked.value = false;
+      await store.fetchPage('page-1');
+      await flushPromises();
+      expect(store.isCiphertext('page-1')).toBe(true);
+
+      unlock();
+      expect((await store.fetchPage('page-1')).htmlContent).toBe('<p>clear</p>');
     });
   });
 });

@@ -1060,5 +1060,24 @@
     "syncing": "{count} Änderung wird synchronisiert | {count} Änderungen werden synchronisiert",
     "conflict": "{count} überschriebener Wert | {count} überschriebene Werte",
     "synced": "Synchronisiert"
+  },
+  "encryption": {
+    "unlockTitle": "Diesen Arbeitsbereich entsperren",
+    "unlockBody": "Ihre Passphrase verlässt dieses Gerät nie.",
+    "passphraseLabel": "Verschlüsselungs-Passphrase",
+    "showPassphrase": "Passphrase anzeigen",
+    "hidePassphrase": "Passphrase verbergen",
+    "unlock": "Entsperren",
+    "unlocking": "Wird entsperrt…",
+    "notNow": "Nicht jetzt",
+    "forgotPassphrase": "Passphrase vergessen?",
+    "errorEmpty": "Geben Sie Ihre Passphrase ein.",
+    "errorWrong": "Diese Passphrase ist nicht korrekt. Versuchen Sie es erneut.",
+    "errorNetwork": "Zum Entsperren ist eine Netzwerkverbindung erforderlich.",
+    "errorFailed": "Der Arbeitsbereich konnte nicht entsperrt werden. Versuchen Sie es erneut.",
+    "errorNoAccess": "Sie haben noch keinen Zugriff auf diesen Arbeitsbereich. Bitten Sie einen Administrator, ihn zu gewähren.",
+    "lockedBanner": "Dieser Arbeitsbereich ist gesperrt. Inhalte können erst nach dem Entsperren gespeichert oder gelesen werden.",
+    "lockedBannerNoSetup": "Dieser Arbeitsbereich ist gesperrt. Um Inhalte zu speichern oder zu lesen, legen Sie in den Arbeitsbereichseinstellungen eine Passphrase fest.",
+    "errorStatus": "Der Verschlüsselungsstatus konnte nicht gelesen werden. Versuchen Sie es erneut."
   }
 }

@@ -4,6 +4,7 @@ import type { FileInfo, StorageInfo } from '@librediary/shared';
 import { filesService } from '@/services/files.service';
 import { useAuthStore } from './auth';
 import { useEncryption } from '@/composables/useEncryption';
+import { currentWorkspaceKey, WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 
 export const useFilesStore = defineStore('files', () => {
   // ===========================================
@@ -30,26 +31,6 @@ export const useFilesStore = defineStore('files', () => {
   }
 
   // ===========================================
-  // E2EE HELPERS
-  // ===========================================
-
-  /**
-   * Get the workspace encryption key if the org is encrypted and unlocked.
-   */
-  async function getEncryptionKey(): Promise<Uint8Array | null> {
-    const authStore = useAuthStore();
-    if (!authStore.currentOrganization?.isEncrypted) return null;
-
-    const { isUnlocked, getWorkspaceKey } = useEncryption();
-    if (!isUnlocked.value) return null;
-
-    const orgId = authStore.currentOrganizationId;
-    if (!orgId) return null;
-
-    return getWorkspaceKey(orgId);
-  }
-
-  // ===========================================
   // ACTIONS
   // ===========================================
 
@@ -62,11 +43,12 @@ export const useFilesStore = defineStore('files', () => {
     try {
       // Encrypt file content if workspace is encrypted
       let fileToUpload = file;
-      const key = await getEncryptionKey();
-      if (key) {
+      const state = await currentWorkspaceKey();
+      if (state.kind === 'locked') throw new WorkspaceLockedError();
+      if (state.kind === 'key') {
         const { encryptBinary } = useEncryption();
         const plainBytes = new Uint8Array(await file.arrayBuffer());
-        const encryptedBytes = await encryptBinary(plainBytes, key);
+        const encryptedBytes = await encryptBinary(plainBytes, state.key);
         fileToUpload = new File([encryptedBytes.buffer as ArrayBuffer], file.name, {
           type: file.type,
         });
@@ -91,11 +73,11 @@ export const useFilesStore = defineStore('files', () => {
     const blob = await filesService.downloadFile(orgId, fileId);
 
     // Decrypt file content if workspace is encrypted
-    const key = await getEncryptionKey();
-    if (key) {
+    const state = await currentWorkspaceKey();
+    if (state.kind === 'key') {
       const { decryptBinary } = useEncryption();
       const encryptedBytes = new Uint8Array(await blob.arrayBuffer());
-      const decryptedBytes = await decryptBinary(encryptedBytes, key);
+      const decryptedBytes = await decryptBinary(encryptedBytes, state.key);
       return new Blob([decryptedBytes.buffer as ArrayBuffer], { type: blob.type });
     }
 

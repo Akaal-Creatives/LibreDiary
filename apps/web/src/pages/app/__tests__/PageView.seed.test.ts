@@ -19,6 +19,7 @@ const mockPagesStore = vi.hoisted(() => ({
   updatePageData: vi.fn(),
   trashPage: vi.fn(),
   hasPageContent: vi.fn().mockReturnValue(false),
+  isCiphertext: vi.fn().mockReturnValue(false),
   pages: new Map<string, { title: string }>(),
 }));
 

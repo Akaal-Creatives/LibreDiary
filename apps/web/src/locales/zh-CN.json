@@ -1060,5 +1060,24 @@
     "syncing": "正在同步 {count} 项更改",
     "conflict": "{count} 个值已被覆盖",
     "synced": "已同步"
+  },
+  "encryption": {
+    "unlockTitle": "解锁此工作区",
+    "unlockBody": "您的密码短语绝不会离开此设备。",
+    "passphraseLabel": "加密密码短语",
+    "showPassphrase": "显示密码短语",
+    "hidePassphrase": "隐藏密码短语",
+    "unlock": "解锁",
+    "unlocking": "正在解锁…",
+    "notNow": "暂不",
+    "forgotPassphrase": "忘记密码短语？",
+    "errorEmpty": "请输入密码短语。",
+    "errorWrong": "密码短语不正确，请重试。",
+    "errorNetwork": "解锁需要网络连接。",
+    "errorFailed": "无法解锁工作区，请重试。",
+    "errorNoAccess": "您尚无权访问此工作区。请让管理员为您授权。",
+    "lockedBanner": "此工作区已锁定。解锁之前无法保存或读取内容。",
+    "lockedBannerNoSetup": "此工作区已锁定。要保存或读取内容，请在工作区设置中设置密码短语。",
+    "errorStatus": "无法读取加密状态，请重试。"
   }
 }

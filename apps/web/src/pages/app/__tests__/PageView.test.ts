@@ -13,6 +13,7 @@ const mockPagesStore = vi.hoisted(() => ({
   updatePageData: vi.fn(),
   trashPage: vi.fn(),
   hasPageContent: vi.fn().mockReturnValue(false),
+  isCiphertext: vi.fn().mockReturnValue(false),
 }));
 
 const mockSyncStore = vi.hoisted(() => ({
@@ -145,6 +146,7 @@ vi.mock('@/components/skeletons/EditorSkeleton.vue', () => ({
 }));
 
 import PageView from '../PageView.vue';
+import { viewEpoch } from '@/composables/viewEpoch';
 
 const defaultPageData = {
   title: 'Test Page',
@@ -340,5 +342,62 @@ describe('PageView', () => {
     const connectionError = wrapper.find('.connection-error');
     expect(connectionError.exists()).toBe(true);
     expect(connectionError.text()).toContain('WebSocket disconnected');
+  });
+
+  // ---- Remount after unlock ----
+
+  it('on a remount, neither trashes a new page nor clears the current page', async () => {
+    mockPagesStore.fetchPage.mockResolvedValue({ title: 'Untitled', htmlContent: null });
+    const wrapper = mountPage();
+    await flushPromises();
+    mockPagesStore.setCurrentPage.mockClear();
+
+    viewEpoch.value++;
+    wrapper.unmount();
+    await flushPromises();
+
+    expect(mockPagesStore.trashPage).not.toHaveBeenCalled();
+    expect(mockPagesStore.setCurrentPage).not.toHaveBeenCalled();
+  });
+
+  it('on a remount, never saves back content the user did not edit', async () => {
+    // A locked workspace loads ciphertext: encrypting it again would destroy it
+    mockPagesStore.isCiphertext.mockReturnValueOnce(true);
+    mockPagesStore.fetchPage.mockResolvedValue({ title: 'Secret', htmlContent: 'CIPHERTEXT' });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    viewEpoch.value++;
+    wrapper.unmount();
+    await flushPromises();
+
+    expect(mockPagesStore.updatePageData).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['leaving the page', async (w: ReturnType<typeof mountPage>) => w.unmount()],
+    ['switching pages', (w: ReturnType<typeof mountPage>) => w.setProps({ pageId: 'page-2' })],
+  ])('never saves back untouched ciphertext when %s', async (_name, leave) => {
+    mockPagesStore.fetchPage.mockResolvedValue({ title: 'Secret', htmlContent: 'CIPHERTEXT' });
+    mockPagesStore.isCiphertext.mockReturnValueOnce(true);
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await leave(wrapper);
+    await flushPromises();
+
+    expect(mockPagesStore.updatePageData).not.toHaveBeenCalled();
+  });
+
+  it('saves readable content to the page being left on a page switch', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.setProps({ pageId: 'page-2' });
+    await flushPromises();
+
+    expect(mockPagesStore.updatePageData).toHaveBeenCalledWith('page-1', {
+      htmlContent: '<p>Hello</p>',
+    });
   });
 });

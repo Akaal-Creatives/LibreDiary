@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
 
@@ -12,6 +12,18 @@ const mockToast = vi.hoisted(() => ({
   error: vi.fn(),
   info: vi.fn(),
   warning: vi.fn(),
+}));
+
+const mockRequestUnlock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/composables/useUnlockPrompt', () => ({
+  useUnlockPrompt: () => ({ request: mockRequestUnlock }),
+}));
+
+const mockGetStatus = vi.hoisted(() => vi.fn());
+
+vi.mock('@/services/encryption.service', () => ({
+  encryptionService: { getStatus: mockGetStatus },
 }));
 
 vi.mock('@/composables/useToast', () => ({
@@ -77,6 +89,7 @@ vi.mock('@/services', () => ({
 }));
 
 import OrganizationSettingsPage from '../OrganizationSettingsPage.vue';
+import { useEncryption } from '@/composables/useEncryption';
 
 function mountPage() {
   return mount(OrganizationSettingsPage, {
@@ -113,6 +126,70 @@ describe('OrganizationSettingsPage', () => {
     mockOrgsStore.deleteOrganization.mockResolvedValue(undefined);
 
     mockFilesService.uploadFile.mockReset();
+  });
+
+  // ---- Enable encryption ----
+
+  it('asks to unlock before enabling encryption with locked keys', async () => {
+    mockOrgsStore.isOwner = true;
+    mockOrgsStore.canManageSettings = true;
+    const encryption = useEncryption();
+    encryption.isSetUp.value = true;
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('.btn--encryption').trigger('click');
+
+    expect(mockRequestUnlock).toHaveBeenCalledTimes(1);
+    expect(mockToast.error).not.toHaveBeenCalled();
+    encryption.isSetUp.value = false;
+  });
+
+  describe('enable encryption before the status is known', () => {
+    async function clickEnable() {
+      mockOrgsStore.isOwner = true;
+      mockOrgsStore.canManageSettings = true;
+      useEncryption().isSetUp.value = false;
+      const prompt = vi.fn().mockReturnValue(null);
+      vi.stubGlobal('prompt', prompt);
+      const wrapper = mountPage();
+      await flushPromises();
+      await wrapper.get('.btn--encryption').trigger('click');
+      await flushPromises();
+      return prompt;
+    }
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      useEncryption().isSetUp.value = false;
+    });
+
+    it('unlocks, and never sets a new passphrase, when one exists', async () => {
+      mockGetStatus.mockResolvedValue({ isSetUp: true });
+      const prompt = await clickEnable();
+
+      expect(prompt).not.toHaveBeenCalled();
+      expect(mockRequestUnlock).toHaveBeenCalledTimes(1);
+    });
+
+    it('sets nothing up when the status cannot be read', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockGetStatus.mockRejectedValue(new Error('offline'));
+      const prompt = await clickEnable();
+
+      expect(prompt).not.toHaveBeenCalled();
+      expect(mockToast.error).toHaveBeenCalledWith(
+        'The encryption status could not be read. Try again.'
+      );
+      errorSpy.mockRestore();
+    });
+
+    it('asks for a new passphrase once the server confirms there is none', async () => {
+      mockGetStatus.mockResolvedValue({ isSetUp: false });
+      const prompt = await clickEnable();
+
+      expect(prompt).toHaveBeenCalledTimes(1);
+    });
   });
 
   // ---- Page Header ----

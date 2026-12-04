@@ -302,6 +302,25 @@ Upload files to your pages or databases:
 
 ---
 
+## Unlock an encrypted workspace
+
+An encrypted workspace uses a passphrase to protect your content. Your browser holds the encryption key in memory only. Thus the workspace starts locked each time you reload the page or sign in. While it stays locked, the header can show that a save failed. You also cannot upload a file to a database cell.
+
+When you open a locked workspace, LibreDiary asks for your passphrase. The passphrase stays on your device. You need a network connection to unlock.
+
+1. Type your passphrase in the **Encryption passphrase** field.
+2. Select **Unlock**.
+
+To continue while the workspace stays locked, select **Not now** or press Escape. A banner then shows above the page. To open the dialog again, select **Unlock** in the banner.
+
+- You cannot unlock if you did not set a passphrase.
+- If you forgot your passphrase, select **Forgot passphrase?** and use your recovery key. After a recovery, an administrator may need to give you access again.
+- If LibreDiary tells you that you have no access, ask an administrator of the workspace to grant it.
+
+When you sign out, LibreDiary removes the encryption keys from memory.
+
+---
+
 ## Search
 
 Use the search bar (`Ctrl/Cmd + K`) to find pages across your organisation.
