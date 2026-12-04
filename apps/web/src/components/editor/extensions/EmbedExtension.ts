@@ -2,7 +2,7 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import type { Component } from 'vue';
-import { matchProvider, toEmbedUrl } from './embed/embedProviders';
+import { matchProvider, toEmbedUrl, deriveEmbedUrl } from './embed/embedProviders';
 import EmbedNodeView from './EmbedNodeView.vue';
 
 declare module '@tiptap/core' {
@@ -22,7 +22,14 @@ export const EmbedExtension = Node.create({
   addAttributes() {
     return {
       url: { default: null },
-      embedUrl: { default: null },
+      embedUrl: {
+        default: null,
+        parseHTML: (element: HTMLElement) => deriveEmbedUrl(element.getAttribute('url')),
+        renderHTML: (attributes: Record<string, unknown>) => {
+          const embedUrl = deriveEmbedUrl(attributes['url']);
+          return embedUrl ? { embedUrl } : {};
+        },
+      },
       provider: { default: null },
     };
   },
@@ -32,7 +39,7 @@ export const EmbedExtension = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'embed' }), 0];
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'embed' })];
   },
 
   addStorage() {

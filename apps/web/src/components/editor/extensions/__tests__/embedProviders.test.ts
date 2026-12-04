@@ -68,6 +68,58 @@ describe('embedProviders', () => {
     });
   });
 
+  describe('host and protocol check', () => {
+    it.each([
+      'https://youtube.com.evil.example/watch?v=abc',
+      'https://notyoutube.com/watch?v=abc',
+      'https://evil.example/youtube.com/watch?v=abc',
+      'https://vimeo.com.evil.example/123',
+      'https://evilvimeo.com/123',
+      'https://figma.com.evil.example/file/a/b',
+      'https://evil-figma.com/file/a/b',
+      'https://google.com.evil.example/maps/place/x',
+      'https://maps.google.com.evil.example/maps/embed?pb=1',
+      'https://notgoogle.com/maps/embed',
+      'javascript:alert(1)',
+      'ftp://www.youtube.com/watch?v=abc',
+      'ftp://maps.google.com/maps/embed?pb=1',
+    ])('rejects %s', (url) => {
+      expect(matchProvider(url)).toBeNull();
+      expect(toEmbedUrl(url)).toBeNull();
+    });
+
+    it.each([
+      ['https://m.youtube.com/watch?v=abc', 'youtube'],
+      ['https://player.vimeo.com/video/1', 'vimeo'],
+      ['https://www.figma.com/file/a/b', 'figma'],
+      ['https://maps.google.com/maps?q=x', 'maps'],
+      ['http://www.youtube.com/watch?v=abc', 'youtube'],
+    ])('accepts %s as %s', (url, provider) => {
+      expect(matchProvider(url)).toBe(provider);
+    });
+  });
+
+  describe('YouTube video id check', () => {
+    it.each([
+      'https://www.youtube.com/watch?v=../../redirect',
+      'https://www.youtube.com/watch?v=..%2F..%2Fredirect',
+      'https://www.youtube.com/watch?v=abc%3Fautoplay%3D1',
+      'https://www.youtube.com/watch?v=abc%26origin%3Dx',
+      'https://www.youtube.com/watch?v=abc%23t',
+      'https://youtu.be/abc/def',
+      'https://youtu.be/abc%2F..%2Fdef',
+      'https://youtu.be/abc%3Fautoplay%3D1',
+    ])('gives no embed URL for %s', (url) => {
+      expect(toEmbedUrl(url)).toBeNull();
+    });
+
+    it('keeps an id with a hyphen and an underscore', () => {
+      expect(toEmbedUrl('https://youtu.be/a-b_C9?si=xyz')).toBe(
+        'https://www.youtube-nocookie.com/embed/a-b_C9'
+      );
+    });
+  });
+
   describe('getProviderLabel', () => {
     it('returns YouTube for youtube', () => {
       expect(getProviderLabel('youtube')).toBe('YouTube');

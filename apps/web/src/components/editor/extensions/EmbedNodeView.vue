@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
 import { NodeViewWrapper } from '@tiptap/vue-3';
-import { matchProvider, toEmbedUrl, getProviderLabel } from './embed/embedProviders';
+import {
+  matchProvider,
+  toEmbedUrl,
+  deriveEmbedUrl,
+  getProviderLabel,
+} from './embed/embedProviders';
 import type { EmbedProvider } from './embed/embedProviders';
 
 const props = defineProps<{
@@ -16,19 +21,18 @@ const props = defineProps<{
   editor: { isEditable: boolean };
 }>();
 
-// Start in edit mode when url or embedUrl is missing (handles legacy/incomplete data too)
-const editing = ref(!props.node.attrs.url || !props.node.attrs.embedUrl);
+// Never bind the stored embedUrl: anyone who can write the document can set it.
+const safeEmbedUrl = computed(() => deriveEmbedUrl(props.node.attrs.url));
+
+// Start in edit mode when the url gives nothing to embed (handles legacy/incomplete data too)
+const editing = ref(!safeEmbedUrl.value);
 
 // Sync editing state with external attribute changes (e.g. from collaboration).
-// Watch both url and embedUrl — either becoming null should re-enter edit mode.
+// A url that stops giving an embed URL re-enters edit mode.
 watch(
-  () => [props.node.attrs.url, props.node.attrs.embedUrl] as const,
-  ([newUrl, newEmbedUrl]) => {
-    if (!newUrl || !newEmbedUrl) {
-      editing.value = true;
-    } else {
-      editing.value = false;
-    }
+  () => [props.node.attrs.url, safeEmbedUrl.value] as const,
+  ([, newEmbedUrl]) => {
+    editing.value = !newEmbedUrl;
   }
 );
 const inputUrl = ref(props.node.attrs.url ?? '');
@@ -69,7 +73,7 @@ function handleKeydown(event: KeyboardEvent) {
     event.preventDefault();
     handleSubmit();
   }
-  if (event.key === 'Escape' && props.node.attrs.url) {
+  if (event.key === 'Escape' && safeEmbedUrl.value) {
     editing.value = false;
   }
 }
@@ -92,7 +96,7 @@ function onIframeLoad() {
       />
       <div class="embed-edit-actions">
         <button class="embed-submit-btn" @click="handleSubmit">Embed</button>
-        <button v-if="node.attrs.url" class="embed-cancel-btn" @click="editing = false">
+        <button v-if="safeEmbedUrl" class="embed-cancel-btn" @click="editing = false">
           Cancel
         </button>
       </div>
@@ -118,7 +122,7 @@ function onIframeLoad() {
           <span class="embed-loading-spinner" />
         </div>
         <iframe
-          :src="node.attrs.embedUrl ?? undefined"
+          :src="safeEmbedUrl ?? undefined"
           class="embed-iframe"
           sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
           allowfullscreen

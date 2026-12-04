@@ -181,7 +181,7 @@ export const MermaidExtension = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'mermaidDiagram' }), 0];
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'mermaidDiagram' })];
   },
 
   addStorage() {
