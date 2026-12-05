@@ -125,3 +125,24 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  docker:
+    name: Docker Images
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Fetch the upgrade base release
+        run: git fetch --depth=1 origin tag v1.11.1
+
+      - name: Build server image
+        run: docker build -f apps/server/Dockerfile -t librediary-server:ci .
+
+      - name: Boot server image (fresh, restart, upgrade, refusal)
+        run: ./tooling/docker/smoke-server-image.sh librediary-server:ci v1.11.1
+
+      - name: Build web image
+        run: docker build -f apps/web/Dockerfile -t librediary-web:ci .

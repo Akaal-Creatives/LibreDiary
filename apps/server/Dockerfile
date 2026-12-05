@@ -69,9 +69,10 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME/bin:$PNPM_HOME:$PATH"
 ENV NODE_ENV=production
+# No Prisma update checks or telemetry calls at start-up
+ENV CHECKPOINT_DISABLE=1
+ENV PATH="/app/node_modules/.bin:$PATH"
 
 RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
 
@@ -87,8 +88,9 @@ COPY packages/eslint-config/package.json packages/eslint-config/package.json
 # Install production dependencies only (ignore-scripts skips husky prepare hook)
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 
-# Install tsx globally for runtime migrations and seed
-RUN pnpm add -g tsx
+# --ignore-scripts skipped this one: it downloads the schema engine, which must
+# happen here at build time, not at start-up
+RUN pnpm rebuild @prisma/engines
 
 # Copy built artefacts from build stage
 COPY --from=build /app/apps/server/dist/ apps/server/dist/
@@ -103,7 +105,7 @@ RUN chmod +x /app/docker-entrypoint.sh
 
 # Create data directories and fix permissions for node user
 RUN mkdir -p /app/data/files /app/backups && \
-    chown -R node:node /app/data /app/backups /app/node_modules/@prisma/engines
+    chown -R node:node /app/data /app/backups
 
 # Run as non-root user
 USER node

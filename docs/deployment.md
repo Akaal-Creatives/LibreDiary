@@ -249,18 +249,36 @@ docker compose -f tooling/docker/docker-compose.production.yml up -d server
 
 ## 7. Database Migrations
 
-Migrations run **automatically** on every container start via the Docker entrypoint script. This includes:
+The server container updates the database at each start. The entrypoint script does these steps in sequence:
 
-1. **Prisma migrations** (`prisma migrate deploy`) — schema changes
-2. **Custom SQL migrations** — search vectors and other extensions
-3. **Database seed** — creates the super admin account on first boot (idempotent; skips if admin exists)
+1. The schema update (`prisma db push`) makes the database agree with `schema.prisma`.
+2. The custom SQL migrations add search vectors, triggers and other database objects.
+3. On the first start, the database seed creates the super admin account.
 
-To run migrations manually (e.g. for debugging):
+The schema update does not use `--accept-data-loss`. If a change can delete data, Prisma refuses it. The server then does not start, and the container log shows the reason. With a restart policy, Docker starts the container again and again until you correct the cause.
 
-```bash
-docker compose -f tooling/docker/docker-compose.production.yml exec server \
-    npx prisma migrate deploy --schema=apps/server/prisma/schema.prisma
-```
+If the server refuses a schema update:
+
+1. Read the Prisma message in the log. It names each table and column that is at risk:
+
+   ```bash
+   docker compose -f tooling/docker/docker-compose.production.yml logs server
+   ```
+
+2. Make a backup of the database. See [Backup & Restore](#10-backup--restore).
+3. If you must keep the data, move it or start the previous image again.
+4. If you can delete the data, apply the change manually:
+
+   ```bash
+   docker compose -f tooling/docker/docker-compose.production.yml run --rm \
+       -w /app/apps/server --entrypoint prisma server db push --accept-data-loss
+   ```
+
+5. Start the server again:
+
+   ```bash
+   docker compose -f tooling/docker/docker-compose.production.yml up -d server
+   ```
 
 ---
 

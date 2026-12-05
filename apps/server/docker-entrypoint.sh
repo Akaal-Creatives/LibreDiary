@@ -25,6 +25,18 @@ if [ -z "$DATABASE_URL" ]; then
   fi
 fi
 
+# Use only the tools installed in the image. Never call npx: it downloads a
+# missing package at start-up.
+PATH="/app/apps/server/node_modules/.bin:/app/node_modules/.bin:$PATH"
+export PATH
+
+for tool in prisma tsx; do
+  if ! command -v "$tool" >/dev/null; then
+    echo "Error: '$tool' is not installed in this image."
+    exit 1
+  fi
+done
+
 # Prisma commands must run from apps/server where prisma.config.ts lives
 cd /app/apps/server
 
@@ -32,14 +44,20 @@ cd /app/apps/server
 # 1. Push database schema
 # ------------------------------------------
 echo "Pushing database schema..."
-npx prisma db push --accept-data-loss
+# No --accept-data-loss: a change that would delete data must stop start-up.
+if ! prisma db push; then
+  echo "Error: schema update failed, so the server did not start. No data-loss change was applied."
+  echo "Read the Prisma message above. If it reports possible data loss, back up the database,"
+  echo "then see 'Database Migrations' in docs/deployment.md."
+  exit 1
+fi
 echo "Database schema up to date."
 
 # ------------------------------------------
 # 2. Run custom SQL migrations (search vectors, etc.)
 # ------------------------------------------
 echo "Running custom SQL migrations..."
-npx tsx prisma/migrations/run-migrations.ts || {
+tsx prisma/migrations/run-migrations.ts || {
   echo "Warning: custom SQL migrations failed (may already be applied)."
 }
 
@@ -47,7 +65,7 @@ npx tsx prisma/migrations/run-migrations.ts || {
 # 3. Seed database (idempotent — skips if super admin exists)
 # ------------------------------------------
 echo "Running database seed..."
-npx tsx prisma/seed.ts || {
+tsx prisma/seed.ts || {
   echo "Warning: database seed failed."
 }
 
@@ -56,7 +74,7 @@ npx tsx prisma/seed.ts || {
 # ------------------------------------------
 if [ "$DEMO_MODE" = "true" ]; then
   echo "DEMO_MODE enabled — running demo reseed..."
-  npx tsx prisma/seed-dev.ts || {
+  tsx prisma/seed-dev.ts || {
     echo "Warning: demo seed failed."
   }
 fi
@@ -66,7 +84,7 @@ fi
 # ------------------------------------------
 if [ "$SEED_ADMIN" = "true" ]; then
   echo "SEED_ADMIN enabled — creating super admin..."
-  npx tsx prisma/seed-admin.ts || {
+  tsx prisma/seed-admin.ts || {
     echo "Warning: super admin seed failed."
   }
 fi
