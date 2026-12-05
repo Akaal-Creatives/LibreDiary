@@ -10,6 +10,7 @@
 
 import { prisma } from '../../lib/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { EXPIRATION } from '../../utils/tokens.js';
 
 // =============================================
 // Types
@@ -36,6 +37,7 @@ interface EnableWorkspaceEncryptionInput {
 
 interface ShareWorkspaceKeyInput {
   organizationId: string;
+  userId: string;
   targetUserId: string;
   encryptedKey: string;
   nonce: string;
@@ -163,6 +165,8 @@ export async function updateRecoveryKey(userId: string, input: UpdateRecoveryKey
 
 /**
  * Enable E2EE on an organisation and store the owner's key share.
+ * A workspace with data also requires the caller's own verified ENABLE request,
+ * which this call uses up.
  */
 export async function enableWorkspaceEncryption(input: EnableWorkspaceEncryptionInput) {
   const org = await prisma.organization.findUnique({
@@ -190,7 +194,28 @@ export async function enableWorkspaceEncryption(input: EnableWorkspaceEncryption
     throw new Error('Workspace is already encrypted');
   }
 
+  const needsVerification = await hasWorkspaceData(input.organizationId);
+
   return prisma.$transaction(async (tx) => {
+    if (needsVerification) {
+      // One statement, so that one code cannot enable twice. The age limit stops
+      // an old verified request from standing in for a new one.
+      const { count } = await tx.encryptionChangeRequest.updateMany({
+        where: {
+          organizationId: input.organizationId,
+          requestedById: input.userId,
+          type: 'ENABLE',
+          status: 'VERIFIED',
+          updatedAt: { gt: new Date(Date.now() - EXPIRATION.OTP) },
+        },
+        data: { status: 'COMPLETED' },
+      });
+
+      if (count === 0) {
+        throw new Error('Verified enable request required');
+      }
+    }
+
     const updatedOrg = await tx.organization.update({
       where: { id: input.organizationId },
       data: { isEncrypted: true },
@@ -224,6 +249,9 @@ export async function enableWorkspaceEncryption(input: EnableWorkspaceEncryption
 /**
  * Share a workspace key with a collaborator.
  * The key is encrypted for the target user's X25519 public key.
+ *
+ * An existing share is replaced only when the target's keypair is newer than the
+ * share, because the target can then no longer open it.
  */
 export async function shareWorkspaceKey(input: ShareWorkspaceKeyInput) {
   const org = await prisma.organization.findUnique({
@@ -247,26 +275,52 @@ export async function shareWorkspaceKey(input: ShareWorkspaceKeyInput) {
     throw new Error('Target user is not a member of this organisation');
   }
 
-  return prisma.workspaceKeyShare.upsert({
-    where: {
-      organizationId_userId: {
-        organizationId: input.organizationId,
-        userId: input.targetUserId,
-      },
-    },
-    create: {
+  const sender = await prisma.userEncryption.findUnique({
+    where: { userId: input.userId },
+  });
+
+  if (!sender || sender.publicKey !== input.sharedByPublicKey) {
+    throw new Error('Sender public key does not match your own');
+  }
+
+  const where = {
+    organizationId_userId: {
       organizationId: input.organizationId,
       userId: input.targetUserId,
-      encryptedKey: input.encryptedKey,
-      nonce: input.nonce,
-      sharedByPublicKey: input.sharedByPublicKey,
     },
-    update: {
-      encryptedKey: input.encryptedKey,
-      nonce: input.nonce,
-      sharedByPublicKey: input.sharedByPublicKey,
-    },
-  });
+  };
+  const data = {
+    encryptedKey: input.encryptedKey,
+    nonce: input.nonce,
+    sharedByPublicKey: input.sharedByPublicKey,
+  };
+
+  const existing = await prisma.workspaceKeyShare.findUnique({ where });
+
+  if (existing) {
+    const target = await prisma.userEncryption.findUnique({
+      where: { userId: input.targetUserId },
+    });
+
+    // createdAt, not updatedAt: a new recovery key moves updatedAt only
+    if (!target || target.createdAt <= existing.updatedAt) {
+      throw new Error('Key share already exists');
+    }
+
+    return prisma.workspaceKeyShare.update({ where, data });
+  }
+
+  try {
+    return await prisma.workspaceKeyShare.create({
+      data: { organizationId: input.organizationId, userId: input.targetUserId, ...data },
+    });
+  } catch (error) {
+    // Another grant for the same member won the race
+    if ((error as { code?: unknown }).code === 'P2002') {
+      throw new Error('Key share already exists', { cause: error });
+    }
+    throw error;
+  }
 }
 
 /**
