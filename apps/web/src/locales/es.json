@@ -1025,6 +1025,15 @@
     "errorNetwork": "La subida se ha detenido. Comprueba tu conexión y vuelve a intentarlo.",
     "errorGeneric": "La importación ha fallado. Vuelve a intentarlo."
   },
+  "canvas": {
+    "untitled": "Lienzo sin título",
+    "loadFailed": "No se pudo cargar el lienzo",
+    "collaborationFailed": "Error de colaboración: {reason}",
+    "connectionError": "Error de conexión: {error}",
+    "editing": "{count} editando",
+    "exportPng": "Exportar PNG",
+    "exportAsPng": "Exportar como PNG"
+  },
   "offline": {
     "banner": "Estás sin conexión. Es posible que algunas funciones no estén disponibles.",
     "sessionExpired": "Tu sesión ha caducado. Tus cambios están guardados en este dispositivo. Inicia sesión de nuevo para sincronizarlos.",

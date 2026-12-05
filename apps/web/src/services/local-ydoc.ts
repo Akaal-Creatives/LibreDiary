@@ -66,6 +66,8 @@ export interface LocalDocPersistence {
 
 const open = new Set<LocalDocPersistence>();
 
+const WIPED_WHILE_OPENING = 'Local data was wiped while the page opened';
+
 function pageKey(orgId: string, pageId: string): string {
   return `${orgId}/${pageId}`;
 }
@@ -153,6 +155,10 @@ async function holdDocLock(locks: LockManager, name: string): Promise<ReleaseLoc
 }
 
 class PlainDocPersistence implements LocalDocPersistence {
+  private markStopped!: () => void;
+  /** Resolves when stop() is first called. */
+  readonly stopCalled = new Promise<void>((resolve) => (this.markStopped = resolve));
+
   constructor(
     readonly key: string,
     private readonly idb: IndexeddbPersistence,
@@ -165,6 +171,7 @@ class PlainDocPersistence implements LocalDocPersistence {
   stop(): Promise<void> {
     if (!this.closed) {
       open.delete(this);
+      this.markStopped();
       // y-indexeddb writes each update as it happens; close() lets the
       // pending writes finish.
       this.closed = this.idb
@@ -288,7 +295,7 @@ export async function openLocalDoc(
   let persistence: LocalDocPersistence | null = null;
   try {
     // A wipe that ran during the wait did not see this copy: open nothing.
-    if (!localWriteAllowed(epoch)) throw new Error('Local data was wiped while the page opened');
+    if (!localWriteAllowed(epoch)) throw new Error(WIPED_WHILE_OPENING);
     await startPersistence(doc, target, epoch, release, (started) => {
       persistence = started;
       open.add(started);
@@ -340,14 +347,27 @@ async function startPersistence(
   // indexedDB.databases() can still find this database.
   const name = ydocDbName(userId, orgId, pageId);
   const db = await openLocalDbForWrite(userId, epoch);
-  if (!db) throw new Error('Local data was wiped while the page opened');
+  if (!db) throw new Error(WIPED_WHILE_OPENING);
   await db.put('meta', true, `${YDOC_DB_META_PREFIX}${name}`);
+  // A wipe during that write did not see this database: do not create it.
+  if (!localWriteAllowed(epoch)) throw new Error(WIPED_WHILE_OPENING);
 
   const idb = new IndexeddbPersistence(name, doc);
-  register(new PlainDocPersistence(key, idb, measure, release));
+  const copy = new PlainDocPersistence(key, idb, measure, release);
+  register(copy);
   // whenSynced never settles when the database fails to open, so race it
-  // against the open itself.
-  await Promise.race([idb.whenSynced, idb._db.then(() => new Promise<never>(() => {}))]);
+  // against the open itself. It also never settles when stop() runs first.
+  await Promise.race([
+    idb.whenSynced,
+    copy.stopCalled,
+    idb._db.then(() => new Promise<never>(() => {})),
+  ]);
+  if (!localWriteAllowed(epoch)) {
+    // The wipe may have listed the databases before this one appeared.
+    await copy.stop();
+    await deleteDB(name);
+    throw new Error(WIPED_WHILE_OPENING);
+  }
 }
 
 /**

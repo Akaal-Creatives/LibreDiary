@@ -1025,6 +1025,15 @@
     "errorNetwork": "アップロードが止まりました。接続を確認して再試行してください。",
     "errorGeneric": "インポートに失敗しました。再試行してください。"
   },
+  "canvas": {
+    "untitled": "無題のキャンバス",
+    "loadFailed": "キャンバスを読み込めませんでした",
+    "collaborationFailed": "共同編集に失敗しました: {reason}",
+    "connectionError": "接続エラー: {error}",
+    "editing": "{count} 人が編集中",
+    "exportPng": "PNG をエクスポート",
+    "exportAsPng": "PNG としてエクスポート"
+  },
   "offline": {
     "banner": "オフラインです。一部の機能が利用できない場合があります。",
     "sessionExpired": "セッションの有効期限が切れました。編集内容はこのデバイスに保存されています。同期するには再度サインインしてください。",

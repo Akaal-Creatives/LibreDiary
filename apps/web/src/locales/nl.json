@@ -1025,6 +1025,15 @@
     "errorNetwork": "Het uploaden is gestopt. Controleer je verbinding en probeer het opnieuw.",
     "errorGeneric": "De import is mislukt. Probeer het opnieuw."
   },
+  "canvas": {
+    "untitled": "Naamloos canvas",
+    "loadFailed": "Canvas laden is mislukt",
+    "collaborationFailed": "Samenwerken is mislukt: {reason}",
+    "connectionError": "Verbindingsfout: {error}",
+    "editing": "{count} aan het bewerken",
+    "exportPng": "PNG exporteren",
+    "exportAsPng": "Exporteren als PNG"
+  },
   "offline": {
     "banner": "Je bent offline. Sommige functies zijn mogelijk niet beschikbaar.",
     "sessionExpired": "Je sessie is verlopen. Je wijzigingen zijn op dit apparaat opgeslagen. Log opnieuw in om ze te synchroniseren.",

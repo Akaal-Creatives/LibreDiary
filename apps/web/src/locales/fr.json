@@ -1025,6 +1025,15 @@
     "errorNetwork": "L’envoi s’est interrompu. Vérifiez votre connexion, puis réessayez.",
     "errorGeneric": "L’import a échoué. Réessayez."
   },
+  "canvas": {
+    "untitled": "Canevas sans titre",
+    "loadFailed": "Impossible de charger le canevas",
+    "collaborationFailed": "Échec de la collaboration : {reason}",
+    "connectionError": "Erreur de connexion : {error}",
+    "editing": "{count} en cours de modification",
+    "exportPng": "Exporter en PNG",
+    "exportAsPng": "Exporter au format PNG"
+  },
   "offline": {
     "banner": "Vous êtes hors ligne. Certaines fonctionnalités peuvent être indisponibles.",
     "sessionExpired": "Votre session a expiré. Vos modifications sont enregistrées sur cet appareil. Reconnectez-vous pour les synchroniser.",

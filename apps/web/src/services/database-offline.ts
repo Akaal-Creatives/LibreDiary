@@ -18,6 +18,7 @@
 
 import type { DatabaseRow, DatabaseWithRelations, RowCellConflict } from '@librediary/shared';
 import { ApiError } from './api';
+import { WORKSPACE_REFUSALS } from './offline-errors';
 import { databasesService } from './databases.service';
 import {
   localWriteEpoch,
@@ -221,6 +222,7 @@ const PERMANENT_ERRORS = new Set([
   'INVALID_IDEMPOTENCY_KEY',
   'FORBIDDEN',
   'NOT_FOUND',
+  ...WORKSPACE_REFUSALS,
 ]);
 
 export interface ReplayResult {

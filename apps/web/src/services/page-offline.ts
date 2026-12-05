@@ -10,6 +10,7 @@
  */
 
 import { ApiError } from './api';
+import { WORKSPACE_REFUSALS } from './offline-errors';
 import { pagesService, type UpdatePageInput } from './pages.service';
 import { openLocalDb, openLocalDbForWrite, type PageOutboxEntry } from './local-db';
 import type { Page } from '@librediary/shared';
@@ -142,11 +143,10 @@ const PERMANENT_ERRORS = new Set([
   'NOT_FOUND',
   'FORBIDDEN',
   'VALIDATION_ERROR',
-  // What PATCH page and its workspace check answer with
+  // What PATCH page answers with
   'PAGE_NOT_FOUND',
   'PAGE_IN_TRASH',
-  'ORG_NOT_FOUND',
-  'NOT_ORG_MEMBER',
+  ...WORKSPACE_REFUSALS,
 ]);
 
 export interface PageReplayResult {

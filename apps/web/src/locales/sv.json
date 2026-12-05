@@ -1025,6 +1025,15 @@
     "errorNetwork": "Uppladdningen avbröts. Kontrollera anslutningen och försök igen.",
     "errorGeneric": "Importen misslyckades. Försök igen."
   },
+  "canvas": {
+    "untitled": "Namnlös arbetsyta",
+    "loadFailed": "Det gick inte att läsa in arbetsytan",
+    "collaborationFailed": "Samarbetet misslyckades: {reason}",
+    "connectionError": "Anslutningsfel: {error}",
+    "editing": "{count} redigerar",
+    "exportPng": "Exportera PNG",
+    "exportAsPng": "Exportera som PNG"
+  },
   "offline": {
     "banner": "Du är offline. Vissa funktioner kanske inte är tillgängliga.",
     "sessionExpired": "Din session har gått ut. Dina ändringar är sparade på den här enheten. Logga in igen för att synkronisera dem.",

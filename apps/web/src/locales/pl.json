@@ -1025,6 +1025,15 @@
     "errorNetwork": "Przesyłanie zostało przerwane. Sprawdź połączenie i spróbuj ponownie.",
     "errorGeneric": "Import nie powiódł się. Spróbuj ponownie."
   },
+  "canvas": {
+    "untitled": "Płótno bez tytułu",
+    "loadFailed": "Nie udało się wczytać płótna",
+    "collaborationFailed": "Współpraca nie powiodła się: {reason}",
+    "connectionError": "Błąd połączenia: {error}",
+    "editing": "Edytuje: {count}",
+    "exportPng": "Eksportuj PNG",
+    "exportAsPng": "Eksportuj jako PNG"
+  },
   "offline": {
     "banner": "Jesteś offline. Niektóre funkcje mogą być niedostępne.",
     "sessionExpired": "Twoja sesja wygasła. Zmiany są zapisane na tym urządzeniu. Zaloguj się ponownie, aby je zsynchronizować.",
