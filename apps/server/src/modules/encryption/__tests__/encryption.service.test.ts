@@ -300,6 +300,8 @@ describe('Encryption Service', () => {
         organizationId: 'org-123',
         userId: 'user-123',
       });
+      mockPrisma.page.count.mockResolvedValue(0);
+      mockPrisma.database.findMany.mockResolvedValue([]);
 
       const result = await encryptionService.enableWorkspaceEncryption({
         organizationId: 'org-123',
@@ -387,7 +389,8 @@ describe('Encryption Service', () => {
         id: 'member-123',
         role: 'MEMBER',
       });
-      mockPrisma.workspaceKeyShare.upsert.mockResolvedValue({
+      mockPrisma.userEncryption.findUnique.mockResolvedValue({ publicKey: 'base64-sharer-pk' });
+      mockPrisma.workspaceKeyShare.create.mockResolvedValue({
         id: 'share-456',
         organizationId: 'org-123',
         userId: 'collab-456',
@@ -398,27 +401,17 @@ describe('Encryption Service', () => {
 
       const result = await encryptionService.shareWorkspaceKey({
         organizationId: 'org-123',
+        userId: 'user-123',
         targetUserId: 'collab-456',
         encryptedKey: 'base64-key-for-collab',
         nonce: 'base64-nonce',
         sharedByPublicKey: 'base64-sharer-pk',
       });
 
-      expect(mockPrisma.workspaceKeyShare.upsert).toHaveBeenCalledWith({
-        where: {
-          organizationId_userId: {
-            organizationId: 'org-123',
-            userId: 'collab-456',
-          },
-        },
-        create: {
+      expect(mockPrisma.workspaceKeyShare.create).toHaveBeenCalledWith({
+        data: {
           organizationId: 'org-123',
           userId: 'collab-456',
-          encryptedKey: 'base64-key-for-collab',
-          nonce: 'base64-nonce',
-          sharedByPublicKey: 'base64-sharer-pk',
-        },
-        update: {
           encryptedKey: 'base64-key-for-collab',
           nonce: 'base64-nonce',
           sharedByPublicKey: 'base64-sharer-pk',
@@ -436,6 +429,7 @@ describe('Encryption Service', () => {
       await expect(
         encryptionService.shareWorkspaceKey({
           organizationId: 'org-123',
+          userId: 'user-123',
           targetUserId: 'collab-456',
           encryptedKey: 'key',
           nonce: 'nonce',
@@ -454,12 +448,31 @@ describe('Encryption Service', () => {
       await expect(
         encryptionService.shareWorkspaceKey({
           organizationId: 'org-123',
+          userId: 'user-123',
           targetUserId: 'non-member',
           encryptedKey: 'key',
           nonce: 'nonce',
           sharedByPublicKey: 'pk',
         })
       ).rejects.toThrow('Target user is not a member of this organisation');
+    });
+
+    it('should rethrow a create failure that is not a duplicate', async () => {
+      mockPrisma.organization.findUnique.mockResolvedValue({ id: 'org-123', isEncrypted: true });
+      mockPrisma.organizationMember.findUnique.mockResolvedValue({ role: 'MEMBER' });
+      mockPrisma.userEncryption.findUnique.mockResolvedValue({ publicKey: 'pk' });
+      mockPrisma.workspaceKeyShare.create.mockRejectedValue(new Error('Connection lost'));
+
+      await expect(
+        encryptionService.shareWorkspaceKey({
+          organizationId: 'org-123',
+          userId: 'user-123',
+          targetUserId: 'collab-456',
+          encryptedKey: 'key',
+          nonce: 'nonce',
+          sharedByPublicKey: 'pk',
+        })
+      ).rejects.toThrow('Connection lost');
     });
   });
 

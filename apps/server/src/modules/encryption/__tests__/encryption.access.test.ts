@@ -11,7 +11,14 @@ const state = vi.hoisted(() => ({ userId: 'outsider' }));
 const mockPrisma = vi.hoisted(() => ({
   organization: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   organizationMember: { findUnique: vi.fn(), findMany: vi.fn() },
-  workspaceKeyShare: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn() },
+  workspaceKeyShare: {
+    findUnique: vi.fn(),
+    findMany: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    upsert: vi.fn(),
+  },
+  userEncryption: { findUnique: vi.fn() },
   encryptionChangeRequest: {
     findFirst: vi.fn(),
     create: vi.fn(),
@@ -96,6 +103,7 @@ describe('workspace encryption route access', () => {
     ]);
     mockPrisma.workspaceKeyShare.findMany.mockResolvedValue([share]);
     mockPrisma.workspaceKeyShare.findUnique.mockResolvedValue(share);
+    mockPrisma.userEncryption.findUnique.mockResolvedValue({ publicKey: 'p' });
 
     registered = [];
     app = Fastify();
@@ -123,6 +131,8 @@ describe('workspace encryption route access', () => {
     for (const write of [
       mockPrisma.organization.update,
       mockPrisma.workspaceKeyShare.upsert,
+      mockPrisma.workspaceKeyShare.create,
+      mockPrisma.workspaceKeyShare.update,
       mockPrisma.encryptionChangeRequest.create,
       mockPrisma.encryptionChangeRequest.update,
       mockPrisma.encryptionChangeRequest.updateMany,
@@ -178,7 +188,9 @@ describe('workspace encryption route access', () => {
   it.each(['owner', 'admin'])('lets the %s list pending members and grant a share', async (id) => {
     state.userId = id;
     mockPrisma.workspaceKeyShare.findMany.mockResolvedValue([]);
-    mockPrisma.workspaceKeyShare.upsert.mockResolvedValue(share);
+    // The new member has no share yet
+    mockPrisma.workspaceKeyShare.findUnique.mockResolvedValue(null);
+    mockPrisma.workspaceKeyShare.create.mockResolvedValue(share);
     mockPrisma.organizationMember.findMany.mockResolvedValue([
       {
         userId: 'member',

@@ -93,6 +93,21 @@ const workspaceErrorMap: ErrorMap = {
     code: 'FORBIDDEN',
     message: 'Only owners and admins can enable encryption',
   },
+  'Verified enable request required': {
+    status: 400,
+    code: 'VERIFICATION_REQUIRED',
+    message: 'A verified enable request is required',
+  },
+  'Sender public key does not match your own': {
+    status: 400,
+    code: 'SENDER_KEY_MISMATCH',
+    message: 'Sender public key does not match your own',
+  },
+  'Key share already exists': {
+    status: 409,
+    code: 'KEY_SHARE_EXISTS',
+    message: 'This member already has a key share',
+  },
   'Workspace is already encrypted': {
     status: 400,
     code: 'ALREADY_ENCRYPTED',
@@ -371,6 +386,7 @@ export async function encryptionRoutes(app: FastifyInstance) {
         const user = getAuthUser(request);
         const result = await encryptionService.shareWorkspaceKey({
           organizationId: request.params.organizationId,
+          userId: user.id,
           ...parsed.data,
         });
         logAudit({
