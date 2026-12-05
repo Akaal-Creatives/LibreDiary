@@ -102,10 +102,11 @@ sql upgrade "INSERT INTO \"User\"(id,email,\"updatedAt\") VALUES ('u1','smoke@ex
   ('p2','o1','Kept state','u1',now(),NULL,'\x0102030405'),
   ('p3','o1','Kept blank','u1',now(),NULL,NULL)"
 
-# Every seeded page, with a hash of both copies of its body
+# Only the pages seeded here (start-up adds a welcome page), with a hash of both copies of its body
 body_hashes() {
   sql upgrade "SELECT id, md5(coalesce(\"htmlContent\", 'NULL')),
-    md5(coalesce(encode(\"yjsState\", 'hex'), 'NULL')) FROM \"Page\" ORDER BY id"
+    md5(coalesce(encode(\"yjsState\", 'hex'), 'NULL')) FROM \"Page\"
+    WHERE id IN ('p1','p2','p3') ORDER BY id"
 }
 before="$(body_hashes)"
 [ "$(wc -l <<<"$before")" = 3 ] || fail "the pages were not seeded"
