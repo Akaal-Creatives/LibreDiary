@@ -15,7 +15,7 @@
 FROM node:22-slim AS base
 
 ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
+ENV PATH="$PNPM_HOME/bin:$PNPM_HOME:$PATH"
 
 RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
 
@@ -70,7 +70,7 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
+ENV PATH="$PNPM_HOME/bin:$PNPM_HOME:$PATH"
 ENV NODE_ENV=production
 
 RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
