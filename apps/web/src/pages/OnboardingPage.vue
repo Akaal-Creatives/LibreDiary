@@ -866,17 +866,17 @@ onMounted(() => {
 }
 
 .progress-step.active .step-dot {
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
   box-shadow: 0 0 0 4px var(--color-accent-subtle);
   transform: scale(1.1);
 }
 
 .progress-step.completed .step-dot {
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
 }
 
 .step-label {
@@ -992,8 +992,8 @@ onMounted(() => {
 }
 
 .use-case-card.selected .use-case-icon {
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
 }
 
 .use-case-text {
@@ -1096,8 +1096,8 @@ onMounted(() => {
   height: 44px;
   font-size: var(--text-lg);
   font-weight: 600;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-radius: var(--radius-full);
 }
 
@@ -1166,8 +1166,8 @@ onMounted(() => {
 }
 
 .action-option.selected .action-option-icon {
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
 }
 
 .action-option-text {
@@ -1240,8 +1240,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-radius: 50%;
   animation: pop-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
@@ -1333,12 +1333,12 @@ onMounted(() => {
 }
 
 .btn-primary {
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
   box-shadow: var(--shadow-md);
   transform: translateY(-1px);
 }

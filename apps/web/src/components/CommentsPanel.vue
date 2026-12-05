@@ -888,16 +888,16 @@ function close() {
   width: 30px;
   height: 30px;
   padding: 0;
-  color: white;
+  color: var(--color-on-accent);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-md);
   transition: all var(--transition-fast);
 }
 
 .submit-btn:hover:not(:disabled) {
-  background: var(--color-accent-hover, #5a7d60);
+  background: var(--color-accent-solid-hover);
   transform: translateX(1px);
 }
 
@@ -1292,9 +1292,9 @@ function close() {
   font-family: inherit;
   font-size: var(--text-xs);
   font-weight: 500;
-  color: white;
+  color: var(--color-on-accent);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-sm);
   transition: all var(--transition-fast);
@@ -1302,7 +1302,7 @@ function close() {
 
 .submit-reply-btn:hover:not(:disabled),
 .save-btn:hover:not(:disabled) {
-  background: var(--color-accent-hover, #5a7d60);
+  background: var(--color-accent-solid-hover);
 }
 
 .submit-reply-btn:disabled,

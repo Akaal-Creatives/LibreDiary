@@ -109,6 +109,11 @@
   --color-accent-muted: rgba(107, 143, 113, 0.15);
   /* Accent for small text on a subtle accent tint (4.5:1 or more) */
   --color-accent-text: #4a6b50;
+  /* Filled controls that carry text or an icon (4.5:1 or more with --color-on-accent) */
+  --color-accent-solid: #557a5c;
+  --color-accent-solid-hover: #4a6b50;
+  --color-accent-solid-active: #3f5b45;
+  --color-on-accent: #ffffff;
 
   /* Semantic Colors */
   --color-success: #5a9a6b;
@@ -201,6 +206,10 @@
   --color-accent-subtle: rgba(136, 176, 142, 0.1);
   --color-accent-muted: rgba(136, 176, 142, 0.18);
   --color-accent-text: #88b08e;
+  --color-accent-solid: #88b08e;
+  --color-accent-solid-hover: #9bc0a1;
+  --color-accent-solid-active: #7aa080;
+  --color-on-accent: #161917;
 
   /* Semantic Colors - Adjusted for dark */
   --color-success: #7ab888;
@@ -527,9 +536,9 @@ a:hover {
   padding: var(--space-2) var(--space-4);
   font-size: var(--text-sm);
   font-weight: 500;
-  color: var(--color-text-inverse);
+  color: var(--color-on-accent);
   text-decoration: none;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border-radius: var(--radius-md);
   transition: top var(--transition-fast);
 }
@@ -628,13 +637,13 @@ a:hover {
 
 .btn-quiet--primary,
 .btn-quiet--primary:hover:not(:disabled) {
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
 }
 
 .btn-quiet--primary:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 /* ==========================================================================

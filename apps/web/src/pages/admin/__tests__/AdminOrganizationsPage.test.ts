@@ -248,7 +248,7 @@ describe('AdminOrganizationsPage', () => {
 
     const logos = wrapper.findAll('.org-logo');
     expect(logos[0].attributes('style')).toContain('#FF5733');
-    // org-2 has null accentColor, falls back to default #6B8F71
-    expect(logos[1].attributes('style')).toContain('#6B8F71');
+    // org-2 has null accentColor: no inline style, so the stylesheet's solid accent applies
+    expect(logos[1].attributes('style')).toBeUndefined();
   });
 });

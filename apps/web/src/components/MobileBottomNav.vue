@@ -227,8 +227,8 @@ function navigateSettings() {
   justify-content: center;
   width: 48px;
   height: 48px;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-md);
   transform: translateY(-8px);
@@ -236,7 +236,7 @@ function navigateSettings() {
 }
 
 .bottom-nav-fab:active .fab-circle {
-  background: var(--color-accent-active);
+  background: var(--color-accent-solid-active);
   transform: translateY(-8px) scale(0.95);
 }
 

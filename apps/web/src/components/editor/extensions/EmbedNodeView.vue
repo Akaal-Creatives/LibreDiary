@@ -175,8 +175,8 @@ function onIframeLoad() {
 
 .embed-submit-btn {
   padding: var(--space-1) var(--space-3);
-  background: var(--color-accent);
-  color: var(--color-on-accent, #fff);
+  background: var(--color-accent-solid);
+  color: var(--color-on-accent);
   border: none;
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useToast } from '@/composables';
 import { adminService, type AdminOrganization, type Pagination } from '@/services';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
+import { avatarStyle } from '@/utils/avatarStyle';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -231,7 +232,7 @@ onMounted(() => {
           <tr v-for="org in organizations" v-else :key="org.id" :class="{ deleted: org.deletedAt }">
             <td>
               <div class="org-cell">
-                <div class="org-logo" :style="{ backgroundColor: org.accentColor || '#6B8F71' }">
+                <div class="org-logo" :style="avatarStyle(org.accentColor)">
                   {{ org.name.charAt(0).toUpperCase() }}
                 </div>
                 <div class="org-info">
@@ -487,7 +488,8 @@ onMounted(() => {
   height: 36px;
   font-size: var(--text-sm);
   font-weight: 600;
-  color: white;
+  color: var(--color-on-accent);
+  background-color: var(--color-accent-solid);
   border-radius: var(--radius-lg);
   flex-shrink: 0;
 }

@@ -342,16 +342,16 @@ function getDeviceIcon(userAgent: string | null): string {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 500;
-  color: white;
+  color: var(--color-on-accent);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-md);
   transition: background var(--transition-fast);
 }
 
 .retry-btn:hover {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 /* Empty State */

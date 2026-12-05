@@ -434,8 +434,8 @@ function handleConfirm() {
 }
 
 .recovery-modal__checkbox:checked + .recovery-modal__checkbox-mark {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
 }
 
 .recovery-modal__checkbox:checked + .recovery-modal__checkbox-mark::after {
@@ -445,7 +445,7 @@ function handleConfirm() {
   left: 5px;
   width: 5px;
   height: 9px;
-  border: solid white;
+  border: solid var(--color-on-accent);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
@@ -469,7 +469,7 @@ function handleConfirm() {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 600;
-  /* --color-accent is under 4.5:1 with this text in the light theme */
+  /* The hover and active steps pass 4.5:1 with this text in both themes */
   color: var(--color-text-inverse);
   cursor: pointer;
   background: var(--color-accent-hover);

@@ -121,7 +121,7 @@
   background: var(--color-hover);
 }
 
-/* --color-accent is under 4.5:1 with this text in the light theme */
+/* The hover and active steps pass 4.5:1 with this text in both themes */
 .passphrase-modal__btn--primary {
   color: var(--color-text-inverse);
   background: var(--color-accent-hover);

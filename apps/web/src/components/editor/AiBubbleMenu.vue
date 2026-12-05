@@ -528,16 +528,16 @@ async function handleTranslate(language: SupportedLanguage) {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 500;
-  color: var(--color-text-inverse);
+  color: var(--color-on-accent);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-md);
   transition: all var(--transition-fast);
 }
 
 .ai-generate-btn:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 .ai-generate-btn:disabled {

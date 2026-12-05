@@ -571,8 +571,8 @@ function formatDate(iso: string) {
   transition: all var(--transition-fast);
 }
 .ap-new-btn:hover {
-  background: var(--color-accent);
-  color: var(--color-text-inverse);
+  background: var(--color-accent-solid);
+  color: var(--color-on-accent);
 }
 
 /* LIST */
@@ -737,15 +737,15 @@ function formatDate(iso: string) {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 500;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background var(--transition-fast);
 }
 .ap-save-btn:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 .ap-save-btn:disabled {
   opacity: 0.6;

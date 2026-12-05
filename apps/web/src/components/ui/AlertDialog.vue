@@ -164,16 +164,16 @@ function handleConfirm() {
 }
 
 .btn-primary {
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
 }
 
 .btn-primary:hover {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 .btn-primary:active {
-  background: var(--color-accent-active);
+  background: var(--color-accent-solid-active);
   transform: scale(0.98);
 }
 </style>

@@ -626,8 +626,8 @@ function onEventDragEnd() {
   width: 24px;
   height: 24px;
   font-weight: 700;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-radius: var(--radius-full);
 }
 
@@ -739,8 +739,8 @@ function onEventDragEnd() {
   width: 24px;
   height: 24px;
   font-weight: 700;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-radius: var(--radius-full);
 }
 

@@ -45,14 +45,14 @@ const { t } = useI18n();
   padding: var(--space-2) var(--space-4);
   font: inherit;
   font-weight: 500;
-  color: var(--color-text-inverse);
+  color: var(--color-on-accent);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-md);
 }
 
 .session-sign-in:hover {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 </style>

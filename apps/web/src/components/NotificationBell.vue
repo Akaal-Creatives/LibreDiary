@@ -608,7 +608,7 @@ watch(isOpen, (open) => {
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border-radius: var(--radius-full);
   box-shadow: 0 0 0 2px var(--color-bg-primary);
 }
@@ -616,7 +616,7 @@ watch(isOpen, (open) => {
 .badge-count {
   font-size: 10px;
   font-weight: 600;
-  color: white;
+  color: var(--color-on-accent);
   letter-spacing: -0.02em;
 }
 
