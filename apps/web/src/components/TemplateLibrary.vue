@@ -269,9 +269,9 @@ function getCategoryIcon(category: string | null): string {
 }
 
 .category-tab.active {
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
 }
 
 .templates-grid {

@@ -518,8 +518,8 @@ onMounted(() => {
   height: 36px;
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-radius: var(--radius-full);
   flex-shrink: 0;
 }

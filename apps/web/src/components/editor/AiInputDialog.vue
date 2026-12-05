@@ -119,8 +119,8 @@ function handleKeydown(e: KeyboardEvent) {
 
 .ai-dialog-submit {
   padding: var(--space-1) var(--space-4);
-  background: var(--color-accent);
-  color: var(--color-on-accent, #fff);
+  background: var(--color-accent-solid);
+  color: var(--color-on-accent);
   border: none;
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
@@ -160,8 +160,8 @@ function handleKeydown(e: KeyboardEvent) {
   display: inline-block;
   width: 14px;
   height: 14px;
-  border: 2px solid rgba(255, 255, 255, 0.4);
-  border-top-color: #fff;
+  border: 2px solid color-mix(in srgb, var(--color-on-accent) 40%, transparent);
+  border-top-color: var(--color-on-accent);
   border-radius: 50%;
   animation: ai-spin 0.7s linear infinite;
   flex-shrink: 0;

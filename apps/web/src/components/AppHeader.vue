@@ -568,8 +568,8 @@ async function handleMoveToTrash(page: Page | PageWithChildren) {
   padding: 0 4px;
   font-size: 0.625rem;
   font-weight: 600;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-radius: var(--radius-full);
 }
 
@@ -588,16 +588,16 @@ async function handleMoveToTrash(page: Page | PageWithChildren) {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 500;
-  color: var(--color-text-inverse);
+  color: var(--color-on-accent);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-md);
   transition: all var(--transition-fast);
 }
 
 .share-btn:hover {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 /* Touch target: 36px visible + 4px padding each side = 44px effective area (WCAG 2.5.5) */

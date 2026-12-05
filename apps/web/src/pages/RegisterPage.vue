@@ -451,8 +451,8 @@ function goToLogin() {
   font-family: inherit;
   font-size: var(--text-base);
   font-weight: 600;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-lg);
   cursor: pointer;
@@ -460,7 +460,7 @@ function goToLogin() {
 }
 
 .submit-btn:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 .submit-btn:disabled {

@@ -817,16 +817,16 @@ function formatDate(dateString: string): string {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 500;
-  color: var(--color-text-inverse);
+  color: var(--color-on-accent);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-md);
   transition: all var(--transition-fast);
 }
 
 .error-retry:hover {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 /* Page Header */
@@ -893,8 +893,8 @@ function formatDate(dateString: string): string {
   padding: 0 4px;
   font-size: 10px;
   font-weight: 600;
-  color: white;
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-radius: 8px;
 }
 

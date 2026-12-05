@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores';
 import { useOrganizationsStore } from '@/stores/organizations';
 import type { OrgRole } from '@librediary/shared';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
+import { avatarStyle } from '@/utils/avatarStyle';
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -89,11 +90,7 @@ const currentRole = computed(() => authStore.currentUserRole);
         class="org-logo"
         :style="{ backgroundImage: `url(${resolveUploadUrl(currentOrg.logoUrl)})` }"
       ></span>
-      <span
-        v-else
-        class="org-avatar"
-        :style="{ backgroundColor: currentOrg?.accentColor || 'var(--color-accent)' }"
-      >
+      <span v-else class="org-avatar" :style="avatarStyle(currentOrg?.accentColor)">
         {{ currentOrg?.name?.charAt(0).toUpperCase() || '?' }}
       </span>
 
@@ -159,11 +156,7 @@ const currentRole = computed(() => authStore.currentUserRole);
                 class="section-logo"
                 :style="{ backgroundImage: `url(${resolveUploadUrl(currentOrg.logoUrl)})` }"
               ></span>
-              <span
-                v-else
-                class="section-avatar"
-                :style="{ backgroundColor: currentOrg.accentColor || 'var(--color-accent)' }"
-              >
+              <span v-else class="section-avatar" :style="avatarStyle(currentOrg.accentColor)">
                 {{ currentOrg.name.charAt(0).toUpperCase() }}
               </span>
               <div class="section-info">
@@ -246,11 +239,7 @@ const currentRole = computed(() => authStore.currentUserRole);
                 class="org-item-logo"
                 :style="{ backgroundImage: `url(${resolveUploadUrl(org.logoUrl)})` }"
               ></span>
-              <span
-                v-else
-                class="org-item-avatar"
-                :style="{ backgroundColor: org.accentColor || 'var(--color-accent)' }"
-              >
+              <span v-else class="org-item-avatar" :style="avatarStyle(org.accentColor)">
                 {{ org.name.charAt(0).toUpperCase() }}
               </span>
               <span class="org-item-info">
@@ -366,8 +355,12 @@ const currentRole = computed(() => authStore.currentUserRole);
   height: 28px;
   font-size: var(--text-sm);
   font-weight: 600;
-  color: white;
+  color: var(--color-on-accent);
   border-radius: var(--radius-sm);
+}
+
+.org-avatar {
+  background-color: var(--color-accent-solid);
 }
 
 .org-logo {
@@ -523,8 +516,12 @@ const currentRole = computed(() => authStore.currentUserRole);
   height: 36px;
   font-size: var(--text-base);
   font-weight: 600;
-  color: white;
+  color: var(--color-on-accent);
   border-radius: var(--radius-md);
+}
+
+.section-avatar {
+  background-color: var(--color-accent-solid);
 }
 
 .section-logo {
@@ -601,8 +598,12 @@ const currentRole = computed(() => authStore.currentUserRole);
   height: 24px;
   font-size: var(--text-xs);
   font-weight: 600;
-  color: white;
+  color: var(--color-on-accent);
   border-radius: var(--radius-sm);
+}
+
+.org-item-avatar {
+  background-color: var(--color-accent-solid);
 }
 
 .org-item-logo {

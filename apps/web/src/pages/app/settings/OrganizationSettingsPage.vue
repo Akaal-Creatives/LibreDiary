@@ -7,6 +7,7 @@ import { ApiError } from '@/services';
 import { filesService } from '@/services/files.service';
 import { useToast } from '@/composables/useToast';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
+import { avatarStyle } from '@/utils/avatarStyle';
 import { useEncryption } from '@/composables/useEncryption';
 import { i18n } from '@/i18n';
 import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
@@ -442,11 +443,11 @@ async function handleDelete() {
       <div v-if="currentOrg" class="org-badge">
         <span
           class="org-avatar"
-          :style="{
-            backgroundColor: currentOrg.logoUrl
-              ? 'transparent'
-              : currentOrg.accentColor || 'var(--color-accent)',
-          }"
+          :style="
+            currentOrg.logoUrl
+              ? { backgroundColor: 'transparent' }
+              : avatarStyle(currentOrg.accentColor)
+          "
         >
           <img
             v-if="currentOrg.logoUrl"
@@ -565,7 +566,7 @@ async function handleDelete() {
                   <span
                     v-else
                     class="logo-placeholder"
-                    :style="{ backgroundColor: currentOrg?.accentColor || 'var(--color-accent)' }"
+                    :style="avatarStyle(currentOrg?.accentColor)"
                   >
                     {{ currentOrg?.name.charAt(0).toUpperCase() }}
                   </span>
@@ -1322,7 +1323,8 @@ async function handleDelete() {
   height: 24px;
   font-size: 11px;
   font-weight: 600;
-  color: white;
+  color: var(--color-on-accent);
+  background-color: var(--color-accent-solid);
   border-radius: var(--radius-sm);
 }
 
@@ -1379,7 +1381,8 @@ async function handleDelete() {
   height: 48px;
   font-size: var(--text-lg);
   font-weight: 600;
-  color: white;
+  color: var(--color-on-accent);
+  background-color: var(--color-accent-solid);
   border-radius: var(--radius-md);
 }
 
@@ -1836,15 +1839,15 @@ async function handleDelete() {
 }
 
 .btn--primary {
-  color: white;
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.1),
     inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
   transform: translateY(-1px);
   box-shadow:
     0 2px 4px rgba(0, 0, 0, 0.15),

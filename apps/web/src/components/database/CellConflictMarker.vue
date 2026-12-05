@@ -226,9 +226,9 @@ async function run(action: () => Promise<void>, failedKey: string) {
 }
 
 .conflict-btn--primary {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-text-inverse);
+  border-color: var(--color-accent-solid);
+  background: var(--color-accent-solid);
+  color: var(--color-on-accent);
 }
 
 .conflict-btn:focus-visible {

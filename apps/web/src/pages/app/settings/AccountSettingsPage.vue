@@ -501,8 +501,8 @@ async function savePassword() {
   justify-content: center;
   font-size: var(--text-xl);
   font-weight: 700;
-  color: white;
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-color: var(--color-accent-hover);
   letter-spacing: 0.02em;
   user-select: none;
@@ -580,9 +580,9 @@ async function savePassword() {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 600;
-  color: white;
+  color: var(--color-on-accent);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-md);
   transition:
@@ -591,11 +591,11 @@ async function savePassword() {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 .btn-primary:active:not(:disabled) {
-  background: var(--color-accent-active);
+  background: var(--color-accent-solid-active);
 }
 
 .btn-primary:disabled {

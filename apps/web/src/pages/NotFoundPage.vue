@@ -213,16 +213,16 @@ function goHome() {
   font-family: inherit;
   font-size: var(--text-base);
   font-weight: 500;
-  color: var(--color-text-inverse);
+  color: var(--color-on-accent);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-lg);
   transition: all var(--transition-fast);
 }
 
 .btn-primary:hover {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
   transform: translateY(-1px);
 }
 

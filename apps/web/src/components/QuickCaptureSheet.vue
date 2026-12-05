@@ -437,12 +437,12 @@ onUnmounted(() => {
 }
 
 .capture-btn-save {
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
 }
 
 .capture-btn-save:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 .capture-btn-save:disabled {

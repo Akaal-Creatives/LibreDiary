@@ -698,12 +698,12 @@ function isExpiringSoon(expiresAt: string): boolean {
 }
 
 .btn-primary {
-  color: white;
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 .btn-secondary {
@@ -953,8 +953,8 @@ function isExpiringSoon(expiresAt: string): boolean {
   height: 40px;
   font-size: var(--text-base);
   font-weight: 600;
-  color: white;
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-radius: var(--radius-full);
 }
 

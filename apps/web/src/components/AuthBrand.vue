@@ -56,7 +56,7 @@ defineProps<{
 
 .auth-brand--inverse .auth-brand__icon,
 .auth-brand--inverse .auth-brand__name {
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 .auth-brand--large .auth-brand__icon {

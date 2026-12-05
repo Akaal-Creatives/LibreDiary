@@ -406,8 +406,8 @@ function onFilterPropertyChange(index: number) {
   padding: 0 var(--space-1);
   font-size: 10px;
   font-weight: 600;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border-radius: var(--radius-full);
 }
 
@@ -555,8 +555,8 @@ function onFilterPropertyChange(index: number) {
 }
 
 .automation-badge {
-  background: var(--color-accent);
-  color: var(--color-text-inverse);
+  background: var(--color-accent-solid);
+  color: var(--color-on-accent);
 }
 
 .automation-panel-wrapper {

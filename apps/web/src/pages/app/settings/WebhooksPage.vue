@@ -636,8 +636,8 @@ function formatEventName(event: string): string {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 500;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-lg);
   cursor: pointer;
@@ -646,7 +646,7 @@ function formatEventName(event: string): string {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 .btn-primary:disabled {
@@ -922,12 +922,12 @@ function formatEventName(event: string): string {
 .modal-actions .btn-primary {
   min-width: 100px;
   padding: var(--space-2) var(--space-5);
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
 }
 
 .modal-actions .btn-primary:hover {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 /* Empty State */

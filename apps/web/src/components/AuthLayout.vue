@@ -260,9 +260,9 @@ const { theme, toggleTheme } = useTheme();
   overflow: hidden;
   background: linear-gradient(
     160deg,
-    var(--color-accent) 0%,
-    var(--color-accent-hover) 60%,
-    color-mix(in srgb, var(--color-accent-hover) 85%, #2d4a32) 100%
+    var(--color-accent-solid) 0%,
+    var(--color-accent-solid-hover) 60%,
+    var(--color-accent-solid-active) 100%
   );
 }
 
@@ -279,7 +279,7 @@ const { theme, toggleTheme } = useTheme();
   margin-top: var(--space-4);
   font-size: var(--text-base);
   line-height: var(--leading-relaxed);
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--color-on-accent);
   animation: brand-fade-in 600ms ease-out 100ms both;
 }
 
@@ -320,12 +320,11 @@ const { theme, toggleTheme } = useTheme();
   justify-content: center;
   width: 40px;
   height: 40px;
-  color: rgba(255, 255, 255, 0.95);
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--color-on-accent);
+  /* Opaque: a tint towards the icon colour would cut its contrast */
+  background: var(--color-accent-solid-active);
+  border: 1px solid color-mix(in srgb, var(--color-on-accent) 15%, transparent);
   border-radius: var(--radius-lg);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 .auth-layout__feature-text {
@@ -338,13 +337,13 @@ const { theme, toggleTheme } = useTheme();
 .auth-layout__feature-title {
   font-size: var(--text-sm);
   font-weight: 600;
-  color: #ffffff;
+  color: var(--color-on-accent);
   letter-spacing: 0.01em;
 }
 
 .auth-layout__feature-desc {
   font-size: var(--text-xs);
-  color: rgba(255, 255, 255, 0.65);
+  color: var(--color-on-accent);
   line-height: var(--leading-relaxed);
 }
 
@@ -376,7 +375,7 @@ const { theme, toggleTheme } = useTheme();
   margin-top: auto;
   padding-top: var(--space-8);
   font-size: var(--text-xs);
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--color-on-accent);
   letter-spacing: 0.03em;
   animation: brand-fade-in 600ms ease-out 900ms both;
 }

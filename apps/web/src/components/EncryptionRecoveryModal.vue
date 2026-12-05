@@ -501,12 +501,12 @@ function close() {
 }
 
 .recovery-flow-modal__btn--primary {
-  color: white;
-  background: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent-solid);
 }
 
 .recovery-flow-modal__btn--primary:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 /* Animations */
