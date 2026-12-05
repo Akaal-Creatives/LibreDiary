@@ -11,11 +11,11 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.16.0",
-    "eslint-config-prettier": "^10.1.0",
-    "eslint-plugin-redos": "^4.5.0",
-    "eslint-plugin-vue": "^10.12.1",
-    "globals": "^17.14.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-redos": "^4.6.2",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
     "typescript-eslint": "^8.74.0",
-    "vue-eslint-parser": "^10.4.2"
+    "vue-eslint-parser": "^10.5.1"
   }
 }

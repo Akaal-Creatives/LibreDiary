@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount, watch, shallowRef, computed } from 'vue';
-import { Extension, Editor, EditorContent } from '@tiptap/vue-3';
+import { Editor, EditorContent } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import Collaboration from '@tiptap/extension-collaboration';
+import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import { useI18n } from 'vue-i18n';
 import { SlashCommandExtension } from './slash-commands/SlashCommandExtension';
 import { SLASH_COMMANDS, filterCommands } from './slash-commands/slashCommands';
@@ -35,75 +36,8 @@ import { Markdown } from 'tiptap-markdown';
 import { defineAsyncComponent } from 'vue';
 
 const RawMarkdownEditor = defineAsyncComponent(() => import('./RawMarkdownEditor.vue'));
-// Use yCursorPlugin from @tiptap/y-tiptap (same package as Collaboration) to ensure
-// the ySyncPluginKey matches. The standalone @tiptap/extension-collaboration-cursor
-// imports from y-prosemirror which creates a different PluginKey instance, causing a
-// "Cannot read properties of undefined (reading 'doc')" crash.
-import { yCursorPlugin, defaultSelectionBuilder } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-
-// Custom CollaborationCursor extension using yCursorPlugin from @tiptap/y-tiptap
-// so the ySyncPluginKey is shared with the Collaboration extension.
-const CollaborationCursor = Extension.create({
-  name: 'collaborationCursor',
-
-  addOptions() {
-    return {
-      provider: null as HocuspocusProvider | null,
-      user: { name: 'Anonymous', color: '#6B8F71' },
-    };
-  },
-
-  addStorage() {
-    return { users: [] as Array<{ clientId: number; name?: string; color?: string }> };
-  },
-
-  // @ts-expect-error — custom command type not in tiptap's RawCommands interface
-  addCommands() {
-    return {
-      updateUser: (attributes: { name: string; color: string }) => () => {
-        this.options.user = attributes;
-        this.options.provider?.awareness?.setLocalStateField('user', this.options.user);
-        return true;
-      },
-    };
-  },
-
-  addProseMirrorPlugins() {
-    const provider = this.options.provider as HocuspocusProvider;
-    if (!provider?.awareness) return [];
-
-    const awareness = provider.awareness;
-    awareness.setLocalStateField('user', this.options.user);
-
-    const updateUsers = () => {
-      this.storage.users = Array.from(awareness.getStates().entries()).map(([clientId, state]) => ({
-        clientId,
-        ...(state as { user?: Record<string, unknown> }).user,
-      }));
-    };
-    updateUsers();
-    awareness.on('update', updateUsers);
-
-    return [
-      yCursorPlugin(awareness, {
-        cursorBuilder: (user: { name?: string; color?: string }) => {
-          const cursor = document.createElement('span');
-          cursor.classList.add('collaboration-cursor__caret');
-          cursor.setAttribute('style', `border-color: ${user.color}`);
-          const label = document.createElement('div');
-          label.classList.add('collaboration-cursor__label');
-          label.setAttribute('style', `background-color: ${user.color}`);
-          label.insertBefore(document.createTextNode(user.name || 'Anonymous'), null);
-          cursor.insertBefore(label, null);
-          return cursor;
-        },
-        selectionBuilder: defaultSelectionBuilder,
-      }),
-    ];
-  },
-});
 
 const props = withDefaults(
   defineProps<{
@@ -368,11 +302,11 @@ function buildExtensions(
       })
     );
 
-    // Add CollaborationCursor for real-time cursor positions
+    // Add CollaborationCaret for real-time cursor positions
     // Guard: only add when provider and its awareness are ready
     if (collabProvider && collabProvider.awareness) {
       baseExtensions.push(
-        CollaborationCursor.configure({
+        CollaborationCaret.configure({
           provider: collabProvider,
           user: {
             name: props.userName,
@@ -420,7 +354,7 @@ function createEditor(
       isCollaborativeEditor.value = true;
       return;
     } catch (e) {
-      console.warn('CollaborationCursor failed, retrying without cursors:', e);
+      console.warn('CollaborationCaret failed, retrying without cursors:', e);
       // Destroy the partially-created editor if any
       editor.value?.destroy();
       editor.value = null;
@@ -502,12 +436,12 @@ watch(
 
 // Watch for user name/colour changes (for cursors)
 watch([() => props.userName, () => props.userColor], ([name, color]) => {
-  // Update cursor user via Tiptap command if CollaborationCursor is active
+  // Update cursor user via Tiptap command if CollaborationCaret is active
   if (editor.value && isCollaborativeEditor.value) {
     try {
       (editor.value.chain() as any).updateUser({ name, color }).run();
     } catch {
-      // CollaborationCursor may not be loaded — fall through to provider update
+      // CollaborationCaret may not be loaded — fall through to provider update
     }
   }
   // Also update awareness on the provider directly
@@ -903,8 +837,8 @@ defineExpose({
   z-index: 400;
 }
 
-/* Collaboration cursor styles */
-.collaboration-cursor__caret {
+/* Collaboration caret styles */
+.collaboration-carets__caret {
   position: relative;
   margin-right: -1px;
   margin-left: -1px;
@@ -914,7 +848,7 @@ defineExpose({
   border-left: 1px solid;
 }
 
-.collaboration-cursor__label {
+.collaboration-carets__label {
   position: absolute;
   top: -1.4em;
   left: -1px;

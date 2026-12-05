@@ -46,7 +46,6 @@
   "devDependencies": {
     "@librediary/eslint-config": "workspace:*",
     "@librediary/tsconfig": "workspace:*",
-    "@types/libsodium-wrappers-sumo": "^0.8.2",
     "@types/node": "^26.6.11",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
