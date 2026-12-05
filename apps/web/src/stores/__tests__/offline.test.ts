@@ -8,6 +8,7 @@ import { useAuthStore } from '../auth';
 import { KeepOfflineError, useOfflineStore } from '../offline';
 import { closeLocalDb } from '@/services/local-db';
 import { openLocalDoc } from '@/services/local-ydoc';
+import { i18n } from '@/i18n';
 import { OFFLINE_SETTINGS_STORAGE_KEY, OfflineCacheFullError } from '@/services/offline-cache';
 
 // The provider "syncs" by writing the server's content into the doc.
@@ -46,6 +47,8 @@ import { workspaceCipher } from '@/composables/useWorkspaceCipher';
 import { generateKey } from '@librediary/shared/crypto';
 import { useEncryption } from '@/composables/useEncryption';
 import { openLocalDb } from '@/services/local-db';
+import { listCachedPages, openCachedDoc } from '@/services/offline-cache';
+import { useToast } from '@/composables/useToast';
 
 function signIn(isEncrypted = false) {
   const auth = useAuthStore();
@@ -238,5 +241,127 @@ describe('offline store', () => {
 
     expect(providerSpy.created).toEqual(['org-1/page-1']);
     expect(await localText('page-1')).toBe('from the server');
+  });
+
+  describe('kept pages over the limit', () => {
+    const { toasts, removeToast } = useToast();
+    const warnings = () => toasts.value.filter((toast) => toast.type === 'warning');
+
+    function storeLimit(cacheLimitBytes: number) {
+      localStorage.setItem(
+        OFFLINE_SETTINGS_STORAGE_KEY,
+        JSON.stringify({ cacheLimitBytes, autoSync: true })
+      );
+    }
+
+    /** A store with one kept page and room for it to grow by less than 1000 bytes. */
+    async function keptStore() {
+      signIn();
+      storeLimit(1000);
+      const store = useOfflineStore();
+      await store.toggleKeep('page-1');
+      return store;
+    }
+
+    async function grow(store: ReturnType<typeof useOfflineStore>) {
+      providerSpy.serverText = 'x'.repeat(2000);
+      await store.syncKeptPages();
+    }
+
+    beforeEach(() => {
+      for (const toast of [...toasts.value]) removeToast(toast.id);
+      providerSpy.serverText = 'from the server';
+    });
+
+    afterEach(() => {
+      providerSpy.serverText = 'from the server';
+    });
+
+    it('is false at the limit and true one byte above', async () => {
+      signIn();
+      const setup = useOfflineStore();
+      await setup.toggleKeep('page-1');
+      const bytes = setup.keptBytes;
+
+      storeLimit(bytes);
+      setActivePinia(createPinia());
+      signIn();
+      const atLimit = useOfflineStore();
+      await atLimit.refresh();
+      expect(atLimit.keptOverLimit).toBe(false);
+      expect(warnings()).toHaveLength(0);
+
+      storeLimit(bytes - 1);
+      setActivePinia(createPinia());
+      signIn();
+      const above = useOfflineStore();
+      await above.refresh();
+      expect(above.keptOverLimit).toBe(true);
+    });
+
+    it('warns once when a sync grows a kept page, and deletes nothing kept', async () => {
+      const store = await keptStore();
+      expect(store.keptOverLimit).toBe(false);
+
+      await grow(store);
+
+      expect(store.keptOverLimit).toBe(true);
+      expect(warnings().map((toast) => toast.message)).toEqual([
+        i18n.global.t('offline.keptOverLimitToast'),
+      ]);
+      const records = await listCachedPages('user-1');
+      expect(records.map((r) => [r.pageId, r.kept])).toEqual([['page-1', true]]);
+      expect(await localText('page-1')).toContain('x'.repeat(2000));
+
+      await store.syncKeptPages();
+
+      expect(store.keptOverLimit).toBe(true);
+      expect(warnings()).toHaveLength(1);
+    });
+
+    it('warns when an edit grows a kept page, once its copy closes', async () => {
+      const store = await keptStore();
+      const doc = new Y.Doc();
+      const target = { userId: 'user-1', orgId: 'org-1', pageId: 'page-1', cipher: null };
+      const copy = store.refreshAfterClose(await openCachedDoc(doc, target));
+      doc.getText('t').insert(0, 'x'.repeat(2000));
+
+      await copy.destroy();
+
+      expect(store.keptOverLimit).toBe(true);
+      expect(warnings()).toHaveLength(1);
+      const records = await listCachedPages('user-1');
+      expect(records.map((r) => [r.pageId, r.kept])).toEqual([['page-1', true]]);
+    });
+
+    it('clears when the limit is raised, and warns again at the next crossing', async () => {
+      const store = await keptStore();
+      await grow(store);
+
+      await store.updateCacheLimit(1_000_000);
+      expect(store.keptOverLimit).toBe(false);
+
+      await store.updateCacheLimit(store.keptBytes);
+      providerSpy.serverText = 'y'.repeat(100);
+      await store.syncKeptPages();
+
+      expect(store.keptOverLimit).toBe(true);
+      expect(warnings()).toHaveLength(2);
+    });
+
+    it('clears when a page is no longer kept, and warns again at the next crossing', async () => {
+      const store = await keptStore();
+      await grow(store);
+
+      await store.toggleKeep('page-1');
+      expect(store.keptOverLimit).toBe(false);
+
+      providerSpy.serverText = 'from the server';
+      await store.toggleKeep('page-2');
+      await grow(store);
+
+      expect(store.keptOverLimit).toBe(true);
+      expect(warnings()).toHaveLength(2);
+    });
   });
 });

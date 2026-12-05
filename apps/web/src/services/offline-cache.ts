@@ -7,6 +7,9 @@
  * - A page the user keeps offline is never deleted. Keeping a page is refused
  *   when the kept pages alone would take more than the limit, and the limit
  *   cannot be set below the size of the kept pages.
+ * - Kept pages can still grow past the limit, through an edit or an update from
+ *   the server. None is deleted: the user gets a warning (stores/offline.ts).
+ *   The other copies are still deleted.
  * - The page tree and the favourites are kept per workspace in `snapshots`,
  *   without htmlContent, so the sidebar works offline.
  *

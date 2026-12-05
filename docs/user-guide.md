@@ -442,6 +442,10 @@ Two people can change the same database cell while one of them is offline. The l
 2. Select **Restore their value** to put the replaced value back.
 3. Select **Keep mine** to keep your value.
 
+### Storage limit
+
+When the copies take more space than the storage limit, LibreDiary deletes copies of pages that you do not keep, oldest opened first. A kept page can become larger when you edit it or when LibreDiary updates it. If your kept pages then use more than the limit, LibreDiary shows a warning. It does not delete a kept page. To clear the warning, raise the limit in **Account settings** or stop keeping a page.
+
 ### Limits
 
 - The copy is in this browser only. Another browser or device does not have it.

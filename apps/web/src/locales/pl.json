@@ -1044,6 +1044,8 @@
     "autoSync": "Automatycznie aktualizuj zachowane strony",
     "autoSyncHint": "Pobiera najnowszą wersję zachowanych stron po otwarciu aplikacji i po powrocie połączenia.",
     "limitBelowKept": "Limit nie może być mniejszy niż miejsce zajęte przez zachowane strony.",
+    "keptOverLimit": "Zachowane strony zajmują {kept}, więcej niż limit {limit}. Zwiększ limit lub przestań zachowywać stronę. Żadna zachowana strona nie jest usuwana.",
+    "keptOverLimitToast": "Zachowane strony przekraczają limit miejsca offline. Zwiększ limit w ustawieniach konta lub przestań zachowywać stronę.",
     "limitFailed": "Nie udało się zmienić limitu miejsca. Spróbuj ponownie.",
     "pageChangesDropped": "Nie udało się zapisać zmiany strony wprowadzonej offline | Nie udało się zapisać zmian stron wprowadzonych offline ({count})",
     "uploads": {

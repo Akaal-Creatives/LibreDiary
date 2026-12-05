@@ -1057,6 +1057,8 @@
     "autoSync": "Update kept pages automatically",
     "autoSyncHint": "Download the latest version of kept pages when the app opens and when the connection comes back.",
     "limitBelowKept": "The limit cannot be lower than the space your kept pages use.",
+    "keptOverLimit": "Your kept pages use {kept}, more than the {limit} limit. Raise the limit or stop keeping a page. No kept page is deleted.",
+    "keptOverLimitToast": "Your kept pages use more than the offline storage limit. Raise the limit in Account settings or stop keeping a page.",
     "limitFailed": "The storage limit could not be changed. Try again.",
     "pageChangesDropped": "A page change made offline could not be saved | {count} page changes made offline could not be saved",
     "uploads": {

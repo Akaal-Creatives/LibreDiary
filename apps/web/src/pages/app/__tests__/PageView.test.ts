@@ -28,6 +28,14 @@ const mockAuthStore = vi.hoisted(() => ({
   user: { id: 'user-1', name: 'Test User', email: 'test@example.com' },
 }));
 
+const mockOfflineStore = vi.hoisted(() => ({ refreshAfterClose: vi.fn() }));
+const mockOpenCachedDoc = vi.hoisted(() => vi.fn());
+const collab = vi.hoisted(() => ({
+  openLocal: null as null | ((doc: unknown, name: string) => Promise<unknown>),
+}));
+
+vi.mock('@/services/offline-cache', () => ({ openCachedDoc: mockOpenCachedDoc }));
+
 // Collaboration mock — refs are created in beforeEach after imports are resolved
 let mockCollabRefs: {
   isConnected: ReturnType<typeof ref<boolean>>;
@@ -54,10 +62,14 @@ vi.mock('@/stores', () => ({
   usePagesStore: () => mockPagesStore,
   useSyncStore: () => mockSyncStore,
   useAuthStore: () => mockAuthStore,
+  useOfflineStore: () => mockOfflineStore,
 }));
 
 vi.mock('@/composables', () => ({
-  useCollaboration: () => mockCollabRefs,
+  useCollaboration: (options: { openLocal: typeof collab.openLocal }) => {
+    collab.openLocal = options.openLocal;
+    return mockCollabRefs;
+  },
   useMarkdownExport: () => ({
     exportAsMarkdown: vi.fn().mockReturnValue(''),
     importFromMarkdown: vi.fn(),
@@ -399,5 +411,20 @@ describe('PageView', () => {
     expect(mockPagesStore.updatePageData).toHaveBeenCalledWith('page-1', {
       htmlContent: '<p>Hello</p>',
     });
+  });
+
+  it('opens the local copy so that its close updates the offline records', async () => {
+    const copy = { key: 'org-1/page-1' };
+    const wrapped = { key: 'org-1/page-1' };
+    mockOpenCachedDoc.mockResolvedValue(copy);
+    mockOfflineStore.refreshAfterClose.mockReturnValue(wrapped);
+    Object.assign(mockAuthStore, { currentOrganization: { id: 'org-1', isEncrypted: false } });
+    const wrapper = mountPage();
+
+    await expect(collab.openLocal!({}, 'org-1/page-1')).resolves.toBe(wrapped);
+
+    expect(mockOfflineStore.refreshAfterClose).toHaveBeenCalledWith(copy);
+    wrapper.unmount();
+    delete (mockAuthStore as { currentOrganization?: unknown }).currentOrganization;
   });
 });

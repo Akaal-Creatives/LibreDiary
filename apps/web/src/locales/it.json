@@ -1044,6 +1044,8 @@
     "autoSync": "Aggiorna automaticamente le pagine mantenute",
     "autoSyncHint": "Scarica l'ultima versione delle pagine mantenute all'apertura dell'app e al ritorno della connessione.",
     "limitBelowKept": "Il limite non può essere inferiore allo spazio usato dalle pagine mantenute.",
+    "keptOverLimit": "Le pagine mantenute usano {kept}, più del limite di {limit}. Aumenta il limite o smetti di mantenere una pagina. Nessuna pagina mantenuta viene eliminata.",
+    "keptOverLimitToast": "Le pagine mantenute superano il limite dello spazio offline. Aumenta il limite nelle impostazioni dell'account o smetti di mantenere una pagina.",
     "limitFailed": "Impossibile modificare il limite di spazio. Riprova.",
     "pageChangesDropped": "Non è stato possibile salvare una modifica alla pagina fatta offline | Non è stato possibile salvare {count} modifiche alle pagine fatte offline",
     "uploads": {
