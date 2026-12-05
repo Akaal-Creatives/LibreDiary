@@ -1025,6 +1025,15 @@
     "errorNetwork": "O envio parou. Verifique sua conexão e tente de novo.",
     "errorGeneric": "A importação falhou. Tente de novo."
   },
+  "canvas": {
+    "untitled": "Tela sem título",
+    "loadFailed": "Falha ao carregar a tela",
+    "collaborationFailed": "Falha na colaboração: {reason}",
+    "connectionError": "Erro de conexão: {error}",
+    "editing": "{count} editando",
+    "exportPng": "Exportar PNG",
+    "exportAsPng": "Exportar como PNG"
+  },
   "offline": {
     "banner": "Você está offline. Alguns recursos podem não estar disponíveis.",
     "sessionExpired": "Sua sessão expirou. Suas alterações estão salvas neste dispositivo. Entre novamente para sincronizá-las.",

@@ -14,6 +14,7 @@
 
 import type { DocCipher } from './local-ydoc';
 import { ApiError } from './api';
+import { WORKSPACE_REFUSALS } from './offline-errors';
 import { filesService } from './files.service';
 import {
   localWriteEpoch,
@@ -131,9 +132,11 @@ const PERMANENT_ERRORS = new Set([
   'FILE_TYPE_NOT_ALLOWED',
   'IDEMPOTENCY_KEY_REUSED',
   'INVALID_IDEMPOTENCY_KEY',
+  'NO_FILE',
   'VALIDATION_ERROR',
   'FORBIDDEN',
   'NOT_FOUND',
+  ...WORKSPACE_REFUSALS,
 ]);
 
 export interface UploadReplayResult {

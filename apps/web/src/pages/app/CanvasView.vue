@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, onUnmounted, shallowRef } from 'vue';
+import { ref, computed, onMounted, watch, onBeforeUnmount, onUnmounted, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { usePagesStore, useAuthStore } from '@/stores';
 import { useCollaboration } from '@/composables';
+import { useTitleSave, blurIfFocused, titlePageId } from '@/composables/useTitleSave';
+import { useLocalPageCopy } from '@/composables/useLocalPageCopy';
+import { ApiError } from '@/services/api';
 import PageBreadcrumbs from '@/components/PageBreadcrumbs.vue';
 import CanvasToolbar from '@/components/canvas/CanvasToolbar.vue';
 import WhiteboardCanvas from '@/components/canvas/WhiteboardCanvas.vue';
@@ -10,34 +14,46 @@ import type { ElementType } from '@/components/canvas/canvasTypes';
 
 const props = defineProps<{ canvasId: string }>();
 
+/** Stored as the title of a canvas with no name, as createCanvas() does. */
+const DEFAULT_CANVAS_TITLE = 'Untitled Canvas';
+
+const { t } = useI18n();
 const pagesStore = usePagesStore();
 const authStore = useAuthStore();
 
 const loading = ref(true);
 const error = ref<string | null>(null);
-const canvasTitle = ref('Untitled Canvas');
+const canvasTitle = ref('');
+// The page fetch failed with no network; the local copy may still hold the canvas
+const fetchFailedOffline = ref(false);
 const activeTool = ref<ElementType | 'select'>('select');
 const canvasRef = shallowRef<InstanceType<typeof WhiteboardCanvas> | null>(null);
+const { saveTitleLater, flushTitle } = useTitleSave();
+const titleHeading = ref<HTMLElement | null>(null);
 
 const documentName = computed(() => {
   const orgId = authStore.currentOrganizationId;
   return orgId ? `${orgId}/${props.canvasId}` : null;
 });
 
+const { openLocalCopy } = useLocalPageCopy();
+
 const {
   isConnected,
   connectionError,
   connectedUsers,
   ydoc,
+  isLocalLoaded,
   disconnect: disconnectCollaboration,
 } = useCollaboration({
   documentName: () => documentName.value,
   enabled: () => !!documentName.value,
+  openLocal: openLocalCopy,
   onSynced: () => {
     loading.value = false;
   },
   onAuthenticationFailed: (reason) => {
-    error.value = `Collaboration failed: ${reason}`;
+    error.value = t('canvas.collaborationFailed', { reason });
     loading.value = false;
   },
 });
@@ -49,45 +65,85 @@ onMounted(loadCanvas);
 
 watch(
   () => props.canvasId,
-  (_newId, _oldId) => {
-    disconnectCollaboration();
+  () => {
+    blurIfFocused(titleHeading.value);
+    void flushTitle();
+    // useCollaboration moves to the new document itself: a disconnect here
+    // would cancel that connection.
+    canvasTitle.value = '';
     loadCanvas();
   }
 );
 
+onBeforeUnmount(() => blurIfFocused(titleHeading.value));
+
 onUnmounted(() => {
+  void flushTitle();
   disconnectCollaboration();
   pagesStore.setCurrentPage(null);
 });
 
+// The local copy has elements: show them now, without waiting for the server.
+// Offline, a canvas with no local elements is not available.
+watch(
+  () => [isLocalLoaded.value, fetchFailedOffline.value] as const,
+  ([localLoaded, fetchFailed]) => {
+    if (!localLoaded) return;
+    if (ydoc.value && ydoc.value.getMap('canvas-elements').size > 0) {
+      loading.value = false;
+    } else if (fetchFailed) {
+      error.value = t('offline.pageUnavailable');
+      loading.value = false;
+    }
+  }
+);
+
+// Offline: the title comes from the cached page tree, which may load later
+watch(
+  () => (fetchFailedOffline.value ? pagesStore.pages.get(props.canvasId)?.title : undefined),
+  (cachedTitle) => {
+    if (cachedTitle !== undefined) canvasTitle.value = cachedTitle;
+  }
+);
+
 async function loadCanvas() {
+  const canvasId = props.canvasId;
   loading.value = true;
   error.value = null;
-  pagesStore.setCurrentPage(props.canvasId);
+  fetchFailedOffline.value = false;
+  pagesStore.setCurrentPage(canvasId);
 
   try {
-    const page = await pagesStore.fetchPage(props.canvasId);
+    const page = await pagesStore.fetchPage(canvasId);
+    // The user moved to another canvas while this fetch ran: drop the result
+    if (props.canvasId !== canvasId) return;
     canvasTitle.value = page.title;
-    pagesStore.expandToPage(props.canvasId);
+    pagesStore.expandToPage(canvasId);
     setTimeout(() => {
       if (loading.value) loading.value = false;
     }, 5000);
-  } catch {
-    error.value = 'Failed to load canvas';
-    loading.value = false;
+  } catch (e) {
+    if (props.canvasId !== canvasId) return;
+    handleLoadError(e);
   }
 }
 
-let titleSaveTimeout: ReturnType<typeof setTimeout> | null = null;
+function handleLoadError(e: unknown) {
+  if (e instanceof ApiError && e.code === 'NETWORK_ERROR') {
+    // Offline: the watch on the local copy shows it or reports it missing
+    fetchFailedOffline.value = true;
+    return;
+  }
+  console.error(e);
+  error.value = t('canvas.loadFailed');
+  loading.value = false;
+}
 
 function updateTitle(event: Event) {
   const el = event.target as HTMLElement;
-  const newTitle = el.textContent?.trim() || 'Untitled Canvas';
+  const newTitle = el.textContent?.trim() || DEFAULT_CANVAS_TITLE;
   canvasTitle.value = newTitle;
-  if (titleSaveTimeout) clearTimeout(titleSaveTimeout);
-  titleSaveTimeout = setTimeout(() => {
-    pagesStore.updatePageData(props.canvasId, { title: newTitle }).catch(console.error);
-  }, 500);
+  saveTitleLater(titlePageId(el), newTitle);
 }
 
 function exportPng() {
@@ -109,7 +165,7 @@ function exportPng() {
     <!-- Error -->
     <div v-else-if="error" class="canvas-error">
       <p>{{ error }}</p>
-      <button @click="loadCanvas">Try again</button>
+      <button @click="loadCanvas">{{ t('common.tryAgain') }}</button>
     </div>
 
     <template v-else>
@@ -117,18 +173,26 @@ function exportPng() {
       <header class="canvas-header">
         <div class="canvas-meta">
           <span class="canvas-icon">🎨</span>
-          <h1 class="canvas-title" contenteditable="true" spellcheck="false" @blur="updateTitle">
+          <h1
+            ref="titleHeading"
+            class="canvas-title"
+            contenteditable="true"
+            spellcheck="false"
+            :data-placeholder="t('canvas.untitled')"
+            :data-page-id="props.canvasId"
+            @blur="updateTitle"
+          >
             {{ canvasTitle }}
           </h1>
           <div class="canvas-info">
             <span v-if="isConnected" class="collab-status">
               <span class="collab-dot" />
-              {{ connectedUsers.length }} editing
+              {{ t('canvas.editing', { count: connectedUsers.length }) }}
             </span>
           </div>
         </div>
         <div class="canvas-actions">
-          <button class="action-btn" title="Export as PNG" @click="exportPng">
+          <button class="action-btn" :title="t('canvas.exportAsPng')" @click="exportPng">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
               <path
                 d="M9 2.25v9M5.25 7.5L9 11.25l3.75-3.75M3 12.75v1.5a1.5 1.5 0 001.5 1.5h9a1.5 1.5 0 001.5-1.5v-1.5"
@@ -138,13 +202,13 @@ function exportPng() {
                 stroke-linejoin="round"
               />
             </svg>
-            <span>Export PNG</span>
+            <span>{{ t('canvas.exportPng') }}</span>
           </button>
         </div>
       </header>
 
       <div v-if="connectionError" class="connection-error">
-        Connection error: {{ connectionError }}
+        {{ t('canvas.connectionError', { error: connectionError }) }}
       </div>
 
       <!-- Canvas area -->
@@ -238,7 +302,7 @@ function exportPng() {
 }
 
 .canvas-title:empty::before {
-  content: 'Untitled Canvas';
+  content: attr(data-placeholder);
   color: var(--color-text-tertiary);
 }
 

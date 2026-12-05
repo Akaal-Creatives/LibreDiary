@@ -215,6 +215,34 @@ describe('database-offline', () => {
       expect(await listOutbox(USER)).toEqual([]);
     });
 
+    it.each(['ORG_NOT_FOUND', 'NOT_ORG_MEMBER', 'INSUFFICIENT_ROLE'])(
+      'drops a change refused with %s, reports it and sends the next one',
+      async (code) => {
+        await enqueueChange(USER, update('r1', { t: 'B' }, { t: 'A' }));
+        await enqueueChange(USER, del('r2'));
+        mockService.updateRow.mockRejectedValueOnce(new ApiError(code, 'no'));
+
+        const result = await replayOutbox(USER);
+
+        expect(result.dropped.map((d) => d.code)).toEqual([code]);
+        expect(result.applied.map((e) => e.rowId)).toEqual(['r2']);
+        expect(await listOutbox(USER)).toEqual([]);
+      }
+    );
+
+    it.each(['NETWORK_ERROR', 'INTERNAL_ERROR', 'ROW_BUSY', 'ROW_CREATE_IN_PROGRESS'])(
+      'stops on %s and keeps the change',
+      async (code) => {
+        await enqueueChange(USER, update('r1', { t: 'B' }, { t: 'A' }));
+        mockService.updateRow.mockRejectedValueOnce(new ApiError(code, 'later'));
+
+        const result = await replayOutbox(USER);
+
+        expect(result).toMatchObject({ stopped: true, dropped: [] });
+        expect(await listOutbox(USER)).toHaveLength(1);
+      }
+    );
+
     it('counts a delete of a row that is already gone as done', async () => {
       await enqueueChange(USER, del('r1'));
       mockService.deleteRow.mockRejectedValueOnce(new ApiError('ROW_NOT_FOUND', 'gone'));

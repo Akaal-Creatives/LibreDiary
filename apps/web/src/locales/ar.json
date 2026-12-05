@@ -1025,6 +1025,15 @@
     "errorNetwork": "توقف الرفع. تحقق من اتصالك ثم أعد المحاولة.",
     "errorGeneric": "فشل الاستيراد. أعد المحاولة."
   },
+  "canvas": {
+    "untitled": "لوحة بلا عنوان",
+    "loadFailed": "تعذّر تحميل اللوحة",
+    "collaborationFailed": "فشل التعاون: {reason}",
+    "connectionError": "خطأ في الاتصال: {error}",
+    "editing": "{count} يحررون",
+    "exportPng": "تصدير PNG",
+    "exportAsPng": "تصدير بصيغة PNG"
+  },
   "offline": {
     "banner": "أنت غير متصل بالإنترنت. قد لا تتوفر بعض الميزات.",
     "sessionExpired": "انتهت صلاحية جلستك. تعديلاتك محفوظة على هذا الجهاز. سجّل الدخول مرة أخرى لمزامنتها.",

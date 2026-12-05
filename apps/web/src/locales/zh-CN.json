@@ -1025,6 +1025,15 @@
     "errorNetwork": "上传已中断。请检查网络连接后重试。",
     "errorGeneric": "导入失败。请重试。"
   },
+  "canvas": {
+    "untitled": "无标题画布",
+    "loadFailed": "画布加载失败",
+    "collaborationFailed": "协作失败：{reason}",
+    "connectionError": "连接错误：{error}",
+    "editing": "{count} 人正在编辑",
+    "exportPng": "导出 PNG",
+    "exportAsPng": "导出为 PNG"
+  },
   "offline": {
     "banner": "您已离线。部分功能可能无法使用。",
     "sessionExpired": "您的会话已过期。您的编辑已保存在此设备上。请重新登录以同步。",

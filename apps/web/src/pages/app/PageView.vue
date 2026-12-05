@@ -1,18 +1,26 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, onUnmounted, defineAsyncComponent } from 'vue';
+import {
+  ref,
+  computed,
+  onMounted,
+  watch,
+  onBeforeUnmount,
+  onUnmounted,
+  defineAsyncComponent,
+} from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import type * as Y from 'yjs';
 import type { Page } from '@librediary/shared';
-import { usePagesStore, useSyncStore, useAuthStore, useOfflineStore } from '@/stores';
+import { usePagesStore, useSyncStore, useAuthStore } from '@/stores';
 import { useCollaboration } from '@/composables';
 import { ApiError } from '@/services/api';
-import { openCachedDoc } from '@/services/offline-cache';
-import { workspaceCipher } from '@/composables/useWorkspaceCipher';
+import { useLocalPageCopy } from '@/composables/useLocalPageCopy';
 import { viewEpoch } from '@/composables/viewEpoch';
 import { TiptapEditor, AiBubbleMenu } from '@/components/editor';
 import { useMarkdownExport } from '@/composables';
 import { usePagePanels } from '@/composables/usePagePanels';
+import { useTitleSave, blurIfFocused, titlePageId } from '@/composables/useTitleSave';
 import { commentsService } from '@/services/comments.service';
 import PageBreadcrumbs from '@/components/PageBreadcrumbs.vue';
 import EmojiPicker from '@/components/EmojiPicker.vue';
@@ -78,8 +86,9 @@ let loadedLocked = false;
 // The pageId whose htmlContent is in originalHtmlContent (null until fetched)
 const htmlLoadedForPageId = ref<string | null>(null);
 
-// Debounce timers for saving
-let titleSaveTimeout: ReturnType<typeof setTimeout> | null = null;
+// Debounced saves
+const { saveTitleLater, flushTitle } = useTitleSave();
+const titleHeading = ref<HTMLElement | null>(null);
 let contentSaveTimeout: ReturnType<typeof setTimeout> | null = null;
 
 // The page fetch failed with no network; the local copy may still hold the page
@@ -116,6 +125,8 @@ const userColor = computed(() => {
   return `#${f(0)}${f(8)}${f(4)}`;
 });
 
+const { openLocalCopy } = useLocalPageCopy();
+
 // Setup collaboration - pass reactive getters so connection updates when auth/pageId change
 const {
   isConnected,
@@ -124,7 +135,6 @@ const {
   connectedUsers,
   ydoc,
   provider,
-  disconnect: disconnectCollaboration,
   isLocalLoaded,
   sessionExpired,
 } = useCollaboration({
@@ -179,24 +189,6 @@ watch(
     seedYDocFromHtml(doc, editorInstance.schema, html);
   }
 );
-
-/**
- * Open the local copy of this page (offline editing). An encrypted workspace
- * keeps its copy encrypted with the workspace key (decision D1), so it has no
- * local copy while it is locked.
- */
-async function openLocalCopy(doc: Y.Doc, docName: string) {
-  const userId = authStore.user?.id;
-  const org = authStore.currentOrganization;
-  const [orgId, pageId] = docName.split('/');
-  if (!userId || !orgId || !pageId || org?.id !== orgId) return null;
-
-  // D1: an encrypted workspace keeps no local copy while it is locked.
-  const cipher = org.isEncrypted ? await workspaceCipher(orgId) : null;
-  if (org.isEncrypted && !cipher) return null;
-  const copy = await openCachedDoc(doc, { userId, orgId, pageId, cipher });
-  return useOfflineStore().refreshAfterClose(copy);
-}
 
 function hasLocalContent(doc: Y.Doc | null): boolean {
   return !!doc && doc.getXmlFragment(YJS_FIELD).length > 0;
@@ -253,6 +245,8 @@ function refreshCommentCount() {
 watch(commentsVersion, refreshCommentCount);
 
 async function cleanupEmptyPage(pageId: string) {
+  // A page that did not load only looks empty: never trash it
+  if (htmlLoadedForPageId.value !== pageId) return;
   // Only delete if the page was never meaningfully modified
   if (!hasBeenModified.value && isPageEmpty()) {
     try {
@@ -271,6 +265,9 @@ onMounted(() => {
 watch(
   () => props.pageId,
   (_newId, oldId) => {
+    // A title typed just before the switch still belongs to the old page
+    blurIfFocused(titleHeading.value);
+    void flushTitle();
     // Flush pending content save — fire-and-forget so we don't block navigation
     if (contentSaveTimeout) {
       clearTimeout(contentSaveTimeout);
@@ -281,14 +278,27 @@ watch(
     if (oldId) {
       cleanupEmptyPage(oldId).catch(() => {});
     }
-    // Disconnect from old collaboration
-    disconnectCollaboration();
+    // useCollaboration moves to the new document itself: a disconnect here
+    // would cancel that connection.
     // Reset modification tracking and panel state for new page
-    hasBeenModified.value = false;
+    clearPageState();
     closePanels();
     loadPage();
   }
 );
+
+/**
+ * Forget the page that was shown. A next page that fails to load must never
+ * hold its title or content, or leaving would save them to that page. Call
+ * after the old page's saves have read them.
+ */
+function clearPageState() {
+  hasBeenModified.value = false;
+  pageTitle.value = '';
+  pageContent.value = '';
+  originalHtmlContent.value = '';
+  loadedLocked = false;
+}
 
 /** Saving the ciphertext of a locked fetch would encrypt it a second time. */
 function isUntouchedCiphertext(): boolean {
@@ -310,18 +320,19 @@ async function flushContent(pageId: string) {
 
 const mountedEpoch = viewEpoch.value;
 
+onBeforeUnmount(() => blurIfFocused(titleHeading.value));
+
 onUnmounted(async () => {
   // A remount (after an unlock) shows the same page again: the user did not leave it
   const remounting = viewEpoch.value !== mountedEpoch;
-  // Clear any pending save timeouts
-  if (titleSaveTimeout) {
-    clearTimeout(titleSaveTimeout);
-  }
+  // Send the pending title at once, and drop the content timer
+  const titleSaved = flushTitle();
   if (contentSaveTimeout) {
     clearTimeout(contentSaveTimeout);
   }
 
   await flushContent(props.pageId);
+  await titleSaved;
 
   if (remounting) return;
 
@@ -422,6 +433,7 @@ function handleLoadError(e: unknown) {
 function updateTitle(event: Event) {
   const target = event.target as HTMLHeadingElement;
   const newTitle = target.textContent?.trim() || 'Untitled';
+  const pageId = titlePageId(target);
   pageTitle.value = newTitle;
 
   // Mark as modified if title changed to something meaningful
@@ -429,24 +441,7 @@ function updateTitle(event: Event) {
     hasBeenModified.value = true;
   }
 
-  const opId = `title-${props.pageId}`;
-  syncStore.startOperation(opId, 'title');
-
-  // Debounce save
-  if (titleSaveTimeout) {
-    clearTimeout(titleSaveTimeout);
-  }
-
-  titleSaveTimeout = setTimeout(async () => {
-    syncStore.markSaving(opId);
-    try {
-      await pagesStore.updatePageData(props.pageId, { title: newTitle });
-      syncStore.markSaved(opId);
-    } catch (e) {
-      console.error('Failed to save title:', e);
-      syncStore.markError(opId, 'Failed to save title');
-    }
-  }, 500);
+  saveTitleLater(pageId, newTitle);
 }
 
 function onContentUpdate(content: string) {
@@ -582,7 +577,14 @@ function formatDate(dateString: string): string {
           </div>
         </div>
         <div class="page-meta">
-          <h1 class="page-title" contenteditable="true" spellcheck="false" @blur="updateTitle">
+          <h1
+            ref="titleHeading"
+            class="page-title"
+            contenteditable="true"
+            spellcheck="false"
+            :data-page-id="props.pageId"
+            @blur="updateTitle"
+          >
             {{ pageTitle }}
           </h1>
           <div class="page-info">

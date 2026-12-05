@@ -115,6 +115,7 @@ describe('page-offline', () => {
     'PAGE_IN_TRASH',
     'ORG_NOT_FOUND',
     'NOT_ORG_MEMBER',
+    'INSUFFICIENT_ROLE',
   ])('drops the entry on %s, reports it and goes on', async (code) => {
     await queue('p1', { title: 'A' });
     await queue('p2', { title: 'B' });

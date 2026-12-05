@@ -1038,6 +1038,15 @@
     "errorNetwork": "The upload stopped. Check your connection, then try again.",
     "errorGeneric": "The import failed. Try again."
   },
+  "canvas": {
+    "untitled": "Untitled Canvas",
+    "loadFailed": "Failed to load canvas",
+    "collaborationFailed": "Collaboration failed: {reason}",
+    "connectionError": "Connection error: {error}",
+    "editing": "{count} editing",
+    "exportPng": "Export PNG",
+    "exportAsPng": "Export as PNG"
+  },
   "offline": {
     "banner": "You are offline. Some features may be unavailable.",
     "sessionExpired": "Your session has expired. Your edits are saved on this device. Sign in again to sync them.",

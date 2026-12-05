@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
 import { ref } from 'vue';
@@ -14,6 +14,7 @@ const mockPagesStore = vi.hoisted(() => ({
   trashPage: vi.fn(),
   hasPageContent: vi.fn().mockReturnValue(false),
   isCiphertext: vi.fn().mockReturnValue(false),
+  pages: new Map<string, { title: string }>(),
 }));
 
 const mockSyncStore = vi.hoisted(() => ({
@@ -158,7 +159,10 @@ vi.mock('@/components/skeletons/EditorSkeleton.vue', () => ({
 }));
 
 import PageView from '../PageView.vue';
+import { ApiError } from '@/services/api';
 import { viewEpoch } from '@/composables/viewEpoch';
+import { emulateBlurOnRemoval } from '@/test/blur-on-removal';
+import { focusAndType } from '@/test/focus-title';
 
 const defaultPageData = {
   title: 'Test Page',
@@ -426,5 +430,188 @@ describe('PageView', () => {
     expect(mockOfflineStore.refreshAfterClose).toHaveBeenCalledWith(copy);
     wrapper.unmount();
     delete (mockAuthStore as { currentOrganization?: unknown }).currentOrganization;
+  });
+
+  // ---- Pending title on leave (GitHub #396) ----
+
+  describe('pending title', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      document.body.innerHTML = '';
+    });
+
+    async function typeTitle(wrapper: ReturnType<typeof mountPage>, title: string) {
+      const heading = wrapper.find('.page-title');
+      heading.element.textContent = title;
+      await heading.trigger('blur');
+    }
+
+    async function mountWithFakeTimers() {
+      const wrapper = mountPage();
+      await flushPromises();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      return wrapper;
+    }
+
+    const titleSaves = () =>
+      mockPagesStore.updatePageData.mock.calls.filter(([, input]) => 'title' in input);
+
+    it.each([
+      ['unmount', async (w: ReturnType<typeof mountPage>) => w.unmount()],
+      ['page switch', (w: ReturnType<typeof mountPage>) => w.setProps({ pageId: 'page-2' })],
+    ])('saves the last title to the edited page on %s, once', async (_name, leave) => {
+      const wrapper = await mountWithFakeTimers();
+      await typeTitle(wrapper, 'Draft');
+      await typeTitle(wrapper, 'Final');
+      await vi.advanceTimersByTimeAsync(100);
+
+      await leave(wrapper);
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(titleSaves()).toEqual([['page-1', { title: 'Final' }]]);
+      expect(mockSyncStore.markSaved).toHaveBeenCalledWith('title-page-1');
+    });
+
+    it.each([
+      ['unmount', async (w: ReturnType<typeof mountPage>) => w.unmount()],
+      ['page switch', (w: ReturnType<typeof mountPage>) => w.setProps({ pageId: 'page-2' })],
+    ])('does not save the title again on %s after the delay ran', async (_name, leave) => {
+      const wrapper = await mountWithFakeTimers();
+      await typeTitle(wrapper, 'Saved');
+      await vi.advanceTimersByTimeAsync(600);
+
+      await leave(wrapper);
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(titleSaves()).toHaveLength(1);
+    });
+
+    it.each([
+      ['unmount', async (w: ReturnType<typeof mountPage>) => w.unmount()],
+      ['page switch', (w: ReturnType<typeof mountPage>) => w.setProps({ pageId: 'page-2' })],
+    ])('saves a title that still has the focus on %s', async (_name, leave) => {
+      mockPagesStore.fetchPage.mockResolvedValue({ title: 'Untitled', htmlContent: '' });
+      const wrapper = mountPage();
+      await flushPromises();
+      await focusAndType(wrapper, '.page-title', 'Still typing');
+
+      await leave(wrapper);
+      await flushPromises();
+
+      expect(titleSaves()).toEqual([['page-1', { title: 'Still typing' }]]);
+      expect(mockPagesStore.trashPage).not.toHaveBeenCalledWith('page-1');
+    });
+
+    it('does not give the removed title to the next page (Chromium blur)', async () => {
+      emulateBlurOnRemoval();
+      const wrapper = mountPage();
+      await flushPromises();
+      await focusAndType(wrapper, '.page-title', 'Still typing');
+
+      await wrapper.setProps({ pageId: 'page-2' });
+      await flushPromises();
+      wrapper.unmount();
+      await flushPromises();
+      vi.restoreAllMocks();
+
+      expect(titleSaves()).toEqual([['page-1', { title: 'Still typing' }]]);
+    });
+
+    it('sends no title when none was edited', async () => {
+      const wrapper = await mountWithFakeTimers();
+
+      wrapper.unmount();
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(titleSaves()).toEqual([]);
+    });
+
+    it.each([
+      ['unmount', async (w: ReturnType<typeof mountPage>) => w.unmount()],
+      ['page switch', (w: ReturnType<typeof mountPage>) => w.setProps({ pageId: 'page-2' })],
+    ])('does not trash a new page whose title is flushed on %s', async (_name, leave) => {
+      mockPagesStore.fetchPage.mockResolvedValue({ title: 'Untitled', htmlContent: '' });
+      const wrapper = await mountWithFakeTimers();
+      await typeTitle(wrapper, 'Named');
+
+      await leave(wrapper);
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(titleSaves()).toEqual([['page-1', { title: 'Named' }]]);
+      expect(mockPagesStore.trashPage).not.toHaveBeenCalled();
+    });
+  });
+
+  // ---- A page that did not load never gets another page's state ----
+
+  describe('a next page that fails to load', () => {
+    const offline = () => new ApiError('NETWORK_ERROR', 'Unable to reach the server');
+    type Wrapper = ReturnType<typeof mountPage>;
+    const leaves = [
+      ['unmount', async (w: Wrapper) => w.unmount()],
+      ['page switch', (w: Wrapper) => w.setProps({ pageId: 'page-3' })],
+    ] as const;
+
+    afterEach(() => {
+      mockPagesStore.pages.clear();
+    });
+
+    async function switchToFailing(failure: Error): Promise<Wrapper> {
+      const wrapper = mountPage();
+      await flushPromises();
+      mockPagesStore.fetchPage.mockRejectedValueOnce(failure);
+      await wrapper.setProps({ pageId: 'page-2' });
+      await flushPromises();
+      mockPagesStore.updatePageData.mockClear();
+      mockPagesStore.trashPage.mockClear();
+      return wrapper;
+    }
+
+    it.each(leaves)('writes nothing to it offline on %s', async (_name, leave) => {
+      mockPagesStore.pages.set('page-2', { title: 'Second' });
+      const wrapper = await switchToFailing(offline());
+
+      await leave(wrapper);
+      await flushPromises();
+
+      expect(mockPagesStore.updatePageData).not.toHaveBeenCalledWith('page-2', expect.anything());
+      expect(mockPagesStore.trashPage).not.toHaveBeenCalledWith('page-2');
+    });
+
+    it.each([
+      ['offline, with no cached title', offline()],
+      ['after a server error', new ApiError('INTERNAL_ERROR', 'boom')],
+    ])('does not trash it %s', async (_name, failure) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const wrapper = await switchToFailing(failure);
+
+      wrapper.unmount();
+      await flushPromises();
+
+      expect(mockPagesStore.trashPage).not.toHaveBeenCalled();
+      expect(mockPagesStore.updatePageData).not.toHaveBeenCalled();
+    });
+
+    it('does not trash the first page opened when it fails to load', async () => {
+      mockPagesStore.fetchPage.mockRejectedValue(offline());
+      const wrapper = mountPage();
+      await flushPromises();
+
+      wrapper.unmount();
+      await flushPromises();
+
+      expect(mockPagesStore.trashPage).not.toHaveBeenCalled();
+    });
+
+    it('still trashes a new page that loaded and was left empty', async () => {
+      mockPagesStore.fetchPage.mockResolvedValue({ title: 'Untitled', htmlContent: '' });
+      const wrapper = mountPage();
+      await flushPromises();
+
+      await wrapper.setProps({ pageId: 'page-2' });
+      await flushPromises();
+
+      expect(mockPagesStore.trashPage).toHaveBeenCalledWith('page-1');
+    });
   });
 });

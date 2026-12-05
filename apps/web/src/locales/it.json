@@ -1025,6 +1025,15 @@
     "errorNetwork": "Il caricamento si è interrotto. Controlla la connessione e riprova.",
     "errorGeneric": "L’importazione non è riuscita. Riprova."
   },
+  "canvas": {
+    "untitled": "Tela senza titolo",
+    "loadFailed": "Impossibile caricare la tela",
+    "collaborationFailed": "Collaborazione non riuscita: {reason}",
+    "connectionError": "Errore di connessione: {error}",
+    "editing": "{count} in modifica",
+    "exportPng": "Esporta PNG",
+    "exportAsPng": "Esporta come PNG"
+  },
   "offline": {
     "banner": "Sei offline. Alcune funzionalità potrebbero non essere disponibili.",
     "sessionExpired": "La sessione è scaduta. Le modifiche sono salvate su questo dispositivo. Accedi di nuovo per sincronizzarle.",

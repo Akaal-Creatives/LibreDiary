@@ -1025,6 +1025,15 @@
     "errorNetwork": "Yükleme durdu. Bağlantınızı kontrol edip yeniden deneyin.",
     "errorGeneric": "İçe aktarma başarısız oldu. Yeniden deneyin."
   },
+  "canvas": {
+    "untitled": "Adsız tuval",
+    "loadFailed": "Tuval yüklenemedi",
+    "collaborationFailed": "Ortak çalışma başarısız: {reason}",
+    "connectionError": "Bağlantı hatası: {error}",
+    "editing": "{count} kişi düzenliyor",
+    "exportPng": "PNG dışa aktar",
+    "exportAsPng": "PNG olarak dışa aktar"
+  },
   "offline": {
     "banner": "Çevrimdışısınız. Bazı özellikler kullanılamayabilir.",
     "sessionExpired": "Oturumunuzun süresi doldu. Değişiklikleriniz bu cihazda kayıtlı. Eşitlemek için yeniden oturum açın.",

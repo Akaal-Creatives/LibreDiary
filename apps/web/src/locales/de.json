@@ -1025,6 +1025,15 @@
     "errorNetwork": "Der Upload wurde unterbrochen. Prüfe deine Verbindung und versuche es erneut.",
     "errorGeneric": "Der Import ist fehlgeschlagen. Versuche es erneut."
   },
+  "canvas": {
+    "untitled": "Unbenannte Leinwand",
+    "loadFailed": "Leinwand konnte nicht geladen werden",
+    "collaborationFailed": "Zusammenarbeit fehlgeschlagen: {reason}",
+    "connectionError": "Verbindungsfehler: {error}",
+    "editing": "{count} bearbeiten",
+    "exportPng": "PNG exportieren",
+    "exportAsPng": "Als PNG exportieren"
+  },
   "offline": {
     "banner": "Du bist offline. Einige Funktionen sind eventuell nicht verfügbar.",
     "sessionExpired": "Deine Sitzung ist abgelaufen. Deine Änderungen sind auf diesem Gerät gespeichert. Melde dich erneut an, um sie zu synchronisieren.",

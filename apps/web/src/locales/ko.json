@@ -1025,6 +1025,15 @@
     "errorNetwork": "업로드가 중단되었습니다. 연결을 확인한 뒤 다시 시도하세요.",
     "errorGeneric": "가져오기에 실패했습니다. 다시 시도하세요."
   },
+  "canvas": {
+    "untitled": "제목 없는 캔버스",
+    "loadFailed": "캔버스를 불러오지 못했습니다",
+    "collaborationFailed": "공동 작업 실패: {reason}",
+    "connectionError": "연결 오류: {error}",
+    "editing": "{count}명 편집 중",
+    "exportPng": "PNG 내보내기",
+    "exportAsPng": "PNG로 내보내기"
+  },
   "offline": {
     "banner": "오프라인 상태입니다. 일부 기능을 사용하지 못할 수 있습니다.",
     "sessionExpired": "세션이 만료되었습니다. 편집 내용은 이 기기에 저장되어 있습니다. 동기화하려면 다시 로그인하세요.",

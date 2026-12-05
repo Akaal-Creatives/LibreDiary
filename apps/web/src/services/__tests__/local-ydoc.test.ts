@@ -10,6 +10,7 @@ import {
   docLockName,
   isLocalDocOpen,
   openLocalDoc,
+  stopAllLocalDocs,
   ydocDbName,
   type DocCipher,
   type LocalDocTarget,
@@ -249,6 +250,70 @@ describe('local-ydoc', () => {
       await wipeLocalData('user-1');
 
       expect(await factory.databases()).toEqual([]);
+    });
+  });
+
+  describe('wipe while a plain page opens', () => {
+    const LOCK = docLockName('user-1', 'org-1', 'page-1');
+    let fake: FakeLocks;
+
+    beforeEach(() => {
+      fake = createWebLocks();
+      vi.stubGlobal('navigator', { locks: fake.locks });
+    });
+
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await stopAllLocalDocs();
+    });
+
+    async function expectNothingLeft(opening: Promise<unknown>): Promise<void> {
+      await expect(opening).rejects.toThrow(/wiped/);
+      const names = (await indexedDB.databases()).map((d) => d.name);
+      expect(names).not.toContain(ydocDbName('user-1', 'org-1', 'page-1'));
+      expect(fake.held(LOCK)).toEqual([]);
+      expect(isLocalDocOpen('org-1', 'page-1')).toBe(false);
+    }
+
+    it('creates no page database when the wipe runs during the name write', async () => {
+      const db = await openLocalDb('user-1');
+      const put = db.put.bind(db);
+      vi.spyOn(db, 'put').mockImplementationOnce(async (...args) => {
+        const key = await put(...args);
+        await wipeLocalData('user-1');
+        return key;
+      });
+
+      await expectNothingLeft(openLocalDoc(new Y.Doc(), plain()));
+    });
+
+    it('removes the page database when the wipe runs while it opens', async () => {
+      const opening = openLocalDoc(new Y.Doc(), plain());
+      opening.catch(() => undefined);
+      // The persistence is registered; its database is still opening
+      while (!isLocalDocOpen('org-1', 'page-1')) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+
+      await wipeLocalData('user-1');
+
+      await expectNothingLeft(opening);
+    });
+
+    it('deletes by name a database that the wipe did not list', async () => {
+      // The wipe reads the names before the new database appears
+      vi.spyOn(indexedDB, 'databases').mockResolvedValue([]);
+      const opening = openLocalDoc(new Y.Doc(), plain());
+      opening.catch(() => undefined);
+      while (!isLocalDocOpen('org-1', 'page-1')) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+
+      await wipeLocalData('user-1');
+      await expect(opening).rejects.toThrow(/wiped/);
+      vi.restoreAllMocks();
+
+      await expectNothingLeft(opening);
     });
   });
 
