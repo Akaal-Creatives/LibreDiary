@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
+import { trapFocus } from '@/utils/trapFocus';
 
 const props = withDefaults(
   defineProps<{
@@ -32,29 +33,11 @@ function getFocusableElements(): HTMLElement[] {
   ).filter((el) => !el.hasAttribute('disabled'));
 }
 
-function trapFocus(event: KeyboardEvent) {
-  if (event.key !== 'Tab') return;
-
-  const focusableElements = getFocusableElements();
-  if (focusableElements.length === 0) return;
-
-  const firstElement = focusableElements[0];
-  const lastElement = focusableElements[focusableElements.length - 1];
-
-  if (event.shiftKey && document.activeElement === firstElement) {
-    event.preventDefault();
-    lastElement?.focus();
-  } else if (!event.shiftKey && document.activeElement === lastElement) {
-    event.preventDefault();
-    firstElement?.focus();
-  }
-}
-
 function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && props.closeOnEscape) {
     emit('close');
   }
-  trapFocus(event);
+  trapFocus(event, modalRef.value);
 }
 
 function handleBackdropClick(event: MouseEvent) {

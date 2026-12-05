@@ -860,6 +860,7 @@
     "saved": "Yakalandı!",
     "failedToSave": "Yakalama kaydedilemedi",
     "queuedOffline": "Çevrimdışı kaydedildi — çevrimiçi olunca senkronize edilecek",
+    "queuedLocked": "Bu cihaza kaydedildi — çalışma alanının kilidini açtığınızda senkronize edilecek",
     "shortcutHint": "Hızlı yakalama",
     "shortcutDescription": "Hızlı yakalama sayfasını aç"
   },
@@ -1089,7 +1090,18 @@
     "errorFailed": "Çalışma alanının kilidi açılamadı. Tekrar deneyin.",
     "errorNoAccess": "Bu çalışma alanına henüz erişiminiz yok. Bir yöneticiden erişim vermesini isteyin.",
     "lockedBanner": "Bu çalışma alanı kilitli. Kilidi açana kadar içerik kaydedilemez veya okunamaz.",
-    "lockedBannerNoSetup": "Bu çalışma alanı kilitli. İçerik kaydetmek veya okumak için çalışma alanı ayarlarından bir parola ifadesi belirleyin.",
-    "errorStatus": "Şifreleme durumu okunamadı. Tekrar deneyin."
+    "lockedBannerNoSetup": "Bu çalışma alanı kilitli. İçerik kaydetmek veya okumak için bir parola ifadesi belirleyin.",
+    "errorStatus": "Şifreleme durumu okunamadı. Tekrar deneyin.",
+    "setupAction": "Parola ifadesi belirle",
+    "setupTitle": "Parola ifadenizi belirleyin",
+    "setupBody": "Parola ifadeniz bu cihazdan asla çıkmaz. Unutursanız kurtarma anahtarınız gerekir.",
+    "confirmLabel": "Parola ifadesini tekrar yazın",
+    "setupRule": "En az 8 karakter kullanın.",
+    "errorShort": "Parola ifadesi en az 8 karakter olmalıdır.",
+    "errorMismatch": "İki parola ifadesi aynı değil.",
+    "settingUp": "Ayarlanıyor…",
+    "errorSetup": "Parola ifadesi belirlenemedi. Tekrar deneyin.",
+    "errorAlreadySetUp": "Zaten bir parola ifadeniz var. Bu iletişim kutusunu kapatıp çalışma alanının kilidini açın.",
+    "lockedBannerNoAccess": "Parola ifadeniz belirlendi ancak henüz erişiminiz yok. Bu çalışma alanının sahibinden veya bir yöneticisinden erişim vermesini isteyin, ardından kilidi tekrar açın."
   }
 }

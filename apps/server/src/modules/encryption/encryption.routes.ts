@@ -12,6 +12,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import * as encryptionService from './encryption.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
+import { requireOrgAccess, requireOrgRole } from '../organizations/organizations.middleware.js';
 import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
 import { logAudit } from '../audit/audit.service.js';
 import { generateOtp, hashToken, expiresIn, EXPIRATION } from '../../utils/tokens.js';
@@ -168,12 +169,42 @@ const otpVerifyRateLimit = {
 };
 
 // ===========================================
+// ACCESS CONTROL
+// ===========================================
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    /** A workspace route that every member may call */
+    anyMember?: boolean;
+  }
+}
+
+const requireAdminRole = requireOrgRole('ADMIN');
+
+/** Opens a workspace route to every member. Without it, a route is admin only. */
+const anyMember = { config: { anyMember: true } };
+
+/** Every route that names an organisation checks membership, then the role. */
+async function checkWorkspaceAccess(request: FastifyRequest, reply: FastifyReply) {
+  const { organizationId } = request.params as { organizationId?: string };
+  // The other routes act on the signed-in user's own keys
+  if (organizationId === undefined) return;
+
+  await requireOrgAccess(request, reply);
+  if (reply.sent) return reply;
+  if (request.routeOptions.config.anyMember) return;
+  await requireAdminRole(request, reply);
+  if (reply.sent) return reply;
+}
+
+// ===========================================
 // ROUTES
 // ===========================================
 
 export async function encryptionRoutes(app: FastifyInstance) {
   // All routes require authentication
   app.addHook('onRequest', requireAuth);
+  app.addHook('preHandler', checkWorkspaceAccess);
 
   // POST /encryption/setup
   app.post('/setup', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -292,6 +323,7 @@ export async function encryptionRoutes(app: FastifyInstance) {
   // GET /encryption/workspace/:organizationId/key-share
   app.get(
     '/workspace/:organizationId/key-share',
+    anyMember,
     async (
       request: FastifyRequest<{ Params: { organizationId: string } }>,
       reply: FastifyReply

@@ -87,6 +87,9 @@ export function useUnlockPrompt() {
   /** True only once the server confirmed that no passphrase is set. */
   const needsSetup = computed(() => statusKnown.value && !encryption.isSetUp.value);
 
+  /** Unlocked, but no owner or admin has shared the workspace key yet. */
+  const noAccess = computed(() => isLocked.value && encryption.isUnlocked.value);
+
   /** Ask the server once per sign-in. A failure is reported and retried next time. */
   function loadStatus(userId: string): Promise<void> {
     statusRequest ??= encryption.checkStatus().then(
@@ -160,6 +163,7 @@ export function useUnlockPrompt() {
     dismissedOrgIds,
     isLocked,
     needsSetup,
+    noAccess,
     autoPrompt,
     request,
     dismiss,

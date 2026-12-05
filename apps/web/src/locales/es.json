@@ -860,6 +860,7 @@
     "saved": "¡Capturado!",
     "failedToSave": "Error al guardar la captura",
     "queuedOffline": "Guardado sin conexión — se sincronizará cuando vuelvas a estar en línea",
+    "queuedLocked": "Guardado en este dispositivo — se sincronizará cuando desbloquee el espacio de trabajo",
     "shortcutHint": "Captura rápida",
     "shortcutDescription": "Abrir hoja de captura rápida"
   },
@@ -1089,7 +1090,18 @@
     "errorFailed": "No se pudo desbloquear el espacio de trabajo. Inténtelo de nuevo.",
     "errorNoAccess": "Todavía no tiene acceso a este espacio de trabajo. Pida a un administrador que se lo conceda.",
     "lockedBanner": "Este espacio de trabajo está bloqueado. No se puede guardar ni leer contenido hasta que lo desbloquee.",
-    "lockedBannerNoSetup": "Este espacio de trabajo está bloqueado. Para guardar o leer contenido, defina una frase de contraseña en los ajustes del espacio de trabajo.",
-    "errorStatus": "No se pudo leer el estado del cifrado. Inténtelo de nuevo."
+    "lockedBannerNoSetup": "Este espacio de trabajo está bloqueado. Para guardar o leer contenido, defina una frase de contraseña.",
+    "errorStatus": "No se pudo leer el estado del cifrado. Inténtelo de nuevo.",
+    "setupAction": "Definir frase de contraseña",
+    "setupTitle": "Defina su frase de contraseña",
+    "setupBody": "Su frase de contraseña nunca sale de este dispositivo. Si la olvida, necesitará su clave de recuperación.",
+    "confirmLabel": "Vuelva a escribir la frase de contraseña",
+    "setupRule": "Use al menos 8 caracteres.",
+    "errorShort": "La frase de contraseña debe tener al menos 8 caracteres.",
+    "errorMismatch": "Las dos frases de contraseña no coinciden.",
+    "settingUp": "Configurando…",
+    "errorSetup": "No se pudo definir la frase de contraseña. Inténtelo de nuevo.",
+    "errorAlreadySetUp": "Ya tiene una frase de contraseña. Cierre este diálogo y desbloquee el espacio de trabajo.",
+    "lockedBannerNoAccess": "Su frase de contraseña está definida, pero todavía no tiene acceso. Pida a un propietario o administrador de este espacio de trabajo que se lo conceda y vuelva a desbloquear."
   }
 }

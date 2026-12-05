@@ -89,11 +89,13 @@ vi.mock('@/services', () => ({
 }));
 
 import OrganizationSettingsPage from '../OrganizationSettingsPage.vue';
+import { i18n } from '@/i18n';
 import { useEncryption } from '@/composables/useEncryption';
 
 function mountPage() {
   return mount(OrganizationSettingsPage, {
     global: {
+      plugins: [i18n],
       stubs: { Teleport: true },
     },
   });
@@ -150,34 +152,31 @@ describe('OrganizationSettingsPage', () => {
       mockOrgsStore.isOwner = true;
       mockOrgsStore.canManageSettings = true;
       useEncryption().isSetUp.value = false;
-      const prompt = vi.fn().mockReturnValue(null);
-      vi.stubGlobal('prompt', prompt);
       const wrapper = mountPage();
       await flushPromises();
       await wrapper.get('.btn--encryption').trigger('click');
       await flushPromises();
-      return prompt;
+      return { wrapper, dialog: wrapper.findComponent({ name: 'SetupPassphraseDialog' }) };
     }
 
     afterEach(() => {
-      vi.unstubAllGlobals();
       useEncryption().isSetUp.value = false;
     });
 
     it('unlocks, and never sets a new passphrase, when one exists', async () => {
       mockGetStatus.mockResolvedValue({ isSetUp: true });
-      const prompt = await clickEnable();
+      const { dialog } = await clickEnable();
 
-      expect(prompt).not.toHaveBeenCalled();
+      expect(dialog.props('open')).toBe(false);
       expect(mockRequestUnlock).toHaveBeenCalledTimes(1);
     });
 
     it('sets nothing up when the status cannot be read', async () => {
       const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       mockGetStatus.mockRejectedValue(new Error('offline'));
-      const prompt = await clickEnable();
+      const { dialog } = await clickEnable();
 
-      expect(prompt).not.toHaveBeenCalled();
+      expect(dialog.props('open')).toBe(false);
       expect(mockToast.error).toHaveBeenCalledWith(
         'The encryption status could not be read. Try again.'
       );
@@ -186,9 +185,14 @@ describe('OrganizationSettingsPage', () => {
 
     it('asks for a new passphrase once the server confirms there is none', async () => {
       mockGetStatus.mockResolvedValue({ isSetUp: false });
-      const prompt = await clickEnable();
+      const { wrapper, dialog } = await clickEnable();
 
-      expect(prompt).toHaveBeenCalledTimes(1);
+      expect(dialog.props('open')).toBe(true);
+
+      dialog.vm.$emit('done');
+      await flushPromises();
+      expect(dialog.props('open')).toBe(false);
+      expect(wrapper.text()).toContain('Enable End-to-End Encryption');
     });
   });
 

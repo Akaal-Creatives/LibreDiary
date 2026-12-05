@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import QuickCaptureSheet from '../QuickCaptureSheet.vue';
 import { ApiError } from '@/services/api';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 import type * as OfflineQueueModule from '@/composables/useOfflineQueue';
 
 const mocks = vi.hoisted(() => ({
@@ -12,6 +13,16 @@ const mocks = vi.hoisted(() => ({
   toastInfo: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  org: { isEncrypted: false },
+  isUnlocked: { value: false },
+  getWorkspaceKey: vi.fn(),
+}));
+
+vi.mock('@/composables/useEncryption', () => ({
+  useEncryption: () => ({
+    isUnlocked: mocks.isUnlocked,
+    getWorkspaceKey: mocks.getWorkspaceKey,
+  }),
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -29,6 +40,8 @@ vi.mock('vue-router', () => ({
 vi.mock('@/stores/auth', () => ({
   useAuthStore: vi.fn(() => ({
     currentOrganizationId: 'org-1',
+    currentOrganization: mocks.org,
+    user: { id: 'user-1' },
   })),
 }));
 
@@ -94,6 +107,9 @@ describe('QuickCaptureSheet', () => {
     vi.clearAllMocks();
     mocks.createPage.mockResolvedValue({ id: 'new-page', title: 'Test' });
     mocks.updatePageData.mockResolvedValue({});
+    mocks.org.isEncrypted = false;
+    mocks.isUnlocked.value = false;
+    mocks.getWorkspaceKey.mockResolvedValue(new Uint8Array(32));
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   });
 
@@ -152,6 +168,111 @@ describe('QuickCaptureSheet', () => {
 
     expect(mocks.enqueue).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledWith('quickCapture.failedToSave');
+  });
+
+  const submitAgain = async (wrapper: Awaited<ReturnType<typeof fillAndSave>>) => {
+    await wrapper.find('form').trigger('submit');
+    await new Promise((r) => setTimeout(r, 0));
+  };
+
+  describe('locked encrypted workspace', () => {
+    beforeEach(() => {
+      mocks.org.isEncrypted = true;
+    });
+
+    it('queues a capture with a body without creating or sending anything', async () => {
+      const wrapper = await fillAndSave('Idea', 'secret');
+
+      expect(mocks.createPage).not.toHaveBeenCalled();
+      expect(mocks.updatePageData).not.toHaveBeenCalled();
+      expect(mocks.enqueue).toHaveBeenCalledWith({
+        title: 'Idea',
+        body: 'secret',
+        parentId: 'inbox-page-id',
+        orgId: 'org-1',
+      });
+      expect(mocks.toastInfo).toHaveBeenCalledWith('quickCapture.queuedLocked');
+      expect(wrapper.emitted('close')).toHaveLength(1);
+    });
+
+    it('creates no page for a member who has unlocked but has no key yet', async () => {
+      mocks.isUnlocked.value = true;
+      mocks.getWorkspaceKey.mockResolvedValue(null);
+
+      await fillAndSave('Idea', 'secret');
+
+      expect(mocks.createPage).not.toHaveBeenCalled();
+      expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+    });
+
+    it('creates a title-only capture at once', async () => {
+      await fillAndSave('Idea', '');
+
+      expect(mocks.createPage).toHaveBeenCalledTimes(1);
+      expect(mocks.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('queues with the page id when the workspace locks during the save', async () => {
+      mocks.isUnlocked.value = true;
+      mocks.updatePageData.mockRejectedValue(new WorkspaceLockedError());
+
+      const wrapper = await fillAndSave('Idea', 'secret');
+
+      expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'new-page' }));
+      expect(mocks.toastInfo).toHaveBeenCalledWith('quickCapture.queuedLocked');
+      expect(wrapper.emitted('close')).toHaveLength(1);
+
+      mocks.isUnlocked.value = false;
+      await submitAgain(wrapper);
+      expect(mocks.createPage).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('retry after a failed body write', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      mocks.updatePageData.mockRejectedValueOnce(new ApiError('INTERNAL_ERROR', 'boom'));
+    });
+
+    it('reuses the page for every further attempt', async () => {
+      mocks.updatePageData.mockRejectedValueOnce(new ApiError('INTERNAL_ERROR', 'boom'));
+      const wrapper = await fillAndSave('Idea', 'body');
+      await submitAgain(wrapper);
+      await submitAgain(wrapper);
+
+      expect(mocks.createPage).toHaveBeenCalledTimes(1);
+      expect(mocks.updatePageData).toHaveBeenLastCalledWith('new-page', {
+        htmlContent: '<p>body</p>',
+      });
+      expect(wrapper.emitted('close')).toHaveLength(1);
+    });
+
+    it('saves a title that was changed before the retry', async () => {
+      const wrapper = await fillAndSave('Idea', 'body');
+      await wrapper.find('.capture-input-title').setValue('Better idea');
+      await submitAgain(wrapper);
+
+      expect(mocks.createPage).toHaveBeenCalledTimes(1);
+      expect(mocks.updatePageData).toHaveBeenCalledWith('new-page', { title: 'Better idea' });
+    });
+
+    it('keeps the page id when the retry is queued offline', async () => {
+      const wrapper = await fillAndSave('Idea', 'body');
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+      await submitAgain(wrapper);
+
+      expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'new-page' }));
+    });
+
+    it('starts a new page when the sheet opens again', async () => {
+      const wrapper = await fillAndSave('Idea', 'body');
+      await wrapper.setProps({ open: false });
+      await wrapper.setProps({ open: true });
+      await wrapper.find('.capture-input-title').setValue('Next');
+      await submitAgain(wrapper);
+
+      expect(mocks.createPage).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('should not render when open is false', () => {

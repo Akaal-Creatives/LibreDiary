@@ -1,21 +1,55 @@
 <script setup lang="ts">
+import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import SetupPassphraseDialog from '@/components/SetupPassphraseDialog.vue';
 import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
 
 const { t } = useI18n();
-const { isLocked, needsSetup, open, request } = useUnlockPrompt();
+const { isLocked, needsSetup, noAccess, open, request } = useUnlockPrompt();
+
+const settingUp = ref(false);
+const unlockButton = ref<HTMLButtonElement>();
+
+const message = computed(() => {
+  if (needsSetup.value) return 'encryption.lockedBannerNoSetup';
+  return noAccess.value ? 'encryption.lockedBannerNoAccess' : 'encryption.lockedBanner';
+});
+
+/** The button that opened the dialog is gone: move the focus to its successor. */
+async function finishSetup() {
+  settingUp.value = false;
+  await nextTick();
+  unlockButton.value?.focus();
+}
 </script>
 
 <template>
   <!-- v-show, so that the dialog can return the focus to the button -->
   <div v-if="isLocked" v-show="!open" class="locked-banner" role="status">
-    <span class="locked-banner__text">
-      {{ t(needsSetup ? 'encryption.lockedBannerNoSetup' : 'encryption.lockedBanner') }}
-    </span>
-    <button v-if="!needsSetup" type="button" class="locked-banner__btn" @click="request">
+    <span class="locked-banner__text">{{ t(message) }}</span>
+    <button
+      v-if="needsSetup"
+      type="button"
+      data-testid="banner-setup"
+      class="locked-banner__btn"
+      @click="settingUp = true"
+    >
+      {{ t('encryption.setupAction') }}
+    </button>
+    <!-- Also the way in after an admin has granted access -->
+    <button
+      v-else
+      ref="unlockButton"
+      type="button"
+      data-testid="banner-unlock"
+      class="locked-banner__btn"
+      @click="request"
+    >
       {{ t('encryption.unlock') }}
     </button>
   </div>
+  <!-- Outside the banner: the set-up unlocks, and the recovery key must stay -->
+  <SetupPassphraseDialog :open="settingUp" @close="settingUp = false" @done="finishSetup" />
 </template>
 
 <style scoped>

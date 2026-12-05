@@ -860,6 +860,7 @@
     "saved": "Capturado!",
     "failedToSave": "Falha ao salvar a captura",
     "queuedOffline": "Salvo offline — será sincronizado quando voltar a ficar online",
+    "queuedLocked": "Salvo neste dispositivo — será sincronizado quando você desbloquear o espaço de trabalho",
     "shortcutHint": "Captura rápida",
     "shortcutDescription": "Abrir folha de captura rápida"
   },
@@ -1089,7 +1090,18 @@
     "errorFailed": "Não foi possível desbloquear o espaço de trabalho. Tente novamente.",
     "errorNoAccess": "Você ainda não tem acesso a este espaço de trabalho. Peça a um administrador para concedê-lo.",
     "lockedBanner": "Este espaço de trabalho está bloqueado. O conteúdo não pode ser salvo nem lido até você desbloqueá-lo.",
-    "lockedBannerNoSetup": "Este espaço de trabalho está bloqueado. Para salvar ou ler conteúdo, defina uma frase secreta nas configurações do espaço de trabalho.",
-    "errorStatus": "Não foi possível ler o status da criptografia. Tente novamente."
+    "lockedBannerNoSetup": "Este espaço de trabalho está bloqueado. Para salvar ou ler conteúdo, defina uma frase secreta.",
+    "errorStatus": "Não foi possível ler o status da criptografia. Tente novamente.",
+    "setupAction": "Definir frase secreta",
+    "setupTitle": "Defina sua frase secreta",
+    "setupBody": "Sua frase secreta nunca sai deste dispositivo. Se você esquecê-la, precisará da chave de recuperação.",
+    "confirmLabel": "Digite a frase secreta novamente",
+    "setupRule": "Use pelo menos 8 caracteres.",
+    "errorShort": "A frase secreta precisa ter pelo menos 8 caracteres.",
+    "errorMismatch": "As duas frases secretas não são iguais.",
+    "settingUp": "Configurando…",
+    "errorSetup": "Não foi possível definir a frase secreta. Tente novamente.",
+    "errorAlreadySetUp": "Você já tem uma frase secreta. Feche esta caixa de diálogo e desbloqueie o espaço de trabalho.",
+    "lockedBannerNoAccess": "Sua frase secreta está definida, mas você ainda não tem acesso. Peça a um proprietário ou administrador deste espaço de trabalho para concedê-lo e desbloqueie novamente."
   }
 }

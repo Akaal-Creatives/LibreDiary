@@ -122,24 +122,24 @@ function leave() {
     aria-labelledby="unlock-modal-title"
     @close="leave"
   >
-    <form class="unlock-modal" novalidate :aria-busy="busy" @submit.prevent="submit">
-      <div class="unlock-modal__header">
-        <h2 id="unlock-modal-title" class="unlock-modal__title">
+    <form class="passphrase-modal" novalidate :aria-busy="busy" @submit.prevent="submit">
+      <div class="passphrase-modal__header">
+        <h2 id="unlock-modal-title" class="passphrase-modal__title">
           {{ t('encryption.unlockTitle') }}
         </h2>
-        <p class="unlock-modal__subtitle">{{ t('encryption.unlockBody') }}</p>
+        <p class="passphrase-modal__subtitle">{{ t('encryption.unlockBody') }}</p>
       </div>
 
-      <label for="unlock-passphrase" class="unlock-modal__label">
+      <label for="unlock-passphrase" class="passphrase-modal__label">
         {{ t('encryption.passphraseLabel') }}
       </label>
-      <div class="unlock-modal__field">
+      <div class="passphrase-modal__field">
         <input
           id="unlock-passphrase"
           ref="field"
           v-model="passphrase"
           data-testid="unlock-passphrase"
-          class="unlock-modal__input"
+          class="passphrase-modal__input"
           :type="reveal ? 'text' : 'password'"
           autocomplete="off"
           autocapitalize="off"
@@ -152,7 +152,7 @@ function leave() {
         <button
           type="button"
           data-testid="unlock-toggle"
-          class="unlock-modal__toggle"
+          class="passphrase-modal__toggle"
           :aria-pressed="reveal"
           :aria-label="t(reveal ? 'encryption.hidePassphrase' : 'encryption.showPassphrase')"
           :disabled="busy"
@@ -176,25 +176,25 @@ function leave() {
           </svg>
         </button>
       </div>
-      <p v-if="error" id="unlock-error" class="unlock-modal__error" role="alert">
+      <p v-if="error" id="unlock-error" class="passphrase-modal__error" role="alert">
         {{ t(`encryption.${error}`) }}
       </p>
 
       <button
         type="button"
         data-testid="unlock-forgot"
-        class="unlock-modal__link"
+        class="passphrase-modal__link"
         :disabled="busy"
         @click="emit('forgot')"
       >
         {{ t('encryption.forgotPassphrase') }}
       </button>
 
-      <div class="unlock-modal__actions">
+      <div class="passphrase-modal__actions">
         <button
           type="button"
           data-testid="unlock-not-now"
-          class="unlock-modal__btn unlock-modal__btn--secondary"
+          class="passphrase-modal__btn passphrase-modal__btn--secondary"
           :disabled="busy"
           @click="leave"
         >
@@ -203,7 +203,7 @@ function leave() {
         <button
           type="submit"
           data-testid="unlock-submit"
-          class="unlock-modal__btn unlock-modal__btn--primary"
+          class="passphrase-modal__btn passphrase-modal__btn--primary"
           :disabled="busy"
         >
           {{ t(busy ? 'encryption.unlocking' : 'encryption.unlock') }}
@@ -213,131 +213,4 @@ function leave() {
   </BaseModal>
 </template>
 
-<style scoped>
-.unlock-modal {
-  position: relative;
-  font-size: var(--text-sm);
-  color: var(--color-text-primary);
-}
-
-/* Shared by every control */
-.unlock-modal__input,
-.unlock-modal__toggle,
-.unlock-modal__link,
-.unlock-modal__btn {
-  min-height: 44px;
-  font: inherit;
-  color: inherit;
-  border: none;
-  border-radius: var(--radius-md);
-}
-
-.unlock-modal__toggle,
-.unlock-modal__link,
-.unlock-modal__btn {
-  cursor: pointer;
-}
-
-.unlock-modal :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--color-focus-ring);
-}
-
-.unlock-modal :disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.unlock-modal__header {
-  margin-bottom: var(--space-5);
-  text-align: center;
-}
-
-.unlock-modal__title {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-
-.unlock-modal__subtitle {
-  margin: 0;
-  line-height: 1.5;
-  color: var(--color-text-secondary);
-}
-
-.unlock-modal__label {
-  display: block;
-  margin-bottom: var(--space-2);
-  font-weight: 500;
-}
-
-.unlock-modal__field {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.unlock-modal__input {
-  flex: 1;
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border-strong);
-}
-
-.unlock-modal__toggle {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border);
-}
-
-.unlock-modal__error {
-  padding: var(--space-3);
-  margin: var(--space-3) 0 0;
-  background: color-mix(in srgb, var(--color-error) 10%, transparent);
-  border-inline-start: 3px solid var(--color-error);
-  border-radius: var(--radius-md);
-}
-
-.unlock-modal__link {
-  padding: 0;
-  text-decoration: underline;
-  background: none;
-}
-
-.unlock-modal__actions {
-  display: flex;
-  gap: var(--space-3);
-  justify-content: flex-end;
-  margin-top: var(--space-3);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-border);
-}
-
-.unlock-modal__btn {
-  padding: var(--space-2) var(--space-4);
-  font-weight: 600;
-  transition: background var(--transition-fast);
-}
-
-.unlock-modal__btn--secondary {
-  background: var(--color-surface-sunken);
-}
-
-.unlock-modal__btn--secondary:hover:not(:disabled) {
-  background: var(--color-hover);
-}
-
-/* --color-accent is under 4.5:1 with this text in the light theme */
-.unlock-modal__btn--primary {
-  color: var(--color-text-inverse);
-  background: var(--color-accent-hover);
-}
-
-.unlock-modal__btn--primary:hover:not(:disabled) {
-  background: var(--color-accent-active);
-}
-</style>
+<style scoped src="./passphrase-modal.css"></style>

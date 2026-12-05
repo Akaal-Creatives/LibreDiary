@@ -860,6 +860,7 @@
     "saved": "已捕获！",
     "failedToSave": "保存捕获失败",
     "queuedOffline": "已离线保存 — 恢复在线后将自动同步",
+    "queuedLocked": "已保存在此设备 — 解锁工作区后将自动同步",
     "shortcutHint": "快速捕获",
     "shortcutDescription": "打开快速捕获面板"
   },
@@ -1089,7 +1090,18 @@
     "errorFailed": "无法解锁工作区，请重试。",
     "errorNoAccess": "您尚无权访问此工作区。请让管理员为您授权。",
     "lockedBanner": "此工作区已锁定。解锁之前无法保存或读取内容。",
-    "lockedBannerNoSetup": "此工作区已锁定。要保存或读取内容，请在工作区设置中设置密码短语。",
-    "errorStatus": "无法读取加密状态，请重试。"
+    "lockedBannerNoSetup": "此工作区已锁定。要保存或读取内容，请设置密码短语。",
+    "errorStatus": "无法读取加密状态，请重试。",
+    "setupAction": "设置密码短语",
+    "setupTitle": "设置您的密码短语",
+    "setupBody": "您的密码短语绝不会离开此设备。如果忘记，您需要使用恢复密钥。",
+    "confirmLabel": "再次输入密码短语",
+    "setupRule": "请至少使用 8 个字符。",
+    "errorShort": "密码短语必须至少包含 8 个字符。",
+    "errorMismatch": "两次输入的密码短语不一致。",
+    "settingUp": "正在设置…",
+    "errorSetup": "无法设置密码短语，请重试。",
+    "errorAlreadySetUp": "您已经设置过密码短语。请关闭此对话框并解锁工作区。",
+    "lockedBannerNoAccess": "密码短语已设置，但您还没有访问权限。请让此工作区的所有者或管理员为您授权，然后重新解锁。"
   }
 }

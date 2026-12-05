@@ -860,6 +860,7 @@
     "saved": "Catturato!",
     "failedToSave": "Impossibile salvare la cattura",
     "queuedOffline": "Salvato offline — verrà sincronizzato quando tornerai online",
+    "queuedLocked": "Salvato su questo dispositivo — verrà sincronizzato quando sbloccherai lo spazio di lavoro",
     "shortcutHint": "Cattura rapida",
     "shortcutDescription": "Apri il foglio di cattura rapida"
   },
@@ -1089,7 +1090,18 @@
     "errorFailed": "Impossibile sbloccare lo spazio di lavoro. Riprova.",
     "errorNoAccess": "Non hai ancora accesso a questo spazio di lavoro. Chiedi a un amministratore di concederlo.",
     "lockedBanner": "Questo spazio di lavoro è bloccato. I contenuti non possono essere salvati né letti finché non lo sblocchi.",
-    "lockedBannerNoSetup": "Questo spazio di lavoro è bloccato. Per salvare o leggere i contenuti, imposta una passphrase nelle impostazioni dello spazio di lavoro.",
-    "errorStatus": "Impossibile leggere lo stato della crittografia. Riprova."
+    "lockedBannerNoSetup": "Questo spazio di lavoro è bloccato. Per salvare o leggere i contenuti, imposta una passphrase.",
+    "errorStatus": "Impossibile leggere lo stato della crittografia. Riprova.",
+    "setupAction": "Imposta passphrase",
+    "setupTitle": "Imposta la tua passphrase",
+    "setupBody": "La tua passphrase non lascia mai questo dispositivo. Se la dimentichi, ti serve la chiave di recupero.",
+    "confirmLabel": "Digita di nuovo la passphrase",
+    "setupRule": "Usa almeno 8 caratteri.",
+    "errorShort": "La passphrase deve avere almeno 8 caratteri.",
+    "errorMismatch": "Le due passphrase non coincidono.",
+    "settingUp": "Configurazione in corso…",
+    "errorSetup": "Impossibile impostare la passphrase. Riprova.",
+    "errorAlreadySetUp": "Hai già una passphrase. Chiudi questa finestra e sblocca lo spazio di lavoro.",
+    "lockedBannerNoAccess": "La passphrase è impostata, ma non hai ancora accesso. Chiedi a un proprietario o amministratore di questo spazio di lavoro di concederlo, poi sblocca di nuovo."
   }
 }

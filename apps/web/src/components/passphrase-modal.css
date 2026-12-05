@@ -1,0 +1,132 @@
+/* Shared by UnlockWorkspaceDialog and SetupPassphraseDialog */
+.passphrase-modal {
+  position: relative;
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
+/* Shared by every control */
+.passphrase-modal__input,
+.passphrase-modal__toggle,
+.passphrase-modal__link,
+.passphrase-modal__btn {
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+  border: none;
+  border-radius: var(--radius-md);
+}
+
+.passphrase-modal__toggle,
+.passphrase-modal__link,
+.passphrase-modal__btn {
+  cursor: pointer;
+}
+
+.passphrase-modal :focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+.passphrase-modal :disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.passphrase-modal__header {
+  margin-bottom: var(--space-5);
+  text-align: center;
+}
+
+.passphrase-modal__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.passphrase-modal__subtitle {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.passphrase-modal__label {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-weight: 500;
+}
+
+.passphrase-modal__hint {
+  margin: var(--space-2) 0 var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+.passphrase-modal__field {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.passphrase-modal__input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border-strong);
+}
+
+.passphrase-modal__toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border);
+}
+
+.passphrase-modal__error {
+  padding: var(--space-3);
+  margin: var(--space-3) 0 0;
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+  border-inline-start: 3px solid var(--color-error);
+  border-radius: var(--radius-md);
+}
+
+.passphrase-modal__link {
+  padding: 0;
+  text-decoration: underline;
+  background: none;
+}
+
+.passphrase-modal__actions {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: flex-end;
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.passphrase-modal__btn {
+  padding: var(--space-2) var(--space-4);
+  font-weight: 600;
+  transition: background var(--transition-fast);
+}
+
+.passphrase-modal__btn--secondary {
+  background: var(--color-surface-sunken);
+}
+
+.passphrase-modal__btn--secondary:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+/* --color-accent is under 4.5:1 with this text in the light theme */
+.passphrase-modal__btn--primary {
+  color: var(--color-text-inverse);
+  background: var(--color-accent-hover);
+}
+
+.passphrase-modal__btn--primary:hover:not(:disabled) {
+  background: var(--color-accent-active);
+}
