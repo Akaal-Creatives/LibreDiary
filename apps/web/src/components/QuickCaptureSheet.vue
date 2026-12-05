@@ -8,6 +8,7 @@ import { ApiError } from '@/services/api';
 import { useToast } from '@/composables/useToast';
 import { useAuthStore } from '@/stores/auth';
 import { useSidebar } from '@/composables/useSidebar';
+import { currentWorkspaceKey, WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 
 const props = defineProps<{
   open: boolean;
@@ -30,6 +31,8 @@ const title = ref('');
 const body = ref('');
 const parentId = ref<string | null>(null);
 const saving = ref(false);
+/** The page an earlier, failed attempt of this sheet already created. */
+const createdPage = ref<{ id: string; orgId: string; title: string } | null>(null);
 
 const rootPageOptions = computed(() =>
   pagesStore.rootPages.map((p) => ({ id: p.id, title: p.title || t('pages.untitled') }))
@@ -43,6 +46,7 @@ watch(
       title.value = '';
       body.value = '';
       parentId.value = null;
+      createdPage.value = null;
       document.body.style.overflow = 'hidden';
       await nextTick();
       titleInput.value?.focus();
@@ -74,23 +78,43 @@ async function resolveParentId(): Promise<string | null> {
   return ensureInbox().catch(() => null);
 }
 
-function isNetworkError(error: unknown): boolean {
-  return error instanceof ApiError && error.code === 'NETWORK_ERROR';
+type Capture = Parameters<typeof offlineQueue.enqueue>[0];
+
+/** The toast for a failure that a later replay can get past, else null. */
+function queueReason(error: unknown): 'queuedOffline' | 'queuedLocked' | null {
+  if (error instanceof WorkspaceLockedError) return 'queuedLocked';
+  // navigator.onLine can be true with no route to the server
+  return error instanceof ApiError && error.code === 'NETWORK_ERROR' ? 'queuedOffline' : null;
 }
 
-async function saveOnline(capture: Parameters<typeof offlineQueue.enqueue>[0]) {
-  let pageId: string | undefined;
+function queueCapture(capture: Capture, reason: 'queuedOffline' | 'queuedLocked') {
+  offlineQueue.enqueue(capture);
+  toast.info(t(`quickCapture.${reason}`));
+}
+
+async function saveOnline(capture: Capture) {
+  let pageId = capture.pageId;
   try {
+    // The title can change between two attempts; the page already has the old one
+    if (pageId && createdPage.value && createdPage.value.title !== capture.title) {
+      await pagesStore.updatePageData(pageId, { title: capture.title });
+      createdPage.value.title = capture.title;
+    }
     await writeCapturePage(pagesStore, capture, (id) => {
       pageId = id;
+      createdPage.value = { id, orgId: capture.orgId, title: capture.title };
     });
     toast.success(t('quickCapture.saved'));
   } catch (error) {
-    // navigator.onLine can be true with no route to the server: queue it.
-    if (!isNetworkError(error)) throw error;
-    offlineQueue.enqueue({ ...capture, pageId });
-    toast.info(t('quickCapture.queuedOffline'));
+    const reason = queueReason(error);
+    if (!reason) throw error;
+    queueCapture({ ...capture, pageId }, reason);
   }
+}
+
+/** The body of an encrypted workspace cannot be sent without its key. */
+async function mustWaitForUnlock(body: string): Promise<boolean> {
+  return !!body && (await currentWorkspaceKey()).kind === 'locked';
 }
 
 async function handleSave() {
@@ -98,18 +122,21 @@ async function handleSave() {
 
   saving.value = true;
   try {
-    const capture = {
+    const orgId = authStore.currentOrganizationId ?? '';
+    const capture: Capture = {
       title: title.value.trim(),
       body: body.value.trim(),
       parentId: await resolveParentId(),
-      orgId: authStore.currentOrganizationId ?? '',
+      orgId,
     };
+    if (createdPage.value?.orgId === orgId) capture.pageId = createdPage.value.id;
 
-    if (navigator.onLine) {
+    if (await mustWaitForUnlock(capture.body)) {
+      queueCapture(capture, 'queuedLocked');
+    } else if (navigator.onLine) {
       await saveOnline(capture);
     } else {
-      offlineQueue.enqueue(capture);
-      toast.info(t('quickCapture.queuedOffline'));
+      queueCapture(capture, 'queuedOffline');
     }
 
     emit('close');

@@ -860,6 +860,7 @@
     "saved": "Vastgelegd!",
     "failedToSave": "Kan vastlegging niet opslaan",
     "queuedOffline": "Offline opgeslagen — wordt gesynchroniseerd wanneer je weer online bent",
+    "queuedLocked": "Op dit apparaat opgeslagen — wordt gesynchroniseerd wanneer je de werkruimte ontgrendelt",
     "shortcutHint": "Snelle vastlegging",
     "shortcutDescription": "Snelle vastlegging openen"
   },
@@ -1089,7 +1090,18 @@
     "errorFailed": "De werkruimte kon niet worden ontgrendeld. Probeer het opnieuw.",
     "errorNoAccess": "Je hebt nog geen toegang tot deze werkruimte. Vraag een beheerder om toegang.",
     "lockedBanner": "Deze werkruimte is vergrendeld. Inhoud kan pas worden opgeslagen of gelezen nadat je haar ontgrendelt.",
-    "lockedBannerNoSetup": "Deze werkruimte is vergrendeld. Stel een wachtwoordzin in bij de werkruimte-instellingen om inhoud op te slaan of te lezen.",
-    "errorStatus": "De versleutelingsstatus kon niet worden gelezen. Probeer het opnieuw."
+    "lockedBannerNoSetup": "Deze werkruimte is vergrendeld. Stel een wachtwoordzin in om inhoud op te slaan of te lezen.",
+    "errorStatus": "De versleutelingsstatus kon niet worden gelezen. Probeer het opnieuw.",
+    "setupAction": "Wachtwoordzin instellen",
+    "setupTitle": "Stel je wachtwoordzin in",
+    "setupBody": "Je wachtwoordzin verlaat dit apparaat nooit. Als je hem vergeet, heb je je herstelsleutel nodig.",
+    "confirmLabel": "Typ de wachtwoordzin opnieuw",
+    "setupRule": "Gebruik minstens 8 tekens.",
+    "errorShort": "De wachtwoordzin moet minstens 8 tekens lang zijn.",
+    "errorMismatch": "De twee wachtwoordzinnen zijn niet gelijk.",
+    "settingUp": "Bezig met instellen…",
+    "errorSetup": "De wachtwoordzin kon niet worden ingesteld. Probeer het opnieuw.",
+    "errorAlreadySetUp": "Je hebt al een wachtwoordzin. Sluit dit venster en ontgrendel de werkruimte.",
+    "lockedBannerNoAccess": "Je wachtwoordzin is ingesteld, maar je hebt nog geen toegang. Vraag een eigenaar of beheerder van deze werkruimte om toegang en ontgrendel daarna opnieuw."
   }
 }

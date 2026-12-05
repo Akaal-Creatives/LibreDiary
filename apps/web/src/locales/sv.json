@@ -860,6 +860,7 @@
     "saved": "Fångat!",
     "failedToSave": "Kunde inte spara inmatningen",
     "queuedOffline": "Sparad offline — synkroniseras när du är online igen",
+    "queuedLocked": "Sparad på den här enheten — synkroniseras när du låser upp arbetsytan",
     "shortcutHint": "Snabbinmatning",
     "shortcutDescription": "Öppna snabbinmatningspanelen"
   },
@@ -1089,7 +1090,18 @@
     "errorFailed": "Det gick inte att låsa upp arbetsytan. Försök igen.",
     "errorNoAccess": "Du har inte åtkomst till den här arbetsytan ännu. Be en administratör att ge dig det.",
     "lockedBanner": "Den här arbetsytan är låst. Innehåll kan inte sparas eller läsas förrän du låser upp den.",
-    "lockedBannerNoSetup": "Den här arbetsytan är låst. Ange en lösenfras i arbetsytans inställningar för att spara eller läsa innehåll.",
-    "errorStatus": "Det gick inte att läsa krypteringsstatusen. Försök igen."
+    "lockedBannerNoSetup": "Den här arbetsytan är låst. Ange en lösenfras för att spara eller läsa innehåll.",
+    "errorStatus": "Det gick inte att läsa krypteringsstatusen. Försök igen.",
+    "setupAction": "Ange lösenfras",
+    "setupTitle": "Välj din lösenfras",
+    "setupBody": "Din lösenfras lämnar aldrig den här enheten. Om du glömmer den behöver du din återställningsnyckel.",
+    "confirmLabel": "Skriv lösenfrasen igen",
+    "setupRule": "Använd minst 8 tecken.",
+    "errorShort": "Lösenfrasen måste ha minst 8 tecken.",
+    "errorMismatch": "De två lösenfraserna är inte lika.",
+    "settingUp": "Konfigurerar…",
+    "errorSetup": "Det gick inte att ange lösenfrasen. Försök igen.",
+    "errorAlreadySetUp": "Du har redan en lösenfras. Stäng dialogrutan och lås upp arbetsytan.",
+    "lockedBannerNoAccess": "Din lösenfras är angiven, men du har inte åtkomst ännu. Be en ägare eller administratör för arbetsytan att ge dig åtkomst och lås sedan upp igen."
   }
 }

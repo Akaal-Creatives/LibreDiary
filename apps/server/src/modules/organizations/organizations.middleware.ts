@@ -22,8 +22,8 @@ const ROLE_HIERARCHY: Record<OrgRole, number> = {
  * Get organization ID from route params
  */
 function getOrgIdFromParams(request: FastifyRequest): string | undefined {
-  const params = request.params as { orgId?: string };
-  return params.orgId;
+  const params = request.params as { orgId?: string; organizationId?: string };
+  return params.orgId ?? params.organizationId;
 }
 
 /**

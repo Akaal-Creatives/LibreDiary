@@ -774,6 +774,7 @@
     "saved": "Captured!",
     "failedToSave": "Failed to save capture",
     "queuedOffline": "Saved offline — will sync when back online",
+    "queuedLocked": "Saved on this device — it will sync when you unlock the workspace",
     "shortcutHint": "Quick capture",
     "shortcutDescription": "Open quick capture sheet"
   },
@@ -1102,7 +1103,18 @@
     "errorFailed": "The workspace could not be unlocked. Try again.",
     "errorNoAccess": "You do not have access to this workspace yet. Ask an admin to grant it.",
     "lockedBanner": "This workspace is locked. Content cannot be saved or read until you unlock it.",
-    "lockedBannerNoSetup": "This workspace is locked. To save or read content, set a passphrase in workspace settings.",
-    "errorStatus": "The encryption status could not be read. Try again."
+    "lockedBannerNoSetup": "This workspace is locked. To save or read content, set a passphrase.",
+    "errorStatus": "The encryption status could not be read. Try again.",
+    "setupAction": "Set passphrase",
+    "setupTitle": "Set your passphrase",
+    "setupBody": "Your passphrase never leaves this device. If you forget it, you need your recovery key.",
+    "confirmLabel": "Type the passphrase again",
+    "setupRule": "Use at least 8 characters.",
+    "errorShort": "The passphrase must have at least 8 characters.",
+    "errorMismatch": "The two passphrases are not the same.",
+    "settingUp": "Setting up…",
+    "errorSetup": "The passphrase could not be set. Try again.",
+    "errorAlreadySetUp": "You already have a passphrase. Close this dialog and unlock the workspace.",
+    "lockedBannerNoAccess": "Your passphrase is set, but you do not have access yet. Ask an owner or admin of this workspace to grant it, then unlock again."
   }
 }

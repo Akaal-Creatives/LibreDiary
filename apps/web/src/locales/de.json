@@ -860,6 +860,7 @@
     "saved": "Erfasst!",
     "failedToSave": "Erfassung konnte nicht gespeichert werden",
     "queuedOffline": "Offline gespeichert — wird bei Verbindung synchronisiert",
+    "queuedLocked": "Auf diesem Gerät gespeichert — wird nach dem Entsperren des Arbeitsbereichs synchronisiert",
     "shortcutHint": "Schnellerfassung",
     "shortcutDescription": "Schnellerfassungsblatt öffnen"
   },
@@ -1089,7 +1090,18 @@
     "errorFailed": "Der Arbeitsbereich konnte nicht entsperrt werden. Versuchen Sie es erneut.",
     "errorNoAccess": "Sie haben noch keinen Zugriff auf diesen Arbeitsbereich. Bitten Sie einen Administrator, ihn zu gewähren.",
     "lockedBanner": "Dieser Arbeitsbereich ist gesperrt. Inhalte können erst nach dem Entsperren gespeichert oder gelesen werden.",
-    "lockedBannerNoSetup": "Dieser Arbeitsbereich ist gesperrt. Um Inhalte zu speichern oder zu lesen, legen Sie in den Arbeitsbereichseinstellungen eine Passphrase fest.",
-    "errorStatus": "Der Verschlüsselungsstatus konnte nicht gelesen werden. Versuchen Sie es erneut."
+    "lockedBannerNoSetup": "Dieser Arbeitsbereich ist gesperrt. Um Inhalte zu speichern oder zu lesen, legen Sie eine Passphrase fest.",
+    "errorStatus": "Der Verschlüsselungsstatus konnte nicht gelesen werden. Versuchen Sie es erneut.",
+    "setupAction": "Passphrase festlegen",
+    "setupTitle": "Legen Sie Ihre Passphrase fest",
+    "setupBody": "Ihre Passphrase verlässt dieses Gerät nie. Wenn Sie sie vergessen, benötigen Sie Ihren Wiederherstellungsschlüssel.",
+    "confirmLabel": "Passphrase erneut eingeben",
+    "setupRule": "Verwenden Sie mindestens 8 Zeichen.",
+    "errorShort": "Die Passphrase muss mindestens 8 Zeichen lang sein.",
+    "errorMismatch": "Die beiden Passphrasen stimmen nicht überein.",
+    "settingUp": "Wird eingerichtet…",
+    "errorSetup": "Die Passphrase konnte nicht festgelegt werden. Versuchen Sie es erneut.",
+    "errorAlreadySetUp": "Sie haben bereits eine Passphrase. Schließen Sie diesen Dialog und entsperren Sie den Arbeitsbereich.",
+    "lockedBannerNoAccess": "Ihre Passphrase ist festgelegt, aber Sie haben noch keinen Zugriff. Bitten Sie einen Eigentümer oder Administrator dieses Arbeitsbereichs um Zugriff und entsperren Sie dann erneut."
   }
 }

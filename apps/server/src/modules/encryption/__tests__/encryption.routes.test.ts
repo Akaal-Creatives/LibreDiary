@@ -30,6 +30,13 @@ const mockEmailService = vi.hoisted(() => ({
 const mockLogAudit = vi.hoisted(() => vi.fn());
 
 vi.mock('../encryption.service.js', () => mockEncryptionService);
+// The caller is an owner here; encryption.access.test.ts covers who is refused
+vi.mock('../../../lib/prisma.js', () => ({
+  prisma: {
+    organization: { findFirst: async () => ({ id: 'org-123' }) },
+    organizationMember: { findUnique: async () => ({ role: 'OWNER' }) },
+  },
+}));
 vi.mock('../../auth/auth.middleware.js', () => ({
   requireAuth: mockRequireAuth,
 }));

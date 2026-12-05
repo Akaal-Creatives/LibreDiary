@@ -1,7 +1,9 @@
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { usePagesStore } from '@/stores/pages';
 import { useAuthStore } from '@/stores/auth';
 import { useEncryption } from '@/composables/useEncryption';
+import { viewEpoch } from '@/composables/viewEpoch';
+import { currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
 import { OFFLINE_QUEUE_STORAGE_KEY } from '@/services/local-db';
 
 const STORAGE_KEY = OFFLINE_QUEUE_STORAGE_KEY;
@@ -85,7 +87,8 @@ function saveQueue(queue: QueuedCapture[]): void {
 
 /**
  * Queues quick captures in localStorage when offline.
- * Processes the queue automatically when the browser comes back online.
+ * Processes the queue automatically when the browser comes back online, the
+ * workspace unlocks or the current workspace changes.
  */
 export function useOfflineQueue() {
   const pagesStore = usePagesStore();
@@ -94,6 +97,8 @@ export function useOfflineQueue() {
 
   const queue = ref<QueuedCapture[]>(loadQueue());
   const processing = ref(false);
+  // A trigger arrived during a run, so the run must look at the queue again
+  let runAgain = false;
 
   const pending = computed(() => queue.value);
 
@@ -130,6 +135,10 @@ export function useOfflineQueue() {
       await writeCapturePage(pagesStore, item, (pageId) => {
         item.pageId = pageId;
         persistItem(item);
+        // The pages store would now send the body to another workspace
+        if (item.body && !isReplayable(item)) {
+          throw new Error('The workspace changed before the body write');
+        }
       });
       remove(item.id);
       return true;
@@ -139,17 +148,42 @@ export function useOfflineQueue() {
     }
   }
 
+  /** A member who unlocked may still have no key: create no page for that body yet. */
+  async function canSend(item: QueuedCapture): Promise<boolean> {
+    if (!isReplayable(item)) return false;
+    if (item.body && (await currentWorkspaceKey()).kind === 'locked') return false;
+    // The workspace may have changed while the key was read
+    return isReplayable(item);
+  }
+
+  /** Send what can be sent now. Stops at the first failure. */
+  async function replayPending(): Promise<number> {
+    let processed = 0;
+    const items = queue.value.filter(isReplayable).map((q) => ({ ...q }));
+    for (const item of items) {
+      // A workspace switch or a lock during the run holds the rest back.
+      // No await for a title-only capture, so a run starts sending at once.
+      if (!isReplayable(item) || (item.body && !(await canSend(item)))) continue;
+      if (!(await replay(item))) break;
+      processed++;
+    }
+    return processed;
+  }
+
   async function processQueue(): Promise<number> {
-    if (processing.value || queue.value.length === 0) return 0;
+    if (processing.value) {
+      runAgain = true;
+      return 0;
+    }
+    if (queue.value.length === 0) return 0;
 
     processing.value = true;
     let processed = 0;
     try {
-      const items = queue.value.filter(isReplayable).map((q) => ({ ...q }));
-      for (const item of items) {
-        if (!(await replay(item))) break;
-        processed++;
-      }
+      do {
+        runAgain = false;
+        processed += await replayPending();
+      } while (runAgain && navigator.onLine);
     } finally {
       processing.value = false;
     }
@@ -170,6 +204,12 @@ export function useOfflineQueue() {
   function handleOnline() {
     processQueue();
   }
+
+  // viewEpoch moves when an unlock completes, which isUnlocked does not show
+  // for a member who unlocked before an admin granted access
+  watch([isUnlocked, () => authStore.currentOrganizationId, viewEpoch], () => {
+    if (navigator.onLine && queue.value.length > 0) processQueue();
+  });
 
   onMounted(() => {
     window.addEventListener('online', handleOnline);

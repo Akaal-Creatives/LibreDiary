@@ -302,20 +302,43 @@ Upload files to your pages or databases:
 
 ---
 
+## Join an encrypted workspace
+
+A new member of an encrypted workspace needs a passphrase and access. An owner or admin of the workspace gives access.
+
+1. Open the workspace. A banner shows above the page.
+2. Select **Set passphrase** in the banner.
+3. Type a passphrase of 8 characters or more.
+4. Type the passphrase again.
+5. Select **Set passphrase**.
+6. Copy or download the recovery key. LibreDiary shows this key one time only.
+7. Select **I have saved my recovery key in a safe place**.
+8. Select **Continue**.
+9. Ask an owner or admin to unlock the workspace.
+10. Ask that person to open the **Members** page.
+11. Ask that person to select **Grant Access** next to your name.
+12. Select **Unlock** in the banner.
+13. Type your passphrase.
+14. Select **Unlock**.
+
+Until step 11 is complete, the banner tells you that you do not have access.
+
 ## Unlock an encrypted workspace
 
 An encrypted workspace uses a passphrase to protect your content. Your browser holds the encryption key in memory only. Thus the workspace starts locked each time you reload the page or sign in. While it stays locked, the header can show that a save failed. You also cannot upload a file to a database cell.
 
-When you open a locked workspace, LibreDiary asks for your passphrase. The passphrase stays on your device. You need a network connection to unlock.
+If you have a passphrase, LibreDiary asks for it when you open a locked workspace. The passphrase stays on your device. You need a network connection to unlock.
 
 1. Type your passphrase in the **Encryption passphrase** field.
 2. Select **Unlock**.
 
 To continue while the workspace stays locked, select **Not now** or press Escape. A banner then shows above the page. To open the dialog again, select **Unlock** in the banner.
 
-- You cannot unlock if you did not set a passphrase.
+- You cannot unlock before you set a passphrase. Refer to **Join an encrypted workspace**.
 - If you forgot your passphrase, select **Forgot passphrase?** and use your recovery key. After a recovery, an administrator may need to give you access again.
 - If LibreDiary tells you that you have no access, ask an administrator of the workspace to grant it.
+
+A quick capture with body text waits on your device while the workspace stays locked. LibreDiary creates the page after you unlock the workspace. If you sign out first, LibreDiary deletes the capture.
 
 When you sign out, LibreDiary removes the encryption keys from memory.
 

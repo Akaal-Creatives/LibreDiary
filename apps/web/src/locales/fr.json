@@ -761,6 +761,7 @@
     "saved": "Capturé !",
     "failedToSave": "Échec de l'enregistrement de la capture",
     "queuedOffline": "Enregistré hors ligne — sera synchronisé une fois en ligne",
+    "queuedLocked": "Enregistré sur cet appareil — sera synchronisé lorsque vous déverrouillerez l’espace de travail",
     "shortcutHint": "Capture rapide",
     "shortcutDescription": "Ouvrir la feuille de capture rapide"
   },
@@ -1089,7 +1090,18 @@
     "errorFailed": "Impossible de déverrouiller l’espace de travail. Réessayez.",
     "errorNoAccess": "Vous n’avez pas encore accès à cet espace de travail. Demandez à un administrateur de vous l’accorder.",
     "lockedBanner": "Cet espace de travail est verrouillé. Le contenu ne peut être ni enregistré ni lu tant que vous ne l’avez pas déverrouillé.",
-    "lockedBannerNoSetup": "Cet espace de travail est verrouillé. Pour enregistrer ou lire du contenu, définissez une phrase secrète dans les paramètres de l’espace de travail.",
-    "errorStatus": "Impossible de lire l’état du chiffrement. Réessayez."
+    "lockedBannerNoSetup": "Cet espace de travail est verrouillé. Pour enregistrer ou lire du contenu, définissez une phrase secrète.",
+    "errorStatus": "Impossible de lire l’état du chiffrement. Réessayez.",
+    "setupAction": "Définir la phrase secrète",
+    "setupTitle": "Définissez votre phrase secrète",
+    "setupBody": "Votre phrase secrète ne quitte jamais cet appareil. Si vous l’oubliez, il vous faudra votre clé de récupération.",
+    "confirmLabel": "Saisissez à nouveau la phrase secrète",
+    "setupRule": "Utilisez au moins 8 caractères.",
+    "errorShort": "La phrase secrète doit contenir au moins 8 caractères.",
+    "errorMismatch": "Les deux phrases secrètes ne correspondent pas.",
+    "settingUp": "Configuration…",
+    "errorSetup": "Impossible de définir la phrase secrète. Réessayez.",
+    "errorAlreadySetUp": "Vous avez déjà une phrase secrète. Fermez cette boîte de dialogue et déverrouillez l’espace de travail.",
+    "lockedBannerNoAccess": "Votre phrase secrète est définie, mais vous n’avez pas encore accès. Demandez à un propriétaire ou à un administrateur de cet espace de travail de vous l’accorder, puis déverrouillez à nouveau."
   }
 }

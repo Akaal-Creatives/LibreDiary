@@ -55,7 +55,8 @@ describe('WorkspaceLockedBanner', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain(messages.lockedBannerNoSetup);
-    expect(wrapper.find('button').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="banner-setup"]').text()).toBe(messages.setupAction);
+    expect(wrapper.find('[data-testid="banner-unlock"]').exists()).toBe(false);
   });
 
   it('has no axe violation', async () => {

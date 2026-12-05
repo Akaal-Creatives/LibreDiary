@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
+import { trapFocus } from '@/utils/trapFocus';
 
 const props = defineProps<{
   open: boolean;
@@ -12,15 +13,20 @@ const emit = defineEmits<{
 
 const confirmed = ref(false);
 const copied = ref(false);
+const container = ref<HTMLElement>();
+const copyButton = ref<HTMLButtonElement>();
 
 watch(
   () => props.open,
-  (isOpen) => {
+  async (isOpen) => {
     if (isOpen) {
       confirmed.value = false;
       copied.value = false;
+      await nextTick();
+      copyButton.value?.focus();
     }
-  }
+  },
+  { immediate: true }
 );
 
 async function copyToClipboard() {
@@ -80,8 +86,9 @@ function handleConfirm() {
         role="dialog"
         aria-modal="true"
         aria-label="Save your recovery key"
+        @keydown="trapFocus($event, container)"
       >
-        <div class="recovery-modal__container">
+        <div ref="container" class="recovery-modal__container">
           <div class="recovery-modal__content">
             <!-- Header with shield icon -->
             <div class="recovery-modal__header">
@@ -118,6 +125,7 @@ function handleConfirm() {
             <!-- Action buttons row -->
             <div class="recovery-modal__actions-row">
               <button
+                ref="copyButton"
                 data-testid="copy-recovery-key"
                 class="recovery-modal__action-btn"
                 :class="{ 'recovery-modal__action-btn--success': copied }"
@@ -365,8 +373,8 @@ function handleConfirm() {
 }
 
 .recovery-modal__action-btn--success {
-  color: var(--color-success);
-  border-color: var(--color-success);
+  color: var(--color-accent-text);
+  border-color: var(--color-accent-text);
 }
 
 /* Warning */
@@ -461,16 +469,17 @@ function handleConfirm() {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 600;
-  color: white;
+  /* --color-accent is under 4.5:1 with this text in the light theme */
+  color: var(--color-text-inverse);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--color-accent-hover);
   border: none;
   border-radius: var(--radius-md);
   transition: all var(--transition-fast);
 }
 
 .recovery-modal__confirm-btn:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-active);
 }
 
 .recovery-modal__confirm-btn:disabled {

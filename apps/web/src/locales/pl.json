@@ -860,6 +860,7 @@
     "saved": "Przechwycono!",
     "failedToSave": "Nie udało się zapisać przechwycenia",
     "queuedOffline": "Zapisano offline — zsynchronizuje się po powrocie do sieci",
+    "queuedLocked": "Zapisano na tym urządzeniu — zsynchronizuje się po odblokowaniu przestrzeni roboczej",
     "shortcutHint": "Szybkie przechwytywanie",
     "shortcutDescription": "Otwórz arkusz szybkiego przechwytywania"
   },
@@ -1089,7 +1090,18 @@
     "errorFailed": "Nie udało się odblokować przestrzeni roboczej. Spróbuj ponownie.",
     "errorNoAccess": "Nie masz jeszcze dostępu do tej przestrzeni roboczej. Poproś administratora o jego przyznanie.",
     "lockedBanner": "Ta przestrzeń robocza jest zablokowana. Do czasu odblokowania nie można zapisywać ani czytać treści.",
-    "lockedBannerNoSetup": "Ta przestrzeń robocza jest zablokowana. Aby zapisywać i czytać treści, ustaw hasło w ustawieniach przestrzeni roboczej.",
-    "errorStatus": "Nie udało się odczytać stanu szyfrowania. Spróbuj ponownie."
+    "lockedBannerNoSetup": "Ta przestrzeń robocza jest zablokowana. Aby zapisywać i czytać treści, ustaw hasło.",
+    "errorStatus": "Nie udało się odczytać stanu szyfrowania. Spróbuj ponownie.",
+    "setupAction": "Ustaw hasło",
+    "setupTitle": "Ustaw swoje hasło",
+    "setupBody": "Twoje hasło nigdy nie opuszcza tego urządzenia. Jeśli je zapomnisz, potrzebny będzie klucz odzyskiwania.",
+    "confirmLabel": "Wpisz hasło ponownie",
+    "setupRule": "Użyj co najmniej 8 znaków.",
+    "errorShort": "Hasło musi mieć co najmniej 8 znaków.",
+    "errorMismatch": "Oba hasła nie są takie same.",
+    "settingUp": "Konfigurowanie…",
+    "errorSetup": "Nie udało się ustawić hasła. Spróbuj ponownie.",
+    "errorAlreadySetUp": "Masz już hasło. Zamknij to okno i odblokuj przestrzeń roboczą.",
+    "lockedBannerNoAccess": "Hasło jest ustawione, ale nie masz jeszcze dostępu. Poproś właściciela lub administratora tej przestrzeni roboczej o przyznanie dostępu, a potem odblokuj ponownie."
   }
 }

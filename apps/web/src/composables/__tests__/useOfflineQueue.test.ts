@@ -1,22 +1,25 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { defineComponent, h } from 'vue';
-import { mount } from '@vue/test-utils';
+import { defineComponent, h, nextTick, reactive, ref } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { useOfflineQueue, _resetOfflineQueue } from '../useOfflineQueue';
 import { usePagesStore } from '@/stores/pages';
+import { viewEpoch } from '../viewEpoch';
 
-const authState = vi.hoisted(() => ({
+// Reactive, so that the composable's watch sees changes
+const authState = reactive({
   currentOrganizationId: 'org-1' as string | null,
-  currentOrganization: { id: 'org-1', isEncrypted: false } as { id: string; isEncrypted: boolean },
-}));
-const encryptionState = vi.hoisted(() => ({ isUnlocked: { value: false } }));
+  currentOrganization: { id: 'org-1', isEncrypted: false },
+  user: { id: 'user-1' },
+});
+const encryptionState = { isUnlocked: ref(false), getWorkspaceKey: vi.fn() };
 
 vi.mock('@/stores/auth', () => ({
   useAuthStore: vi.fn(() => authState),
 }));
 
 vi.mock('@/composables/useEncryption', () => ({
-  useEncryption: vi.fn(() => ({ isUnlocked: encryptionState.isUnlocked })),
+  useEncryption: vi.fn(() => encryptionState),
 }));
 
 vi.mock('@/services', () => ({
@@ -46,6 +49,7 @@ describe('useOfflineQueue', () => {
     authState.currentOrganizationId = 'org-1';
     authState.currentOrganization = { id: 'org-1', isEncrypted: false };
     encryptionState.isUnlocked.value = false;
+    encryptionState.getWorkspaceKey.mockResolvedValue(new Uint8Array(32));
 
     // Default: online
     Object.defineProperty(navigator, 'onLine', {
@@ -336,6 +340,158 @@ describe('useOfflineQueue', () => {
       expect(await result.processQueue()).toBe(1);
       expect(create).toHaveBeenCalledTimes(1);
       expect(update).toHaveBeenLastCalledWith('created-once', { htmlContent: '<p>text</p>' });
+      unmount();
+    });
+  });
+
+  describe('replay triggers', () => {
+    function setup() {
+      const view = withSetup(() => useOfflineQueue());
+      const pagesStore = usePagesStore();
+      const create = vi.spyOn(pagesStore, 'createPage').mockResolvedValue({ id: 'p' } as never);
+      vi.spyOn(pagesStore, 'updatePageData').mockResolvedValue({} as never);
+      return { ...view, create };
+    }
+
+    function lockedWithOneCapture() {
+      authState.currentOrganization = { id: 'org-1', isEncrypted: true };
+      const view = setup();
+      view.result.enqueue({ title: 'Secret', body: 'text', parentId: null, orgId: 'org-1' });
+      return view;
+    }
+
+    const setOnline = (value: boolean) =>
+      Object.defineProperty(navigator, 'onLine', { writable: true, value });
+
+    it('sends a held capture when the workspace unlocks', async () => {
+      const { result, create, unmount } = lockedWithOneCapture();
+
+      encryptionState.isUnlocked.value = true;
+      await flushPromises();
+
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(result.pending.value).toHaveLength(0);
+      unmount();
+    });
+
+    it('sends a held capture when its workspace becomes current', async () => {
+      const { result, create, unmount } = setup();
+      result.enqueue({ title: 'Other', body: '', parentId: null, orgId: 'org-2' });
+
+      authState.currentOrganizationId = 'org-2';
+      authState.currentOrganization = { id: 'org-2', isEncrypted: false };
+      await flushPromises();
+
+      expect(create).toHaveBeenCalledTimes(1);
+      unmount();
+    });
+
+    it('retries when a later unlock completes, as after an access grant', async () => {
+      authState.currentOrganization = { id: 'org-1', isEncrypted: true };
+      encryptionState.isUnlocked.value = true;
+      const { result, create, unmount } = setup();
+      result.enqueue({ title: 'Held', body: '', parentId: null, orgId: 'org-1' });
+
+      viewEpoch.value++;
+      await flushPromises();
+
+      expect(create).toHaveBeenCalledTimes(1);
+      unmount();
+    });
+
+    it('creates no page for a body until the member holds the key', async () => {
+      authState.currentOrganization = { id: 'org-1', isEncrypted: true };
+      encryptionState.isUnlocked.value = true;
+      encryptionState.getWorkspaceKey.mockResolvedValue(null);
+      const { result, create, unmount } = setup();
+      result.enqueue({ title: 'Secret', body: 'text', parentId: null, orgId: 'org-1' });
+      result.enqueue({ title: 'Title only', body: '', parentId: null, orgId: 'org-1' });
+
+      expect(await result.processQueue()).toBe(1);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(result.pending.value.map((q) => q.title)).toEqual(['Secret']);
+
+      encryptionState.getWorkspaceKey.mockResolvedValue(new Uint8Array(32));
+      viewEpoch.value++;
+      await flushPromises();
+      expect(result.pending.value).toHaveLength(0);
+      unmount();
+    });
+
+    it('does not run while offline', async () => {
+      setOnline(false);
+      const { create, unmount } = lockedWithOneCapture();
+
+      encryptionState.isUnlocked.value = true;
+      await flushPromises();
+
+      expect(create).not.toHaveBeenCalled();
+      unmount();
+    });
+
+    it('sends a capture once when two triggers arrive at once', async () => {
+      const { create, unmount } = lockedWithOneCapture();
+
+      encryptionState.isUnlocked.value = true;
+      await nextTick();
+      viewEpoch.value++;
+      await flushPromises();
+
+      expect(create).toHaveBeenCalledTimes(1);
+      unmount();
+    });
+
+    it('runs again for a trigger that arrives during a run', async () => {
+      const { result, create, unmount } = setup();
+      let release!: () => void;
+      create.mockImplementationOnce(
+        () => new Promise((resolve) => (release = () => resolve({ id: 'a' } as never)))
+      );
+      result.enqueue({ title: 'First', body: '', parentId: null, orgId: 'org-1' });
+      result.enqueue({ title: 'Second', body: '', parentId: null, orgId: 'org-2' });
+
+      const run = result.processQueue();
+      authState.currentOrganizationId = 'org-2';
+      authState.currentOrganization = { id: 'org-2', isEncrypted: false };
+      await nextTick();
+      release();
+      await run;
+
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(result.pending.value).toHaveLength(0);
+      unmount();
+    });
+
+    it('does not send the next capture after a workspace switch mid-run', async () => {
+      const { result, create, unmount } = setup();
+      create.mockImplementationOnce(async () => {
+        authState.currentOrganizationId = 'org-2';
+        return { id: 'a' } as never;
+      });
+      result.enqueue({ title: 'First', body: '', parentId: null, orgId: 'org-1' });
+      result.enqueue({ title: 'Second', body: '', parentId: null, orgId: 'org-1' });
+
+      await result.processQueue();
+      await flushPromises();
+
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(result.pending.value.map((q) => q.title)).toEqual(['Second']);
+      unmount();
+    });
+
+    it('does not write a body after a switch between page and body', async () => {
+      const { result, create, unmount } = setup();
+      const update = vi.spyOn(usePagesStore(), 'updatePageData');
+      create.mockImplementationOnce(async () => {
+        authState.currentOrganizationId = 'org-2';
+        return { id: 'a' } as never;
+      });
+      result.enqueue({ title: 'Note', body: 'text', parentId: null, orgId: 'org-1' });
+
+      await result.processQueue();
+
+      expect(update).not.toHaveBeenCalled();
+      expect(result.pending.value[0]!.pageId).toBe('a');
       unmount();
     });
   });

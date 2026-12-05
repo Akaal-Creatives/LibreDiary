@@ -11,7 +11,7 @@ import { useEncryption } from '@/composables/useEncryption';
 import { i18n } from '@/i18n';
 import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
 import { encryptionService } from '@/services/encryption.service';
-import RecoveryKeyModal from '@/components/RecoveryKeyModal.vue';
+import SetupPassphraseDialog from '@/components/SetupPassphraseDialog.vue';
 import EncryptionRecoveryModal from '@/components/EncryptionRecoveryModal.vue';
 
 const router = useRouter();
@@ -61,10 +61,9 @@ const otpVerifying = ref(false);
 const otpError = ref<string | null>(null);
 const otpVerified = ref(false);
 
-// Recovery key state
-const showRecoveryKeyModal = ref(false);
-const recoveryKeyValue = ref('');
-const pendingEnableAfterRecovery = ref(false);
+// Passphrase set-up and recovery
+const showSetupDialog = ref(false);
+let setupOrgId: string | null = null;
 const showRecoveryModal = ref(false);
 
 /**
@@ -93,31 +92,9 @@ async function handleEnableEncryption() {
   if (!(await readEncryptionStatus(orgId))) return;
 
   if (!encryption.isSetUp.value) {
-    // Prompt for passphrase setup inline
-    const passphrase = prompt('Set your encryption passphrase:');
-    if (!passphrase || passphrase.length < 8) {
-      toast.error('Passphrase must be at least 8 characters.');
-      return;
-    }
-    const confirm = prompt('Confirm your encryption passphrase:');
-    if (passphrase !== confirm) {
-      toast.error('Passphrases do not match.');
-      return;
-    }
-
-    try {
-      encryptionEnabling.value = true;
-      const result = await encryption.setupEncryption(passphrase);
-      recoveryKeyValue.value = result.recoveryKey;
-      showRecoveryKeyModal.value = true;
-      pendingEnableAfterRecovery.value = true;
-      encryptionEnabling.value = false;
-      return;
-    } catch {
-      toast.error('Failed to set up encryption.');
-      encryptionEnabling.value = false;
-      return;
-    }
+    setupOrgId = orgId;
+    showSetupDialog.value = true;
+    return;
   }
 
   if (!encryption.isUnlocked.value) {
@@ -128,13 +105,10 @@ async function handleEnableEncryption() {
   showEncryptConfirm.value = true;
 }
 
-function handleRecoveryKeyConfirmed() {
-  showRecoveryKeyModal.value = false;
-  recoveryKeyValue.value = '';
-  if (pendingEnableAfterRecovery.value) {
-    pendingEnableAfterRecovery.value = false;
-    showEncryptConfirm.value = true;
-  }
+function handleSetupDone() {
+  showSetupDialog.value = false;
+  // Not for a workspace the user has since switched to
+  if (authStore.currentOrganizationId === setupOrgId) showEncryptConfirm.value = true;
 }
 
 async function confirmEnableEncryption() {
@@ -1099,13 +1073,6 @@ async function handleDelete() {
           </Transition>
         </Teleport>
 
-        <!-- Recovery Key Modal -->
-        <RecoveryKeyModal
-          :open="showRecoveryKeyModal"
-          :recovery-key="recoveryKeyValue"
-          @confirmed="handleRecoveryKeyConfirmed"
-        />
-
         <!-- Encryption Recovery Modal -->
         <EncryptionRecoveryModal
           :open="showRecoveryModal"
@@ -1293,6 +1260,12 @@ async function handleDelete() {
         </div>
       </Transition>
     </Teleport>
+
+    <SetupPassphraseDialog
+      :open="showSetupDialog"
+      @close="showSetupDialog = false"
+      @done="handleSetupDone"
+    />
   </div>
 </template>
 
