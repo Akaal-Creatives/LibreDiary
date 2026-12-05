@@ -1103,5 +1103,8 @@
     "errorSetup": "Die Passphrase konnte nicht festgelegt werden. Versuchen Sie es erneut.",
     "errorAlreadySetUp": "Sie haben bereits eine Passphrase. Schließen Sie diesen Dialog und entsperren Sie den Arbeitsbereich.",
     "lockedBannerNoAccess": "Ihre Passphrase ist festgelegt, aber Sie haben noch keinen Zugriff. Bitten Sie einen Eigentümer oder Administrator dieses Arbeitsbereichs um Zugriff und entsperren Sie dann erneut."
+  },
+  "pageBody": {
+    "readOnly": "Du kannst diese Seite lesen. Du kannst sie nicht ändern."
   }
 }

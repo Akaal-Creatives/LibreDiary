@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import { handleToolError } from '../../tools/index.js';
+import { describe, it, expect, vi } from 'vitest';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { handleToolError, registerFileTools, registerPageTools } from '../../tools/index.js';
+import { createMockClient, createMockServer, findTool } from '../helpers.js';
 import { LibreDiaryApiError } from '../../client/api-client.js';
 
 describe('handleToolError', () => {
@@ -127,5 +129,41 @@ describe('handleToolError', () => {
 
       expect(result.content[0]!.text).toContain('\n');
     });
+  });
+});
+
+describe('a page the token owner can only view', () => {
+  const readOnly = new LibreDiaryApiError(403, 'PAGE_READ_ONLY', 'Forbidden');
+
+  it('is reported in plain words', () => {
+    const body = JSON.parse(handleToolError(readOnly).content[0]!.text);
+
+    expect(body).toEqual({
+      error: 'PAGE_READ_ONLY',
+      message: 'you can view this page but not change it',
+      status: 403,
+    });
+  });
+
+  it.each([
+    ['pages_update', { pageId: 'p1', title: 'x' }, 'orgPatch'],
+    ['pages_trash', { pageId: 'p1' }, 'orgDelete'],
+    ['pages_move', { pageId: 'p1', position: 1 }, 'orgPost'],
+    ['pages_restore', { pageId: 'p1' }, 'orgPost'],
+    ['trash_delete_permanent', { pageId: 'p1' }, 'orgDelete'],
+    ['files_delete', { fileId: 'f1' }, 'orgDelete'],
+  ] as const)('%s reports it', async (name, args, method) => {
+    const { server, tools } = createMockServer();
+    const client = createMockClient();
+    registerPageTools(server as unknown as McpServer, client);
+    registerFileTools(server as unknown as McpServer, client);
+    vi.mocked(client[method]).mockRejectedValueOnce(readOnly);
+
+    const result = (await findTool(tools, name).handler(args, {})) as ReturnType<
+      typeof handleToolError
+    >;
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('you can view this page but not change it');
   });
 });

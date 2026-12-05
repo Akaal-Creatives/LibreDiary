@@ -146,6 +146,8 @@ const PERMANENT_ERRORS = new Set([
   // What PATCH page answers with
   'PAGE_NOT_FOUND',
   'PAGE_IN_TRASH',
+  // The user can only view the page now
+  'PAGE_READ_ONLY',
   ...WORKSPACE_REFUSALS,
 ]);
 

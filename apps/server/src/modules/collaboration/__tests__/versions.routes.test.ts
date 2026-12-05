@@ -35,6 +35,7 @@ const {
     pageVersion: mockPrismaPageVersion,
     organization: mockPrismaOrganization,
     organizationMember: mockPrismaOrganizationMember,
+    pagePermission: { findFirst: vi.fn(async () => null) },
   };
 
   return {

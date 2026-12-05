@@ -32,6 +32,8 @@ const { mockPrisma, mockPrismaPage, mockPrismaOrganization, resetMocks, mockPage
       page: mockPrismaPage,
       favorite: mockPrismaFavorite,
       organization: mockPrismaOrganization,
+      pagePermission: { findFirst: vi.fn(async () => null) },
+      organizationMember: { findUnique: vi.fn(async () => ({ role: 'MEMBER' })) },
       $transaction: vi.fn(),
       $queryRawUnsafe: vi.fn(),
     };
@@ -249,7 +251,7 @@ describe('Pages Service - Write Operations', () => {
       mockPrisma.$queryRawUnsafe.mockResolvedValue([]);
       mockPrismaPage.updateMany.mockResolvedValue({ count: 1 });
 
-      await pagesService.trashPage('org-123', 'page-123');
+      await pagesService.trashPage('org-123', 'page-123', 'user-123');
 
       expect(mockPrismaPage.updateMany).toHaveBeenCalled();
     });
@@ -260,7 +262,7 @@ describe('Pages Service - Write Operations', () => {
       mockPrisma.$queryRawUnsafe.mockResolvedValue([{ id: 'child-1' }]);
       mockPrismaPage.updateMany.mockResolvedValue({ count: 2 });
 
-      await pagesService.trashPage('org-123', 'page-123');
+      await pagesService.trashPage('org-123', 'page-123', 'user-123');
 
       expect(mockPrismaPage.updateMany).toHaveBeenCalledWith({
         where: {
@@ -279,7 +281,7 @@ describe('Pages Service - Write Operations', () => {
         trashedAt: now,
       });
 
-      await expect(pagesService.trashPage('org-123', 'page-123')).rejects.toThrow(
+      await expect(pagesService.trashPage('org-123', 'page-123', 'user-123')).rejects.toThrow(
         'PAGE_ALREADY_IN_TRASH'
       );
     });

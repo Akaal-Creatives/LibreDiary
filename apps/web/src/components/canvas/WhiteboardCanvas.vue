@@ -9,6 +9,8 @@ import { ELEMENT_DEFAULTS } from './canvasTypes';
 const props = defineProps<{
   elements: Record<string, CanvasElement>;
   activeTool: string;
+  /** No element can be added, changed or removed. Pan and zoom still work. */
+  readOnly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -56,7 +58,7 @@ function handleStageClick(e: any) {
     transformerRef.value?.getNode()?.nodes([]);
     return;
   }
-  if (props.activeTool === 'select') return;
+  if (props.readOnly || props.activeTool === 'select') return;
 
   const pos = getPointerOnCanvas();
   if (!pos) return;
@@ -154,6 +156,7 @@ function handleTransformEnd(id: string, e: any) {
 }
 
 function handleTextDblClick(id: string, e: any) {
+  if (props.readOnly) return;
   const stage = stageRef.value?.getStage();
   const node = e.target;
   node.hide();
@@ -196,6 +199,7 @@ function handleTextDblClick(id: string, e: any) {
 }
 
 function handleKeyDown(e: KeyboardEvent) {
+  if (props.readOnly) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId.value) {
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'TEXTAREA' || tag === 'INPUT') return;

@@ -1,4 +1,5 @@
 import { usePagesStore, useSyncStore } from '@/stores';
+import { isReadOnlyRefusal } from '@/utils/readOnly';
 
 /** How long a title waits for another edit before it is saved. */
 const TITLE_SAVE_DELAY_MS = 500;
@@ -25,7 +26,7 @@ export function titlePageId(heading: HTMLElement): string {
  * title typed just before the user leaves goes to the page that was edited:
  * call flushTitle() when the view goes away or changes page.
  */
-export function useTitleSave() {
+export function useTitleSave(onReadOnly: (pageId: string) => void) {
   const pagesStore = usePagesStore();
   const syncStore = useSyncStore();
   let pending: { pageId: string; title: string } | null = null;
@@ -47,6 +48,7 @@ export function useTitleSave() {
     } catch (error) {
       console.error('Failed to save title:', error);
       syncStore.markError(opId, 'Failed to save title');
+      if (isReadOnlyRefusal(error)) onReadOnly(pageId);
     }
   }
 

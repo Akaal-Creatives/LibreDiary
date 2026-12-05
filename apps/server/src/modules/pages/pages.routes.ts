@@ -2,9 +2,16 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import crypto from 'crypto';
 import * as pagesService from './pages.service.js';
+import type { Page } from '../../generated/prisma/client.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { requireAuth } from '../auth/auth.middleware.js';
-import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
+import {
+  getAuthUser,
+  mapServiceError,
+  PAGE_READ_ONLY_ERROR,
+  type ErrorMap,
+} from '../../utils/errors.js';
+import { withCanEdit } from '../permissions/permissions.service.js';
 
 // ===========================================
 // REQUEST SCHEMAS
@@ -62,6 +69,7 @@ const errorMap: ErrorMap = {
     code: 'PAGE_NOT_FOUND',
     message: 'Page not found',
   },
+  PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR,
   PAGE_IN_TRASH: {
     status: 400,
     code: 'PAGE_IN_TRASH',
@@ -98,6 +106,11 @@ const errorMap: ErrorMap = {
     message: 'Favorite not found',
   },
 };
+
+/** The body of a page response: the page and the caller's right to edit it. */
+async function pageData(page: Page, request: FastifyRequest) {
+  return { page: await withCanEdit(page, getAuthUser(request).id) };
+}
 
 // ===========================================
 // PAGE ROUTES (registered under /organizations/:orgId/pages)
@@ -140,7 +153,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
 
         return reply.status(201).send({
           success: true,
-          data: { page },
+          data: await pageData(page, request),
         });
       } catch (error) {
         return mapServiceError(error, reply, errorMap);
@@ -185,8 +198,12 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
         });
       }
 
-      // ETag based on updatedAt for conditional requests
-      const etag = `"${crypto.createHash('md5').update(page.updatedAt.toISOString()).digest('hex')}"`;
+      const data = await pageData(page, request);
+
+      // ETag for conditional requests. canEdit is part of it: a changed grant
+      // does not touch updatedAt.
+      const version = `${page.updatedAt.toISOString()}:${data.page.canEdit}`;
+      const etag = `"${crypto.createHash('md5').update(version).digest('hex')}"`;
       const ifNoneMatch = request.headers['if-none-match'];
 
       if (ifNoneMatch === etag) {
@@ -197,7 +214,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
 
       return {
         success: true,
-        data: { page },
+        data,
       };
     }
   );
@@ -238,7 +255,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
 
         return {
           success: true,
-          data: { page },
+          data: await pageData(page, request),
         };
       } catch (error) {
         return mapServiceError(error, reply, errorMap);
@@ -254,7 +271,11 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
     '/:pageId',
     async (request: FastifyRequest<{ Params: PageParams }>, reply: FastifyReply) => {
       try {
-        await pagesService.trashPage(request.params.orgId, request.params.pageId);
+        await pagesService.trashPage(
+          request.params.orgId,
+          request.params.pageId,
+          getAuthUser(request).id
+        );
 
         return {
           success: true,
@@ -290,14 +311,16 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       try {
-        const page = await pagesService.movePage(request.params.orgId, request.params.pageId, {
-          parentId: body.data.parentId,
-          position: body.data.position,
-        });
+        const page = await pagesService.movePage(
+          request.params.orgId,
+          request.params.pageId,
+          getAuthUser(request).id,
+          { parentId: body.data.parentId, position: body.data.position }
+        );
 
         return {
           success: true,
-          data: { page },
+          data: await pageData(page, request),
         };
       } catch (error) {
         return mapServiceError(error, reply, errorMap);
@@ -344,7 +367,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
 
         return reply.status(201).send({
           success: true,
-          data: { page },
+          data: await pageData(page, request),
         });
       } catch (error) {
         return mapServiceError(error, reply, errorMap);
@@ -412,11 +435,15 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
     '/:pageId/restore',
     async (request: FastifyRequest<{ Params: PageParams }>, reply: FastifyReply) => {
       try {
-        const page = await pagesService.restorePage(request.params.orgId, request.params.pageId);
+        const page = await pagesService.restorePage(
+          request.params.orgId,
+          request.params.pageId,
+          getAuthUser(request).id
+        );
 
         return {
           success: true,
-          data: { page },
+          data: await pageData(page, request),
         };
       } catch (error) {
         return mapServiceError(error, reply, errorMap);
@@ -458,7 +485,11 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     '/:pageId',
     async (request: FastifyRequest<{ Params: PageParams }>, reply: FastifyReply) => {
       try {
-        await pagesService.permanentlyDeletePage(request.params.orgId, request.params.pageId);
+        await pagesService.permanentlyDeletePage(
+          request.params.orgId,
+          request.params.pageId,
+          getAuthUser(request).id
+        );
 
         return {
           success: true,

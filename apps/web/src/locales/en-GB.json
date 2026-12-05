@@ -1118,6 +1118,7 @@
     "lockedBannerNoAccess": "Your passphrase is set, but you do not have access yet. Ask an owner or admin of this workspace to grant it, then unlock again."
   },
   "pageBody": {
+    "readOnly": "You can read this page. You cannot change it.",
     "offline": "You are offline. This is the last copy this tab received, and it is read-only.",
     "locked": "This page is encrypted. Unlock the workspace to read and edit it.",
     "unsupported": "This page holds content that the editor cannot keep. It is read-only, so that nothing is lost.",

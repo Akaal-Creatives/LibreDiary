@@ -9,6 +9,13 @@ export interface ErrorMapping {
 
 export type ErrorMap = Record<string, ErrorMapping>;
 
+/** A member who can only view tried to change a page. */
+export const PAGE_READ_ONLY_ERROR: ErrorMapping = {
+  status: 403,
+  code: 'PAGE_READ_ONLY',
+  message: 'You can view this page but not change it',
+};
+
 const DEFAULT_ERROR: ErrorMapping = {
   status: 500,
   code: 'INTERNAL_ERROR',

@@ -54,7 +54,9 @@ vi.mock('@/services/comments.service', () => ({
   commentsService: { getCommentCount: vi.fn().mockResolvedValue(0) },
 }));
 vi.mock('@/components/PageBreadcrumbs.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('@/components/PageCoverImage.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('@/components/PageCoverImage.vue', () => ({
+  default: { props: ['readOnly'], template: '<div />' },
+}));
 
 import PageView from '../PageView.vue';
 import { ApiError } from '@/services/api';
@@ -371,5 +373,103 @@ describe('PageView body', () => {
     await settle();
 
     expect(bodySaves()).toEqual([]);
+  });
+});
+
+describe('PageView for a member who can only view', () => {
+  const NOTICE = 'You can read this page. You cannot change it.';
+  const title = () => wrapper.find('.page-title');
+  const drafts = async () => (await openLocalDb('user-1')).getAllKeys('meta');
+  const cover = () => wrapper.findComponent({ name: 'PageCoverImage' });
+
+  async function renameTo(text: string) {
+    title().element.textContent = text;
+    await title().trigger('blur');
+    await settle(2000);
+  }
+
+  it('is read-only, says so, and sends and keeps nothing', async () => {
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Plan', htmlContent: SAVED, canEdit: false });
+    await open();
+
+    expect(editor().getText()).toBe('Quarterly plan body.');
+    expect(editor().isEditable).toBe(false);
+    expect(title().attributes('contenteditable')).toBe('false');
+    expect(wrapper.find('.page-icon-btn').exists()).toBe(false);
+    expect(wrapper.find('[title="Import Markdown"]').exists()).toBe(false);
+    expect(cover().props('readOnly')).toBe(true);
+    expect(wrapper.find('[role="alert"]').text()).toBe(NOTICE);
+
+    editor().commands.insertContent('forced');
+    await renameTo('Forced title');
+    wrapper.unmount();
+    await settle(5000);
+
+    expect(pagesStore.updatePageData).not.toHaveBeenCalled();
+    expect(await drafts()).toEqual([]);
+  });
+
+  it('never trashes an empty page on leave', async () => {
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Untitled', htmlContent: '', canEdit: false });
+    await open();
+    wrapper.unmount();
+    await settle();
+
+    expect(pagesStore.trashPage).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing for a member who can edit', async () => {
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Plan', htmlContent: SAVED, canEdit: true });
+    await open();
+
+    expect(editor().isEditable).toBe(true);
+    expect(title().attributes('contenteditable')).toBe('true');
+    expect(wrapper.find('.page-icon-btn').exists()).toBe(true);
+    expect(cover().props('readOnly')).toBe(false);
+    expect(wrapper.text()).not.toContain(NOTICE);
+    await type(' x');
+    await settle(2000);
+    expect(bodySaves()).toHaveLength(1);
+  });
+
+  it('stops saving and holds the text when the right is removed while open', async () => {
+    pagesStore.updatePageData.mockRejectedValue(new ApiError('PAGE_READ_ONLY', 'view only'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await open();
+    await type(' unsent');
+    await settle(2000);
+
+    expect(editor().isEditable).toBe(false);
+    expect(wrapper.find('.held-text').text()).toContain('Quarterly plan body. unsent');
+    expect(wrapper.text()).toContain(NOTICE);
+    wrapper.unmount();
+    await settle(5000);
+    expect(bodySaves()).toHaveLength(1);
+  });
+
+  it('drops an edit typed while the refused save was still on its way', async () => {
+    let refuse = (_error: Error) => {};
+    pagesStore.updatePageData.mockReturnValue(new Promise((_resolve, reject) => (refuse = reject)));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await open();
+    await type(' first');
+    await settle(2000);
+    await type(' second');
+    refuse(new ApiError('PAGE_READ_ONLY', 'view only'));
+    await settle(5000);
+    wrapper.unmount();
+    await settle(5000);
+
+    expect(bodySaves()).toHaveLength(1);
+  });
+
+  it('turns read-only when a title save is refused', async () => {
+    pagesStore.updatePageData.mockRejectedValue(new ApiError('PAGE_READ_ONLY', 'view only'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await open();
+    await renameTo('New name');
+
+    expect(editor().isEditable).toBe(false);
+    expect(wrapper.text()).toContain(NOTICE);
   });
 });

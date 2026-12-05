@@ -12,6 +12,8 @@ const { mockPrisma, mockStorageProvider, mockIdempotency, resetMocks } = vi.hois
 
   const mockPrisma = {
     file: mockPrismaFile,
+    pagePermission: { findFirst: vi.fn(async () => null) },
+    organizationMember: { findUnique: vi.fn(async () => ({ role: 'MEMBER' })) },
     $transaction: vi.fn(),
   };
 
@@ -438,7 +440,7 @@ describe('Files Service', () => {
         storagePath: 'org-1/abc.pdf',
       });
 
-      await deleteFile('org-1', 'file-1');
+      await deleteFile('org-1', 'file-1', 'user-1');
 
       expect(mockStorageProvider.delete).toHaveBeenCalledWith('org-1/abc.pdf');
       expect(mockPrisma.file.delete).toHaveBeenCalledWith({
@@ -449,7 +451,7 @@ describe('Files Service', () => {
     it('should throw FILE_NOT_FOUND if file does not exist', async () => {
       mockPrisma.file.findFirst.mockResolvedValue(null);
 
-      await expect(deleteFile('org-1', 'nonexistent')).rejects.toThrow('FILE_NOT_FOUND');
+      await expect(deleteFile('org-1', 'nonexistent', 'user-1')).rejects.toThrow('FILE_NOT_FOUND');
     });
   });
 

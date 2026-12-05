@@ -14,6 +14,11 @@ export interface ToolResult {
  * Standard error handler for tool callbacks.
  * Converts API errors to user-friendly MCP tool error responses.
  */
+/** Error codes that get their own wording for the person who reads the tool result. */
+const PLAIN_MESSAGES: Partial<Record<string, string>> = {
+  PAGE_READ_ONLY: 'you can view this page but not change it',
+};
+
 export function handleToolError(error: unknown): ToolResult {
   if (error instanceof LibreDiaryApiError) {
     return {
@@ -23,7 +28,7 @@ export function handleToolError(error: unknown): ToolResult {
           text: JSON.stringify(
             {
               error: error.code,
-              message: error.message,
+              message: PLAIN_MESSAGES[error.code] ?? error.message,
               status: error.status,
               ...(error.details ? { details: error.details } : {}),
             },

@@ -18,6 +18,8 @@ const { mockPrisma, mockPrismaPageVersion, mockPrismaPage } = vi.hoisted(() => {
   const mockPrisma = {
     pageVersion: mockPrismaPageVersion,
     page: mockPrismaPage,
+    pagePermission: { findFirst: vi.fn(async () => null) },
+    organizationMember: { findUnique: vi.fn(async () => ({ role: 'MEMBER' })) },
     $transaction: vi.fn(),
   };
 

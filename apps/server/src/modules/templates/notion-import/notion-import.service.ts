@@ -208,7 +208,7 @@ class Importer {
   /** Remove uploads after a failed import. A failed delete is logged, not hidden. */
   async discardUploads(): Promise<void> {
     for (const upload of this.uploads.values()) {
-      await filesService.deleteFile(this.orgId, upload.id).catch((err: unknown) => {
+      await filesService.deleteFile(this.orgId, upload.id, this.userId).catch((err: unknown) => {
         logger.error(err, '[notion-import] could not delete upload %s', upload.id);
       });
     }

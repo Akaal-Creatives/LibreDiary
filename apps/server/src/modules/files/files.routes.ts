@@ -2,7 +2,12 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import * as filesService from './files.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
-import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
+import {
+  getAuthUser,
+  mapServiceError,
+  PAGE_READ_ONLY_ERROR,
+  type ErrorMap,
+} from '../../utils/errors.js';
 import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/idempotency.js';
 
 // ===========================================
@@ -26,6 +31,7 @@ interface ListQuery {
 // ===========================================
 
 const errorMap: ErrorMap = {
+  PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR,
   FILE_NOT_FOUND: {
     status: 404,
     code: 'FILE_NOT_FOUND',
@@ -186,7 +192,11 @@ export async function filesRoutes(fastify: FastifyInstance): Promise<void> {
     '/:fileId',
     async (request: FastifyRequest<{ Params: FileParams }>, reply: FastifyReply) => {
       try {
-        await filesService.deleteFile(request.params.orgId, request.params.fileId);
+        await filesService.deleteFile(
+          request.params.orgId,
+          request.params.fileId,
+          getAuthUser(request).id
+        );
 
         return {
           success: true,

@@ -1103,5 +1103,8 @@
     "errorSetup": "Impossibile impostare la passphrase. Riprova.",
     "errorAlreadySetUp": "Hai già una passphrase. Chiudi questa finestra e sblocca lo spazio di lavoro.",
     "lockedBannerNoAccess": "La passphrase è impostata, ma non hai ancora accesso. Chiedi a un proprietario o amministratore di questo spazio di lavoro di concederlo, poi sblocca di nuovo."
+  },
+  "pageBody": {
+    "readOnly": "Puoi leggere questa pagina. Non puoi modificarla."
   }
 }

@@ -1103,5 +1103,8 @@
     "errorSetup": "Parola ifadesi belirlenemedi. Tekrar deneyin.",
     "errorAlreadySetUp": "Zaten bir parola ifadeniz var. Bu iletişim kutusunu kapatıp çalışma alanının kilidini açın.",
     "lockedBannerNoAccess": "Parola ifadeniz belirlendi ancak henüz erişiminiz yok. Bu çalışma alanının sahibinden veya bir yöneticisinden erişim vermesini isteyin, ardından kilidi tekrar açın."
+  },
+  "pageBody": {
+    "readOnly": "Bu sayfayı okuyabilirsiniz. Değiştiremezsiniz."
   }
 }

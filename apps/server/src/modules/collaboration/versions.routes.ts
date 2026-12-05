@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import * as versionsService from './versions.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
-import { getAuthUser } from '../../utils/errors.js';
+import { getAuthUser, PAGE_READ_ONLY_ERROR } from '../../utils/errors.js';
+import { withCanEdit } from '../permissions/permissions.service.js';
 
 // Request types
 interface VersionParams {
@@ -18,10 +19,17 @@ const errorStatusMap: Record<string, number> = {
   PAGE_IN_TRASH: 400,
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
+  PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR.status,
 };
 
 function getErrorStatus(error: Error): number {
   return errorStatusMap[error.message] || 500;
+}
+
+function sendWriteError(error: Error, reply: FastifyReply) {
+  const code = error.message;
+  const message = code === PAGE_READ_ONLY_ERROR.code ? PAGE_READ_ONLY_ERROR.message : code;
+  return reply.status(getErrorStatus(error)).send({ success: false, error: { code, message } });
 }
 
 export default async function versionsRoutes(fastify: FastifyInstance) {
@@ -95,11 +103,7 @@ export default async function versionsRoutes(fastify: FastifyInstance) {
         const version = await versionsService.createVersion(orgId, pageId, userId);
         return reply.status(201).send({ success: true, data: version });
       } catch (error) {
-        const status = getErrorStatus(error as Error);
-        return reply.status(status).send({
-          success: false,
-          error: { code: (error as Error).message, message: (error as Error).message },
-        });
+        return sendWriteError(error as Error, reply);
       }
     }
   );
@@ -152,13 +156,9 @@ export default async function versionsRoutes(fastify: FastifyInstance) {
 
       try {
         const page = await versionsService.restoreVersion(orgId, pageId, versionId!, userId);
-        return reply.send({ success: true, data: page });
+        return reply.send({ success: true, data: await withCanEdit(page, userId) });
       } catch (error) {
-        const status = getErrorStatus(error as Error);
-        return reply.status(status).send({
-          success: false,
-          error: { code: (error as Error).message, message: (error as Error).message },
-        });
+        return sendWriteError(error as Error, reply);
       }
     }
   );

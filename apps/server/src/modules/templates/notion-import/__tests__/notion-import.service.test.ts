@@ -182,7 +182,11 @@ describe('importNotionTemplates', () => {
     await expect(
       importNotionTemplates('org-1', 'user-1', fixtureZip('markdown'), KEY)
     ).rejects.toThrow('db down');
-    expect(mockFiles.deleteFile).toHaveBeenCalledWith('org-1', 'file-board.png');
+    expect(mockFiles.deleteFile).toHaveBeenCalledWith(
+      'org-1',
+      'file-board.png',
+      expect.any(String)
+    );
   });
 });
 
