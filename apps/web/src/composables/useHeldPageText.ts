@@ -23,6 +23,18 @@ export function useHeldPageText() {
   const authStore = useAuthStore();
   const held = ref<HeldText[]>([]);
   let shownPageId: string | null = null;
+  // The unsent text of this view, by draft id: the device may fail to store it
+  const unsent = new Map<string, { pageId: string; html: string }>();
+
+  async function draftsOf(pageId: string) {
+    const target = draftTarget(pageId);
+    const drafts = target ? await listPageDrafts(target).catch((error) => (warn(error), [])) : [];
+    const stored = new Set(drafts.map((draft) => draft.id));
+    for (const [id, edit] of unsent) {
+      if (edit.pageId === pageId && !stored.has(id)) drafts.push({ id, html: edit.html });
+    }
+    return drafts;
+  }
 
   function draftTarget(pageId: string): DraftTarget | null {
     const userId = authStore.user?.id;
@@ -39,8 +51,7 @@ export function useHeldPageText() {
     const copy = doc ? heldDocText(doc, savedHtml) : null;
     if (copy) found.push({ draftId: null, text: copy });
     const target = draftTarget(pageId);
-    const drafts = target ? await listPageDrafts(target).catch((error) => (warn(error), [])) : [];
-    for (const draft of drafts) {
+    for (const draft of await draftsOf(pageId)) {
       if (draft.html !== savedHtml) {
         found.push({ draftId: draft.id, text: htmlText(draft.html) });
       } else if (target) {
@@ -59,6 +70,7 @@ export function useHeldPageText() {
   /** Hide an entry. A draft is deleted; the device copy stays on the device. */
   function dismissHeld(entry: HeldText) {
     held.value = held.value.filter((other) => other !== entry);
+    if (entry.draftId) unsent.delete(entry.draftId);
     const target = shownPageId ? draftTarget(shownPageId) : null;
     if (target && entry.draftId) removePageDraft(target, entry.draftId).catch(warn);
   }
@@ -66,12 +78,17 @@ export function useHeldPageText() {
   /**
    * Keep `html` on this device until the returned function says the server has
    * it. The target is read now: the user may change workspace meanwhile.
+   * `revision` is the contentRevision the text started from.
    */
-  function keepDraft(pageId: string, draftId: string, html: string): () => void {
+  function keepDraft(pageId: string, draftId: string, html: string, revision: number): () => void {
     const target = draftTarget(pageId);
     if (!target) return () => undefined;
-    writePageDraft(target, draftId, html).catch(warn);
-    return () => void removePageDraft(target, draftId, html).catch(warn);
+    unsent.set(draftId, { pageId, html });
+    writePageDraft(target, draftId, html, revision).catch(warn);
+    return () => {
+      if (unsent.get(draftId)?.html === html) unsent.delete(draftId);
+      removePageDraft(target, draftId, html).catch(warn);
+    };
   }
 
   return { held, showHeld, clearHeld, dismissHeld, keepDraft };

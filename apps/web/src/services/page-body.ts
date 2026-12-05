@@ -2,6 +2,8 @@
  * Safety net for the page body, which is saved as htmlContent over REST.
  *
  * - Saves of one page run in order, and a reload waits for them.
+ * - A save names the revision its text was made from. After a refusal, nothing
+ *   more is sent from that text.
  * - A draft of every edit is kept on this device until the server has it. A
  *   draft is never applied by itself: the saved text may be newer.
  *
@@ -9,6 +11,8 @@
  * an encrypted workspace. Without the key nothing is written or read.
  */
 
+import { isStaleBodyRefusal } from '@/utils/readOnly';
+import { ApiError } from './api';
 import { localWriteEpoch, openLocalDb, openLocalDbForWrite } from './local-db';
 import type { DocCipher } from './local-ydoc';
 
@@ -29,6 +33,27 @@ export function bodySavesSettled(pageId: string): Promise<unknown> {
   return saves.get(pageId) ?? Promise.resolve();
 }
 
+/** What the text in one loaded editor was made from. */
+export interface BodyBase {
+  revision: number;
+  /** The server refused it: the stored body is no longer the one loaded. */
+  stale: boolean;
+}
+
+/** Send text made from `base`, and move `base` to the answer. */
+export async function saveFromBase(
+  base: BodyBase,
+  send: (expectedRevision: number) => Promise<{ contentRevision: number }>
+): Promise<void> {
+  if (base.stale) throw new ApiError('CONTENT_CHANGED', 'The page changed elsewhere');
+  try {
+    base.revision = (await send(base.revision)).contentRevision;
+  } catch (error) {
+    base.stale = isStaleBodyRefusal(error);
+    throw error;
+  }
+}
+
 export interface DraftTarget {
   userId: string;
   orgId: string;
@@ -42,9 +67,11 @@ export interface PageDraft {
   /** One per editor that was opened, so a later one never replaces it. */
   id: string;
   html: string;
+  /** The contentRevision the text started from. Older drafts have none. */
+  revision?: number;
 }
 
-type StoredDraft = { html: string } | { sealed: Uint8Array };
+type StoredDraft = ({ html: string } | { sealed: Uint8Array }) & { revision?: number };
 
 const prefixOf = ({ orgId, pageId }: DraftTarget) => `${PAGE_DRAFT_PREFIX}${orgId}/${pageId}/`;
 
@@ -64,7 +91,12 @@ async function readDraft(target: DraftTarget, stored: StoredDraft): Promise<stri
   return new TextDecoder().decode(await cipher.decrypt(stored.sealed));
 }
 
-export function writePageDraft(target: DraftTarget, id: string, html: string): Promise<void> {
+export function writePageDraft(
+  target: DraftTarget,
+  id: string,
+  html: string,
+  revision?: number
+): Promise<void> {
   const epoch = localWriteEpoch();
   return inOrder(async () => {
     let stored: StoredDraft = { html };
@@ -74,7 +106,8 @@ export function writePageDraft(target: DraftTarget, id: string, html: string): P
       stored = { sealed: await cipher.encrypt(new TextEncoder().encode(html)) };
     }
     const db = await openLocalDbForWrite(target.userId, epoch);
-    await db?.put('meta', stored, `${prefixOf(target)}${id}`);
+    const draft = revision === undefined ? stored : { ...stored, revision };
+    await db?.put('meta', draft, `${prefixOf(target)}${id}`);
   });
 }
 
@@ -102,7 +135,13 @@ export function listPageDrafts(target: DraftTarget): Promise<PageDraft[]> {
     for (const key of await db.getAllKeys('meta', range)) {
       const stored = (await db.get('meta', key)) as StoredDraft;
       const html = await readDraft(target, stored);
-      if (html !== null) drafts.push({ id: key.slice(prefix.length), html });
+      if (html === null) continue;
+      const { revision } = stored;
+      drafts.push({
+        id: key.slice(prefix.length),
+        html,
+        ...(revision !== undefined && { revision }),
+      });
     }
     return drafts;
   });

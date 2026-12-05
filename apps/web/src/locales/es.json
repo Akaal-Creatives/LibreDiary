@@ -862,7 +862,8 @@
     "queuedOffline": "Guardado sin conexión — se sincronizará cuando vuelvas a estar en línea",
     "queuedLocked": "Guardado en este dispositivo — se sincronizará cuando desbloquee el espacio de trabajo",
     "shortcutHint": "Captura rápida",
-    "shortcutDescription": "Abrir hoja de captura rápida"
+    "shortcutDescription": "Abrir hoja de captura rápida",
+    "pageChanged": "La página cambió mientras se añadía tu nota. La nota sigue en este dispositivo y se volverá a intentar."
   },
   "bottomNav": {
     "home": "Inicio",
@@ -1105,6 +1106,9 @@
     "lockedBannerNoAccess": "Su frase de contraseña está definida, pero todavía no tiene acceso. Pida a un propietario o administrador de este espacio de trabajo que se lo conceda y vuelva a desbloquear."
   },
   "pageBody": {
-    "readOnly": "Puedes leer esta página. No puedes cambiarla."
+    "readOnly": "Puedes leer esta página. No puedes cambiarla.",
+    "changedElsewhere": "Otra persona cambió esta página mientras escribías. Tu texto está a salvo abajo. Cópialo y después abre la página tal como está ahora.",
+    "showCurrent": "Mostrar la página tal como está ahora",
+    "changedElsewhereToast": "Otra persona cambió una página mientras escribías, así que tu texto no se guardó. Está en este dispositivo. Abre la página de nuevo para copiarlo."
   }
 }

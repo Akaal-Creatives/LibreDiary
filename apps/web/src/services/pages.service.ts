@@ -19,6 +19,11 @@ export interface UpdatePageInput {
   isPublic?: boolean;
   publicSlug?: string | null;
   htmlContent?: string | null;
+  /**
+   * With htmlContent: the contentRevision that text was made from. It comes
+   * from the caller, never from a cache, which may hold a later one.
+   */
+  expectedRevision?: number;
 }
 
 export interface MovePageInput {

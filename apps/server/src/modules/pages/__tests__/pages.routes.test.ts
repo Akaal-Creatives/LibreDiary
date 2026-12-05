@@ -85,6 +85,7 @@ vi.mock('../../organizations/organizations.middleware.js', () => ({
 
 // Import Fastify and routes after mocking
 import Fastify from 'fastify';
+import { PageContentChangedError } from '../../../utils/errors.js';
 import { pagesRoutes, trashRoutes, favoritesRoutes } from '../pages.routes.js';
 
 describe('Pages Routes', () => {
@@ -322,6 +323,38 @@ describe('Pages Routes', () => {
       expect(response.statusCode).toBe(400);
       const body = JSON.parse(response.body);
       expect(body.error.code).toBe('SLUG_ALREADY_EXISTS');
+    });
+
+    it('should pass the expected revision of a body save to the service', async () => {
+      mockPagesService.updatePage.mockResolvedValue(mockPage);
+
+      await app.inject({
+        method: 'PATCH',
+        url: '/organizations/org-123/pages/page-123',
+        payload: { htmlContent: '<p>x</p>', expectedRevision: 4 },
+      });
+
+      expect(mockPagesService.updatePage.mock.calls[0]![3]).toMatchObject({
+        htmlContent: '<p>x</p>',
+        expectedRevision: 4,
+      });
+    });
+
+    it.each([
+      [new PageContentChangedError(7), 409, 'CONTENT_CHANGED', { contentRevision: 7 }],
+      [new Error('REVISION_REQUIRED'), 428, 'REVISION_REQUIRED', undefined],
+    ])('should answer %s', async (refusal, status, code, details) => {
+      mockPagesService.updatePage.mockRejectedValue(refusal);
+
+      const response = await app.inject({
+        method: 'PATCH',
+        url: '/organizations/org-123/pages/page-123',
+        payload: { htmlContent: '<p>x</p>' },
+      });
+
+      expect(response.statusCode).toBe(status);
+      expect(response.json().error.code).toBe(code);
+      expect(response.json().error.details).toEqual(details);
     });
   });
 

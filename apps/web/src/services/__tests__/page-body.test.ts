@@ -41,6 +41,13 @@ describe('page drafts', () => {
     ]);
   });
 
+  it.each([false, true])('keeps the revision a draft started from (encrypted: %s)', async (on) => {
+    const t = target({ encrypted: on, cipher: async () => cipher });
+    await writePageDraft(t, 'a', '<p>one</p>', 3);
+
+    expect(await listPageDrafts(t)).toEqual([{ id: 'a', html: '<p>one</p>', revision: 3 }]);
+  });
+
   it('does not remove a draft that is newer than the saved text', async () => {
     await writePageDraft(target(), 'a', '<p>newer</p>');
     await removePageDraft(target(), 'a', '<p>older</p>');

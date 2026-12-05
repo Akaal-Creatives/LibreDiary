@@ -776,7 +776,8 @@
     "queuedOffline": "Saved offline — will sync when back online",
     "queuedLocked": "Saved on this device — it will sync when you unlock the workspace",
     "shortcutHint": "Quick capture",
-    "shortcutDescription": "Open quick capture sheet"
+    "shortcutDescription": "Open quick capture sheet",
+    "pageChanged": "The page changed while your note was added. Your note is still on this device and will be tried again."
   },
   "bottomNav": {
     "home": "Home",
@@ -1127,6 +1128,9 @@
     "heldLabel": "Text held on this device",
     "discard": "Discard",
     "hide": "Hide",
-    "unconverted": "The text of this page is stored in a form that the editor cannot show yet. The page is read-only, so that the text is not replaced."
+    "unconverted": "The text of this page is stored in a form that the editor cannot show yet. The page is read-only, so that the text is not replaced.",
+    "changedElsewhere": "Someone else changed this page while you were writing. Your text is safe below. Copy it, then open the page as it is now.",
+    "showCurrent": "Show the page as it is now",
+    "changedElsewhereToast": "Someone else changed a page while you were writing, so your text was not saved. This device kept it. Open that page again to copy it."
   }
 }

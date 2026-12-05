@@ -862,7 +862,8 @@
     "queuedOffline": "Salvo offline — será sincronizado quando voltar a ficar online",
     "queuedLocked": "Salvo neste dispositivo — será sincronizado quando você desbloquear o espaço de trabalho",
     "shortcutHint": "Captura rápida",
-    "shortcutDescription": "Abrir folha de captura rápida"
+    "shortcutDescription": "Abrir folha de captura rápida",
+    "pageChanged": "A página mudou enquanto sua nota era adicionada. A nota continua neste dispositivo e haverá uma nova tentativa."
   },
   "bottomNav": {
     "home": "Início",
@@ -1105,6 +1106,9 @@
     "lockedBannerNoAccess": "Sua frase secreta está definida, mas você ainda não tem acesso. Peça a um proprietário ou administrador deste espaço de trabalho para concedê-lo e desbloqueie novamente."
   },
   "pageBody": {
-    "readOnly": "Você pode ler esta página. Não pode alterá-la."
+    "readOnly": "Você pode ler esta página. Não pode alterá-la.",
+    "changedElsewhere": "Outra pessoa alterou esta página enquanto você escrevia. Seu texto está seguro abaixo. Copie-o e depois abra a página como ela está agora.",
+    "showCurrent": "Mostrar a página como está agora",
+    "changedElsewhereToast": "Outra pessoa alterou uma página enquanto você escrevia, por isso seu texto não foi salvo. Ele está neste dispositivo. Abra a página novamente para copiá-lo."
   }
 }

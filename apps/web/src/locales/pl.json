@@ -862,7 +862,8 @@
     "queuedOffline": "Zapisano offline — zsynchronizuje się po powrocie do sieci",
     "queuedLocked": "Zapisano na tym urządzeniu — zsynchronizuje się po odblokowaniu przestrzeni roboczej",
     "shortcutHint": "Szybkie przechwytywanie",
-    "shortcutDescription": "Otwórz arkusz szybkiego przechwytywania"
+    "shortcutDescription": "Otwórz arkusz szybkiego przechwytywania",
+    "pageChanged": "Strona zmieniła się podczas dodawania notatki. Notatka pozostaje na tym urządzeniu i zostanie wysłana ponownie."
   },
   "bottomNav": {
     "home": "Strona główna",
@@ -1105,6 +1106,9 @@
     "lockedBannerNoAccess": "Hasło jest ustawione, ale nie masz jeszcze dostępu. Poproś właściciela lub administratora tej przestrzeni roboczej o przyznanie dostępu, a potem odblokuj ponownie."
   },
   "pageBody": {
-    "readOnly": "Możesz czytać tę stronę. Nie możesz jej zmieniać."
+    "readOnly": "Możesz czytać tę stronę. Nie możesz jej zmieniać.",
+    "changedElsewhere": "Ktoś inny zmienił tę stronę, gdy pisałeś. Twój tekst jest bezpieczny poniżej. Skopiuj go, a potem otwórz aktualną wersję strony.",
+    "showCurrent": "Pokaż aktualną wersję strony",
+    "changedElsewhereToast": "Ktoś inny zmienił stronę, gdy pisałeś, więc Twój tekst nie został zapisany. Jest na tym urządzeniu. Otwórz stronę ponownie, aby go skopiować."
   }
 }

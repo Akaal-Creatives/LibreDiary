@@ -97,11 +97,22 @@ docker run --rm --network "$NET" -e DATABASE_URL="$(db_url upgrade)" \
   -w /app/apps/server --entrypoint tsx "$IMAGE" prisma/migrations/run-migrations.ts
 sql upgrade "INSERT INTO \"User\"(id,email,\"updatedAt\") VALUES ('u1','smoke@example.com',now());
   INSERT INTO \"Organization\"(id,name,slug,\"updatedAt\") VALUES ('o1','Smoke','smoke',now());
-  INSERT INTO \"Page\"(id,\"organizationId\",title,\"createdById\",\"updatedAt\")
-  VALUES ('p1','o1','Kept page','u1',now())"
+  INSERT INTO \"Page\"(id,\"organizationId\",title,\"createdById\",\"updatedAt\",\"htmlContent\",\"yjsState\")
+  VALUES ('p1','o1','Kept page','u1',now(),'<p>Kept body</p>','\x0000'),
+  ('p2','o1','Kept state','u1',now(),NULL,'\x0102030405'),
+  ('p3','o1','Kept blank','u1',now(),NULL,NULL)"
+
+# Every seeded page, with a hash of both copies of its body
+body_hashes() {
+  sql upgrade "SELECT id, md5(coalesce(\"htmlContent\", 'NULL')),
+    md5(coalesce(encode(\"yjsState\", 'hex'), 'NULL')) FROM \"Page\" ORDER BY id"
+}
+before="$(body_hashes)"
+[ "$(wc -l <<<"$before")" = 3 ] || fail "the pages were not seeded"
 
 boot "Upgrade boot from $BASE_REF" upgrade
 boot "Second boot after upgrade" upgrade
+[ "$(body_hashes)" = "$before" ] || fail "a page body changed during the upgrade from $BASE_REF"
 [ "$(sql upgrade "SELECT count(*) FROM \"Page\" WHERE id='p1' AND search_vector IS NOT NULL")" = 1 ] ||
   fail "the page from $BASE_REF did not survive the upgrade"
 

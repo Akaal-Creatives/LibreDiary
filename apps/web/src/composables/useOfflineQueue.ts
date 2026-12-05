@@ -3,8 +3,11 @@ import { usePagesStore } from '@/stores/pages';
 import { useAuthStore } from '@/stores/auth';
 import { useEncryption } from '@/composables/useEncryption';
 import { viewEpoch } from '@/composables/viewEpoch';
-import { currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
 import { OFFLINE_QUEUE_STORAGE_KEY } from '@/services/local-db';
+import { WorkspaceLockedError, currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
+import { useToast } from '@/composables/useToast';
+import { isStaleBodyRefusal } from '@/utils/readOnly';
+import { i18n } from '@/i18n';
 
 const STORAGE_KEY = OFFLINE_QUEUE_STORAGE_KEY;
 
@@ -40,6 +43,35 @@ export function captureBodyToHtml(body: string): string {
     .join('');
 }
 
+const EMPTY_BODIES = new Set(['', '<p></p>', '<p><br></p>']);
+
+/**
+ * Add `html` to the end of the page as the server holds it now. When the page
+ * changes between the read and the write, this is done once more.
+ * @throws when the page cannot be read as text, or changed both times
+ */
+async function appendToPage(
+  pagesStore: ReturnType<typeof usePagesStore>,
+  pageId: string,
+  html: string,
+  triesLeft = 2
+): Promise<void> {
+  const page = await pagesStore.fetchPage(pageId, { fresh: true });
+  if (pagesStore.isCiphertext(pageId)) throw new WorkspaceLockedError();
+  const current = page.htmlContent ?? '';
+  // An earlier try was stored and only its answer was lost
+  if (current.includes(html)) return;
+  try {
+    await pagesStore.updatePageData(pageId, {
+      htmlContent: EMPTY_BODIES.has(current) ? html : current + html,
+      expectedRevision: page.contentRevision,
+    });
+  } catch (error) {
+    if (!isStaleBodyRefusal(error) || triesLeft === 1) throw error;
+    await appendToPage(pagesStore, pageId, html, triesLeft - 1);
+  }
+}
+
 type CaptureContent = Pick<QueuedCapture, 'title' | 'body' | 'parentId' | 'pageId'>;
 
 /**
@@ -63,7 +95,7 @@ export async function writeCapturePage(
   }
   const htmlContent = captureBodyToHtml(capture.body);
   if (htmlContent) {
-    await pagesStore.updatePageData(pageId, { htmlContent });
+    await appendToPage(pagesStore, pageId, htmlContent);
   }
   return pageId;
 }
@@ -129,8 +161,11 @@ export function useOfflineQueue() {
     saveQueue(queue.value);
   }
 
-  /** Returns false when the item failed and stays queued for a retry. */
-  async function replay(item: QueuedCapture): Promise<boolean> {
+  /**
+   * `changed` and `failed` items stay queued. Only `failed` stops the run:
+   * `changed` is about one page.
+   */
+  async function replay(item: QueuedCapture): Promise<'sent' | 'changed' | 'failed'> {
     try {
       await writeCapturePage(pagesStore, item, (pageId) => {
         item.pageId = pageId;
@@ -141,10 +176,12 @@ export function useOfflineQueue() {
         }
       });
       remove(item.id);
-      return true;
+      return 'sent';
     } catch (error) {
       console.warn('Failed to process queued capture:', item.id, error);
-      return false;
+      if (!isStaleBodyRefusal(error)) return 'failed';
+      useToast().error(i18n.global.t('quickCapture.pageChanged'));
+      return 'changed';
     }
   }
 
@@ -164,8 +201,9 @@ export function useOfflineQueue() {
       // A workspace switch or a lock during the run holds the rest back.
       // No await for a title-only capture, so a run starts sending at once.
       if (!isReplayable(item) || (item.body && !(await canSend(item)))) continue;
-      if (!(await replay(item))) break;
-      processed++;
+      const outcome = await replay(item);
+      if (outcome === 'failed') break;
+      if (outcome === 'sent') processed++;
     }
     return processed;
   }

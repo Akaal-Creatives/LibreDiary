@@ -173,6 +173,8 @@ export interface Page {
   icon: string | null;
   coverUrl: string | null;
   htmlContent: string | null;
+  /** Counts the saves of htmlContent. A save sends the one it was made from. */
+  contentRevision: number;
   isPublic: boolean;
   publicSlug: string | null;
   trashedAt: string | null;

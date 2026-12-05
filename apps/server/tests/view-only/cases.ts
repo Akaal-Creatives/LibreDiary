@@ -47,7 +47,11 @@ const patch = (field: string, value: unknown): WriteCase => ({
 });
 
 export const WRITE_CASES: WriteCase[] = [
-  patch('htmlContent', '<p>written</p>'),
+  {
+    ...patch('htmlContent', '<p>written</p>'),
+    // A body save names the revision it was made from
+    body: { htmlContent: '<p>written</p>', expectedRevision: 0 },
+  },
   patch('title', 'Renamed'),
   patch('icon', 'x'),
   patch('coverUrl', 'https://example.com/c.png'),

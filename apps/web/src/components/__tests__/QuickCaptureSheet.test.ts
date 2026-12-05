@@ -9,6 +9,7 @@ import type * as OfflineQueueModule from '@/composables/useOfflineQueue';
 const mocks = vi.hoisted(() => ({
   createPage: vi.fn(),
   updatePageData: vi.fn(),
+  fetchPage: vi.fn(),
   enqueue: vi.fn(),
   toastInfo: vi.fn(),
   toastSuccess: vi.fn(),
@@ -51,6 +52,8 @@ vi.mock('@/stores/pages', () => ({
     rootPages: [],
     createPage: mocks.createPage,
     updatePageData: mocks.updatePageData,
+    fetchPage: mocks.fetchPage,
+    isCiphertext: () => false,
   })),
 }));
 
@@ -107,6 +110,7 @@ describe('QuickCaptureSheet', () => {
     vi.clearAllMocks();
     mocks.createPage.mockResolvedValue({ id: 'new-page', title: 'Test' });
     mocks.updatePageData.mockResolvedValue({});
+    mocks.fetchPage.mockResolvedValue({ htmlContent: null, contentRevision: 0 });
     mocks.org.isEncrypted = false;
     mocks.isUnlocked.value = false;
     mocks.getWorkspaceKey.mockResolvedValue(new Uint8Array(32));
@@ -131,6 +135,7 @@ describe('QuickCaptureSheet', () => {
     expect(mocks.createPage).toHaveBeenCalledWith({ title: 'Idea', parentId: 'inbox-page-id' });
     expect(mocks.updatePageData).toHaveBeenCalledWith('new-page', {
       htmlContent: '<p>line one</p><p>line &lt;two&gt;</p>',
+      expectedRevision: 0,
     });
     expect(mocks.enqueue).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).toHaveBeenCalled();
@@ -228,6 +233,19 @@ describe('QuickCaptureSheet', () => {
     });
   });
 
+  it('queues the capture and shows an error when the page keeps changing', async () => {
+    mocks.updatePageData.mockRejectedValue(new ApiError('CONTENT_CHANGED', 'changed'));
+
+    const wrapper = await fillAndSave('Idea', 'body');
+
+    expect(mocks.updatePageData).toHaveBeenCalledTimes(2);
+    expect(mocks.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ pageId: 'new-page', body: 'body' })
+    );
+    expect(mocks.toastError).toHaveBeenCalledWith('quickCapture.pageChanged');
+    expect(wrapper.emitted('close')).toHaveLength(1);
+  });
+
   describe('retry after a failed body write', () => {
     beforeEach(() => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -243,6 +261,7 @@ describe('QuickCaptureSheet', () => {
       expect(mocks.createPage).toHaveBeenCalledTimes(1);
       expect(mocks.updatePageData).toHaveBeenLastCalledWith('new-page', {
         htmlContent: '<p>body</p>',
+        expectedRevision: 0,
       });
       expect(wrapper.emitted('close')).toHaveLength(1);
     });

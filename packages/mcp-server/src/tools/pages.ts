@@ -73,7 +73,8 @@ export function registerPageTools(server: McpServer, client: LibreDiaryClient): 
   // -----------------------------------------------
   server.tool(
     'pages_update',
-    'Update an existing page (title, content, icon, visibility, etc.)',
+    'Update an existing page (title, content, icon, visibility, etc.). To change htmlContent, ' +
+      'first read the page with pages_get and send its contentRevision as expectedRevision.',
     {
       pageId: z.string().describe('The page ID to update'),
       title: z.string().min(1).max(255).optional().describe('New title'),
@@ -82,6 +83,14 @@ export function registerPageTools(server: McpServer, client: LibreDiaryClient): 
       isPublic: z.boolean().optional().describe('Whether the page is publicly accessible'),
       publicSlug: z.string().min(3).max(100).nullish().describe('URL slug for public access'),
       htmlContent: z.string().nullish().describe('HTML content of the page'),
+      expectedRevision: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe(
+          'The contentRevision of the page you read. Required with htmlContent, unless the page is empty'
+        ),
     },
     async ({ pageId, ...body }) => {
       try {

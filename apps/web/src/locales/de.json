@@ -862,7 +862,8 @@
     "queuedOffline": "Offline gespeichert — wird bei Verbindung synchronisiert",
     "queuedLocked": "Auf diesem Gerät gespeichert — wird nach dem Entsperren des Arbeitsbereichs synchronisiert",
     "shortcutHint": "Schnellerfassung",
-    "shortcutDescription": "Schnellerfassungsblatt öffnen"
+    "shortcutDescription": "Schnellerfassungsblatt öffnen",
+    "pageChanged": "Die Seite wurde geändert, während deine Notiz hinzugefügt wurde. Die Notiz bleibt auf diesem Gerät und wird erneut gesendet."
   },
   "bottomNav": {
     "home": "Startseite",
@@ -1105,6 +1106,9 @@
     "lockedBannerNoAccess": "Ihre Passphrase ist festgelegt, aber Sie haben noch keinen Zugriff. Bitten Sie einen Eigentümer oder Administrator dieses Arbeitsbereichs um Zugriff und entsperren Sie dann erneut."
   },
   "pageBody": {
-    "readOnly": "Du kannst diese Seite lesen. Du kannst sie nicht ändern."
+    "readOnly": "Du kannst diese Seite lesen. Du kannst sie nicht ändern.",
+    "changedElsewhere": "Jemand anderes hat diese Seite geändert, während du geschrieben hast. Dein Text steht sicher unten. Kopiere ihn und öffne dann die Seite im aktuellen Stand.",
+    "showCurrent": "Aktuellen Stand der Seite anzeigen",
+    "changedElsewhereToast": "Jemand anderes hat eine Seite geändert, während du geschrieben hast. Dein Text wurde deshalb nicht gespeichert. Er liegt auf diesem Gerät. Öffne die Seite erneut, um ihn zu kopieren."
   }
 }

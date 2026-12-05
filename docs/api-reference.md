@@ -156,6 +156,31 @@ Page responses contain the boolean field `canEdit` for the caller. The responses
 
 Some requests change a permission or a share link. Such a request returns `404` when the page is not in the organisation. It also returns `404` when the permission ID is not for that page.
 
+### Body revision
+
+The field `htmlContent` holds the body of a page. Page responses contain the number `contentRevision`. Each save of the body adds 1 to this number.
+
+To save the body:
+
+1. Read the page.
+2. Keep the value of `contentRevision`.
+3. Send `htmlContent` with this value in `expectedRevision`.
+
+| Condition                                                 | Response                | Result                |
+| --------------------------------------------------------- | ----------------------- | --------------------- |
+| `expectedRevision` is equal to the stored number          | `200`                   | The server saves      |
+| `expectedRevision` is different from the stored number    | `409 CONTENT_CHANGED`   | The server saves none |
+| No `expectedRevision`, and the page body contains text    | `428 REVISION_REQUIRED` | The server saves none |
+| No `expectedRevision`, and the page body contains no text | `200`                   | The server saves      |
+
+For `409`, the field `error.details.contentRevision` gives the stored number. Read the page again before you send the body again. If you send only the new number, you replace the text of a different person.
+
+The body contains no text when `htmlContent` is `null`, empty, `<p></p>` or `<p><br></p>`. A duplicated or imported page can have its text only in `yjsState`. The server counts that content, also an image or a drawing. In an encrypted workspace, the server can identify only a `null` or empty `htmlContent` as no text.
+
+The rule applies to each request that contains `htmlContent`, and to `null` also. When the server refuses the request, it saves none of the other fields in that request. A request without `htmlContent` needs no `expectedRevision` and does not change the number.
+
+This rule changes the API for clients that save the body. A client that sends no `expectedRevision` receives `428` for a page that contains text.
+
 ### Trash
 
 | Method | Path                                  | Auth   | Description        |

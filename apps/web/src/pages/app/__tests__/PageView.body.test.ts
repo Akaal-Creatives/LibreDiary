@@ -48,7 +48,13 @@ vi.mock('@/composables', () => ({
 }));
 vi.mock('@/components/editor', async () => ({
   TiptapEditor: (await import('@/components/editor/TiptapEditor.vue')).default,
-  AiBubbleMenu: { template: '<div />' },
+  // As Tiptap's bubble menu does: it takes its own element out of the page
+  AiBubbleMenu: {
+    template: '<div />',
+    mounted(this: { $el: Element }) {
+      this.$el.remove();
+    },
+  },
 }));
 vi.mock('@/services/comments.service', () => ({
   commentsService: { getCommentCount: vi.fn().mockResolvedValue(0) },
@@ -63,6 +69,7 @@ import { ApiError } from '@/services/api';
 import { i18n } from '@/i18n';
 import { openLocalDb } from '@/services/local-db';
 import { useUploadsStore } from '@/stores/uploads';
+import { useToast } from '@/composables/useToast';
 
 const SAVED = '<p>Quarterly plan body.</p>';
 let wrapper: ReturnType<typeof mountPage>;
@@ -183,7 +190,10 @@ describe('PageView body', () => {
 
   it('saves a pending edit before it loads the same page again', async () => {
     const order: string[] = [];
-    pagesStore.updatePageData.mockImplementation(async () => void order.push('save'));
+    pagesStore.updatePageData.mockImplementation(async () => {
+      order.push('save');
+      return { contentRevision: 1 };
+    });
     pagesStore.fetchPage.mockImplementation(async () => {
       order.push('fetch');
       return { title: 'Plan', htmlContent: SAVED };
@@ -471,5 +481,174 @@ describe('PageView for a member who can only view', () => {
 
     expect(editor().isEditable).toBe(false);
     expect(wrapper.text()).toContain(NOTICE);
+  });
+});
+
+describe('PageView body revision', () => {
+  const NOTICE =
+    'Someone else changed this page while you were writing. Your text is safe below. Copy it, then open the page as it is now.';
+  const changed = () => new ApiError('CONTENT_CHANGED', 'changed', { contentRevision: 9 });
+  const showNow = () => wrapper.find('[data-test="show-current"]');
+  const sent = () => bodySaves().map(([, input]) => input.expectedRevision);
+  const leave = async () => {
+    wrapper.unmount();
+    await settle(5000);
+  };
+
+  beforeEach(() => {
+    pagesStore.fetchPage.mockResolvedValue({
+      title: 'Plan',
+      htmlContent: SAVED,
+      contentRevision: 4,
+    });
+    let revision = 4;
+    pagesStore.updatePageData.mockImplementation(async () => ({ contentRevision: ++revision }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  it('sends the revision of the load, then of the last answer', async () => {
+    await open();
+    await type(' a');
+    await settle(2000);
+    await type(' b');
+    await settle(2000);
+
+    expect(sent()).toEqual([4, 5]);
+  });
+
+  it('never conflicts with itself while the server is slow', async () => {
+    const answers: ((page: object) => void)[] = [];
+    pagesStore.updatePageData.mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve))
+    );
+    await open();
+    await type(' a');
+    await settle(2000);
+    await type(' b');
+    await settle(2000);
+    // The second save waits for the first answer
+    expect(sent()).toEqual([4]);
+    answers[0]!({ contentRevision: 5 });
+    await settle();
+
+    expect(sent()).toEqual([4, 5]);
+    expect(wrapper.text()).not.toContain(NOTICE);
+    // Later tests wait for the saves of this page
+    answers[1]!({ contentRevision: 6 });
+    await settle();
+  });
+
+  it('keeps its own revision when another save of the page brings a later one', async () => {
+    pagesStore.updatePageData.mockImplementation(async () => ({ contentRevision: 50 }));
+    await open();
+    wrapper.find('.page-title').element.textContent = 'Renamed';
+    await wrapper.find('.page-title').trigger('blur');
+    await settle(2000);
+    await type(' a');
+    await settle(2000);
+
+    expect(sent()).toEqual([4]);
+  });
+
+  it.each(['CONTENT_CHANGED', 'REVISION_REQUIRED'])(
+    'stops, says so and holds the text on %s, with no retry',
+    async (code) => {
+      pagesStore.updatePageData.mockRejectedValue(new ApiError(code, 'refused'));
+      await open();
+      await type(' unsent');
+      await settle(2000);
+
+      expect(editor().isEditable).toBe(false);
+      expect(wrapper.find('[role="alert"]').text()).toContain(NOTICE);
+      expect(wrapper.find('.held-text').text()).toContain('Quarterly plan body. unsent');
+      expect(showNow().element.tagName).toBe('BUTTON');
+      await leave();
+      expect(sent()).toEqual([4]);
+    }
+  );
+
+  it('opens the page as it is now and still offers the held text', async () => {
+    pagesStore.updatePageData.mockRejectedValueOnce(changed());
+    await open();
+    await type(' unsent');
+    await settle(2000);
+    pagesStore.fetchPage.mockResolvedValue({
+      title: 'Plan',
+      htmlContent: '<p>Their text</p>',
+      contentRevision: 9,
+    });
+    await showNow().trigger('click');
+    await settle(5000);
+
+    expect(editor().getText()).toBe('Their text');
+    expect(editor().isEditable).toBe(true);
+    expect(wrapper.text()).not.toContain(NOTICE);
+    expect(wrapper.find('.held-text').text()).toContain('Quarterly plan body. unsent');
+    expect(sent()).toEqual([4]);
+    await type(' mine');
+    await settle(2000);
+    expect(sent()).toEqual([4, 9]);
+  });
+
+  it('holds what was typed while the refused save was on its way, and sends none of it', async () => {
+    let refuse = (_error: Error) => {};
+    pagesStore.updatePageData.mockReturnValue(new Promise((_resolve, reject) => (refuse = reject)));
+    await open();
+    await type(' first');
+    await settle(2000);
+    await type(' second');
+    await settle(2000);
+    await type(' third');
+    refuse(changed());
+    await settle(5000);
+
+    expect(wrapper.find('.held-text').text()).toContain('first second third');
+    await leave();
+    expect(sent()).toEqual([4]);
+  });
+
+  it('keeps showing the text when the device cannot store it', async () => {
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    pagesStore.updatePageData.mockRejectedValueOnce(changed());
+    await open();
+    await type(' unsent');
+    await settle(2000);
+    await showNow().trigger('click');
+    await settle(5000);
+
+    expect(wrapper.find('.held-text').text()).toContain('Quarterly plan body. unsent');
+    put.mockRestore();
+  });
+
+  it('keeps a refused edit of a page the user left, and offers it there', async () => {
+    pagesStore.updatePageData.mockRejectedValue(changed());
+    await open();
+    await type(' unsent');
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Other', htmlContent: '<p>Other</p>' });
+    await wrapper.setProps({ pageId: 'page-2' });
+    await settle(5000);
+
+    expect(editor().isEditable).toBe(true);
+    expect(wrapper.text()).not.toContain(NOTICE);
+    expect(useToast().toasts.value.map((toast) => toast.message)).toContain(
+      i18n.global.t('pageBody.changedElsewhereToast')
+    );
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Plan', htmlContent: '<p>Their text</p>' });
+    await wrapper.setProps({ pageId: 'page-1' });
+    await settle(5000);
+    expect(wrapper.find('.held-text').text()).toContain('Quarterly plan body. unsent');
+  });
+
+  it('records on a draft the revision it started from', async () => {
+    pagesStore.updatePageData.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+    await open();
+    await type(' x');
+    await settle(2000);
+
+    const drafts = await (await openLocalDb('user-1')).getAll('meta');
+    expect(drafts).toEqual([{ html: '<p>Quarterly plan body. x</p>', revision: 4 }]);
   });
 });

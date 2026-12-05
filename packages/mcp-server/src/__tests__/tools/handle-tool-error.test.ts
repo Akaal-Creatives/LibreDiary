@@ -167,3 +167,45 @@ describe('a page the token owner can only view', () => {
     expect(result.content[0]!.text).toContain('you can view this page but not change it');
   });
 });
+
+describe('a page body save that is refused', () => {
+  const update = async (args: Record<string, unknown>, refusal: LibreDiaryApiError) => {
+    const { server, tools } = createMockServer();
+    const client = createMockClient();
+    registerPageTools(server as unknown as McpServer, client);
+    vi.mocked(client.orgPatch).mockRejectedValueOnce(refusal);
+    const result = (await findTool(tools, 'pages_update').handler(args, {})) as ReturnType<
+      typeof handleToolError
+    >;
+    return { result, client };
+  };
+
+  it('says that the page changed, and offers no revision to retry with', async () => {
+    const refusal = new LibreDiaryApiError(409, 'CONTENT_CHANGED', 'x', { contentRevision: 9 });
+
+    const { result, client } = await update(
+      { pageId: 'p1', htmlContent: '<p>a</p>', expectedRevision: 3 },
+      refusal
+    );
+
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[0]!.text)).toEqual({
+      error: 'CONTENT_CHANGED',
+      message: 'the page changed since you read it; read it again. Nothing was saved',
+      status: 409,
+    });
+    expect(client.orgPatch).toHaveBeenCalledTimes(1);
+    expect(client.orgGet).not.toHaveBeenCalled();
+  });
+
+  it('says how to send the revision, and never reads it for the caller', async () => {
+    const refusal = new LibreDiaryApiError(428, 'REVISION_REQUIRED', 'x');
+
+    const { result, client } = await update({ pageId: 'p1', htmlContent: '<p>a</p>' }, refusal);
+
+    expect(result.content[0]!.text).toContain('contentRevision');
+    expect(result.content[0]!.text).toContain('Nothing was saved');
+    expect(client.orgPatch).toHaveBeenCalledWith('/pages/p1', { htmlContent: '<p>a</p>' });
+    expect(client.orgGet).not.toHaveBeenCalled();
+  });
+});

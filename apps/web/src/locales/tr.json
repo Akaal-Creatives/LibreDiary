@@ -862,7 +862,8 @@
     "queuedOffline": "Çevrimdışı kaydedildi — çevrimiçi olunca senkronize edilecek",
     "queuedLocked": "Bu cihaza kaydedildi — çalışma alanının kilidini açtığınızda senkronize edilecek",
     "shortcutHint": "Hızlı yakalama",
-    "shortcutDescription": "Hızlı yakalama sayfasını aç"
+    "shortcutDescription": "Hızlı yakalama sayfasını aç",
+    "pageChanged": "Notunuz eklenirken sayfa değişti. Notunuz bu cihazda duruyor ve yeniden denenecek."
   },
   "bottomNav": {
     "home": "Ana Sayfa",
@@ -1105,6 +1106,9 @@
     "lockedBannerNoAccess": "Parola ifadeniz belirlendi ancak henüz erişiminiz yok. Bu çalışma alanının sahibinden veya bir yöneticisinden erişim vermesini isteyin, ardından kilidi tekrar açın."
   },
   "pageBody": {
-    "readOnly": "Bu sayfayı okuyabilirsiniz. Değiştiremezsiniz."
+    "readOnly": "Bu sayfayı okuyabilirsiniz. Değiştiremezsiniz.",
+    "changedElsewhere": "Siz yazarken bu sayfayı başka biri değiştirdi. Metniniz aşağıda güvende. Metni kopyalayın, ardından sayfayı şimdiki haliyle açın.",
+    "showCurrent": "Sayfayı şimdiki haliyle göster",
+    "changedElsewhereToast": "Siz yazarken başka biri bir sayfayı değiştirdi, bu yüzden metniniz kaydedilmedi. Metin bu cihazda duruyor. Kopyalamak için sayfayı yeniden açın."
   }
 }

@@ -32,9 +32,10 @@ import PageInfo from '@/components/PageInfo.vue';
 import { formatEditedAt } from '@/utils/editedAt';
 import PageBodyNotices from '@/components/PageBodyNotices.vue';
 import { useHeldPageText } from '@/composables/useHeldPageText';
-import { isReadOnlyRefusal } from '@/utils/readOnly';
+import { isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
+import { useToast } from '@/composables/useToast';
 import type { BodyMode } from '@/components/PageBodyNotices.vue';
-import { bodySavesSettled, queueBodySave } from '@/services/page-body';
+import { bodySavesSettled, queueBodySave, saveFromBase, type BodyBase } from '@/services/page-body';
 
 // Lazy-load heavy modals — loaded on-demand when opened
 const ShareModal = defineAsyncComponent(() => import('@/components/ShareModal.vue'));
@@ -129,8 +130,14 @@ let contentSaveTimeout: ReturnType<typeof setTimeout> | null = null;
 interface PendingBody {
   pageId: string;
   html: string;
+  base: BodyBase;
   saved: () => void;
 }
+// The revision the loaded text came from. Held here, not in the pages store,
+// whose copy can move on while the editor keeps the older text
+let bodyBase: BodyBase = { revision: 0, stale: false };
+// The user left this view: a refusal can only be reported by a toast
+let left = false;
 // The last edit the server does not have yet
 let pending: PendingBody | null = null;
 
@@ -180,6 +187,21 @@ function markReadOnly(pageId: string) {
   contentSaveTimeout = null;
   pending = null;
   void showHeld(pageId, ydoc.value, originalHtmlContent);
+}
+
+/**
+ * The stored body is not the one this text was made from. Stop saving. The text
+ * stays a draft on this device and is offered for copying.
+ */
+function markChangedElsewhere(edit: PendingBody) {
+  if (left || edit.base !== bodyBase || edit.pageId !== htmlLoadedForPageId.value) {
+    useToast().error(t('pageBody.changedElsewhereToast'));
+    return;
+  }
+  if (contentSaveTimeout) clearTimeout(contentSaveTimeout);
+  contentSaveTimeout = null;
+  pending = null;
+  bodyMode.value = 'changed';
 }
 
 /** The session expired: sign in again. Local edits stay and sync afterwards. */
@@ -292,7 +314,9 @@ async function savePending() {
   syncStore.markSaving(opId);
   try {
     await queueBodySave(edit.pageId, () =>
-      pagesStore.updatePageData(edit.pageId, { htmlContent: edit.html })
+      saveFromBase(edit.base, (expectedRevision) =>
+        pagesStore.updatePageData(edit.pageId, { htmlContent: edit.html, expectedRevision })
+      )
     );
     edit.saved();
     useUploadsStore()
@@ -303,6 +327,8 @@ async function savePending() {
     console.error('Failed to save content:', e);
     syncStore.markError(opId, 'Failed to save content');
     if (isReadOnlyRefusal(e)) return markReadOnly(edit.pageId);
+    // Never retried: a retry would need the new revision, over the other text
+    if (isStaleBodyRefusal(e)) return markChangedElsewhere(edit);
     if (!pending && edit.pageId === htmlLoadedForPageId.value) pending = edit;
   }
 }
@@ -315,6 +341,7 @@ onUnmounted(async () => {
   // A remount (after an unlock) shows the same page again: the user did not leave it
   const remounting = viewEpoch.value !== mountedEpoch;
   window.removeEventListener('online', reloadWhenOnline);
+  left = !remounting;
   // Send the pending title and content at once
   const titleSaved = flushTitle();
   await savePending();
@@ -376,7 +403,7 @@ function loadedMode(page: Page, pageId: string): BodyMode {
 }
 
 function applyLoadedPage(
-  page: Pick<Page, 'title' | 'htmlContent' | 'canEdit'>,
+  page: Pick<Page, 'title' | 'htmlContent' | 'canEdit' | 'contentRevision'>,
   pageId: string,
   mode: BodyMode
 ) {
@@ -385,6 +412,7 @@ function applyLoadedPage(
   pageTitle.value = page.title;
   pageContent.value = html;
   originalHtmlContent = html;
+  bodyBase = { revision: page.contentRevision, stale: false };
   bodyMode.value = mode;
   canEdit.value = page.canEdit !== false;
   htmlLoadedForPageId.value = pageId;
@@ -468,7 +496,13 @@ function onContentUpdate(content: string) {
   hasBeenModified.value = true;
 
   // Save htmlContent via REST API (debounced)
-  pending = { pageId, html: content, saved: keepDraft(pageId, draftId, content) };
+  const base = bodyBase;
+  pending = {
+    pageId,
+    html: content,
+    base,
+    saved: keepDraft(pageId, draftId, content, base.revision),
+  };
   syncStore.startOperation(`content-${pageId}`, 'content');
   if (contentSaveTimeout) {
     clearTimeout(contentSaveTimeout);
@@ -641,7 +675,13 @@ async function selectIcon(icon: string | null) {
         </div>
       </header>
 
-      <PageBodyNotices :mode="bodyMode" :held="held" :read-only="!canEdit" @dismiss="dismissHeld" />
+      <PageBodyNotices
+        :mode="bodyMode"
+        :held="held"
+        :read-only="!canEdit"
+        @dismiss="dismissHeld"
+        @show-current="loadPage"
+      />
 
       <!-- Page Body -->
       <div class="page-body">
@@ -659,7 +699,11 @@ async function selectIcon(icon: string | null) {
             @update:model-value="onContentUpdate"
             @unsupported-content="onUnsupportedContent"
           />
-          <AiBubbleMenu v-if="canUseAi" :editor="editorRef!.editor!" />
+          <!-- The menu takes its element out of the page, so Vue cannot swap it
+               in place: the wrapper is what comes and goes -->
+          <div v-if="canUseAi">
+            <AiBubbleMenu :editor="editorRef!.editor!" />
+          </div>
         </template>
       </div>
     </div>

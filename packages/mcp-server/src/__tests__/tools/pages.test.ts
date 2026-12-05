@@ -157,6 +157,27 @@ describe('Page tools', () => {
     });
   });
 
+  describe('pages_update revision', () => {
+    it('should send the revision the caller read', async () => {
+      vi.mocked(client.orgPatch).mockResolvedValueOnce({ page: { id: 'p1' } });
+
+      const tool = findTool(server.tools, 'pages_update');
+      await tool.handler({ pageId: 'p1', htmlContent: '<p>a</p>', expectedRevision: 2 }, {});
+
+      expect(client.orgPatch).toHaveBeenCalledWith('/pages/p1', {
+        htmlContent: '<p>a</p>',
+        expectedRevision: 2,
+      });
+    });
+
+    it('should document the parameter', () => {
+      const tool = findTool(server.tools, 'pages_update');
+
+      expect(Object.keys(tool.schema)).toContain('expectedRevision');
+      expect(tool.description).toContain('contentRevision');
+    });
+  });
+
   describe('pages_trash', () => {
     it('should DELETE /pages/:id', async () => {
       vi.mocked(client.orgDelete).mockResolvedValueOnce({ message: 'Trashed' });

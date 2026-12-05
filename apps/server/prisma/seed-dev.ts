@@ -717,6 +717,7 @@ async function main() {
         data: {
           htmlContent: resolvedContent,
           yjsState: null, // Clear Yjs state to force reload from htmlContent
+          contentRevision: { increment: 1 },
         },
       });
 
