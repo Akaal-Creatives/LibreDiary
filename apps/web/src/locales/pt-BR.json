@@ -1044,6 +1044,8 @@
     "autoSync": "Atualizar páginas mantidas automaticamente",
     "autoSyncHint": "Baixa a versão mais recente das páginas mantidas quando o app abre e quando a conexão volta.",
     "limitBelowKept": "O limite não pode ser menor que o espaço usado pelas páginas mantidas.",
+    "keptOverLimit": "Suas páginas mantidas usam {kept}, mais que o limite de {limit}. Aumente o limite ou deixe de manter uma página. Nenhuma página mantida é excluída.",
+    "keptOverLimitToast": "Suas páginas mantidas ultrapassam o limite de armazenamento offline. Aumente o limite nas configurações da conta ou deixe de manter uma página.",
     "limitFailed": "Não foi possível alterar o limite de armazenamento. Tente novamente.",
     "pageChangesDropped": "Não foi possível salvar uma alteração de página feita offline | Não foi possível salvar {count} alterações de página feitas offline",
     "uploads": {

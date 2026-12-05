@@ -157,6 +157,23 @@ describe('offline-cache', () => {
       expect(await dbNames()).toContain(ydocDbName(USER, ORG, 'page-kept'));
     });
 
+    it('deletes every other page, and no kept page, when the kept pages are over the limit', async () => {
+      await cachePage('page-kept-a', 1000);
+      await cachePage('page-2', 2000);
+      await cachePage('page-kept-b', 3000);
+      await cachePage('page-4', 4000);
+      await setPageKept(USER, ORG, 'page-kept-a', true);
+      await setPageKept(USER, ORG, 'page-kept-b', true);
+      setLimit(1);
+
+      const evicted = await enforceCacheLimit(USER);
+
+      expect(evicted.map((r) => r.pageId)).toEqual(['page-2', 'page-4']);
+      expect(await cachedIds()).toEqual(['page-kept-a', 'page-kept-b']);
+      expect(await dbNames()).toContain(ydocDbName(USER, ORG, 'page-kept-a'));
+      expect(await dbNames()).toContain(ydocDbName(USER, ORG, 'page-kept-b'));
+    });
+
     it('never deletes a page that is open', async () => {
       await cachePage('page-open', 1000);
       await cachePage('page-2', 2000);

@@ -1044,6 +1044,8 @@
     "autoSync": "Uppdatera behållna sidor automatiskt",
     "autoSyncHint": "Laddar ner den senaste versionen av behållna sidor när appen öppnas och när anslutningen kommer tillbaka.",
     "limitBelowKept": "Gränsen kan inte vara lägre än utrymmet som dina behållna sidor använder.",
+    "keptOverLimit": "Dina behållna sidor använder {kept}, mer än gränsen på {limit}. Höj gränsen eller sluta behålla en sida. Ingen behållen sida tas bort.",
+    "keptOverLimitToast": "Dina behållna sidor överskrider gränsen för offlinelagring. Höj gränsen i kontoinställningarna eller sluta behålla en sida.",
     "limitFailed": "Lagringsgränsen kunde inte ändras. Försök igen.",
     "pageChangesDropped": "En sidändring som gjordes offline kunde inte sparas | {count} sidändringar som gjordes offline kunde inte sparas",
     "uploads": {

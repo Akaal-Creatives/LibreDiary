@@ -3,6 +3,8 @@ import { ref, computed } from 'vue';
 import * as Y from 'yjs';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { useAuthStore } from './auth';
+import { useToast } from '@/composables/useToast';
+import { i18n } from '@/i18n';
 import { getWebSocketUrl, getWsToken } from '@/composables/useCollaboration';
 import { workspaceCipher } from '@/composables/useWorkspaceCipher';
 import {
@@ -71,9 +73,14 @@ export const useOfflineStore = defineStore('offline', () => {
   /** Cache records of the signed-in user, all workspaces. */
   const records = ref<CachedPageRecord[]>([]);
   let syncing = false;
+  /** keptOverLimit at the last refresh(), so that each crossing warns once. */
+  let warnedOverLimit = false;
 
   const usedBytes = computed(() => totalBytes(records.value));
   const keptBytes = computed(() => totalBytes(records.value.filter((r) => r.kept)));
+
+  /** Kept pages grew past the limit. They are never deleted: only warn. */
+  const keptOverLimit = computed(() => keptBytes.value > settings.value.cacheLimitBytes);
 
   const keptPageIds = computed(() => {
     const orgId = useAuthStore().currentOrganizationId;
@@ -89,6 +96,24 @@ export const useOfflineStore = defineStore('offline', () => {
   async function refresh(): Promise<void> {
     const userId = useAuthStore().user?.id;
     records.value = userId ? await listCachedPages(userId) : [];
+    if (keptOverLimit.value && !warnedOverLimit) {
+      useToast().warning(i18n.global.t('offline.keptOverLimitToast'));
+    }
+    warnedOverLimit = keptOverLimit.value;
+  }
+
+  /** Closing a page's copy records its new size: read the records again then. */
+  function refreshAfterClose(copy: LocalDocPersistence): LocalDocPersistence {
+    return {
+      key: copy.key,
+      stop: () => copy.stop(),
+      destroy: async () => {
+        await copy.destroy();
+        await refresh().catch((error: unknown) => {
+          console.warn('Failed to read the offline pages:', error);
+        });
+      },
+    };
   }
 
   /**
@@ -217,6 +242,7 @@ export const useOfflineStore = defineStore('offline', () => {
 
   function reset(): void {
     records.value = [];
+    warnedOverLimit = false;
   }
 
   return {
@@ -224,8 +250,10 @@ export const useOfflineStore = defineStore('offline', () => {
     records,
     usedBytes,
     keptBytes,
+    keptOverLimit,
     keptPageIds,
     refresh,
+    refreshAfterClose,
     downloadPage,
     toggleKeep,
     syncKeptPages,

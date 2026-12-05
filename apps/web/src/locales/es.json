@@ -1044,6 +1044,8 @@
     "autoSync": "Actualizar automáticamente las páginas mantenidas",
     "autoSyncHint": "Descarga la última versión de las páginas mantenidas al abrir la aplicación y al volver la conexión.",
     "limitBelowKept": "El límite no puede ser menor que el espacio que usan tus páginas mantenidas.",
+    "keptOverLimit": "Tus páginas mantenidas usan {kept}, más que el límite de {limit}. Aumenta el límite o deja de mantener una página. No se elimina ninguna página mantenida.",
+    "keptOverLimitToast": "Tus páginas mantenidas superan el límite de almacenamiento sin conexión. Aumenta el límite en la configuración de la cuenta o deja de mantener una página.",
     "limitFailed": "No se pudo cambiar el límite de almacenamiento. Inténtalo de nuevo.",
     "pageChangesDropped": "No se pudo guardar un cambio de página hecho sin conexión | No se pudieron guardar {count} cambios de página hechos sin conexión",
     "uploads": {

@@ -1044,6 +1044,8 @@
     "autoSync": "Tutulan sayfaları otomatik güncelle",
     "autoSyncHint": "Uygulama açıldığında ve bağlantı geri geldiğinde tutulan sayfaların en son sürümünü indirir.",
     "limitBelowKept": "Sınır, tutulan sayfaların kullandığı alandan düşük olamaz.",
+    "keptOverLimit": "Tutulan sayfalarınız {kept} kullanıyor; bu, {limit} sınırından fazla. Sınırı yükseltin veya bir sayfayı tutmayı bırakın. Tutulan hiçbir sayfa silinmez.",
+    "keptOverLimitToast": "Tutulan sayfalarınız çevrimdışı depolama sınırını aşıyor. Hesap ayarlarından sınırı yükseltin veya bir sayfayı tutmayı bırakın.",
     "limitFailed": "Depolama sınırı değiştirilemedi. Yeniden deneyin.",
     "pageChangesDropped": "Çevrimdışı yapılan {count} sayfa değişikliği kaydedilemedi",
     "uploads": {

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import type * as Y from 'yjs';
 import type { Page } from '@librediary/shared';
-import { usePagesStore, useSyncStore, useAuthStore } from '@/stores';
+import { usePagesStore, useSyncStore, useAuthStore, useOfflineStore } from '@/stores';
 import { useCollaboration } from '@/composables';
 import { ApiError } from '@/services/api';
 import { openCachedDoc } from '@/services/offline-cache';
@@ -194,7 +194,8 @@ async function openLocalCopy(doc: Y.Doc, docName: string) {
   // D1: an encrypted workspace keeps no local copy while it is locked.
   const cipher = org.isEncrypted ? await workspaceCipher(orgId) : null;
   if (org.isEncrypted && !cipher) return null;
-  return openCachedDoc(doc, { userId, orgId, pageId, cipher });
+  const copy = await openCachedDoc(doc, { userId, orgId, pageId, cipher });
+  return useOfflineStore().refreshAfterClose(copy);
 }
 
 function hasLocalContent(doc: Y.Doc | null): boolean {

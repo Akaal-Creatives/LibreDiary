@@ -1044,6 +1044,8 @@
     "autoSync": "自动更新离线保留的页面",
     "autoSyncHint": "在应用打开和网络恢复时下载离线保留页面的最新版本。",
     "limitBelowKept": "上限不能低于离线保留页面所占用的空间。",
+    "keptOverLimit": "离线保留页面占用 {kept}，超过了 {limit} 的上限。请提高上限，或取消保留某个页面。离线保留页面不会被删除。",
+    "keptOverLimitToast": "离线保留页面超出了离线存储上限。请在账户设置中提高上限，或取消保留某个页面。",
     "limitFailed": "无法更改存储上限。请重试。",
     "pageChangesDropped": "离线时所做的 {count} 项页面更改未能保存",
     "uploads": {

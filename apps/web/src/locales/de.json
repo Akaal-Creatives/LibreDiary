@@ -1044,6 +1044,8 @@
     "autoSync": "Behaltene Seiten automatisch aktualisieren",
     "autoSyncHint": "Lädt die neueste Version behaltener Seiten, wenn die App startet und die Verbindung zurückkehrt.",
     "limitBelowKept": "Das Limit darf nicht unter dem Speicher deiner behaltenen Seiten liegen.",
+    "keptOverLimit": "Deine behaltenen Seiten belegen {kept}, mehr als das Limit von {limit}. Erhöhe das Limit oder behalte eine Seite nicht mehr offline. Keine behaltene Seite wird gelöscht.",
+    "keptOverLimitToast": "Deine behaltenen Seiten überschreiten das Offline-Speicherlimit. Erhöhe das Limit in den Kontoeinstellungen oder behalte eine Seite nicht mehr offline.",
     "limitFailed": "Das Speicherlimit konnte nicht geändert werden. Versuche es erneut.",
     "pageChangesDropped": "Eine offline vorgenommene Seitenänderung konnte nicht gespeichert werden | {count} offline vorgenommene Seitenänderungen konnten nicht gespeichert werden",
     "uploads": {

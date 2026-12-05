@@ -1044,6 +1044,8 @@
     "autoSync": "Mettre à jour les pages gardées automatiquement",
     "autoSyncHint": "Télécharge la dernière version des pages gardées à l'ouverture de l'application et au retour de la connexion.",
     "limitBelowKept": "La limite ne peut pas être inférieure à l'espace utilisé par vos pages gardées.",
+    "keptOverLimit": "Vos pages gardées utilisent {kept}, plus que la limite de {limit}. Augmentez la limite ou ne gardez plus une page. Aucune page gardée n'est supprimée.",
+    "keptOverLimitToast": "Vos pages gardées dépassent la limite de stockage hors ligne. Augmentez la limite dans les paramètres du compte ou ne gardez plus une page.",
     "limitFailed": "Impossible de modifier la limite de stockage. Réessayez.",
     "pageChangesDropped": "Une modification de page faite hors ligne n’a pas pu être enregistrée | {count} modifications de page faites hors ligne n’ont pas pu être enregistrées",
     "uploads": {

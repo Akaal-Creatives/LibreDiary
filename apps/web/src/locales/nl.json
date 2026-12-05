@@ -1044,6 +1044,8 @@
     "autoSync": "Bewaarde pagina's automatisch bijwerken",
     "autoSyncHint": "Downloadt de nieuwste versie van bewaarde pagina's als de app opent en als de verbinding terugkomt.",
     "limitBelowKept": "De limiet kan niet lager zijn dan de ruimte van je bewaarde pagina's.",
+    "keptOverLimit": "Je bewaarde pagina's gebruiken {kept}, meer dan de limiet van {limit}. Verhoog de limiet of bewaar een pagina niet meer. Er wordt geen bewaarde pagina verwijderd.",
+    "keptOverLimitToast": "Je bewaarde pagina's gebruiken meer dan de offline opslaglimiet. Verhoog de limiet in de accountinstellingen of bewaar een pagina niet meer.",
     "limitFailed": "De opslaglimiet kon niet worden gewijzigd. Probeer het opnieuw.",
     "pageChangesDropped": "Een offline gemaakte paginawijziging kon niet worden opgeslagen | {count} offline gemaakte paginawijzigingen konden niet worden opgeslagen",
     "uploads": {

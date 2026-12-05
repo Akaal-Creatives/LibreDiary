@@ -26,6 +26,14 @@ function percent(bytes: number): number {
   return Math.min(100, (bytes / limitBytes.value) * 100);
 }
 
+/** The part of the bar that the kept pages leave free for the others. */
+const otherPercent = computed(() =>
+  Math.min(
+    percent(offlineStore.usedBytes - offlineStore.keptBytes),
+    100 - percent(offlineStore.keptBytes)
+  )
+);
+
 function formatMb(bytes: number): string {
   return t('offline.sizeMb', { size: (bytes / MB).toFixed(1) });
 }
@@ -99,16 +107,21 @@ function changeAutoSync(event: Event) {
         </select>
         <div class="usage-meter" aria-hidden="true">
           <span class="usage-kept" :style="{ width: `${percent(offlineStore.keptBytes)}%` }" />
-          <span
-            class="usage-other"
-            :style="{ width: `${percent(offlineStore.usedBytes - offlineStore.keptBytes)}%` }"
-          />
+          <span class="usage-other" :style="{ width: `${otherPercent}%` }" />
         </div>
         <p id="offline-usage" class="usage-text">
           {{
             t('offline.cacheUsage', {
               used: formatMb(offlineStore.usedBytes),
               kept: formatMb(offlineStore.keptBytes),
+            })
+          }}
+        </p>
+        <p v-if="offlineStore.keptOverLimit" class="usage-warning" role="status">
+          {{
+            t('offline.keptOverLimit', {
+              kept: formatMb(offlineStore.keptBytes),
+              limit: formatMb(limitBytes),
             })
           }}
         </p>
@@ -232,6 +245,12 @@ function changeAutoSync(event: Event) {
   margin: var(--space-2) 0 0;
   font-size: var(--text-xs);
   color: var(--color-text-tertiary);
+}
+
+.usage-warning {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-warning-text);
 }
 
 .toggle-field {
