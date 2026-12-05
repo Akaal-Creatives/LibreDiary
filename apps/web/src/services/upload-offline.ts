@@ -136,6 +136,8 @@ const PERMANENT_ERRORS = new Set([
   'VALIDATION_ERROR',
   'FORBIDDEN',
   'NOT_FOUND',
+  // The user can only view the page now
+  'PAGE_READ_ONLY',
   ...WORKSPACE_REFUSALS,
 ]);
 

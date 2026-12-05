@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import { prisma } from '../../lib/prisma.js';
 import { env } from '../../config/index.js';
+import { assertCanChange } from '../permissions/permissions.service.js';
 import { getStorageProvider } from './storage/index.js';
 import { logger } from '../../lib/logger.js';
 import {
@@ -133,6 +134,11 @@ async function checkUpload(data: FileUploadData): Promise<string> {
   return mimeType;
 }
 
+/** A file attached to a page is part of it: the user must be able to edit the page. */
+async function assertMayAttach(orgId: string, userId: string, pageId?: string | null) {
+  if (pageId) await assertCanChange(orgId, [pageId], userId);
+}
+
 /** Writes the bytes to storage; returns the data of the File row to create. */
 async function storeUpload(
   orgId: string,
@@ -166,6 +172,7 @@ export async function uploadFile(
   data: FileUploadData,
   options?: FileUploadOptions
 ) {
+  await assertMayAttach(orgId, userId, options?.pageId);
   const mimeType = await checkUpload(data);
   const fileData = await storeUpload(orgId, userId, data, mimeType, options);
   return prisma.file.create({ data: fileData });
@@ -188,6 +195,7 @@ export async function uploadFileOnce(
   idempotencyKey: string,
   options?: FileUploadOptions
 ): Promise<UploadOnceResult> {
+  await assertMayAttach(orgId, userId, options?.pageId);
   const mimeType = await checkUpload(data);
   const target: IdempotencyTarget = {
     organizationId: orgId,
@@ -267,7 +275,7 @@ export async function listFiles(orgId: string, options?: FileListOptions) {
   });
 }
 
-export async function deleteFile(orgId: string, fileId: string): Promise<void> {
+export async function deleteFile(orgId: string, fileId: string, userId: string): Promise<void> {
   const file = await prisma.file.findFirst({
     where: { id: fileId, organizationId: orgId },
   });
@@ -277,6 +285,8 @@ export async function deleteFile(orgId: string, fileId: string): Promise<void> {
     error.name = 'FILE_NOT_FOUND';
     throw error;
   }
+
+  await assertMayAttach(orgId, userId, file.pageId);
 
   const provider = getStorageProvider();
   await provider.delete(file.storagePath);

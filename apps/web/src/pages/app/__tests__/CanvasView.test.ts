@@ -35,9 +35,11 @@ vi.mock('@/composables', () => ({
 }));
 
 vi.mock('@/components/PageBreadcrumbs.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('@/components/canvas/CanvasToolbar.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('@/components/canvas/CanvasToolbar.vue', () => ({
+  default: { template: '<div class="stub-toolbar" />' },
+}));
 vi.mock('@/components/canvas/WhiteboardCanvas.vue', () => ({
-  default: { template: '<div class="stub-whiteboard" />' },
+  default: { props: ['readOnly'], template: '<div class="stub-whiteboard" />' },
 }));
 
 import CanvasView from '../CanvasView.vue';
@@ -168,6 +170,46 @@ describe('CanvasView', () => {
       expect(mockPagesStore.updatePageData).toHaveBeenCalledWith('canvas-1', {
         title: 'Untitled Canvas',
       });
+    });
+  });
+
+  describe('a member who can only view', () => {
+    const board = (w: Wrapper) => w.findComponent('.stub-whiteboard');
+
+    it('gets a read-only canvas and sends no write', async () => {
+      mockPagesStore.fetchPage.mockResolvedValue({ title: 'Plan', canEdit: false });
+      const wrapper = await mountShown();
+
+      expect(wrapper.find('.canvas-title').attributes('contenteditable')).toBe('false');
+      expect(wrapper.find('.stub-toolbar').exists()).toBe(false);
+      expect(board(wrapper).props('readOnly')).toBe(true);
+      expect(wrapper.text()).toContain('You can read this page. You cannot change it.');
+
+      await typeTitle(wrapper, 'Forced');
+      await vi.advanceTimersByTimeAsync(1000);
+      wrapper.unmount();
+
+      expect(mockPagesStore.updatePageData).not.toHaveBeenCalled();
+    });
+
+    it('changes nothing for a member who can edit', async () => {
+      mockPagesStore.fetchPage.mockResolvedValue({ title: 'Plan', canEdit: true });
+      const wrapper = await mountShown();
+
+      expect(wrapper.find('.canvas-title').attributes('contenteditable')).toBe('true');
+      expect(wrapper.find('.stub-toolbar').exists()).toBe(true);
+      expect(board(wrapper).props('readOnly')).toBe(false);
+      expect(wrapper.text()).not.toContain('You cannot change it.');
+    });
+
+    it('turns read-only when a title save is refused', async () => {
+      mockPagesStore.updatePageData.mockRejectedValue(new ApiError('PAGE_READ_ONLY', 'view only'));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const wrapper = await mountShown();
+      await typeTitle(wrapper, 'New name');
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(board(wrapper).props('readOnly')).toBe(true);
     });
   });
 });

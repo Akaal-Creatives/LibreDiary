@@ -1,6 +1,7 @@
 import { prisma } from '../../lib/prisma.js';
 import type { Page, Favorite } from '../../generated/prisma/client.js';
 import { generatePublicSlug } from '../public/public.service.js';
+import { assertCanChange } from '../permissions/permissions.service.js';
 import { triggerWebhooks } from '../webhooks/webhook-delivery.service.js';
 import { logAudit } from '../audit/audit.service.js';
 import { htmlToText } from '../../utils/html-to-text.js';
@@ -240,16 +241,8 @@ export async function getPage(orgId: string, pageId: string): Promise<Page | nul
   });
 }
 
-/**
- * Update a page
- */
-export async function updatePage(
-  orgId: string,
-  pageId: string,
-  userId: string,
-  input: UpdatePageInput
-): Promise<Page> {
-  // Verify page exists and belongs to org
+/** The page of this organisation, in the bin or not. */
+async function findOrgPage(orgId: string, pageId: string): Promise<Page> {
   const page = await prisma.page.findFirst({
     where: {
       id: pageId,
@@ -261,9 +254,25 @@ export async function updatePage(
     throw new Error('PAGE_NOT_FOUND');
   }
 
+  return page;
+}
+
+/**
+ * Update a page
+ */
+export async function updatePage(
+  orgId: string,
+  pageId: string,
+  userId: string,
+  input: UpdatePageInput
+): Promise<Page> {
+  const page = await findOrgPage(orgId, pageId);
+
   if (page.trashedAt) {
     throw new Error('PAGE_IN_TRASH');
   }
+
+  await assertCanChange(orgId, [pageId], userId);
 
   // Validate public slug uniqueness if provided
   if (input.publicSlug !== undefined && input.publicSlug !== null) {
@@ -364,24 +373,25 @@ export async function updatePage(
 /**
  * Soft delete a page (move to trash)
  */
-export async function trashPage(orgId: string, pageId: string): Promise<void> {
-  const page = await prisma.page.findFirst({
-    where: {
-      id: pageId,
-      organizationId: orgId,
-    },
-  });
-
-  if (!page) {
-    throw new Error('PAGE_NOT_FOUND');
-  }
+export async function trashPage(orgId: string, pageId: string, userId: string): Promise<void> {
+  const page = await findOrgPage(orgId, pageId);
 
   if (page.trashedAt) {
     throw new Error('PAGE_ALREADY_IN_TRASH');
   }
 
-  // Trash the page and all its descendants
-  await trashPageWithDescendants(orgId, pageId);
+  // Trash the page and all its descendants, if the user may change all of them
+  const allIds = [pageId, ...(await getDescendantIds(orgId, pageId))];
+  await assertCanChange(orgId, allIds, userId);
+  await prisma.page.updateMany({
+    where: {
+      id: { in: allIds },
+      organizationId: orgId,
+    },
+    data: {
+      trashedAt: new Date(),
+    },
+  });
 
   invalidatePageTreeCache(orgId);
 
@@ -400,28 +410,6 @@ export async function trashPage(orgId: string, pageId: string): Promise<void> {
     resourceType: 'page',
     resourceId: pageId,
     metadata: { title: page.title },
-  });
-}
-
-/**
- * Recursively trash a page and all its descendants
- */
-async function trashPageWithDescendants(orgId: string, pageId: string): Promise<void> {
-  const now = new Date();
-
-  // Get all descendants (children, grandchildren, etc.)
-  const descendants = await getDescendantIds(orgId, pageId);
-  const allIds = [pageId, ...descendants];
-
-  // Trash all pages in a single update
-  await prisma.page.updateMany({
-    where: {
-      id: { in: allIds },
-      organizationId: orgId,
-    },
-    data: {
-      trashedAt: now,
-    },
   });
 }
 
@@ -501,21 +489,19 @@ export async function validateMove(
 /**
  * Move a page to a new parent and/or position
  */
-export async function movePage(orgId: string, pageId: string, input: MovePageInput): Promise<Page> {
-  const page = await prisma.page.findFirst({
-    where: {
-      id: pageId,
-      organizationId: orgId,
-    },
-  });
-
-  if (!page) {
-    throw new Error('PAGE_NOT_FOUND');
-  }
+export async function movePage(
+  orgId: string,
+  pageId: string,
+  userId: string,
+  input: MovePageInput
+): Promise<Page> {
+  const page = await findOrgPage(orgId, pageId);
 
   if (page.trashedAt) {
     throw new Error('PAGE_IN_TRASH');
   }
+
+  await assertCanChange(orgId, [pageId], userId);
 
   const newParentId = input.parentId !== undefined ? input.parentId : page.parentId;
 
@@ -571,16 +557,7 @@ export async function movePage(orgId: string, pageId: string, input: MovePageInp
  * to fetch the entire ancestor chain in a single query.
  */
 export async function getPageAncestors(orgId: string, pageId: string): Promise<Page[]> {
-  const page = await prisma.page.findFirst({
-    where: {
-      id: pageId,
-      organizationId: orgId,
-    },
-  });
-
-  if (!page) {
-    throw new Error('PAGE_NOT_FOUND');
-  }
+  const page = await findOrgPage(orgId, pageId);
 
   if (!page.parentId) {
     return [];
@@ -613,16 +590,7 @@ export async function getPageAncestors(orgId: string, pageId: string): Promise<P
  * Duplicate a page (without children)
  */
 export async function duplicatePage(orgId: string, pageId: string, userId: string): Promise<Page> {
-  const page = await prisma.page.findFirst({
-    where: {
-      id: pageId,
-      organizationId: orgId,
-    },
-  });
-
-  if (!page) {
-    throw new Error('PAGE_NOT_FOUND');
-  }
+  const page = await findOrgPage(orgId, pageId);
 
   if (page.trashedAt) {
     throw new Error('PAGE_IN_TRASH');
@@ -664,21 +632,14 @@ export async function getTrashedPages(orgId: string): Promise<Page[]> {
 /**
  * Restore a page from trash
  */
-export async function restorePage(orgId: string, pageId: string): Promise<Page> {
-  const page = await prisma.page.findFirst({
-    where: {
-      id: pageId,
-      organizationId: orgId,
-    },
-  });
-
-  if (!page) {
-    throw new Error('PAGE_NOT_FOUND');
-  }
+export async function restorePage(orgId: string, pageId: string, userId: string): Promise<Page> {
+  const page = await findOrgPage(orgId, pageId);
 
   if (!page.trashedAt) {
     throw new Error('PAGE_NOT_IN_TRASH');
   }
+
+  await assertCanChange(orgId, [pageId], userId);
 
   // Check if parent still exists and is not trashed
   let parentId = page.parentId;
@@ -738,21 +699,18 @@ export async function restorePage(orgId: string, pageId: string): Promise<Page> 
 /**
  * Permanently delete a page from trash
  */
-export async function permanentlyDeletePage(orgId: string, pageId: string): Promise<void> {
-  const page = await prisma.page.findFirst({
-    where: {
-      id: pageId,
-      organizationId: orgId,
-    },
-  });
-
-  if (!page) {
-    throw new Error('PAGE_NOT_FOUND');
-  }
+export async function permanentlyDeletePage(
+  orgId: string,
+  pageId: string,
+  userId: string
+): Promise<void> {
+  const page = await findOrgPage(orgId, pageId);
 
   if (!page.trashedAt) {
     throw new Error('PAGE_NOT_IN_TRASH');
   }
+
+  await assertCanChange(orgId, [pageId], userId);
 
   // Remove from Meilisearch index (fire-and-forget)
   removePageFromSearch(pageId).catch((err) => {

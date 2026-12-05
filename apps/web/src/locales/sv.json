@@ -1103,5 +1103,8 @@
     "errorSetup": "Det gick inte att ange lösenfrasen. Försök igen.",
     "errorAlreadySetUp": "Du har redan en lösenfras. Stäng dialogrutan och lås upp arbetsytan.",
     "lockedBannerNoAccess": "Din lösenfras är angiven, men du har inte åtkomst ännu. Be en ägare eller administratör för arbetsytan att ge dig åtkomst och lås sedan upp igen."
+  },
+  "pageBody": {
+    "readOnly": "Du kan läsa den här sidan. Du kan inte ändra den."
   }
 }

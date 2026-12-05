@@ -180,6 +180,8 @@ export interface Page {
   updatedById: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The caller may change the page. Absent in the page tree and other lists. */
+  canEdit?: boolean;
 }
 
 export interface PageWithChildren extends Page {

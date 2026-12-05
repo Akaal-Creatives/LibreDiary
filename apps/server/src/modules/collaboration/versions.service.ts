@@ -1,5 +1,6 @@
 import { prisma } from '../../lib/prisma.js';
 import { diffLines } from 'diff';
+import { assertCanChange } from '../permissions/permissions.service.js';
 import { yjsStateToText } from '../../utils/yjs-to-text.js';
 import { isEncryptedYjsState, decryptYjsState } from './yjs-encrypt.js';
 
@@ -33,16 +34,10 @@ export interface DiffResult {
   };
 }
 
-/**
- * Create a new version snapshot of a page
- */
-export async function createVersion(organizationId: string, pageId: string, userId: string) {
-  // Verify page exists and belongs to organization
+/** The page, if it is in the organisation, not in the bin and the user may change it. */
+async function findWritablePage(organizationId: string, pageId: string, userId: string) {
   const page = await prisma.page.findFirst({
-    where: {
-      id: pageId,
-      organizationId,
-    },
+    where: { id: pageId, organizationId },
   });
 
   if (!page) {
@@ -52,6 +47,16 @@ export async function createVersion(organizationId: string, pageId: string, user
   if (page.trashedAt) {
     throw new Error('PAGE_IN_TRASH');
   }
+
+  await assertCanChange(organizationId, [pageId], userId);
+  return page;
+}
+
+/**
+ * Create a new version snapshot of a page
+ */
+export async function createVersion(organizationId: string, pageId: string, userId: string) {
+  const page = await findWritablePage(organizationId, pageId, userId);
 
   // Get current version count to determine next version number
   const versionCount = await prisma.pageVersion.count({
@@ -142,21 +147,7 @@ export async function restoreVersion(
   versionId: string,
   userId: string
 ) {
-  // Verify page exists and belongs to organization
-  const page = await prisma.page.findFirst({
-    where: {
-      id: pageId,
-      organizationId,
-    },
-  });
-
-  if (!page) {
-    throw new Error('PAGE_NOT_FOUND');
-  }
-
-  if (page.trashedAt) {
-    throw new Error('PAGE_IN_TRASH');
-  }
+  await findWritablePage(organizationId, pageId, userId);
 
   // Get the version to restore
   const version = await prisma.pageVersion.findFirst({

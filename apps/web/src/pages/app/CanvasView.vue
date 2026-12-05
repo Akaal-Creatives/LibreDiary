@@ -7,6 +7,7 @@ import { useTitleSave, blurIfFocused, titlePageId } from '@/composables/useTitle
 import { useLocalPageCopy } from '@/composables/useLocalPageCopy';
 import { ApiError } from '@/services/api';
 import PageBreadcrumbs from '@/components/PageBreadcrumbs.vue';
+import PageBodyNotices from '@/components/PageBodyNotices.vue';
 import CanvasToolbar from '@/components/canvas/CanvasToolbar.vue';
 import WhiteboardCanvas from '@/components/canvas/WhiteboardCanvas.vue';
 import { useCanvasCollab } from '@/components/canvas/useCanvasCollab';
@@ -28,7 +29,17 @@ const canvasTitle = ref('');
 const fetchFailedOffline = ref(false);
 const activeTool = ref<ElementType | 'select'>('select');
 const canvasRef = shallowRef<InstanceType<typeof WhiteboardCanvas> | null>(null);
-const { saveTitleLater, flushTitle } = useTitleSave();
+// Set from the fetched page; offline, the local canvas stays editable
+const canEdit = ref(false);
+const readOnly = ref(false);
+const { saveTitleLater, flushTitle } = useTitleSave((pageId) => {
+  if (pageId === props.canvasId) setCanEdit(false);
+});
+
+function setCanEdit(allowed: boolean) {
+  canEdit.value = allowed;
+  readOnly.value = !allowed;
+}
 const titleHeading = ref<HTMLElement | null>(null);
 
 const documentName = computed(() => {
@@ -111,13 +122,17 @@ async function loadCanvas() {
   loading.value = true;
   error.value = null;
   fetchFailedOffline.value = false;
+  canEdit.value = false;
+  readOnly.value = false;
   pagesStore.setCurrentPage(canvasId);
 
   try {
-    const page = await pagesStore.fetchPage(canvasId);
+    // Fresh: the copy in memory may carry an old right to edit
+    const page = await pagesStore.fetchPage(canvasId, { fresh: true });
     // The user moved to another canvas while this fetch ran: drop the result
     if (props.canvasId !== canvasId) return;
     canvasTitle.value = page.title;
+    setCanEdit(page.canEdit !== false);
     pagesStore.expandToPage(canvasId);
     setTimeout(() => {
       if (loading.value) loading.value = false;
@@ -132,6 +147,7 @@ function handleLoadError(e: unknown) {
   if (e instanceof ApiError && e.code === 'NETWORK_ERROR') {
     // Offline: the watch on the local copy shows it or reports it missing
     fetchFailedOffline.value = true;
+    setCanEdit(true);
     return;
   }
   console.error(e);
@@ -140,6 +156,7 @@ function handleLoadError(e: unknown) {
 }
 
 function updateTitle(event: Event) {
+  if (!canEdit.value) return;
   const el = event.target as HTMLElement;
   const newTitle = el.textContent?.trim() || DEFAULT_CANVAS_TITLE;
   canvasTitle.value = newTitle;
@@ -176,7 +193,7 @@ function exportPng() {
           <h1
             ref="titleHeading"
             class="canvas-title"
-            contenteditable="true"
+            :contenteditable="canEdit"
             spellcheck="false"
             :data-placeholder="t('canvas.untitled')"
             :data-page-id="props.canvasId"
@@ -211,13 +228,16 @@ function exportPng() {
         {{ t('canvas.connectionError', { error: connectionError }) }}
       </div>
 
+      <PageBodyNotices :mode="null" :held="[]" :read-only="readOnly" />
+
       <!-- Canvas area -->
       <div class="canvas-body">
-        <CanvasToolbar v-model:active-tool="activeTool" />
+        <CanvasToolbar v-if="canEdit" v-model:active-tool="activeTool" />
         <WhiteboardCanvas
           ref="canvasRef"
           :elements="elements"
-          :active-tool="activeTool"
+          :active-tool="canEdit ? activeTool : 'none'"
+          :read-only="!canEdit"
           @add-element="addElement"
           @update-element="updateElement"
           @delete-element="deleteElement"

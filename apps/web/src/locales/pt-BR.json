@@ -1103,5 +1103,8 @@
     "errorSetup": "Não foi possível definir a frase secreta. Tente novamente.",
     "errorAlreadySetUp": "Você já tem uma frase secreta. Feche esta caixa de diálogo e desbloqueie o espaço de trabalho.",
     "lockedBannerNoAccess": "Sua frase secreta está definida, mas você ainda não tem acesso. Peça a um proprietário ou administrador deste espaço de trabalho para concedê-lo e desbloqueie novamente."
+  },
+  "pageBody": {
+    "readOnly": "Você pode ler esta página. Não pode alterá-la."
   }
 }

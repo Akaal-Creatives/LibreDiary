@@ -17,6 +17,8 @@ const props = defineProps<{
   mode: BodyMode | null;
   /** Text that exists only on this device. */
   held: HeldText[];
+  /** The member can read the page but not change it. */
+  readOnly?: boolean;
 }>();
 
 const emit = defineEmits<{ dismiss: [entry: HeldText] }>();
@@ -37,6 +39,7 @@ const message = computed(() => {
       {{ entry.draftId ? t('pageBody.discard') : t('pageBody.hide') }}
     </button>
   </section>
+  <p v-if="readOnly" class="body-notice" role="alert">{{ t('pageBody.readOnly') }}</p>
   <p v-if="message" class="body-notice" role="alert">{{ message }}</p>
 </template>
 

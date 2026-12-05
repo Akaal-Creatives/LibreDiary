@@ -61,6 +61,9 @@ const { mockPagesService, mockPage, mockFavorite, resetMocks } = vi.hoisted(() =
 
 // Mock modules before any imports
 vi.mock('../pages.service.js', () => mockPagesService);
+vi.mock('../../permissions/permissions.service.js', () => ({
+  withCanEdit: vi.fn(async (page: object) => ({ ...page, canEdit: true })),
+}));
 
 vi.mock('../../auth/auth.middleware.js', () => ({
   requireAuth: vi.fn(

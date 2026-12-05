@@ -43,7 +43,7 @@ describe('Pages Service - Hierarchy Operations', () => {
         parentId: 'page-789',
       });
 
-      const result = await pagesService.movePage('org-123', 'page-456', {
+      const result = await pagesService.movePage('org-123', 'page-456', 'user-123', {
         parentId: 'page-789',
       });
 
@@ -54,7 +54,7 @@ describe('Pages Service - Hierarchy Operations', () => {
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
 
       await expect(
-        pagesService.movePage('org-123', 'page-123', {
+        pagesService.movePage('org-123', 'page-123', 'user-123', {
           parentId: 'page-123',
         })
       ).rejects.toThrow('INVALID_PARENT');
@@ -67,7 +67,7 @@ describe('Pages Service - Hierarchy Operations', () => {
       });
 
       await expect(
-        pagesService.movePage('org-123', 'page-123', {
+        pagesService.movePage('org-123', 'page-123', 'user-123', {
           parentId: null,
         })
       ).rejects.toThrow('PAGE_IN_TRASH');

@@ -138,6 +138,24 @@ LibreDiary supports two authentication methods:
 | DELETE | `/organizations/:orgId/pages/:pageId/favorite`  | Member | Remove from favourites |
 | POST   | `/organizations/:orgId/pages/:pageId/restore`   | Member | Restore from trash     |
 
+### Edit rights
+
+A member of the organisation can change a page by default. A member cannot change a page when a `VIEW` permission that has not expired names that member. The creator of the page can always change it.
+
+Without that right, these requests return `403 PAGE_READ_ONLY` and change nothing:
+
+- Update, move, trash, restore or permanently delete the page.
+- Trash a parent page of the page.
+- Create or restore a version of the page.
+- Upload a file to the page, or delete a file of the page.
+- Add, change or delete a permission or a share link of the page.
+
+The member can still read the page, add it to favourites and duplicate it. The member owns the copy.
+
+Page responses contain the boolean field `canEdit` for the caller. The responses are those for create, get, update, move, duplicate and restore of a page. The response for version restore also contains it. `canEdit` is `false` for a page in the trash. The page tree and other lists do not contain `canEdit`.
+
+Some requests change a permission or a share link. Such a request returns `404` when the page is not in the organisation. It also returns `404` when the permission ID is not for that page.
+
 ### Trash
 
 | Method | Path                                  | Auth   | Description        |

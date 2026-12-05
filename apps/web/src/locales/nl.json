@@ -1103,5 +1103,8 @@
     "errorSetup": "De wachtwoordzin kon niet worden ingesteld. Probeer het opnieuw.",
     "errorAlreadySetUp": "Je hebt al een wachtwoordzin. Sluit dit venster en ontgrendel de werkruimte.",
     "lockedBannerNoAccess": "Je wachtwoordzin is ingesteld, maar je hebt nog geen toegang. Vraag een eigenaar of beheerder van deze werkruimte om toegang en ontgrendel daarna opnieuw."
+  },
+  "pageBody": {
+    "readOnly": "Je kunt deze pagina lezen. Je kunt haar niet wijzigen."
   }
 }

@@ -331,4 +331,15 @@ describe('PageCoverImage', () => {
       expect(fileInput.classes()).toContain('sr-only');
     });
   });
+
+  it('offers no cover control on a read-only page', () => {
+    for (const coverUrl of [null, '/uploads/a.png']) {
+      const wrapper = mount(PageCoverImage, {
+        props: { coverUrl, pageId: 'page-1', orgId: 'org-1', readOnly: true },
+      });
+
+      expect(wrapper.findAll('button')).toEqual([]);
+      expect(wrapper.find('input[type="file"]').exists()).toBe(false);
+    }
+  });
 });

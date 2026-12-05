@@ -164,7 +164,7 @@ describe('upload-offline', () => {
       expect(await listUploads(USER)).toHaveLength(2);
     });
 
-    it.each(['ORG_NOT_FOUND', 'NOT_ORG_MEMBER', 'INSUFFICIENT_ROLE', 'NO_FILE'])(
+    it.each(['ORG_NOT_FOUND', 'NOT_ORG_MEMBER', 'INSUFFICIENT_ROLE', 'NO_FILE', 'PAGE_READ_ONLY'])(
       'drops an image refused with %s, reports it and sends the next one',
       async (code) => {
         await queue('img-00000001');

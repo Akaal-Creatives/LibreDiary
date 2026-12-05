@@ -23,7 +23,7 @@ import { usePagePanels } from '@/composables/usePagePanels';
 import { useTitleSave, blurIfFocused, titlePageId } from '@/composables/useTitleSave';
 import { commentsService } from '@/services/comments.service';
 import PageBreadcrumbs from '@/components/PageBreadcrumbs.vue';
-import EmojiPicker from '@/components/EmojiPicker.vue';
+import PageIconButton from '@/components/PageIconButton.vue';
 import PageCoverImage from '@/components/PageCoverImage.vue';
 import PageConnectionBanner from '@/components/PageConnectionBanner.vue';
 import EditorSkeleton from '@/components/skeletons/EditorSkeleton.vue';
@@ -32,6 +32,7 @@ import PageInfo from '@/components/PageInfo.vue';
 import { formatEditedAt } from '@/utils/editedAt';
 import PageBodyNotices from '@/components/PageBodyNotices.vue';
 import { useHeldPageText } from '@/composables/useHeldPageText';
+import { isReadOnlyRefusal } from '@/utils/readOnly';
 import type { BodyMode } from '@/components/PageBodyNotices.vue';
 import { bodySavesSettled, queueBodySave } from '@/services/page-body';
 
@@ -58,7 +59,6 @@ const pageTitle = ref('');
 const pageContent = ref('');
 // The stored htmlContent this load started from
 let originalHtmlContent = '';
-const showEmojiPicker = ref(false);
 const {
   showShareModal,
   showVersionHistory,
@@ -88,6 +88,9 @@ const hasBeenModified = ref(false);
  * no editor and nothing may be saved. Only `edit` saves.
  */
 const bodyMode = ref<BodyMode | null>(null);
+// False when the server says this member can only view the loaded page
+const canEdit = ref(true);
+const bodyEditable = computed(() => bodyMode.value === 'edit' && canEdit.value);
 // The pageId whose stored htmlContent the editor holds (null until fetched)
 const htmlLoadedForPageId = ref<string | null>(null);
 // Counts the loads, so that each one gets a new editor and its own draft
@@ -102,7 +105,6 @@ const showEditor = computed(
 const coverUrl = computed(() => pagesStore.currentPage?.coverUrl ?? null);
 const coverOrgId = computed(() => authStore.currentOrganizationId ?? '');
 const editorOrgId = computed(() => authStore.currentOrganizationId ?? undefined);
-const pageIcon = computed(() => pagesStore.currentPage?.icon ?? '📄');
 const editorModeTitle = computed(() =>
   editorRef.value?.editorMode === 'markdown' ? 'Switch to WYSIWYG' : 'Switch to Markdown'
 );
@@ -117,10 +119,10 @@ const editedLabel = computed(() => {
   return updatedAt ? formatEditedAt(updatedAt) : null;
 });
 const isEncrypted = computed(() => !!authStore.currentOrganization?.isEncrypted);
-const canUseAi = computed(() => !!editorRef.value?.editor && bodyMode.value === 'edit');
+const canUseAi = computed(() => !!editorRef.value?.editor && bodyEditable.value);
 
 // Debounced saves
-const { saveTitleLater, flushTitle } = useTitleSave();
+const { saveTitleLater, flushTitle } = useTitleSave(markReadOnly);
 const titleHeading = ref<HTMLElement | null>(null);
 let contentSaveTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -166,6 +168,20 @@ watch(
   }
 );
 
+/**
+ * A save was refused: the right to edit was removed while the page was open.
+ * Stop saving. The unsent edit stays a draft on this device and is offered for
+ * copying.
+ */
+function markReadOnly(pageId: string) {
+  if (pageId !== htmlLoadedForPageId.value) return;
+  canEdit.value = false;
+  if (contentSaveTimeout) clearTimeout(contentSaveTimeout);
+  contentSaveTimeout = null;
+  pending = null;
+  void showHeld(pageId, ydoc.value, originalHtmlContent);
+}
+
 /** The session expired: sign in again. Local edits stay and sync afterwards. */
 function signInAgain() {
   authStore.expireSession();
@@ -204,6 +220,7 @@ watch(commentsVersion, refreshCommentCount);
 async function cleanupEmptyPage(pageId: string) {
   // A page that did not load only looks empty: never trash it
   if (htmlLoadedForPageId.value !== pageId) return;
+  if (!canEdit.value) return;
   // Text held on this device belongs to the page
   if (held.value.length > 0) return;
   // Only delete if the page was never meaningfully modified
@@ -255,6 +272,7 @@ function clearPageState() {
   originalHtmlContent = '';
   htmlLoadedForPageId.value = null;
   bodyMode.value = null;
+  canEdit.value = true;
   clearHeld();
 }
 
@@ -284,6 +302,7 @@ async function savePending() {
   } catch (e) {
     console.error('Failed to save content:', e);
     syncStore.markError(opId, 'Failed to save content');
+    if (isReadOnlyRefusal(e)) return markReadOnly(edit.pageId);
     if (!pending && edit.pageId === htmlLoadedForPageId.value) pending = edit;
   }
 }
@@ -318,6 +337,7 @@ async function loadPage() {
   hasBeenModified.value = false;
   htmlLoadedForPageId.value = null;
   bodyMode.value = null;
+  canEdit.value = true;
   const load = ++loadCount.value;
   const isStale = () => props.pageId !== pageId || loadCount.value !== load;
   // Not crypto.randomUUID(): a server on plain HTTP has no secure context
@@ -356,7 +376,7 @@ function loadedMode(page: Page, pageId: string): BodyMode {
 }
 
 function applyLoadedPage(
-  page: Pick<Page, 'title' | 'htmlContent'>,
+  page: Pick<Page, 'title' | 'htmlContent' | 'canEdit'>,
   pageId: string,
   mode: BodyMode
 ) {
@@ -366,6 +386,7 @@ function applyLoadedPage(
   pageContent.value = html;
   originalHtmlContent = html;
   bodyMode.value = mode;
+  canEdit.value = page.canEdit !== false;
   htmlLoadedForPageId.value = pageId;
 
   // Mark as modified if it already has content or a title (existing page)
@@ -423,6 +444,7 @@ function updateTitle(event: Event) {
   const target = event.target as HTMLHeadingElement;
   const newTitle = target.textContent?.trim() || 'Untitled';
   const pageId = titlePageId(target);
+  if (!canEdit.value) return;
   pageTitle.value = newTitle;
 
   // Mark as modified if title changed to something meaningful
@@ -436,7 +458,7 @@ function updateTitle(event: Event) {
 function onContentUpdate(content: string) {
   // Only an editor loaded from the stored content of this page may save
   const pageId = htmlLoadedForPageId.value;
-  if (bodyMode.value !== 'edit' || pageId !== props.pageId) return;
+  if (!bodyEditable.value || pageId !== props.pageId) return;
   pageContent.value = content;
 
   // Mark as modified if content is meaningful
@@ -455,16 +477,12 @@ function onContentUpdate(content: string) {
 }
 
 async function selectIcon(icon: string | null) {
-  showEmojiPicker.value = false;
   try {
     await pagesStore.updatePageData(props.pageId, { icon });
   } catch (e) {
     console.error('Failed to save icon:', e);
+    if (isReadOnlyRefusal(e)) markReadOnly(props.pageId);
   }
-}
-
-function toggleEmojiPicker() {
-  showEmojiPicker.value = !showEmojiPicker.value;
 }
 </script>
 
@@ -506,28 +524,22 @@ function toggleEmojiPicker() {
         :cover-url="coverUrl"
         :page-id="props.pageId"
         :org-id="coverOrgId"
+        :read-only="!canEdit"
         @update="loadPage"
       />
 
       <!-- Page Header -->
       <header class="page-header">
-        <div class="icon-wrapper">
-          <button class="page-icon-btn" title="Change icon" @click="toggleEmojiPicker">
-            <span class="page-icon">{{ pageIcon }}</span>
-          </button>
-          <div v-if="showEmojiPicker" class="emoji-picker-wrapper">
-            <EmojiPicker
-              :model-value="pagesStore.currentPage?.icon"
-              @update:model-value="selectIcon"
-              @close="showEmojiPicker = false"
-            />
-          </div>
-        </div>
+        <PageIconButton
+          :icon="pagesStore.currentPage?.icon"
+          :read-only="!canEdit"
+          @select="selectIcon"
+        />
         <div class="page-meta">
           <h1
             ref="titleHeading"
             class="page-title"
-            contenteditable="true"
+            :contenteditable="canEdit"
             spellcheck="false"
             :data-page-id="props.pageId"
             @blur="updateTitle"
@@ -601,7 +613,7 @@ function toggleEmojiPicker() {
               />
             </svg>
           </button>
-          <button class="action-btn" title="Import Markdown" @click="importFromFile">
+          <button v-if="canEdit" class="action-btn" title="Import Markdown" @click="importFromFile">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
               <path
                 d="M9 11.25v-9M12.75 6L9 2.25 5.25 6M3 12.75v1.5a1.5 1.5 0 001.5 1.5h9a1.5 1.5 0 001.5-1.5v-1.5"
@@ -629,7 +641,7 @@ function toggleEmojiPicker() {
         </div>
       </header>
 
-      <PageBodyNotices :mode="bodyMode" :held="held" @dismiss="dismissHeld" />
+      <PageBodyNotices :mode="bodyMode" :held="held" :read-only="!canEdit" @dismiss="dismissHeld" />
 
       <!-- Page Body -->
       <div class="page-body">
@@ -639,7 +651,7 @@ function toggleEmojiPicker() {
             ref="editorRef"
             :model-value="pageContent"
             placeholder="Start writing, or press '/' for commands..."
-            :editable="bodyMode === 'edit'"
+            :editable="bodyEditable"
             raw-read-only
             :annotation-doc="ydoc"
             :org-id="editorOrgId"
@@ -808,37 +820,6 @@ function toggleEmojiPicker() {
   border-radius: 8px;
 }
 
-.icon-wrapper {
-  position: relative;
-}
-
-.page-icon-btn {
-  flex-shrink: 0;
-  padding: var(--space-2);
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-lg);
-  transition: all var(--transition-fast);
-}
-
-.page-icon-btn:hover {
-  background: var(--color-hover);
-}
-
-.page-icon {
-  font-size: 3rem;
-  line-height: 1;
-}
-
-.emoji-picker-wrapper {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 100;
-  margin-top: var(--space-2);
-}
-
 .page-meta {
   flex: 1;
   min-width: 0;
@@ -885,10 +866,6 @@ function toggleEmojiPicker() {
 
   .page-title {
     font-size: var(--text-2xl);
-  }
-
-  .page-icon {
-    font-size: 2rem;
   }
 
   .header-actions {

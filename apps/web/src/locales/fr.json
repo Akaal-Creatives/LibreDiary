@@ -1103,5 +1103,8 @@
     "errorSetup": "Impossible de définir la phrase secrète. Réessayez.",
     "errorAlreadySetUp": "Vous avez déjà une phrase secrète. Fermez cette boîte de dialogue et déverrouillez l’espace de travail.",
     "lockedBannerNoAccess": "Votre phrase secrète est définie, mais vous n’avez pas encore accès. Demandez à un propriétaire ou à un administrateur de cet espace de travail de vous l’accorder, puis déverrouillez à nouveau."
+  },
+  "pageBody": {
+    "readOnly": "Vous pouvez lire cette page. Vous ne pouvez pas la modifier."
   }
 }

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 // Mock services using vi.hoisted
 const { mockPermissionsService, _mockPage, mockPermission, resetMocks } = vi.hoisted(() => {
   const mockPermissionsService = {
+    assertCanManagePermissions: vi.fn(),
     checkPageAccess: vi.fn(),
     grantPermission: vi.fn(),
     revokePermission: vi.fn(),

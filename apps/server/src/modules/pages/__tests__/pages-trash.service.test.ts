@@ -49,7 +49,7 @@ describe('Pages Service - Trash Operations', () => {
       mockPrismaPage.aggregate.mockResolvedValue({ _max: { position: 0 } });
       mockPrismaPage.update.mockResolvedValue(mockPage);
 
-      const result = await pagesService.restorePage('org-123', 'page-123');
+      const result = await pagesService.restorePage('org-123', 'page-123', 'user-123');
 
       expect(result.trashedAt).toBeNull();
     });
@@ -69,7 +69,7 @@ describe('Pages Service - Trash Operations', () => {
         parentId: null,
       });
 
-      await pagesService.restorePage('org-123', 'page-456');
+      await pagesService.restorePage('org-123', 'page-456', 'user-123');
 
       expect(mockPrismaPage.update).toHaveBeenCalledWith({
         where: { id: 'page-456' },
@@ -84,7 +84,7 @@ describe('Pages Service - Trash Operations', () => {
     it('should throw if page not in trash', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
 
-      await expect(pagesService.restorePage('org-123', 'page-123')).rejects.toThrow(
+      await expect(pagesService.restorePage('org-123', 'page-123', 'user-123')).rejects.toThrow(
         'PAGE_NOT_IN_TRASH'
       );
     });
@@ -98,7 +98,7 @@ describe('Pages Service - Trash Operations', () => {
       });
       mockPrismaPage.delete.mockResolvedValue({});
 
-      await pagesService.permanentlyDeletePage('org-123', 'page-123');
+      await pagesService.permanentlyDeletePage('org-123', 'page-123', 'user-123');
 
       expect(mockPrismaPage.delete).toHaveBeenCalledWith({
         where: { id: 'page-123' },
@@ -108,9 +108,9 @@ describe('Pages Service - Trash Operations', () => {
     it('should throw if page not in trash', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
 
-      await expect(pagesService.permanentlyDeletePage('org-123', 'page-123')).rejects.toThrow(
-        'PAGE_NOT_IN_TRASH'
-      );
+      await expect(
+        pagesService.permanentlyDeletePage('org-123', 'page-123', 'user-123')
+      ).rejects.toThrow('PAGE_NOT_IN_TRASH');
     });
   });
 });

@@ -1103,5 +1103,8 @@
     "errorSetup": "Nie udało się ustawić hasła. Spróbuj ponownie.",
     "errorAlreadySetUp": "Masz już hasło. Zamknij to okno i odblokuj przestrzeń roboczą.",
     "lockedBannerNoAccess": "Hasło jest ustawione, ale nie masz jeszcze dostępu. Poproś właściciela lub administratora tej przestrzeni roboczej o przyznanie dostępu, a potem odblokuj ponownie."
+  },
+  "pageBody": {
+    "readOnly": "Możesz czytać tę stronę. Nie możesz jej zmieniać."
   }
 }

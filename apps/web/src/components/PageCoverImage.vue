@@ -9,6 +9,8 @@ const props = defineProps<{
   coverUrl: string | null;
   pageId: string;
   orgId: string;
+  /** Show the cover with no control to change it. */
+  readOnly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -76,6 +78,7 @@ async function removeCover() {
   <div class="page-cover-wrapper">
     <!-- Hidden file input -->
     <input
+      v-if="!readOnly"
       ref="fileInputRef"
       type="file"
       accept="image/*"
@@ -96,7 +99,7 @@ async function removeCover() {
         <span class="upload-progress-text">Uploading...</span>
       </div>
 
-      <div class="cover-actions">
+      <div v-if="!readOnly" class="cover-actions">
         <button class="cover-action-btn change-cover-btn" @click="openFileDialog">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <path
@@ -133,7 +136,7 @@ async function removeCover() {
     </div>
 
     <!-- Add Cover Button (when no cover) -->
-    <div v-else class="add-cover-area">
+    <div v-else-if="!readOnly" class="add-cover-area">
       <!-- Upload progress overlay when adding new cover -->
       <div v-if="uploading" class="cover-upload-progress cover-upload-progress--inline">
         <div class="upload-progress-bar" :style="{ width: `${uploadProgress}%` }"></div>

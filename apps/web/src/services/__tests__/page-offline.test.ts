@@ -113,6 +113,7 @@ describe('page-offline', () => {
     'VALIDATION_ERROR',
     'PAGE_NOT_FOUND',
     'PAGE_IN_TRASH',
+    'PAGE_READ_ONLY',
     'ORG_NOT_FOUND',
     'NOT_ORG_MEMBER',
     'INSUFFICIENT_ROLE',

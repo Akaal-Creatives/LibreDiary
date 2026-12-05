@@ -3,7 +3,12 @@ import { z } from 'zod';
 import * as permissionsService from './permissions.service.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { requireAuth } from '../auth/auth.middleware.js';
-import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
+import {
+  getAuthUser,
+  mapServiceError,
+  PAGE_READ_ONLY_ERROR,
+  type ErrorMap,
+} from '../../utils/errors.js';
 
 // ===========================================
 // REQUEST SCHEMAS
@@ -61,12 +66,29 @@ const errorMap: ErrorMap = {
     code: 'SHARE_LINK_NOT_FOUND',
     message: 'Share link not found',
   },
+  PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR,
   ACCESS_DENIED: {
     status: 403,
     code: 'ACCESS_DENIED',
     message: 'You do not have permission to perform this action',
   },
 };
+
+/** Every route that changes grants or share links needs the right to edit the page. */
+async function requireManageRight(request: FastifyRequest, reply: FastifyReply) {
+  if (request.method === 'GET' || request.method === 'HEAD') return;
+  const { orgId, pageId, permissionId } = request.params as Partial<PermissionParams>;
+  try {
+    await permissionsService.assertCanManagePermissions(
+      orgId!,
+      pageId!,
+      getAuthUser(request).id,
+      permissionId
+    );
+  } catch (error) {
+    return mapServiceError(error, reply, errorMap);
+  }
+}
 
 // ===========================================
 // PERMISSION ROUTES
@@ -76,6 +98,7 @@ export default async function permissionsRoutes(fastify: FastifyInstance): Promi
   // All routes require authentication and org access
   fastify.addHook('preHandler', requireAuth);
   fastify.addHook('preHandler', requireOrgAccess);
+  fastify.addHook('preHandler', requireManageRight);
 
   /**
    * GET /organizations/:orgId/pages/:pageId/permissions

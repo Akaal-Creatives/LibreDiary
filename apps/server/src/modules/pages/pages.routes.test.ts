@@ -44,6 +44,7 @@ const {
     favorite: mockPrismaFavorite,
     organization: mockPrismaOrganization,
     organizationMember: mockPrismaOrganizationMember,
+    pagePermission: { findFirst: vi.fn(async () => null) },
     auditLog: { create: vi.fn().mockResolvedValue({}) },
     $transaction: vi.fn(),
     $queryRawUnsafe: vi.fn(),

@@ -128,6 +128,102 @@ export async function checkPageAccess(
 }
 
 // ===========================================
+// CAN EDIT
+// ===========================================
+
+/**
+ * The one "can edit" rule, for REST now and for the live sync later: a member
+ * may change a page unless an unexpired VIEW grant names them, and the page
+ * creator always may. True only when this holds for every page in the list.
+ *
+ * checkPageAccess is not used: it gives every member without a grant VIEW,
+ * which would stop teammates editing together.
+ */
+async function mayChangePages(orgId: string, pageIds: string[], userId: string): Promise<boolean> {
+  const [membership, viewGrant] = await Promise.all([
+    prisma.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId: orgId, userId } },
+    }),
+    prisma.pagePermission.findFirst({
+      where: {
+        pageId: { in: pageIds },
+        userId,
+        level: 'VIEW',
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        page: { createdById: { not: userId } },
+      },
+      select: { id: true },
+    }),
+  ]);
+  return Boolean(membership) && !viewGrant;
+}
+
+/** False for a user who is not a member and for a missing or trashed page. */
+export async function canEditPage(pageId: string, userId: string): Promise<boolean> {
+  const page = await prisma.page.findFirst({
+    where: { id: pageId },
+    select: { organizationId: true, trashedAt: true },
+  });
+  if (!page || page.trashedAt) {
+    return false;
+  }
+  return mayChangePages(page.organizationId, [pageId], userId);
+}
+
+/**
+ * Throw PAGE_READ_ONLY unless the user may change every page. The caller
+ * decides about the bin: restore and permanent delete act on trashed pages.
+ */
+export async function assertCanChange(
+  orgId: string,
+  pageIds: string[],
+  userId: string
+): Promise<void> {
+  if (!(await mayChangePages(orgId, pageIds, userId))) {
+    throw new Error('PAGE_READ_ONLY');
+  }
+}
+
+/** A page response with the caller's right to edit it. */
+export async function withCanEdit<T extends { id: string }>(
+  page: T,
+  userId: string
+): Promise<T & { canEdit: boolean }> {
+  return { ...page, canEdit: await canEditPage(page.id, userId) };
+}
+
+/**
+ * Guard for changes to the grants and share links of a page. Without it a
+ * view-only member could raise or remove their own grant. A grant id must
+ * belong to the page in the URL.
+ */
+export async function assertCanManagePermissions(
+  orgId: string,
+  pageId: string,
+  userId: string,
+  permissionId?: string
+): Promise<void> {
+  const page = await prisma.page.findFirst({
+    where: { id: pageId, organizationId: orgId },
+    select: { id: true },
+  });
+  if (!page) {
+    throw new Error('PAGE_NOT_FOUND');
+  }
+  await assertCanChange(orgId, [pageId], userId);
+  if (permissionId === undefined) {
+    return;
+  }
+  const grant = await prisma.pagePermission.findFirst({
+    where: { id: permissionId, pageId },
+    select: { id: true },
+  });
+  if (!grant) {
+    throw new Error('PERMISSION_NOT_FOUND');
+  }
+}
+
+// ===========================================
 // PERMISSION MANAGEMENT
 // ===========================================
 

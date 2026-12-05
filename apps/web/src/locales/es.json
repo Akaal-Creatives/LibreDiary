@@ -1103,5 +1103,8 @@
     "errorSetup": "No se pudo definir la frase de contraseña. Inténtelo de nuevo.",
     "errorAlreadySetUp": "Ya tiene una frase de contraseña. Cierre este diálogo y desbloquee el espacio de trabajo.",
     "lockedBannerNoAccess": "Su frase de contraseña está definida, pero todavía no tiene acceso. Pida a un propietario o administrador de este espacio de trabajo que se lo conceda y vuelva a desbloquear."
+  },
+  "pageBody": {
+    "readOnly": "Puedes leer esta página. No puedes cambiarla."
   }
 }
