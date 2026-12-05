@@ -22,7 +22,9 @@ import {
   setPageKept,
   totalBytes,
 } from '../offline-cache';
+import type * as LocalDb from '../local-db';
 import { createCacheStorage } from '@/test/cache-storage';
+import { createWebLocks } from '@/test/web-locks';
 
 const USER = 'user-1';
 const ORG = 'org-1';
@@ -192,6 +194,47 @@ describe('offline-cache', () => {
 
       expect(await db.get('encryptedDocs', `${ORG}/page-enc`)).toBeUndefined();
       expect(await cachedIds()).toEqual(['page-2']);
+    });
+  });
+
+  describe('eviction with a page open in another tab (Web Locks)', () => {
+    let tabBDb: typeof LocalDb | null = null;
+
+    afterEach(async () => {
+      await tabBDb?.closeLocalDb();
+    });
+
+    it('skips that page, evicts the next one, and evicts it once it is closed', async () => {
+      vi.stubGlobal('navigator', { locks: createWebLocks().locks });
+      await cachePage('page-old', 1000);
+      await cachePage('page-mid', 2000);
+      await cachePage('page-new', 3000);
+      vi.resetModules();
+      const tabB = await import('../local-ydoc');
+      tabBDb = await import('../local-db');
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+      const open = await tabB.openLocalDoc(new Y.Doc(), {
+        userId: USER,
+        orgId: ORG,
+        pageId: 'page-old',
+        cipher: null,
+      });
+      now.mockRestore();
+      // Room for two pages only
+      setLimit(totalBytes(await listCachedPages(USER)) - 1);
+
+      const evicted = await enforceCacheLimit(USER);
+
+      // The skipped bytes still count, so the next candidate goes
+      expect(evicted.map((r) => r.pageId)).toEqual(['page-mid']);
+      expect(await cachedIds()).toEqual(['page-new', 'page-old']);
+      expect(await dbNames()).toContain(ydocDbName(USER, ORG, 'page-old'));
+
+      await open.destroy();
+      setLimit(totalBytes(await listCachedPages(USER)) - 1);
+
+      expect((await enforceCacheLimit(USER)).map((r) => r.pageId)).toEqual(['page-old']);
+      expect(await dbNames()).not.toContain(ydocDbName(USER, ORG, 'page-old'));
     });
   });
 

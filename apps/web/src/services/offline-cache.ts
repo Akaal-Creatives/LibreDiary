@@ -3,7 +3,8 @@
  *
  * - Every page opened in this browser keeps a local copy (local-ydoc.ts) and
  *   a record in `cachedPages`. When the copies take more than the size limit,
- *   the least recently opened ones are deleted first.
+ *   the least recently opened ones are deleted first. A page that is open in
+ *   any tab of this browser is not deleted.
  * - A page the user keeps offline is never deleted. Keeping a page is refused
  *   when the kept pages alone would take more than the limit, and the limit
  *   cannot be set below the size of the kept pages.
@@ -157,7 +158,8 @@ export async function setPageKept(
 
 /**
  * Delete the least recently opened copies until the total is within the
- * limit. Kept pages and pages open in this tab are never deleted.
+ * limit. Kept pages and open pages are never deleted: pages open in any tab,
+ * or in this tab only when the browser has no Web Locks.
  * @returns the records that were deleted
  */
 export async function enforceCacheLimit(
@@ -177,7 +179,8 @@ export async function enforceCacheLimit(
     if (total <= limit) break;
     // A wipe deletes everything anyway; do not reopen the database after it.
     if (!(await openLocalDbForWrite(userId, epoch))) break;
-    await deleteLocalDoc(userId, record, epoch);
+    // False: open in another tab. Its bytes stay in the total.
+    if (!(await deleteLocalDoc(userId, record, epoch))) continue;
     total -= record.bytes;
     evicted.push(record);
   }

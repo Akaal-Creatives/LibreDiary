@@ -6,14 +6,20 @@ import { generateKey } from '@librediary/shared/crypto';
 import { useEncryption } from '@/composables/useEncryption';
 import {
   ENCRYPTED_SAVE_DELAY_MS,
+  deleteLocalDoc,
+  docLockName,
+  isLocalDocOpen,
   openLocalDoc,
   ydocDbName,
   type DocCipher,
   type LocalDocTarget,
 } from '../local-ydoc';
-import { closeLocalDb, localDbName, openLocalDb } from '../local-db';
+import { closeLocalDb, localDbName, openLocalDb, type CachedPageRecord } from '../local-db';
 import { wipeLocalData } from '../local-wipe';
+import type * as LocalYdoc from '../local-ydoc';
+import type * as LocalDb from '../local-db';
 import { createCacheStorage } from '@/test/cache-storage';
+import { createWebLocks, type FakeLocks } from '@/test/web-locks';
 
 const plain = (userId = 'user-1'): LocalDocTarget => ({
   userId,
@@ -243,6 +249,176 @@ describe('local-ydoc', () => {
       await wipeLocalData('user-1');
 
       expect(await factory.databases()).toEqual([]);
+    });
+  });
+
+  describe('another tab (Web Locks)', () => {
+    const LOCK = docLockName('user-1', 'org-1', 'page-1');
+    let fake: FakeLocks;
+    let tabB: typeof LocalYdoc;
+    let tabBDb: typeof LocalDb;
+
+    beforeEach(async () => {
+      fake = createWebLocks();
+      vi.stubGlobal('navigator', { locks: fake.locks });
+      // A second module registry: its own set of open documents
+      vi.resetModules();
+      tabB = await import('../local-ydoc');
+      tabBDb = await import('../local-db');
+    });
+
+    afterEach(async () => {
+      await tabBDb.closeLocalDb();
+    });
+
+    async function record(): Promise<CachedPageRecord | undefined> {
+      return (await openLocalDb('user-1')).get('cachedPages', 'org-1/page-1');
+    }
+
+    async function cached(target: LocalDocTarget = plain()): Promise<CachedPageRecord> {
+      const doc = new Y.Doc();
+      const persistence = await openLocalDoc(doc, target);
+      doc.getText('t').insert(0, 'old text');
+      await persistence.destroy();
+      return (await record())!;
+    }
+
+    const names = async () => (await indexedDB.databases()).map((d) => d.name);
+
+    it('names the lock after the user and the page', () => {
+      expect(LOCK).toBe('librediary:doc-open:user-1:org-1/page-1');
+      expect(() => docLockName('user-1', 'org/1', 'page-1')).toThrow(/Invalid/);
+    });
+
+    it('does not delete a page that another tab has open', async () => {
+      const copy = await cached();
+      const persistence = await openLocalDoc(new Y.Doc(), plain());
+
+      await expect(tabB.deleteLocalDoc('user-1', copy)).resolves.toBe(false);
+
+      expect(await names()).toContain(ydocDbName('user-1', 'org-1', 'page-1'));
+      expect(await record()).toBeDefined();
+      await persistence.destroy();
+      await expect(tabB.deleteLocalDoc('user-1', copy)).resolves.toBe(true);
+      expect(await names()).not.toContain(ydocDbName('user-1', 'org-1', 'page-1'));
+      expect(await record()).toBeUndefined();
+    });
+
+    it.each(['plain', 'encrypted'])(
+      'deletes a copy at once after this tab closed it (%s)',
+      async (kind) => {
+        const cipher = kind === 'encrypted' ? await cipherFor(await generateKey()) : null;
+        const persistence = await openLocalDoc(new Y.Doc(), { ...plain(), cipher });
+        expect(fake.held(LOCK)).toEqual(['shared']);
+        const copy = (await record())!;
+
+        await persistence.destroy();
+
+        await expect(deleteLocalDoc('user-1', copy)).resolves.toBe(true);
+      }
+    );
+
+    it.each(['plain', 'encrypted'])(
+      'releases the lock before stop() and a second destroy() resolve (%s)',
+      async (kind) => {
+        const cipher = kind === 'encrypted' ? await cipherFor(await generateKey()) : null;
+        const persistence = await openLocalDoc(new Y.Doc(), { ...plain(), cipher });
+
+        const stopped = persistence.stop();
+        await persistence.destroy();
+        expect(fake.held(LOCK)).toEqual([]);
+        await stopped;
+      }
+    );
+
+    it('makes a tab that opens a page during its deletion wait, then gives an empty copy', async () => {
+      const copy = await cached();
+      const deleted = tabB.deleteLocalDoc('user-1', copy);
+      const doc = new Y.Doc();
+      const opening = openLocalDoc(doc, plain());
+
+      await expect(deleted).resolves.toBe(true);
+      const persistence = await opening;
+      expect(text(doc)).toBe('');
+      doc.getText('t').insert(0, 'new text');
+      await persistence.destroy();
+
+      expect(text(await reload(plain()))).toBe('new text');
+      expect(await record()).toBeDefined();
+      const db = await openLocalDb('user-1');
+      expect(await db.get('meta', `ydoc-db:${ydocDbName('user-1', 'org-1', 'page-1')}`)).toBe(true);
+    });
+
+    it('does not open a copy when a wipe ran while it waited for the lock', async () => {
+      const cipher = await cipherFor(await generateKey());
+      let release!: () => void;
+      const other = fake.locks.request(
+        LOCK,
+        { mode: 'exclusive' },
+        () => new Promise<void>((resolve) => (release = resolve))
+      );
+      const opening = openLocalDoc(new Y.Doc(), { ...plain(), cipher });
+      const refused = expect(opening).rejects.toThrow(/wiped/);
+      await wipeLocalData('user-1');
+      release();
+
+      await refused;
+      await other;
+      expect(fake.held(LOCK)).toEqual([]);
+      expect(await names()).toEqual([]);
+    });
+
+    it('releases the lock when the encrypted load fails', async () => {
+      await cached({ ...plain(), cipher: await cipherFor(await generateKey()) });
+      const wrong = await cipherFor(await generateKey());
+
+      await expect(openLocalDoc(new Y.Doc(), { ...plain(), cipher: wrong })).rejects.toThrow();
+
+      expect(fake.held(LOCK)).toEqual([]);
+    });
+
+    it.each(['meta', 'cachedPages'])(
+      'releases the lock when the %s write fails during the open',
+      async (store) => {
+        const db = await openLocalDb('user-1');
+        if (store === 'meta') {
+          vi.spyOn(db, 'put').mockRejectedValueOnce(new Error('quota'));
+        } else {
+          vi.spyOn(db, 'transaction').mockImplementationOnce(() => {
+            throw new Error('quota');
+          });
+        }
+
+        await expect(openLocalDoc(new Y.Doc(), plain())).rejects.toThrow('quota');
+
+        expect(fake.held(LOCK)).toEqual([]);
+        expect(isLocalDocOpen('org-1', 'page-1')).toBe(false);
+        vi.restoreAllMocks();
+      }
+    );
+
+    it('wipes every database while pages are open in two tabs', async () => {
+      await openLocalDoc(new Y.Doc(), plain());
+      await tabB.openLocalDoc(new Y.Doc(), { ...plain(), pageId: 'page-2' });
+      await tabBDb.closeLocalDb();
+      expect(fake.held(LOCK)).toEqual(['shared']);
+
+      await wipeLocalData('user-1');
+
+      expect(await names()).toEqual([]);
+      expect(fake.held(LOCK)).toEqual([]);
+    });
+  });
+
+  describe('without Web Locks', () => {
+    it('refuses to delete a page open in this tab and deletes it after the close', async () => {
+      vi.stubGlobal('navigator', {});
+      const persistence = await openLocalDoc(new Y.Doc(), plain());
+      const copy = (await (await openLocalDb('user-1')).get('cachedPages', 'org-1/page-1'))!;
+
+      await expect(deleteLocalDoc('user-1', copy)).resolves.toBe(false);
+      await persistence.destroy();
+      await expect(deleteLocalDoc('user-1', copy)).resolves.toBe(true);
     });
   });
 });
