@@ -4,6 +4,15 @@ import type { EditorState } from '@tiptap/pm/state';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import markdownItFootnote from 'markdown-it-footnote';
 
+/** Read as strings: Tiptap would otherwise turn the label "1" into a number. */
+function footnoteAttributes() {
+  const text = (name: string) => ({
+    default: null,
+    parseHTML: (element: HTMLElement) => element.getAttribute(name),
+  });
+  return { footnoteId: text('footnoteid'), label: text('label') };
+}
+
 /**
  * Inline footnote reference — renders as a clickable superscript number.
  * Stores a `footnoteId` attribute that links to the corresponding footnoteContent block.
@@ -15,14 +24,12 @@ export const FootnoteReference = Node.create({
   atom: true,
 
   addAttributes() {
-    return {
-      footnoteId: { default: null },
-      label: { default: null },
-    };
+    return footnoteAttributes();
   },
 
   parseHTML() {
-    return [{ tag: 'sup[data-footnote-ref]' }];
+    // Before the superscript mark, which matches any <sup>
+    return [{ tag: 'sup[data-footnote-ref]', priority: 100 }];
   },
 
   renderHTML({ HTMLAttributes }) {
@@ -59,14 +66,18 @@ export const FootnoteContent = Node.create({
   content: 'inline*',
 
   addAttributes() {
-    return {
-      footnoteId: { default: null },
-      label: { default: null },
-    };
+    return footnoteAttributes();
   },
 
   parseHTML() {
-    return [{ tag: 'div[data-footnote-content]' }];
+    return [
+      {
+        tag: 'div[data-footnote-content]',
+        // The label span is drawn from the attributes: it is not part of the text
+        contentElement: (element: HTMLElement) =>
+          element.querySelector<HTMLElement>(':scope > span.footnote-text') ?? element,
+      },
+    ];
   },
 
   renderHTML({ HTMLAttributes }) {

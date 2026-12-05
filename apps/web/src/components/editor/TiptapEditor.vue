@@ -37,6 +37,7 @@ import { defineAsyncComponent } from 'vue';
 
 const RawMarkdownEditor = defineAsyncComponent(() => import('./RawMarkdownEditor.vue'));
 import type * as Y from 'yjs';
+import { keepsSavedContent, loadSavedHtml } from '@/utils/savedHtml';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 
 const props = withDefaults(
@@ -47,6 +48,10 @@ const props = withDefaults(
     // Collaboration props
     collaborative?: boolean;
     ydoc?: Y.Doc | null;
+    /** Not collaborative: the document that holds image and PDF annotations. */
+    annotationDoc?: Y.Doc | null;
+    /** The Markdown view only shows the text. */
+    rawReadOnly?: boolean;
     provider?: HocuspocusProvider | null;
     providerSynced?: boolean;
     userName?: string;
@@ -61,6 +66,8 @@ const props = withDefaults(
     editable: true,
     collaborative: false,
     ydoc: null,
+    annotationDoc: null,
+    rawReadOnly: false,
     provider: null,
     providerSynced: false,
     userName: 'Anonymous',
@@ -72,6 +79,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:modelValue': [value: string];
+  /** The editor cannot hold all of modelValue: it is read-only, nothing may be saved. */
+  'unsupported-content': [];
 }>();
 
 // Use shallowRef to avoid reactivity issues with the Editor instance
@@ -92,19 +101,28 @@ function toggleEditorMode() {
         rawMarkdownContent.value = editor.value.getHTML();
       }
     }
+    rawEdited = false;
     editorMode.value = 'markdown';
   } else {
-    // Switch back to WYSIWYG — import the raw Markdown
-    if (editor.value && rawMarkdownContent.value) {
+    // Switch back to WYSIWYG — import the raw Markdown, only if it was edited:
+    // the Markdown round trip loses formatting
+    if (editor.value && rawMarkdownContent.value && rawEdited) {
       editor.value.commands.setContent(rawMarkdownContent.value, { emitUpdate: true });
     }
     editorMode.value = 'wysiwyg';
   }
 }
 
+let rawEdited = false;
+
 function onRawMarkdownUpdate(value: string) {
+  if (props.rawReadOnly || value === rawMarkdownContent.value) return;
+  rawEdited = true;
   rawMarkdownContent.value = value;
 }
+
+// The editor cannot hold all of the saved HTML
+let unsupported = false;
 
 // Track if we've created a collaborative editor
 const isCollaborativeEditor = ref(false);
@@ -158,7 +176,7 @@ function handleSlashNavigate(index: number) {
 // Build extensions based on mode
 function buildExtensions(
   forCollaborative: boolean,
-  // Only collaborative builds pass a doc; it carries image and PDF annotations
+  // The doc carries image and PDF annotations; the body only when collaborative
   ydoc: Y.Doc | null = null,
   collabProvider?: HocuspocusProvider | null
 ) {
@@ -205,6 +223,8 @@ function buildExtensions(
       allowBase64: false,
       orgId: props.orgId ?? null,
       ydoc,
+      // Not collaborative: the swap is kept only once the page is saved
+      keepSwapped: !forCollaborative,
     }),
     EmbedExtension,
     Typography,
@@ -375,12 +395,22 @@ function createEditor(
     }
   }
 
-  // Non-collaborative fallback
-  editor.value = new Editor({
+  // Non-collaborative: the document is modelValue, parsed as HTML
+  const created = new Editor({
     ...editorOptions,
-    extensions: buildExtensions(false),
+    content: undefined,
+    extensions: buildExtensions(false, props.annotationDoc),
   });
+  editor.value = created;
   isCollaborativeEditor.value = false;
+  if (!props.collaborative) showSavedHtml(created, props.modelValue);
+}
+
+function showSavedHtml(target: Editor, html: string) {
+  loadSavedHtml(target, html);
+  unsupported = !keepsSavedContent(html, target.getHTML());
+  target.setEditable(props.editable && !unsupported, false);
+  if (unsupported) emit('unsupported-content');
 }
 
 // Initialize editor based on mode
@@ -421,7 +451,7 @@ watch(
   () => props.modelValue,
   (newValue) => {
     if (!props.collaborative && editor.value && newValue !== editor.value.getHTML()) {
-      editor.value.commands.setContent(newValue, { emitUpdate: false });
+      showSavedHtml(editor.value, newValue);
     }
   }
 );
@@ -430,7 +460,7 @@ watch(
 watch(
   () => props.editable,
   (editable) => {
-    editor.value?.setEditable(editable);
+    editor.value?.setEditable(editable && !unsupported, false);
   }
 );
 
@@ -499,7 +529,7 @@ defineExpose({
     <template v-else>
       <RawMarkdownEditor
         :model-value="rawMarkdownContent"
-        :read-only="collaborative"
+        :read-only="collaborative || rawReadOnly"
         @update:model-value="onRawMarkdownUpdate"
       />
     </template>

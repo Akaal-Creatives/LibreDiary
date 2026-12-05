@@ -10,11 +10,11 @@ import {
 } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import type * as Y from 'yjs';
 import type { Page } from '@librediary/shared';
 import { usePagesStore, useSyncStore, useAuthStore } from '@/stores';
 import { useCollaboration } from '@/composables';
 import { ApiError } from '@/services/api';
+import { useUploadsStore } from '@/stores/uploads';
 import { useLocalPageCopy } from '@/composables/useLocalPageCopy';
 import { viewEpoch } from '@/composables/viewEpoch';
 import { TiptapEditor, AiBubbleMenu } from '@/components/editor';
@@ -27,7 +27,13 @@ import EmojiPicker from '@/components/EmojiPicker.vue';
 import PageCoverImage from '@/components/PageCoverImage.vue';
 import PageConnectionBanner from '@/components/PageConnectionBanner.vue';
 import EditorSkeleton from '@/components/skeletons/EditorSkeleton.vue';
-import { seedYDocFromHtml, YJS_FIELD } from '@/utils/seedYDoc';
+import { isOnlyInYjsState } from '@/utils/savedHtml';
+import PageInfo from '@/components/PageInfo.vue';
+import { formatEditedAt } from '@/utils/editedAt';
+import PageBodyNotices from '@/components/PageBodyNotices.vue';
+import { useHeldPageText } from '@/composables/useHeldPageText';
+import type { BodyMode } from '@/components/PageBodyNotices.vue';
+import { bodySavesSettled, queueBodySave } from '@/services/page-body';
 
 // Lazy-load heavy modals — loaded on-demand when opened
 const ShareModal = defineAsyncComponent(() => import('@/components/ShareModal.vue'));
@@ -50,6 +56,8 @@ const loading = ref(true);
 const error = ref<string | null>(null);
 const pageTitle = ref('');
 const pageContent = ref('');
+// The stored htmlContent this load started from
+let originalHtmlContent = '';
 const showEmojiPicker = ref(false);
 const {
   showShareModal,
@@ -75,24 +83,54 @@ const { downloadAsMarkdown, importFromFile } = useMarkdownExport(() => editorRef
 // Track if page has been modified
 const hasBeenModified = ref(false);
 
-// Track if we've already inserted initial content (to avoid re-inserting on every sync)
-const initialContentInserted = ref(false);
-
-// Store the original htmlContent from the API for initial content insertion
-// This is separate from pageContent which tracks live editor content
-const originalHtmlContent = ref('');
-// originalHtmlContent is the ciphertext of a page fetched while locked
-let loadedLocked = false;
-// The pageId whose htmlContent is in originalHtmlContent (null until fetched)
+/**
+ * How the editor was loaded. Null: no stored content has arrived, so there is
+ * no editor and nothing may be saved. Only `edit` saves.
+ */
+const bodyMode = ref<BodyMode | null>(null);
+// The pageId whose stored htmlContent the editor holds (null until fetched)
 const htmlLoadedForPageId = ref<string | null>(null);
+// Counts the loads, so that each one gets a new editor and its own draft
+const loadCount = ref(0);
+let draftId = '';
+const { held, showHeld, clearHeld, dismissHeld, keepDraft } = useHeldPageText();
+// The editor mounts only with stored content and the annotation document
+const showEditor = computed(
+  () => !!htmlLoadedForPageId.value && bodyMode.value !== 'locked' && isLocalLoaded.value
+);
+// Fallbacks the template would otherwise branch on
+const coverUrl = computed(() => pagesStore.currentPage?.coverUrl ?? null);
+const coverOrgId = computed(() => authStore.currentOrganizationId ?? '');
+const editorOrgId = computed(() => authStore.currentOrganizationId ?? undefined);
+const pageIcon = computed(() => pagesStore.currentPage?.icon ?? '📄');
+const editorModeTitle = computed(() =>
+  editorRef.value?.editorMode === 'markdown' ? 'Switch to WYSIWYG' : 'Switch to Markdown'
+);
+function toggleEditorMode() {
+  editorRef.value?.toggleEditorMode();
+}
+function exportMarkdown() {
+  downloadAsMarkdown(`${pageTitle.value || 'untitled'}.md`);
+}
+const editedLabel = computed(() => {
+  const updatedAt = pagesStore.currentPage?.updatedAt;
+  return updatedAt ? formatEditedAt(updatedAt) : null;
+});
+const isEncrypted = computed(() => !!authStore.currentOrganization?.isEncrypted);
+const canUseAi = computed(() => !!editorRef.value?.editor && bodyMode.value === 'edit');
 
 // Debounced saves
 const { saveTitleLater, flushTitle } = useTitleSave();
 const titleHeading = ref<HTMLElement | null>(null);
 let contentSaveTimeout: ReturnType<typeof setTimeout> | null = null;
 
-// The page fetch failed with no network; the local copy may still hold the page
-const pageFetchFailedOffline = ref(false);
+interface PendingBody {
+  pageId: string;
+  html: string;
+  saved: () => void;
+}
+// The last edit the server does not have yet
+let pending: PendingBody | null = null;
 
 // Collaboration document name (orgId/pageId)
 const documentName = computed(() => {
@@ -100,112 +138,31 @@ const documentName = computed(() => {
   return orgId ? `${orgId}/${props.pageId}` : null;
 });
 
-// User info for collaboration cursors
-const userName = computed(() => authStore.user?.name || authStore.user?.email || 'Anonymous');
-const userColor = computed(() => {
-  // Generate a consistent hex colour from user ID
-  // y-prosemirror only supports 6-digit hex colours (#RRGGBB)
-  if (!authStore.user?.id) return '#6B8F71';
-  let hash = 0;
-  for (let i = 0; i < authStore.user.id.length; i++) {
-    hash = authStore.user.id.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const hue = Math.abs(hash % 360);
-  // Convert HSL (hue, 70% saturation, 50% lightness) to hex
-  const s = 0.7,
-    l = 0.5;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n: number) => {
-    const k = (n + hue / 30) % 12;
-    const colour = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-    return Math.round(255 * colour)
-      .toString(16)
-      .padStart(2, '0');
-  };
-  return `#${f(0)}${f(8)}${f(4)}`;
-});
-
 const { openLocalCopy } = useLocalPageCopy();
 
 // Setup collaboration - pass reactive getters so connection updates when auth/pageId change
-const {
-  isConnected,
-  isSynced,
-  connectionError,
-  connectedUsers,
-  ydoc,
-  provider,
-  isLocalLoaded,
-  sessionExpired,
-} = useCollaboration({
-  documentName: () => documentName.value,
-  enabled: () => !!documentName.value,
-  openLocal: openLocalCopy,
-  onSynced: () => {
-    // Once synced, we can hide the loading state
-    if (loading.value) {
+const { isConnected, connectionError, connectedUsers, ydoc, isLocalLoaded, sessionExpired } =
+  useCollaboration({
+    documentName: () => documentName.value,
+    enabled: () => !!documentName.value,
+    openLocal: openLocalCopy,
+    onAuthenticationFailed: (reason) => {
+      // An expired session keeps the editor and the local edits; a banner asks
+      // the user to sign in again.
+      if (sessionExpired.value) return;
+      error.value = `Collaboration failed: ${reason}`;
       loading.value = false;
-    }
-  },
-  onAuthenticationFailed: (reason) => {
-    // An expired session keeps the editor and the local edits; a banner asks
-    // the user to sign in again.
-    if (sessionExpired.value) return;
-    error.value = `Collaboration failed: ${reason}`;
-    loading.value = false;
-  },
-});
+    },
+  });
 
-/**
- * Seed the collaborative doc from htmlContent when the server has no Yjs
- * content for the page (yjsState is NULL or has no text). See GitHub #315.
- *
- * Sync, the page fetch and the editor can be ready in any order, so this runs
- * when the last of them is ready, and only once per page load. The seed uses
- * a fixed Yjs clientID per HTML, so two clients that seed at once do not
- * duplicate the content. The seeding client sends the update to the server,
- * which stores it as yjsState.
- */
+// The body is htmlContent, not the Yjs document. The local copy of the
+// document holds the annotations, and may hold text that was never saved.
 watch(
-  () =>
-    [
-      isLocalLoaded.value,
-      isSynced.value,
-      ydoc.value,
-      editorRef.value?.editor,
-      htmlLoadedForPageId.value,
-    ] as const,
-  ([localLoaded, synced, doc, editorInstance, loadedFor]) => {
-    if (initialContentInserted.value) return;
-    // The local copy must be in the doc first, or offline edits would be seeded over
-    const ready = localLoaded && synced && loadedFor === props.pageId;
-    if (!ready || !doc || !editorInstance) return;
-    initialContentInserted.value = true;
-
-    const html = originalHtmlContent.value;
-    // A locked encrypted workspace returns ciphertext, not HTML: never seed it
-    if (authStore.currentOrganization?.isEncrypted && !html.trimStart().startsWith('<')) return;
-
-    seedYDocFromHtml(doc, editorInstance.schema, html);
-  }
-);
-
-function hasLocalContent(doc: Y.Doc | null): boolean {
-  return !!doc && doc.getXmlFragment(YJS_FIELD).length > 0;
-}
-
-// The local copy has content: show the editor now, without waiting for the
-// server. Offline, a failed page fetch falls back to it as well.
-watch(
-  () => [isLocalLoaded.value, pageFetchFailedOffline.value] as const,
-  ([localLoaded, fetchFailed]) => {
-    if (!localLoaded) return;
-    if (hasLocalContent(ydoc.value)) {
-      loading.value = false;
-    } else if (fetchFailed) {
-      error.value = t('offline.pageUnavailable');
-      loading.value = false;
-    }
+  () => [isLocalLoaded.value, loading.value, htmlLoadedForPageId.value, bodyMode.value] as const,
+  ([localLoaded, isLoading]) => {
+    if (!localLoaded || isLoading) return;
+    const known = ['edit', 'unsupported', 'unconverted'].includes(bodyMode.value ?? '');
+    void showHeld(props.pageId, ydoc.value, known ? originalHtmlContent : null);
   }
 );
 
@@ -247,6 +204,8 @@ watch(commentsVersion, refreshCommentCount);
 async function cleanupEmptyPage(pageId: string) {
   // A page that did not load only looks empty: never trash it
   if (htmlLoadedForPageId.value !== pageId) return;
+  // Text held on this device belongs to the page
+  if (held.value.length > 0) return;
   // Only delete if the page was never meaningfully modified
   if (!hasBeenModified.value && isPageEmpty()) {
     try {
@@ -259,6 +218,7 @@ async function cleanupEmptyPage(pageId: string) {
 }
 
 onMounted(() => {
+  window.addEventListener('online', reloadWhenOnline);
   loadPage();
 });
 
@@ -269,11 +229,7 @@ watch(
     blurIfFocused(titleHeading.value);
     void flushTitle();
     // Flush pending content save — fire-and-forget so we don't block navigation
-    if (contentSaveTimeout) {
-      clearTimeout(contentSaveTimeout);
-      contentSaveTimeout = null;
-    }
-    if (oldId) void flushContent(oldId);
+    void savePending();
     // Cleanup old page if it was empty — fire-and-forget
     if (oldId) {
       cleanupEmptyPage(oldId).catch(() => {});
@@ -296,25 +252,39 @@ function clearPageState() {
   hasBeenModified.value = false;
   pageTitle.value = '';
   pageContent.value = '';
-  originalHtmlContent.value = '';
-  loadedLocked = false;
+  originalHtmlContent = '';
+  htmlLoadedForPageId.value = null;
+  bodyMode.value = null;
+  clearHeld();
 }
 
-/** Saving the ciphertext of a locked fetch would encrypt it a second time. */
-function isUntouchedCiphertext(): boolean {
-  return loadedLocked && pageContent.value === originalHtmlContent.value;
-}
-
-/** Save pending content before the user leaves the page or the view goes away. */
-async function flushContent(pageId: string) {
-  const content = pageContent.value;
-  if (!hasBeenModified.value || !content.trim()) return;
-  if (content === '<p></p>' || content === '<p><br></p>') return;
-  if (isUntouchedCiphertext()) return;
+/**
+ * Send the pending edit now, to the page it was made on. A failure keeps it
+ * pending (and its draft on the device), so that leaving tries again.
+ */
+async function savePending() {
+  if (contentSaveTimeout) {
+    clearTimeout(contentSaveTimeout);
+    contentSaveTimeout = null;
+  }
+  const edit = pending;
+  if (!edit) return;
+  pending = null;
+  const opId = `content-${edit.pageId}`;
+  syncStore.markSaving(opId);
   try {
-    await pagesStore.updatePageData(pageId, { htmlContent: content });
+    await queueBodySave(edit.pageId, () =>
+      pagesStore.updatePageData(edit.pageId, { htmlContent: edit.html })
+    );
+    edit.saved();
+    useUploadsStore()
+      .savedInPage(edit.html)
+      .catch((error: unknown) => console.error('Failed to clear the uploaded images:', error));
+    syncStore.markSaved(opId);
   } catch (e) {
-    console.error('Failed to flush content save:', e);
+    console.error('Failed to save content:', e);
+    syncStore.markError(opId, 'Failed to save content');
+    if (!pending && edit.pageId === htmlLoadedForPageId.value) pending = edit;
   }
 }
 
@@ -325,13 +295,10 @@ onBeforeUnmount(() => blurIfFocused(titleHeading.value));
 onUnmounted(async () => {
   // A remount (after an unlock) shows the same page again: the user did not leave it
   const remounting = viewEpoch.value !== mountedEpoch;
-  // Send the pending title at once, and drop the content timer
+  window.removeEventListener('online', reloadWhenOnline);
+  // Send the pending title and content at once
   const titleSaved = flushTitle();
-  if (contentSaveTimeout) {
-    clearTimeout(contentSaveTimeout);
-  }
-
-  await flushContent(props.pageId);
+  await savePending();
   await titleSaved;
 
   if (remounting) return;
@@ -345,20 +312,30 @@ onUnmounted(async () => {
 });
 
 async function loadPage() {
+  const pageId = props.pageId;
   loading.value = true;
   error.value = null;
   hasBeenModified.value = false;
-  initialContentInserted.value = false; // Reset for new page
   htmlLoadedForPageId.value = null;
-  pageFetchFailedOffline.value = false;
-  const pageId = props.pageId;
+  bodyMode.value = null;
+  const load = ++loadCount.value;
+  const isStale = () => props.pageId !== pageId || loadCount.value !== load;
+  // Not crypto.randomUUID(): a server on plain HTTP has no secure context
+  draftId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  clearHeld();
   pagesStore.setCurrentPage(pageId);
 
   try {
-    const page = await pagesStore.fetchPage(pageId);
+    // The server must have the earlier edits before the page is read again. One
+    // that fails now stays a draft on the device: this page is not loaded, so
+    // it is never sent later over the stored text.
+    void savePending();
+    await bodySavesSettled(pageId);
+    if (isStale()) return;
+    const page = await pagesStore.fetchPage(pageId, { fresh: true });
     // The user moved to another page while this fetch ran: drop the result
-    if (props.pageId !== pageId) return;
-    applyLoadedPage(page, pageId);
+    if (isStale()) return;
+    applyLoadedPage(page, pageId, loadedMode(page, pageId));
 
     // Eagerly fetch comment count so the badge updates without opening the panel
     refreshCommentCount();
@@ -366,43 +343,36 @@ async function loadPage() {
     // Expand ancestors in sidebar
     pagesStore.expandToPage(props.pageId);
 
-    showContentWhenReady();
+    loading.value = false;
   } catch (e) {
-    if (props.pageId !== pageId) return;
+    if (isStale()) return;
     handleLoadError(e);
   }
 }
 
-function applyLoadedPage(page: Pick<Page, 'title' | 'htmlContent'>, pageId: string) {
-  const html = page.htmlContent || '';
+function loadedMode(page: Page, pageId: string): BodyMode {
+  if (pagesStore.isCiphertext(pageId)) return 'locked';
+  return isOnlyInYjsState(page) ? 'unconverted' : 'edit';
+}
+
+function applyLoadedPage(
+  page: Pick<Page, 'title' | 'htmlContent'>,
+  pageId: string,
+  mode: BodyMode
+) {
+  // A locked workspace returns ciphertext: never show it, never save over it
+  const html = mode === 'locked' ? '' : (page.htmlContent ?? '');
   pageTitle.value = page.title;
   pageContent.value = html;
-  // Store original htmlContent separately - this won't be overwritten by editor updates
-  originalHtmlContent.value = html;
-  loadedLocked = pagesStore.isCiphertext(pageId);
+  originalHtmlContent = html;
+  bodyMode.value = mode;
   htmlLoadedForPageId.value = pageId;
 
   // Mark as modified if it already has content or a title (existing page)
-  const hasContent = !!html.trim() && html !== '<p></p>';
+  const hasContent =
+    mode === 'locked' || mode === 'unconverted' || (!!html.trim() && html !== '<p></p>');
   const hasTitle = !!page.title && page.title !== 'Untitled';
   if (hasContent || hasTitle) hasBeenModified.value = true;
-}
-
-function showContentWhenReady() {
-  // Cached page, or already synced, or a local copy: show content immediately
-  const ready =
-    pagesStore.hasPageContent(props.pageId) || isSynced.value || hasLocalContent(ydoc.value);
-  if (ready) {
-    loading.value = false;
-    return;
-  }
-  // First visit — wait for collaboration sync with timeout
-  setTimeout(() => {
-    if (loading.value) {
-      console.warn('Collaboration sync timeout - showing editor anyway');
-      loading.value = false;
-    }
-  }, 5000);
 }
 
 /**
@@ -418,16 +388,35 @@ function showCachedTitle(pageId: string) {
 }
 
 function handleLoadError(e: unknown) {
-  if (e instanceof ApiError && e.code === 'NETWORK_ERROR') {
-    // Offline: the watch on the local copy shows it, or reports that the
-    // page is not available offline.
-    pageFetchFailedOffline.value = true;
-    showCachedTitle(props.pageId);
+  loading.value = false;
+  if (!(e instanceof ApiError && e.code === 'NETWORK_ERROR')) {
+    error.value = 'Failed to load page';
+    console.error(e);
     return;
   }
-  error.value = 'Failed to load page';
-  console.error(e);
-  loading.value = false;
+  const pageId = props.pageId;
+  showCachedTitle(pageId);
+  // Offline: the copy in memory may be out of date, so it is read-only
+  const cached = pagesStore.hasPageContent(pageId) ? pagesStore.pages.get(pageId) : undefined;
+  if (cached?.htmlContent && !pagesStore.isCiphertext(pageId)) {
+    applyLoadedPage(cached, pageId, 'offline');
+    return;
+  }
+  // A page in the tree keeps its header, so its title can still be changed
+  if (pagesStore.pages.has(pageId)) {
+    bodyMode.value = 'unavailable';
+    return;
+  }
+  error.value = t('offline.pageUnavailable');
+}
+
+function reloadWhenOnline() {
+  const offline = bodyMode.value === 'offline' || bodyMode.value === 'unavailable';
+  if (offline || error.value) void loadPage();
+}
+
+function onUnsupportedContent() {
+  bodyMode.value = 'unsupported';
 }
 
 function updateTitle(event: Event) {
@@ -445,37 +434,24 @@ function updateTitle(event: Event) {
 }
 
 function onContentUpdate(content: string) {
+  // Only an editor loaded from the stored content of this page may save
+  const pageId = htmlLoadedForPageId.value;
+  if (bodyMode.value !== 'edit' || pageId !== props.pageId) return;
   pageContent.value = content;
 
   // Mark as modified if content is meaningful
   const hasContent =
     content && content.trim() && content !== '<p></p>' && content !== '<p><br></p>';
-  if (hasContent) {
-    hasBeenModified.value = true;
+  if (!hasContent) return;
+  hasBeenModified.value = true;
+
+  // Save htmlContent via REST API (debounced)
+  pending = { pageId, html: content, saved: keepDraft(pageId, draftId, content) };
+  syncStore.startOperation(`content-${pageId}`, 'content');
+  if (contentSaveTimeout) {
+    clearTimeout(contentSaveTimeout);
   }
-
-  // Save htmlContent via REST API (debounced).
-  // In collaborative mode yjsState is the primary save mechanism,
-  // but persisting htmlContent ensures content survives WebSocket failures.
-  if (hasContent) {
-    const opId = `content-${props.pageId}`;
-    syncStore.startOperation(opId, 'content');
-
-    if (contentSaveTimeout) {
-      clearTimeout(contentSaveTimeout);
-    }
-
-    contentSaveTimeout = setTimeout(async () => {
-      syncStore.markSaving(opId);
-      try {
-        await pagesStore.updatePageData(props.pageId, { htmlContent: content });
-        syncStore.markSaved(opId);
-      } catch (e) {
-        console.error('Failed to save content:', e);
-        syncStore.markError(opId, 'Failed to save content');
-      }
-    }, 2000);
-  }
+  contentSaveTimeout = setTimeout(() => void savePending(), 2000);
 }
 
 async function selectIcon(icon: string | null) {
@@ -489,36 +465,6 @@ async function selectIcon(icon: string | null) {
 
 function toggleEmojiPicker() {
   showEmojiPicker.value = !showEmojiPicker.value;
-}
-
-function formatDate(dateString: string): string {
-  const date = new Date(dateString);
-  const now = new Date();
-  const diff = now.getTime() - date.getTime();
-
-  // Less than a minute
-  if (diff < 60000) {
-    return 'just now';
-  }
-
-  // Less than an hour
-  if (diff < 3600000) {
-    const minutes = Math.floor(diff / 60000);
-    return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
-  }
-
-  // Less than a day
-  if (diff < 86400000) {
-    const hours = Math.floor(diff / 3600000);
-    return `${hours} hour${hours > 1 ? 's' : ''} ago`;
-  }
-
-  // Format as date
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
-  });
 }
 </script>
 
@@ -543,6 +489,7 @@ function formatDate(dateString: string): string {
       </svg>
       <h2 class="error-title">{{ error }}</h2>
       <button class="error-retry" @click="loadPage">Try again</button>
+      <PageBodyNotices :mode="null" :held="held" @dismiss="dismissHeld" />
     </div>
 
     <!-- Page Content -->
@@ -556,9 +503,9 @@ function formatDate(dateString: string): string {
 
       <!-- Cover Image -->
       <PageCoverImage
-        :cover-url="pagesStore.currentPage?.coverUrl ?? null"
+        :cover-url="coverUrl"
         :page-id="props.pageId"
-        :org-id="authStore.currentOrganizationId ?? ''"
+        :org-id="coverOrgId"
         @update="loadPage"
       />
 
@@ -566,7 +513,7 @@ function formatDate(dateString: string): string {
       <header class="page-header">
         <div class="icon-wrapper">
           <button class="page-icon-btn" title="Change icon" @click="toggleEmojiPicker">
-            <span class="page-icon">{{ pagesStore.currentPage?.icon ?? '📄' }}</span>
+            <span class="page-icon">{{ pageIcon }}</span>
           </button>
           <div v-if="showEmojiPicker" class="emoji-picker-wrapper">
             <EmojiPicker
@@ -587,41 +534,11 @@ function formatDate(dateString: string): string {
           >
             {{ pageTitle }}
           </h1>
-          <div class="page-info">
-            <span v-if="pagesStore.currentPage?.updatedAt" class="info-item">
-              Edited {{ formatDate(pagesStore.currentPage.updatedAt) }}
-            </span>
-            <!-- Collaboration status -->
-            <span v-if="isConnected" class="info-item collab-status">
-              <span class="collab-dot"></span>
-              {{ connectedUsers.length }} editing
-            </span>
-            <!-- E2EE badge -->
-            <span
-              v-if="authStore.currentOrganization?.isEncrypted"
-              class="info-item encrypted-badge"
-              title="End-to-end encrypted"
-            >
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                <rect
-                  x="2.5"
-                  y="5.5"
-                  width="7"
-                  height="5"
-                  rx="1"
-                  stroke="currentColor"
-                  stroke-width="1"
-                />
-                <path
-                  d="M4 5.5V4a2 2 0 0 1 4 0v1.5"
-                  stroke="currentColor"
-                  stroke-width="1"
-                  stroke-linecap="round"
-                />
-              </svg>
-              Encrypted
-            </span>
-          </div>
+          <PageInfo
+            :edited="editedLabel"
+            :editing="isConnected ? connectedUsers.length : null"
+            :encrypted="isEncrypted"
+          />
         </div>
         <div class="header-actions">
           <button
@@ -653,13 +570,7 @@ function formatDate(dateString: string): string {
               />
             </svg>
           </button>
-          <button
-            class="action-btn"
-            :title="
-              editorRef?.editorMode === 'markdown' ? 'Switch to WYSIWYG' : 'Switch to Markdown'
-            "
-            @click="editorRef?.toggleEditorMode()"
-          >
+          <button class="action-btn" :title="editorModeTitle" @click="toggleEditorMode">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
               <rect
                 x="2"
@@ -679,11 +590,7 @@ function formatDate(dateString: string): string {
               />
             </svg>
           </button>
-          <button
-            class="action-btn"
-            title="Export as Markdown"
-            @click="downloadAsMarkdown(`${pageTitle || 'untitled'}.md`)"
-          >
+          <button class="action-btn" title="Export as Markdown" @click="exportMarkdown">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
               <path
                 d="M9 2.25v9M5.25 7.5L9 11.25l3.75-3.75M3 12.75v1.5a1.5 1.5 0 001.5 1.5h9a1.5 1.5 0 001.5-1.5v-1.5"
@@ -722,23 +629,26 @@ function formatDate(dateString: string): string {
         </div>
       </header>
 
+      <PageBodyNotices :mode="bodyMode" :held="held" @dismiss="dismissHeld" />
+
       <!-- Page Body -->
       <div class="page-body">
-        <TiptapEditor
-          ref="editorRef"
-          v-model="pageContent"
-          placeholder="Start writing, or press '/' for commands..."
-          :collaborative="!!documentName"
-          :ydoc="ydoc"
-          :provider="provider"
-          :provider-synced="isSynced"
-          :user-name="userName"
-          :user-color="userColor"
-          :org-id="authStore.currentOrganizationId ?? undefined"
-          :page-id="props.pageId"
-          @update:model-value="onContentUpdate"
-        />
-        <AiBubbleMenu v-if="editorRef?.editor" :editor="editorRef.editor" />
+        <template v-if="showEditor">
+          <TiptapEditor
+            :key="loadCount"
+            ref="editorRef"
+            :model-value="pageContent"
+            placeholder="Start writing, or press '/' for commands..."
+            :editable="bodyMode === 'edit'"
+            raw-read-only
+            :annotation-doc="ydoc"
+            :org-id="editorOrgId"
+            :page-id="props.pageId"
+            @update:model-value="onContentUpdate"
+            @unsupported-content="onUnsupportedContent"
+          />
+          <AiBubbleMenu v-if="canUseAi" :editor="editorRef!.editor!" />
+        </template>
       </div>
     </div>
 
@@ -954,48 +864,6 @@ function formatDate(dateString: string): string {
 
 .page-title:focus {
   outline: none;
-}
-
-.page-info {
-  display: flex;
-  gap: var(--space-4);
-  align-items: center;
-}
-
-.info-item {
-  font-size: var(--text-sm);
-  color: var(--color-text-tertiary);
-}
-
-.collab-status {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-}
-
-.encrypted-badge {
-  display: flex;
-  gap: 3px;
-  align-items: center;
-  color: #7c6bc4;
-}
-
-.collab-dot {
-  width: 6px;
-  height: 6px;
-  background: var(--color-success);
-  border-radius: 50%;
-  animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
 }
 
 /* Page Body */

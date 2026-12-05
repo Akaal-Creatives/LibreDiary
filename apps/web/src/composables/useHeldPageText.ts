@@ -1,0 +1,78 @@
+import { ref } from 'vue';
+import type * as Y from 'yjs';
+import { useAuthStore } from '@/stores';
+import {
+  listPageDrafts,
+  removePageDraft,
+  writePageDraft,
+  type DraftTarget,
+} from '@/services/page-body';
+import { heldDocText, htmlText } from '@/utils/heldText';
+import { workspaceCipher } from './useWorkspaceCipher';
+
+export interface HeldText {
+  /** A draft id, or null for the device copy. */
+  draftId: string | null;
+  text: string;
+}
+
+const warn = (error: unknown) => console.warn('Failed to use the unsaved text of a page:', error);
+
+/** The text of a page that exists only on this device (see utils/heldText.ts). */
+export function useHeldPageText() {
+  const authStore = useAuthStore();
+  const held = ref<HeldText[]>([]);
+  let shownPageId: string | null = null;
+
+  function draftTarget(pageId: string): DraftTarget | null {
+    const userId = authStore.user?.id;
+    const orgId = authStore.currentOrganizationId;
+    if (!userId || !orgId) return null;
+    const encrypted = !!authStore.currentOrganization?.isEncrypted;
+    return { userId, orgId, pageId, encrypted, cipher: () => workspaceCipher(orgId) };
+  }
+
+  /** `savedHtml` null: the server could not be asked. */
+  async function showHeld(pageId: string, doc: Y.Doc | null, savedHtml: string | null) {
+    shownPageId = pageId;
+    const found: HeldText[] = [];
+    const copy = doc ? heldDocText(doc, savedHtml) : null;
+    if (copy) found.push({ draftId: null, text: copy });
+    const target = draftTarget(pageId);
+    const drafts = target ? await listPageDrafts(target).catch((error) => (warn(error), [])) : [];
+    for (const draft of drafts) {
+      if (draft.html !== savedHtml) {
+        found.push({ draftId: draft.id, text: htmlText(draft.html) });
+      } else if (target) {
+        // The server has it: left here, it would look unsent after a later edit
+        removePageDraft(target, draft.id, draft.html).catch(warn);
+      }
+    }
+    if (shownPageId === pageId) held.value = found;
+  }
+
+  function clearHeld() {
+    shownPageId = null;
+    held.value = [];
+  }
+
+  /** Hide an entry. A draft is deleted; the device copy stays on the device. */
+  function dismissHeld(entry: HeldText) {
+    held.value = held.value.filter((other) => other !== entry);
+    const target = shownPageId ? draftTarget(shownPageId) : null;
+    if (target && entry.draftId) removePageDraft(target, entry.draftId).catch(warn);
+  }
+
+  /**
+   * Keep `html` on this device until the returned function says the server has
+   * it. The target is read now: the user may change workspace meanwhile.
+   */
+  function keepDraft(pageId: string, draftId: string, html: string): () => void {
+    const target = draftTarget(pageId);
+    if (!target) return () => undefined;
+    writePageDraft(target, draftId, html).catch(warn);
+    return () => void removePageDraft(target, draftId, html).catch(warn);
+  }
+
+  return { held, showHeld, clearHeld, dismissHeld, keepDraft };
+}

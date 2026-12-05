@@ -330,7 +330,7 @@ describe('PageView', () => {
     mountPage('page-42');
     await flushPromises();
 
-    expect(mockPagesStore.fetchPage).toHaveBeenCalledWith('page-42');
+    expect(mockPagesStore.fetchPage).toHaveBeenCalledWith('page-42', { fresh: true });
   });
 
   it('calls setCurrentPage on mount', async () => {
@@ -405,16 +405,17 @@ describe('PageView', () => {
     expect(mockPagesStore.updatePageData).not.toHaveBeenCalled();
   });
 
-  it('saves readable content to the page being left on a page switch', async () => {
+  it.each([
+    ['leaving the page', async (w: ReturnType<typeof mountPage>) => w.unmount()],
+    ['switching pages', (w: ReturnType<typeof mountPage>) => w.setProps({ pageId: 'page-2' })],
+  ])('never writes back content the user did not edit when %s', async (_name, leave) => {
     const wrapper = mountPage();
     await flushPromises();
 
-    await wrapper.setProps({ pageId: 'page-2' });
+    await leave(wrapper);
     await flushPromises();
 
-    expect(mockPagesStore.updatePageData).toHaveBeenCalledWith('page-1', {
-      htmlContent: '<p>Hello</p>',
-    });
+    expect(mockPagesStore.updatePageData).not.toHaveBeenCalled();
   });
 
   it('opens the local copy so that its close updates the offline records', async () => {

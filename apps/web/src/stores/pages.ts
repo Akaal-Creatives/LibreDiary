@@ -405,12 +405,13 @@ export const usePagesStore = defineStore('pages', () => {
     return withQueued(decrypted, await queuedPatches(owner));
   }
 
-  async function fetchPage(pageId: string): Promise<Page> {
+  /** `fresh`: always ask the server, never answer from memory. */
+  async function fetchPage(pageId: string, { fresh = false } = {}): Promise<Page> {
     const orgId = getOrgId();
     const owner = cacheOwner();
     const cached = pages.value.get(pageId);
 
-    if (cached && fetchedPageIds.value.has(pageId) && !isCiphertext(pageId)) {
+    if (!fresh && cached && fetchedPageIds.value.has(pageId) && !isCiphertext(pageId)) {
       // Background refresh — no loading state
       pagesService
         .getPage(orgId, pageId)

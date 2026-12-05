@@ -1,0 +1,375 @@
+// @vitest-environment jsdom
+// A page opened with no device copy must show its saved text, and nothing may
+// replace that text with a document that was not loaded from it.
+import 'fake-indexeddb/auto';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { ref, shallowRef } from 'vue';
+import * as Y from 'yjs';
+
+const pagesStore = vi.hoisted(() => ({
+  fetchPage: vi.fn(),
+  setCurrentPage: vi.fn(),
+  expandToPage: vi.fn(),
+  currentPage: null,
+  updatePageData: vi.fn(),
+  trashPage: vi.fn(),
+  hasPageContent: vi.fn().mockReturnValue(false),
+  isCiphertext: vi.fn().mockReturnValue(false),
+  pages: new Map<string, { title: string; htmlContent?: string }>(),
+}));
+const authStore = vi.hoisted(() => ({
+  currentOrganizationId: 'org-1',
+  currentOrganization: { id: 'org-1', isEncrypted: false },
+  user: { id: 'user-1', name: 'Test', email: 'test@example.com' },
+}));
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let collab: Record<string, any>;
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useRoute: () => ({ params: {} }),
+}));
+vi.mock('@/stores', () => ({
+  usePagesStore: () => pagesStore,
+  useSyncStore: () => ({
+    startOperation: vi.fn(),
+    markSaving: vi.fn(),
+    markSaved: vi.fn(),
+    markError: vi.fn(),
+  }),
+  useAuthStore: () => authStore,
+  useOfflineStore: () => ({}),
+}));
+vi.mock('@/composables', () => ({
+  useCollaboration: () => collab,
+  useMarkdownExport: () => ({ downloadAsMarkdown: vi.fn(), importFromFile: vi.fn() }),
+}));
+vi.mock('@/components/editor', async () => ({
+  TiptapEditor: (await import('@/components/editor/TiptapEditor.vue')).default,
+  AiBubbleMenu: { template: '<div />' },
+}));
+vi.mock('@/services/comments.service', () => ({
+  commentsService: { getCommentCount: vi.fn().mockResolvedValue(0) },
+}));
+vi.mock('@/components/PageBreadcrumbs.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('@/components/PageCoverImage.vue', () => ({ default: { template: '<div />' } }));
+
+import PageView from '../PageView.vue';
+import { ApiError } from '@/services/api';
+import { i18n } from '@/i18n';
+import { openLocalDb } from '@/services/local-db';
+import { useUploadsStore } from '@/stores/uploads';
+
+const SAVED = '<p>Quarterly plan body.</p>';
+let wrapper: ReturnType<typeof mountPage>;
+
+function mountPage(pageId = 'page-1') {
+  return mount(PageView, {
+    props: { pageId },
+    global: {
+      plugins: [i18n],
+      stubs: { Teleport: true, ShareModal: true, VersionHistoryModal: true, CommentsPanel: true },
+    },
+  });
+}
+
+/** The device copy main left behind: only what was typed on the blank editor. */
+function deviceCopy(text: string): Y.Doc {
+  const doc = new Y.Doc();
+  const paragraph = new Y.XmlElement('paragraph');
+  paragraph.insert(0, [new Y.XmlText(text)]);
+  doc.getXmlFragment('default').insert(0, [paragraph]);
+  return doc;
+}
+
+const editor = () => wrapper.findComponent({ name: 'TiptapEditor' }).vm.editor;
+const bodySaves = () =>
+  pagesStore.updatePageData.mock.calls.filter(([, input]) => 'htmlContent' in input);
+
+/** Let IndexedDB and promises settle under fake timers. */
+async function settle(ms = 0) {
+  for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(ms);
+  for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(0);
+}
+
+async function open(pageId?: string) {
+  wrapper = mountPage(pageId);
+  await settle();
+  return wrapper;
+}
+
+async function type(text: string) {
+  editor().commands.focus('end');
+  editor().commands.insertContent(text);
+  await settle();
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  setActivePinia(createPinia());
+  vi.clearAllMocks();
+  pagesStore.pages.clear();
+  pagesStore.hasPageContent.mockReturnValue(false);
+  pagesStore.isCiphertext.mockReturnValue(false);
+  pagesStore.fetchPage.mockResolvedValue({ title: 'Plan', htmlContent: SAVED });
+  pagesStore.updatePageData.mockResolvedValue({});
+  collab = {
+    isConnected: ref(false),
+    isSynced: ref(false),
+    isLocalLoaded: ref(true),
+    sessionExpired: ref(false),
+    connectionError: ref(null),
+    connectedUsers: ref([]),
+    ydoc: shallowRef(new Y.Doc()),
+    provider: shallowRef(null),
+  };
+  await (await openLocalDb('user-1')).clear('meta');
+});
+
+afterEach(async () => {
+  wrapper.unmount();
+  await settle();
+  vi.useRealTimers();
+});
+
+describe('PageView body', () => {
+  it('shows the saved text without waiting for a sync, and writes nothing', async () => {
+    await open();
+
+    expect(editor().getText()).toBe('Quarterly plan body.');
+    await settle(10_000);
+    wrapper.unmount();
+    await settle();
+    expect(bodySaves()).toEqual([]);
+  });
+
+  it('asks the server for the page, not the copy in memory', async () => {
+    await open();
+
+    expect(pagesStore.fetchPage).toHaveBeenCalledWith('page-1', { fresh: true });
+  });
+
+  it('keeps the saved text when the user types', async () => {
+    await open();
+    await type(' x');
+    await settle(2000);
+
+    expect(bodySaves()).toEqual([['page-1', { htmlContent: '<p>Quarterly plan body. x</p>' }]]);
+  });
+
+  it('has no editor before the saved text has arrived', async () => {
+    pagesStore.fetchPage.mockReturnValue(new Promise(() => {}));
+    await open();
+    await settle(10_000);
+
+    expect(wrapper.findComponent({ name: 'TiptapEditor' }).exists()).toBe(false);
+  });
+
+  it('saves a pending edit to the page that was edited', async () => {
+    await open();
+    await type(' x');
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Other', htmlContent: '<p>Other</p>' });
+    await wrapper.setProps({ pageId: 'page-2' });
+    await settle(5000);
+
+    expect(bodySaves()).toEqual([['page-1', { htmlContent: '<p>Quarterly plan body. x</p>' }]]);
+    expect(editor().getText()).toBe('Other');
+  });
+
+  it('saves a pending edit before it loads the same page again', async () => {
+    const order: string[] = [];
+    pagesStore.updatePageData.mockImplementation(async () => void order.push('save'));
+    pagesStore.fetchPage.mockImplementation(async () => {
+      order.push('fetch');
+      return { title: 'Plan', htmlContent: SAVED };
+    });
+    await open();
+    await type(' x');
+    wrapper.findComponent({ name: 'PageCoverImage' }).vm.$emit('update');
+    await settle();
+
+    expect(order).toEqual(['fetch', 'save', 'fetch']);
+  });
+
+  it('shows the saved text, not the device copy, and holds the copy unchanged', async () => {
+    collab.ydoc.value = deviceCopy('Typed on main.');
+    const before = Y.encodeStateAsUpdate(collab.ydoc.value);
+    await open();
+
+    expect(editor().getText()).toBe('Quarterly plan body.');
+    expect(wrapper.find('.held-text').text()).toContain('Typed on main.');
+    await type(' x');
+    await settle(2000);
+    expect(bodySaves()[0]![1].htmlContent).toBe('<p>Quarterly plan body. x</p>');
+    expect(Y.encodeStateAsUpdate(collab.ydoc.value)).toEqual(before);
+  });
+
+  it('does not report a device copy that the saved text already holds', async () => {
+    collab.ydoc.value = deviceCopy('plan body.');
+    await open();
+
+    expect(wrapper.find('.held-text').exists()).toBe(false);
+  });
+
+  it('keeps text whose save failed, and offers it without applying it', async () => {
+    pagesStore.updatePageData.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await open();
+    await type(' unsent');
+    await settle(2000);
+    wrapper.unmount();
+    await settle();
+
+    pagesStore.updatePageData.mockReset().mockResolvedValue({});
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Plan', htmlContent: '<p>Newer text</p>' });
+    await open();
+    await settle(5000);
+
+    expect(editor().getText()).toBe('Newer text');
+    expect(wrapper.find('.held-text').text()).toContain('Quarterly plan body. unsent');
+    expect(bodySaves()).toEqual([]);
+  });
+
+  it('never sends a failed edit over the text a reload brought', async () => {
+    pagesStore.updatePageData.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await open();
+    await type(' unsent');
+    await settle(2000);
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Plan', htmlContent: '<p>Newer text</p>' });
+    wrapper.findComponent({ name: 'PageCoverImage' }).vm.$emit('update');
+    await settle();
+    pagesStore.updatePageData.mockReset().mockResolvedValue({});
+    wrapper.unmount();
+    await settle();
+
+    expect(bodySaves()).toEqual([]);
+  });
+
+  it('forgets the kept text once the save succeeds', async () => {
+    await open();
+    await type(' sent');
+    await settle(2000);
+    wrapper.unmount();
+    await settle();
+    await open();
+
+    expect(wrapper.find('.held-text').exists()).toBe(false);
+  });
+
+  it('deletes a kept text that the saved page already holds', async () => {
+    pagesStore.updatePageData.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await open();
+    await type(' x');
+    await settle(2000);
+    wrapper.unmount();
+    await settle();
+    // It did reach the server: only the answer was lost
+    pagesStore.fetchPage.mockResolvedValue({
+      title: 'Plan',
+      htmlContent: '<p>Quarterly plan body. x</p>',
+    });
+    await open();
+    wrapper.unmount();
+    await settle();
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Plan', htmlContent: '<p>Later edit</p>' });
+    await open();
+
+    expect(wrapper.find('.held-text').exists()).toBe(false);
+  });
+
+  it('is read-only offline with the copy in memory', async () => {
+    pagesStore.hasPageContent.mockReturnValue(true);
+    pagesStore.pages.set('page-1', { title: 'Plan', htmlContent: SAVED });
+    pagesStore.fetchPage.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+    await open();
+
+    expect(editor().getText()).toBe('Quarterly plan body.');
+    expect(editor().isEditable).toBe(false);
+    editor().commands.insertContent('forced');
+    await settle(5000);
+    expect(bodySaves()).toEqual([]);
+  });
+
+  it('shows no editor offline with nothing saved in memory, only the held copy', async () => {
+    collab.ydoc.value = deviceCopy('Typed offline.');
+    pagesStore.fetchPage.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+    await open();
+
+    expect(wrapper.findComponent({ name: 'TiptapEditor' }).exists()).toBe(false);
+    expect(wrapper.find('.held-text').text()).toContain('Typed offline.');
+  });
+
+  it('shows no editor for a locked page, and writes nothing', async () => {
+    pagesStore.isCiphertext.mockReturnValue(true);
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Secret', htmlContent: 'CIPHERTEXT' });
+    await open();
+
+    expect(wrapper.findComponent({ name: 'TiptapEditor' }).exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('CIPHERTEXT');
+    wrapper.unmount();
+    await settle(5000);
+    expect(bodySaves()).toEqual([]);
+  });
+
+  it('drops a queued image only once the page with its URL is saved', async () => {
+    const uploads = useUploadsStore();
+    const savedInPage = vi.spyOn(uploads, 'savedInPage').mockResolvedValue();
+    pagesStore.updatePageData.mockRejectedValueOnce(new ApiError('NETWORK_ERROR', 'offline'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await open();
+    await type(' x');
+    await settle(2000);
+    expect(savedInPage).not.toHaveBeenCalled();
+
+    await type('y');
+    await settle(2000);
+    expect(savedInPage).toHaveBeenCalledWith('<p>Quarterly plan body. xy</p>');
+  });
+
+  // As GET page sends the bytes of a duplicated, templated or imported page
+  it.each([
+    ['indexed', { 0: 1, 1: 2, 2: 3 }],
+    ['Buffer', { type: 'Buffer', data: [1, 2, 3] }],
+  ])('is read-only when the text exists only as Yjs state (%s)', async (_form, yjsState) => {
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Untitled', htmlContent: null, yjsState });
+    await open();
+
+    expect(editor().isEditable).toBe(false);
+    expect(wrapper.text()).toContain(i18n.global.t('pageBody.unconverted'));
+    editor().commands.insertContent('forced');
+    await settle(5000);
+    wrapper.unmount();
+    await settle();
+    expect(bodySaves()).toEqual([]);
+    expect(pagesStore.trashPage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no state', null],
+    ['an empty document', { 0: 0, 1: 0 }],
+  ])('lets a page with no HTML and %s be written', async (_name, yjsState) => {
+    pagesStore.fetchPage.mockResolvedValue({ title: 'New', htmlContent: null, yjsState });
+    await open();
+
+    expect(editor().isEditable).toBe(true);
+  });
+
+  it('never saves a page whose content the editor cannot hold', async () => {
+    pagesStore.fetchPage.mockResolvedValue({
+      title: 'Plan',
+      htmlContent: '<p>a</p><iframe>lost</iframe>',
+    });
+    await open();
+    editor().commands.insertContent('forced');
+    await settle(5000);
+    wrapper.unmount();
+    await settle();
+
+    expect(bodySaves()).toEqual([]);
+  });
+});
