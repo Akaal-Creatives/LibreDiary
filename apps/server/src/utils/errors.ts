@@ -16,6 +16,13 @@ export const PAGE_READ_ONLY_ERROR: ErrorMapping = {
   message: 'You can view this page but not change it',
 };
 
+/** A body save was made from an older body than the stored one. */
+export class PageContentChangedError extends Error {
+  constructor(readonly contentRevision: number) {
+    super('CONTENT_CHANGED');
+  }
+}
+
 const DEFAULT_ERROR: ErrorMapping = {
   status: 500,
   code: 'INTERNAL_ERROR',

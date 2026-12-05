@@ -614,7 +614,12 @@ export async function purgeEncryptedData(organizationId: string) {
 
     await tx.page.updateMany({
       where: { organizationId },
-      data: { htmlContent: null, plainContent: null, yjsState: null },
+      data: {
+        htmlContent: null,
+        plainContent: null,
+        yjsState: null,
+        contentRevision: { increment: 1 },
+      },
     });
 
     await tx.organization.update({

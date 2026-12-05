@@ -5,6 +5,9 @@ import { createPinia, setActivePinia } from 'pinia';
 import { useOfflineQueue, _resetOfflineQueue } from '../useOfflineQueue';
 import { usePagesStore } from '@/stores/pages';
 import { viewEpoch } from '../viewEpoch';
+import { useToast } from '../useToast';
+import { ApiError } from '@/services/api';
+import { i18n } from '@/i18n';
 
 // Reactive, so that the composable's watch sees changes
 const authState = reactive({
@@ -28,6 +31,8 @@ vi.mock('@/services', () => ({
     getPageTree: vi.fn(),
   },
 }));
+
+const emptyPage = { htmlContent: null, contentRevision: 0 } as never;
 
 function withSetup<T>(composableFn: () => T): { result: T; unmount: () => void } {
   let result!: T;
@@ -224,6 +229,10 @@ describe('useOfflineQueue', () => {
   });
 
   describe('replay keeps body and orgId', () => {
+    beforeEach(() => {
+      vi.spyOn(usePagesStore(), 'fetchPage').mockResolvedValue(emptyPage);
+    });
+
     it('writes the body as escaped HTML paragraphs after creating the page', async () => {
       const { result, unmount } = withSetup(() => useOfflineQueue());
       const pagesStore = usePagesStore();
@@ -240,6 +249,7 @@ describe('useOfflineQueue', () => {
       expect(await result.processQueue()).toBe(1);
       expect(update).toHaveBeenCalledWith('new-page', {
         htmlContent: '<p>first line</p><p>second &lt;b&gt;line&lt;/b&gt; &amp; more</p>',
+        expectedRevision: 0,
       });
       expect(result.pending.value).toHaveLength(0);
       unmount();
@@ -315,7 +325,10 @@ describe('useOfflineQueue', () => {
       result.enqueue({ title: 'Secret', body: 'secret text', parentId: null, orgId: 'org-1' });
 
       expect(await result.processQueue()).toBe(1);
-      expect(update).toHaveBeenCalledWith('p', { htmlContent: '<p>secret text</p>' });
+      expect(update).toHaveBeenCalledWith('p', {
+        htmlContent: '<p>secret text</p>',
+        expectedRevision: 0,
+      });
       unmount();
     });
 
@@ -339,7 +352,10 @@ describe('useOfflineQueue', () => {
 
       expect(await result.processQueue()).toBe(1);
       expect(create).toHaveBeenCalledTimes(1);
-      expect(update).toHaveBeenLastCalledWith('created-once', { htmlContent: '<p>text</p>' });
+      expect(update).toHaveBeenLastCalledWith('created-once', {
+        htmlContent: '<p>text</p>',
+        expectedRevision: 0,
+      });
       unmount();
     });
   });
@@ -348,6 +364,7 @@ describe('useOfflineQueue', () => {
     function setup() {
       const view = withSetup(() => useOfflineQueue());
       const pagesStore = usePagesStore();
+      vi.spyOn(pagesStore, 'fetchPage').mockResolvedValue(emptyPage);
       const create = vi.spyOn(pagesStore, 'createPage').mockResolvedValue({ id: 'p' } as never);
       vi.spyOn(pagesStore, 'updatePageData').mockResolvedValue({} as never);
       return { ...view, create };
@@ -493,6 +510,92 @@ describe('useOfflineQueue', () => {
       expect(update).not.toHaveBeenCalled();
       expect(result.pending.value[0]!.pageId).toBe('a');
       unmount();
+    });
+  });
+
+  describe('capture body and the page revision', () => {
+    const changed = () => new ApiError('CONTENT_CHANGED', 'changed');
+
+    function setup(...pages: { htmlContent: string | null; contentRevision: number }[]) {
+      const view = withSetup(() => useOfflineQueue());
+      const store = usePagesStore();
+      const create = vi.spyOn(store, 'createPage').mockResolvedValue({ id: 'new' } as never);
+      const read = vi.spyOn(store, 'fetchPage');
+      for (const page of pages) read.mockResolvedValueOnce(page as never);
+      const update = vi.spyOn(store, 'updatePageData').mockResolvedValue({} as never);
+      const enqueue = (pageId?: string, body = 'mine') =>
+        view.result.enqueue({ title: 'N', body, parentId: null, orgId: 'org-1', pageId });
+      return { ...view, store, create, read, update, enqueue };
+    }
+
+    it('appends to the text the page holds now, from a fresh read', async () => {
+      const q = setup({ htmlContent: '<p>theirs</p>', contentRevision: 7 });
+      q.enqueue('p1');
+
+      expect(await q.result.processQueue()).toBe(1);
+      expect(q.read).toHaveBeenCalledWith('p1', { fresh: true });
+      expect(q.update).toHaveBeenCalledWith('p1', {
+        htmlContent: '<p>theirs</p><p>mine</p>',
+        expectedRevision: 7,
+      });
+      q.unmount();
+    });
+
+    it('reads again and appends once more after a refusal', async () => {
+      const q = setup(
+        { htmlContent: '<p>a</p>', contentRevision: 1 },
+        { htmlContent: '<p>b</p>', contentRevision: 2 }
+      );
+      q.update.mockRejectedValueOnce(changed());
+      q.enqueue('p1');
+
+      expect(await q.result.processQueue()).toBe(1);
+      expect(q.update).toHaveBeenLastCalledWith('p1', {
+        htmlContent: '<p>b</p><p>mine</p>',
+        expectedRevision: 2,
+      });
+      q.unmount();
+    });
+
+    it('keeps a twice refused capture, says so, and sends the ones behind it', async () => {
+      const q = setup(
+        { htmlContent: '<p>a</p>', contentRevision: 1 },
+        { htmlContent: '<p>b</p>', contentRevision: 2 },
+        { htmlContent: null, contentRevision: 0 }
+      );
+      q.update.mockRejectedValueOnce(changed()).mockRejectedValueOnce(changed());
+      q.enqueue('p1');
+      q.enqueue('p2', 'next');
+
+      expect(await q.result.processQueue()).toBe(1);
+      expect(q.update).toHaveBeenCalledTimes(3);
+      expect(q.result.pending.value.map((item) => item.body)).toEqual(['mine']);
+      expect(useToast().toasts.value.at(-1)).toMatchObject({
+        type: 'error',
+        message: i18n.global.t('quickCapture.pageChanged'),
+      });
+      q.unmount();
+    });
+
+    it('does not append a capture the page already holds', async () => {
+      const q = setup({ htmlContent: '<p>mine</p>', contentRevision: 3 });
+      q.enqueue('p1');
+
+      expect(await q.result.processQueue()).toBe(1);
+      expect(q.update).not.toHaveBeenCalled();
+      q.unmount();
+    });
+
+    it('never appends to text it cannot read, and keeps the capture', async () => {
+      const q = setup({ htmlContent: 'CIPHERTEXT', contentRevision: 3 });
+      vi.spyOn(q.store, 'isCiphertext').mockReturnValue(true);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      q.enqueue('p1');
+
+      expect(await q.result.processQueue()).toBe(0);
+      expect(q.update).not.toHaveBeenCalled();
+      expect(q.result.pending.value).toHaveLength(1);
+      q.unmount();
     });
   });
 });

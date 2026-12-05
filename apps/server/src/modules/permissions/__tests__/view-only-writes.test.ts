@@ -38,6 +38,9 @@ const { prisma, writes } = vi.hoisted(() => {
     create: write(`${name}.create`, { id: 'new', createdAt: new Date(), updatedAt: new Date() }),
     update: write(`${name}.update`, { id: 'new', createdAt: new Date(), updatedAt: new Date() }),
     updateMany: write(`${name}.updateMany`),
+    updateManyAndReturn: write(`${name}.updateManyAndReturn`, [
+      { id: 'new', createdAt: new Date(), updatedAt: new Date() },
+    ]),
     delete: write(`${name}.delete`),
   });
   const prisma = {

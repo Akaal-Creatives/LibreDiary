@@ -862,7 +862,8 @@
     "queuedOffline": "Offline opgeslagen — wordt gesynchroniseerd wanneer je weer online bent",
     "queuedLocked": "Op dit apparaat opgeslagen — wordt gesynchroniseerd wanneer je de werkruimte ontgrendelt",
     "shortcutHint": "Snelle vastlegging",
-    "shortcutDescription": "Snelle vastlegging openen"
+    "shortcutDescription": "Snelle vastlegging openen",
+    "pageChanged": "De pagina is gewijzigd terwijl je notitie werd toegevoegd. De notitie blijft op dit apparaat en wordt opnieuw geprobeerd."
   },
   "bottomNav": {
     "home": "Start",
@@ -1105,6 +1106,9 @@
     "lockedBannerNoAccess": "Je wachtwoordzin is ingesteld, maar je hebt nog geen toegang. Vraag een eigenaar of beheerder van deze werkruimte om toegang en ontgrendel daarna opnieuw."
   },
   "pageBody": {
-    "readOnly": "Je kunt deze pagina lezen. Je kunt haar niet wijzigen."
+    "readOnly": "Je kunt deze pagina lezen. Je kunt haar niet wijzigen.",
+    "changedElsewhere": "Iemand anders heeft deze pagina gewijzigd terwijl je schreef. Je tekst staat veilig hieronder. Kopieer die en open daarna de pagina zoals die nu is.",
+    "showCurrent": "Toon de pagina zoals die nu is",
+    "changedElsewhereToast": "Iemand anders heeft een pagina gewijzigd terwijl je schreef, dus je tekst is niet opgeslagen. Die staat op dit apparaat. Open de pagina opnieuw om de tekst te kopiëren."
   }
 }

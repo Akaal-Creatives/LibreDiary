@@ -862,7 +862,8 @@
     "queuedOffline": "Sparad offline — synkroniseras när du är online igen",
     "queuedLocked": "Sparad på den här enheten — synkroniseras när du låser upp arbetsytan",
     "shortcutHint": "Snabbinmatning",
-    "shortcutDescription": "Öppna snabbinmatningspanelen"
+    "shortcutDescription": "Öppna snabbinmatningspanelen",
+    "pageChanged": "Sidan ändrades medan din anteckning lades till. Anteckningen finns kvar på den här enheten och skickas igen."
   },
   "bottomNav": {
     "home": "Hem",
@@ -1105,6 +1106,9 @@
     "lockedBannerNoAccess": "Din lösenfras är angiven, men du har inte åtkomst ännu. Be en ägare eller administratör för arbetsytan att ge dig åtkomst och lås sedan upp igen."
   },
   "pageBody": {
-    "readOnly": "Du kan läsa den här sidan. Du kan inte ändra den."
+    "readOnly": "Du kan läsa den här sidan. Du kan inte ändra den.",
+    "changedElsewhere": "Någon annan ändrade sidan medan du skrev. Din text finns kvar nedan. Kopiera den och öppna sedan sidan som den är nu.",
+    "showCurrent": "Visa sidan som den är nu",
+    "changedElsewhereToast": "Någon annan ändrade en sida medan du skrev, så din text sparades inte. Den finns på den här enheten. Öppna sidan igen för att kopiera den."
   }
 }

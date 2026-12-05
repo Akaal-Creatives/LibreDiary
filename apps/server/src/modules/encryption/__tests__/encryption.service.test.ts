@@ -869,7 +869,12 @@ describe('Encryption Service', () => {
       });
       expect(mockPrisma.page.updateMany).toHaveBeenCalledWith({
         where: { organizationId: 'org-123' },
-        data: { htmlContent: null, plainContent: null, yjsState: null },
+        data: {
+          htmlContent: null,
+          plainContent: null,
+          yjsState: null,
+          contentRevision: { increment: 1 },
+        },
       });
       expect(mockPrisma.organization.update).toHaveBeenCalledWith({
         where: { id: 'org-123' },

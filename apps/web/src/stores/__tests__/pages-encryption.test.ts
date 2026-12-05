@@ -452,4 +452,31 @@ describe('Pages Store — E2EE integration', () => {
       expect((await store.fetchPage('page-1')).htmlContent).toBe('<p>clear</p>');
     });
   });
+
+  describe('the revision of a body save', () => {
+    beforeEach(() => {
+      vi.mocked(pagesService.updatePage).mockResolvedValue({ page: makePage() });
+      mockEncryption.encryptContent.mockResolvedValue('SEALED');
+      mockEncryption.decryptContent.mockResolvedValue('<p>x</p>');
+    });
+
+    it.each([
+      [false, '<p>x</p>'],
+      [true, 'SEALED'],
+    ])('reaches the server (encrypted: %s)', async (isEncrypted, body) => {
+      setupAuthStore(isEncrypted);
+      mockEncryption.isUnlocked.value = isEncrypted;
+      mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
+
+      await usePagesStore().updatePageData('page-1', {
+        htmlContent: '<p>x</p>',
+        expectedRevision: 3,
+      });
+
+      expect(pagesService.updatePage).toHaveBeenCalledWith('org-1', 'page-1', {
+        htmlContent: body,
+        expectedRevision: 3,
+      });
+    });
+  });
 });

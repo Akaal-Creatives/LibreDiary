@@ -8,6 +8,7 @@ import { requireAuth } from '../auth/auth.middleware.js';
 import {
   getAuthUser,
   mapServiceError,
+  PageContentChangedError,
   PAGE_READ_ONLY_ERROR,
   type ErrorMap,
 } from '../../utils/errors.js';
@@ -36,6 +37,8 @@ const updatePageSchema = z.object({
     .regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens')
     .nullish(),
   htmlContent: z.string().nullish(),
+  // Required with htmlContent, unless the stored body is empty
+  expectedRevision: z.number().int().min(0).optional(),
 });
 
 const movePageSchema = z.object({
@@ -70,6 +73,11 @@ const errorMap: ErrorMap = {
     message: 'Page not found',
   },
   PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR,
+  REVISION_REQUIRED: {
+    status: 428,
+    code: 'REVISION_REQUIRED',
+    message: 'Nothing was saved. Send the contentRevision of the page as expectedRevision.',
+  },
   PAGE_IN_TRASH: {
     status: 400,
     code: 'PAGE_IN_TRASH',
@@ -250,6 +258,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
             isPublic: body.data.isPublic,
             publicSlug: body.data.publicSlug,
             htmlContent: body.data.htmlContent,
+            expectedRevision: body.data.expectedRevision,
           }
         );
 
@@ -258,6 +267,16 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
           data: await pageData(page, request),
         };
       } catch (error) {
+        if (error instanceof PageContentChangedError) {
+          return reply.status(409).send({
+            success: false,
+            error: {
+              code: 'CONTENT_CHANGED',
+              message: 'Nothing was saved. The page changed since you read it.',
+              details: { contentRevision: error.contentRevision },
+            },
+          });
+        }
         return mapServiceError(error, reply, errorMap);
       }
     }

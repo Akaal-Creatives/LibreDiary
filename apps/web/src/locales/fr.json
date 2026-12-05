@@ -763,7 +763,8 @@
     "queuedOffline": "Enregistré hors ligne — sera synchronisé une fois en ligne",
     "queuedLocked": "Enregistré sur cet appareil — sera synchronisé lorsque vous déverrouillerez l’espace de travail",
     "shortcutHint": "Capture rapide",
-    "shortcutDescription": "Ouvrir la feuille de capture rapide"
+    "shortcutDescription": "Ouvrir la feuille de capture rapide",
+    "pageChanged": "La page a changé pendant l’ajout de votre note. Votre note reste sur cet appareil et un nouvel essai aura lieu."
   },
   "bottomNav": {
     "home": "Accueil",
@@ -1105,6 +1106,9 @@
     "lockedBannerNoAccess": "Votre phrase secrète est définie, mais vous n’avez pas encore accès. Demandez à un propriétaire ou à un administrateur de cet espace de travail de vous l’accorder, puis déverrouillez à nouveau."
   },
   "pageBody": {
-    "readOnly": "Vous pouvez lire cette page. Vous ne pouvez pas la modifier."
+    "readOnly": "Vous pouvez lire cette page. Vous ne pouvez pas la modifier.",
+    "changedElsewhere": "Quelqu’un d’autre a modifié cette page pendant que vous écriviez. Votre texte est conservé ci-dessous. Copiez-le, puis ouvrez la page dans son état actuel.",
+    "showCurrent": "Afficher la page dans son état actuel",
+    "changedElsewhereToast": "Quelqu’un d’autre a modifié une page pendant que vous écriviez : votre texte n’a donc pas été enregistré. Il est conservé sur cet appareil. Rouvrez la page pour le copier."
   }
 }

@@ -10,6 +10,7 @@ const { mockPrisma, mockPrismaPage, mockPrismaOrganization, resetMocks, mockPage
       findMany: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
+      updateManyAndReturn: vi.fn(),
       delete: vi.fn(),
       aggregate: vi.fn(),
     };
@@ -111,23 +112,51 @@ describe('Pages Service - Write Operations', () => {
 
     it('should update page htmlContent', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
-      mockPrismaPage.update.mockResolvedValue({
-        ...mockPage,
-        htmlContent: '<p>Hello World</p>',
-      });
+      mockPrismaPage.updateManyAndReturn.mockResolvedValue([
+        { ...mockPage, htmlContent: '<p>Hello World</p>' },
+      ]);
 
       const result = await pagesService.updatePage('org-123', 'page-123', 'user-123', {
         htmlContent: '<p>Hello World</p>',
+        expectedRevision: 3,
       });
 
       expect(result.htmlContent).toBe('<p>Hello World</p>');
-      expect(mockPrismaPage.update).toHaveBeenCalledWith({
-        where: { id: 'page-123' },
+      // One conditional statement: the revision is part of the write
+      expect(mockPrismaPage.updateManyAndReturn).toHaveBeenCalledWith({
+        where: { id: 'page-123', organizationId: 'org-123', contentRevision: 3 },
         data: expect.objectContaining({
           htmlContent: '<p>Hello World</p>',
           updatedById: 'user-123',
+          contentRevision: { increment: 1 },
         }),
       });
+      expect(mockPrismaPage.update).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a body save made from an older revision', async () => {
+      mockPrismaPage.findFirst.mockResolvedValue({ ...mockPage, contentRevision: 5 });
+      mockPrismaPage.updateManyAndReturn.mockResolvedValue([]);
+
+      await expect(
+        pagesService.updatePage('org-123', 'page-123', 'user-123', {
+          htmlContent: '<p>Stale</p>',
+          expectedRevision: 3,
+        })
+      ).rejects.toMatchObject({ message: 'CONTENT_CHANGED', contentRevision: 5 });
+    });
+
+    it('should let a save with no revision replace an empty body only', async () => {
+      mockPrismaPage.findFirst.mockResolvedValue({ ...mockPage, htmlContent: 'text' });
+      mockPrismaPage.updateManyAndReturn.mockResolvedValue([]);
+
+      await expect(
+        pagesService.updatePage('org-123', 'page-123', 'user-123', { htmlContent: 'new' })
+      ).rejects.toThrow('REVISION_REQUIRED');
+      expect(mockPrismaPage.updateManyAndReturn.mock.calls[0]![0].where.OR).toEqual([
+        { htmlContent: null },
+        { htmlContent: { in: ['', '<p></p>', '<p><br></p>'] } },
+      ]);
     });
 
     it('should throw if page not found', async () => {
@@ -168,18 +197,20 @@ describe('Pages Service - Write Operations', () => {
     it('should skip plainContent computation for encrypted workspaces', async () => {
       mockPrismaOrganization.findUnique.mockResolvedValue({ isEncrypted: true });
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
-      mockPrismaPage.update.mockResolvedValue({
-        ...mockPage,
-        htmlContent: 'encrypted-blob-data',
-      });
+      mockPrismaPage.updateManyAndReturn.mockResolvedValue([
+        {
+          ...mockPage,
+          htmlContent: 'encrypted-blob-data',
+        },
+      ]);
 
       await pagesService.updatePage('org-123', 'page-123', 'user-123', {
         htmlContent: 'encrypted-blob-data',
       });
 
       // plainContent should NOT be set when workspace is encrypted
-      expect(mockPrismaPage.update).toHaveBeenCalledWith({
-        where: { id: 'page-123' },
+      expect(mockPrismaPage.updateManyAndReturn).toHaveBeenCalledWith({
+        where: expect.anything(),
         data: expect.not.objectContaining({
           plainContent: expect.any(String),
         }),
@@ -189,18 +220,20 @@ describe('Pages Service - Write Operations', () => {
     it('should compute plainContent for unencrypted workspaces', async () => {
       mockPrismaOrganization.findUnique.mockResolvedValue({ isEncrypted: false });
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
-      mockPrismaPage.update.mockResolvedValue({
-        ...mockPage,
-        htmlContent: '<p>Hello World</p>',
-        plainContent: 'Hello World',
-      });
+      mockPrismaPage.updateManyAndReturn.mockResolvedValue([
+        {
+          ...mockPage,
+          htmlContent: '<p>Hello World</p>',
+          plainContent: 'Hello World',
+        },
+      ]);
 
       await pagesService.updatePage('org-123', 'page-123', 'user-123', {
         htmlContent: '<p>Hello World</p>',
       });
 
-      expect(mockPrismaPage.update).toHaveBeenCalledWith({
-        where: { id: 'page-123' },
+      expect(mockPrismaPage.updateManyAndReturn).toHaveBeenCalledWith({
+        where: expect.anything(),
         data: expect.objectContaining({
           plainContent: expect.any(String),
         }),

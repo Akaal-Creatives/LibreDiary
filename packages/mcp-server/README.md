@@ -96,7 +96,7 @@ Add to your Cursor MCP settings:
 | Tool                     | Description                                            |
 | ------------------------ | ------------------------------------------------------ |
 | `pages_list`             | Get hierarchical page tree                             |
-| `pages_get`              | Fetch a single page with content                       |
+| `pages_get`              | Get a single page with content                         |
 | `pages_create`           | Create a new page                                      |
 | `pages_update`           | Update page title, icon, cover, content, or visibility |
 | `pages_trash`            | Move a page to trash                                   |
@@ -106,6 +106,8 @@ Add to your Cursor MCP settings:
 | `pages_get_ancestors`    | Get breadcrumb chain for a page                        |
 | `trash_list`             | List all trashed pages                                 |
 | `trash_delete_permanent` | Permanently delete a trashed page                      |
+
+To save `htmlContent`, first read the page with `pages_get`. Then send its `contentRevision` as `expectedRevision`. The server does not save a body without this value, unless the page has no text. The server also does not save a body if the page has a newer body than the one you read. Read the page again.
 
 ### Databases (11 tools)
 
