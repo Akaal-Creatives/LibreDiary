@@ -209,5 +209,16 @@
   },
   "offline": {
     "pageChangesDropped": "A page change made offline could not be saved | {count} page changes made offline could not be saved"
+  },
+  "pageBody": {
+    "offline": "You are offline. This is the last copy this tab received, and it is read-only.",
+    "locked": "This page is encrypted. Unlock the workspace to read and edit it.",
+    "unsupported": "This page holds content that the editor cannot keep. It is read-only, so that nothing is lost.",
+    "deviceCopy": "This device holds text that is not in the saved page. It was not saved. Copy what you need into the page.",
+    "unsentDraft": "An earlier edit on this device did not reach the server. Copy what you need into the page.",
+    "heldLabel": "Text held on this device",
+    "discard": "Discard",
+    "hide": "Hide",
+    "unconverted": "The text of this page is stored in a form that the editor cannot show yet. The page is read-only, so that the text is not replaced."
   }
 }

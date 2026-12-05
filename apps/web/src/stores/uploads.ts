@@ -92,6 +92,12 @@ export const useUploadsStore = defineStore('uploads', () => {
     await refresh();
   }
 
+  /** `html` is saved: drop the queued images whose server URL it holds. */
+  function savedInPage(html: string): Promise<void> {
+    const ids = [...readyUrls.value].filter(([, url]) => html.includes(url)).map(([id]) => id);
+    return swapped(ids);
+  }
+
   function requestSync(): void {
     sync().catch((error: unknown) => {
       console.error('Failed to upload the offline images:', error);
@@ -136,6 +142,7 @@ export const useUploadsStore = defineStore('uploads', () => {
     queueImage,
     previewUrl,
     swapped,
+    savedInPage,
     sync,
     requestSync,
     reset,

@@ -48,6 +48,11 @@ interface ImageUploadOptions extends ImageOptions {
   orgId: string | null;
   /** The page's shared Y.Doc; image annotations sync through it. */
   ydoc: Y.Doc | null;
+  /**
+   * Leave a swapped image in the offline queue: the owner of the editor drops
+   * it once the page with the server URL is saved (uploads.savedInPage).
+   */
+  keepSwapped: boolean;
 }
 
 export const ImageUploadExtension = Image.extend<
@@ -64,6 +69,7 @@ export const ImageUploadExtension = Image.extend<
       resize: false,
       orgId: null,
       ydoc: null,
+      keepSwapped: false,
     };
   },
 
@@ -97,6 +103,7 @@ export const ImageUploadExtension = Image.extend<
     const uploads = useUploadsStore();
     const swap = (ready: Map<string, string>) => {
       const ids = swapUploadedImages(this.editor, ready);
+      if (this.options.keepSwapped) return;
       uploads.swapped(ids).catch((error: unknown) => {
         console.error('Failed to clear the uploaded images from the queue:', error);
       });
@@ -110,6 +117,7 @@ export const ImageUploadExtension = Image.extend<
     const uploads = useUploadsStore();
     if (uploads.readyUrls.size === 0) return;
     const ids = swapUploadedImages(this.editor, uploads.readyUrls);
+    if (this.options.keepSwapped) return;
     uploads.swapped(ids).catch((error: unknown) => {
       console.error('Failed to clear the uploaded images from the queue:', error);
     });
