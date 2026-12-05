@@ -244,6 +244,9 @@ model Page {
   htmlContent  String?
   // Plain text extracted from htmlContent (for PG FTS search_vector trigger)
   plainContent String?
+  // Maintained by a trigger (001_search_vector.sql). Declared here so that
+  // "db push" keeps the column and its data; the client cannot read or write it.
+  searchVector Unsupported("tsvector")? @map("search_vector")
 
   // Sharing
   isPublic   Boolean @default(false)
@@ -280,6 +283,7 @@ model Page {
   @@index([createdById])
   @@index([organizationId, trashedAt])
   @@index([organizationId, parentId, position])
+  @@index([searchVector], map: "Page_search_vector_idx", type: Gin)
 }
 
 // ============================================

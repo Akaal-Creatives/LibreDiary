@@ -325,6 +325,9 @@ importers:
       diff:
         specifier: ^9.0.0
         version: 9.0.0
+      dotenv:
+        specifier: ^18.0.0
+        version: 18.0.10
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
@@ -358,9 +361,15 @@ importers:
       pino-pretty:
         specifier: ^13.0.0
         version: 13.2.0
+      prisma:
+        specifier: ^7.10.1
+        version: 7.10.1(@types/node@26.6.11)(@types/react@19.3.3)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
       tar:
         specifier: ^8.0.2
         version: 8.0.2
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
       turndown:
         specifier: ^7.2.4
         version: 7.2.5
@@ -404,15 +413,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
-      prisma:
-        specifier: ^7.10.1
-        version: 7.10.1(@types/node@26.6.11)(@types/react@19.3.3)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
       tsup:
         specifier: ^9.0.0
         version: 9.0.0(jiti@2.7.0)(postcss@8.5.34)(tsx@4.23.15)(typescript@6.0.3)
-      tsx:
-        specifier: ^4.23.15
-        version: 4.23.15
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -4534,6 +4537,11 @@ packages:
   dotenv@17.4.2:
     resolution: {integrity: sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw==}
     engines: {node: '>=12'}
+
+  dotenv@18.0.10:
+    resolution: {integrity: sha512-89FAA1xchzK2mxVWdr5F/0rldwiueXs6zJM86rO66EzekR1iBdiXRthyG+m5GvkJaFH3C2LESzamTkgndmLT2A==}
+    engines: {node: '>=12'}
+    hasBin: true
 
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
@@ -12163,6 +12171,8 @@ snapshots:
       is-obj: 2.0.0
 
   dotenv@17.4.2: {}
+
+  dotenv@18.0.10: {}
 
   dunder-proto@1.0.1:
     dependencies:

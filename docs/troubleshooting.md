@@ -330,9 +330,10 @@ Common issues and their solutions when running LibreDiary.
 
 **Solutions**:
 
-1. Migrations run automatically on startup
-2. If they fail, run manually: `docker exec librediary pnpm db:push`
-3. Check the database user has DDL permissions
+1. The server updates the schema at each start. Read the log: `docker compose logs server`
+2. If the log shows `schema update failed`, read the Prisma message above that line
+3. If the message reports possible data loss, see [Database Migrations](deployment.md#7-database-migrations)
+4. Make sure that the database user has DDL permissions
 
 ### Volume permissions
 
