@@ -104,6 +104,16 @@ const envSchema = z.object({
   INCOMING_COPY_MAX_BYTES: z.coerce.number().int().positive().default(524288), // 512 KiB
   INCOMING_COPY_MAX_PENDING: z.coerce.number().int().positive().default(20), // for each page
 
+  // Live adoption: a LEGACY page becomes SYNCED (live collaboration) when a member opens it
+  // and the browser proves one result. Off until the release that turns live sync on.
+  // Only the words "true" and "false" are valid: anything else stops the start.
+  LIVE_ADOPTION_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  // Largest Yjs state, in bytes, that an adoption may carry
+  ADOPTION_MAX_BYTES: z.coerce.number().int().positive().default(4194304), // 4 MiB
+
   // Search - Meilisearch (optional)
   MEILISEARCH_HOST: z.string().url().optional(),
   MEILISEARCH_API_KEY: z.string().optional(),

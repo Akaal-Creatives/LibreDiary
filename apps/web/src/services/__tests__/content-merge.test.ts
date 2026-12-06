@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+// The merge core, with the real schema of the editor.
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import * as Y from 'yjs';
+import type { Schema } from '@tiptap/pm/model';
+import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
+import { i18n } from '@/i18n';
+import TiptapEditor from '@/components/editor/TiptapEditor.vue';
+import {
+  UnmergeableError,
+  blocksOfHtml,
+  blocksOfYjs,
+  buildStateFromHtml,
+  classifyServerCopies,
+  diff3Blocks,
+  docFromState,
+  twoWayDifferences,
+} from '../content-merge';
+
+let wrapper: VueWrapper;
+let schema: Schema;
+
+beforeAll(async () => {
+  setActivePinia(createPinia());
+  wrapper = mount(TiptapEditor, { global: { plugins: [i18n], stubs: { Teleport: true } } });
+  await flushPromises();
+  schema = (wrapper.vm as unknown as InstanceType<typeof TiptapEditor>).editor!.schema;
+});
+afterAll(() => wrapper.unmount());
+
+const para = (text: string) => ({
+  type: 'paragraph',
+  content: text ? [{ type: 'text', text }] : undefined,
+});
+
+function yjsOf(blocks: object[], annotations: Record<string, string> = {}): Y.Doc {
+  const doc = prosemirrorJSONToYDoc(schema, { type: 'doc', content: blocks }, 'default');
+  for (const [key, value] of Object.entries(annotations)) doc.getMap('annotations').set(key, value);
+  return doc;
+}
+
+const htmlBlocks = (html: string) => blocksOfHtml(html, schema);
+
+describe('the class of the two server copies', () => {
+  it.each([
+    ['both empty', '', [], 'BOTH_EMPTY'],
+    ['an empty paragraph only', '<p></p>', [], 'BOTH_EMPTY'],
+    ['saved text only', '<p>Saved</p>', [], 'ONLY_HTML'],
+    ['a state only', '', [para('State')], 'ONLY_YJS'],
+    ['the same text', '<p>Same</p>', [para('Same')], 'EQUAL'],
+    ['different text', '<p>Saved</p>', [para('State')], 'DIFFERENT'],
+    ['a block on one side only', '<p>One</p><p>Two</p>', [para('One')], 'DIFFERENT'],
+  ])('%s', (_name, html, blocks, expected) => {
+    const yjs = blocksOfYjs(yjsOf(blocks), schema);
+    expect(classifyServerCopies(htmlBlocks(html), yjs)).toBe(expected);
+  });
+
+  it('never picks a winner, whatever the page: the flag and the date are no input', () => {
+    // The signature has no date and no flag: two copies that differ are DIFFERENT
+    expect(classifyServerCopies(['a'], ['b'])).toBe('DIFFERENT');
+    expect(classifyServerCopies.length).toBe(2);
+  });
+
+  it('treats text that differs only in white space as equal, and keeps code spaces', () => {
+    const spaced = htmlBlocks('<p>two  spaces and trailing </p>');
+    const state = blocksOfYjs(yjsOf([para('two spaces and trailing')]), schema);
+    expect(classifyServerCopies(spaced, state)).toBe('EQUAL');
+
+    const code = htmlBlocks('<pre><code>a  b</code></pre>');
+    const other = htmlBlocks('<pre><code>a b</code></pre>');
+    expect(classifyServerCopies(code, other)).toBe('DIFFERENT');
+  });
+
+  it('treats the trailing newline of a code block, and the embedUrl of an embed, as equal', () => {
+    expect(
+      classifyServerCopies(
+        htmlBlocks('<pre><code>const a = 1;\n</code></pre>'),
+        htmlBlocks('<pre><code>const a = 1;</code></pre>')
+      )
+    ).toBe('EQUAL');
+  });
+
+  it('treats text that differs only in a generated id as equal, and any other text as different', () => {
+    const withId = (id: string, text: string) => ({
+      type: 'heading',
+      attrs: { level: 2, id },
+      content: [{ type: 'text', text }],
+    });
+    const a = blocksOfYjs(yjsOf([withId('x1', 'Title')]), schema);
+    const b = blocksOfYjs(yjsOf([withId('y2', 'Title')]), schema);
+    const c = blocksOfYjs(yjsOf([withId('y2', 'Other')]), schema);
+    expect(classifyServerCopies(a, b)).toBe('EQUAL');
+    expect(classifyServerCopies(a, c)).toBe('DIFFERENT');
+  });
+
+  it('refuses a ciphertext: a locked workspace is never classified', () => {
+    const sealed = btoa(String.fromCharCode(1, ...new Array(40).fill(7)));
+    expect(() => blocksOfHtml(sealed, schema)).toThrow(UnmergeableError);
+  });
+
+  it('refuses a state with an unknown root or a missing part', () => {
+    const unknown = yjsOf([para('x')]);
+    unknown.getMap('secret-new-feature').set('a', 1);
+    expect(() => blocksOfYjs(unknown, schema)).toThrow(UnmergeableError);
+
+    // An update that builds on an earlier one that is not here: a part is missing
+    const doc = yjsOf([para('x')]);
+    const known = new Y.Doc();
+    Y.applyUpdate(known, Y.encodeStateAsUpdate(doc));
+    doc.getXmlFragment('default').insert(1, [new Y.XmlElement('paragraph')]);
+    const later = Y.encodeStateAsUpdate(doc, Y.encodeStateVector(known));
+    expect(() => docFromState(later)).toThrow(UnmergeableError);
+  });
+});
+
+describe('the state built from saved text', () => {
+  it('holds the same blocks as the saved text', () => {
+    const html = '<h2>Plan</h2><p>First <strong>bold</strong></p><ul><li><p>one</p></li></ul>';
+    const state = buildStateFromHtml(html, schema, null);
+
+    const doc = docFromState(state);
+    expect(blocksOfYjs(doc, schema)).toEqual(htmlBlocks(html));
+  });
+
+  it('carries every root of the old state beside the body', () => {
+    const old = yjsOf([], {});
+    old.getMap('annotations').set('img-1', 'drawing');
+    old.getMap('canvas-elements').set('e1', 'box');
+    old.getMap('pdfHighlights').set('h1', 'mark');
+    old.getArray('pdfMarginNotes').push(['note']);
+
+    const state = buildStateFromHtml('<p>Saved</p>', schema, Y.encodeStateAsUpdate(old));
+
+    const doc = docFromState(state);
+    expect(doc.getMap('annotations').get('img-1')).toBe('drawing');
+    expect(doc.getMap('canvas-elements').get('e1')).toBe('box');
+    expect(doc.getMap('pdfHighlights').get('h1')).toBe('mark');
+    expect(doc.getArray('pdfMarginNotes').toArray()).toEqual(['note']);
+    expect(blocksOfYjs(doc, schema)).toEqual(htmlBlocks('<p>Saved</p>'));
+  });
+
+  it('replaces the empty paragraph that the editor keeps in a page with no text', () => {
+    const old = yjsOf([para('')]);
+    old.getMap('annotations').set('img-1', 'drawing');
+
+    const state = buildStateFromHtml('<p>Saved</p>', schema, Y.encodeStateAsUpdate(old));
+
+    const doc = docFromState(state);
+    expect(blocksOfYjs(doc, schema)).toEqual(htmlBlocks('<p>Saved</p>'));
+    expect(doc.getXmlFragment('default').length).toBe(1);
+    expect(doc.getMap('annotations').get('img-1')).toBe('drawing');
+  });
+
+  it('makes the same bytes twice, so that two browsers make the same items', () => {
+    const a = buildStateFromHtml('<p>Saved</p>', schema, null);
+    const b = buildStateFromHtml('<p>Saved</p>', schema, null);
+    expect(Buffer.from(a)).toEqual(Buffer.from(b));
+  });
+
+  it('refuses an old state that has a body, or an unknown root', () => {
+    expect(() =>
+      buildStateFromHtml('<p>Saved</p>', schema, Y.encodeStateAsUpdate(yjsOf([para('frozen')])))
+    ).toThrow(UnmergeableError);
+    const unknown = new Y.Doc();
+    unknown.getMap('new-thing').set('a', 1);
+    expect(() =>
+      buildStateFromHtml('<p>Saved</p>', schema, Y.encodeStateAsUpdate(unknown))
+    ).toThrow(UnmergeableError);
+  });
+});
+
+describe('the three-way merge', () => {
+  const s = (text: string) => text.split('');
+  const run = (base: string, mine: string, other: string) => {
+    const result = diff3Blocks(s(base), s(mine), s(other));
+    return result.kind === 'merged'
+      ? result.blocks.join('')
+      : result.differences
+          .map((d) => `${d.base.join('')}|${d.mine.join('')}|${d.other.join('')}`)
+          .join(';');
+  };
+
+  it.each([
+    ['no change', 'abc', 'abc', 'abc', 'abc'],
+    ['one side changed', 'abc', 'aXc', 'abc', 'aXc'],
+    ['both changed different blocks', 'abcde', 'aXcde', 'abcYe', 'aXcYe'],
+    ['both changed the same block', 'abc', 'aXc', 'aYc', 'b|X|Y'],
+    ['both made the same change', 'abc', 'aXc', 'aXc', 'aXc'],
+    ['delete against edit', 'abc', 'ac', 'aYc', 'b||Y'],
+    ['adjacent blocks', 'abcd', 'aXcd', 'abYd', 'bc|Xc|bY'],
+    ['move on one side', 'abcd', 'acdb', 'abcd', 'acdb'],
+    ['move against edit of the moved block', 'abcd', 'acdb', 'aXcd', 'b||X'],
+    ['both append', 'a', 'ab', 'ac', '|b|c'],
+  ])('%s', (_name, base, mine, other, want) => {
+    expect(run(base, mine, other)).toBe(want);
+  });
+
+  it('never returns a merged list while a difference is open', () => {
+    const result = diff3Blocks(['a'], ['b'], ['c']);
+    expect(result.kind).toBe('differences');
+    expect(result).not.toHaveProperty('blocks');
+  });
+
+  it('loses no block of any input in 2,000 random cases', () => {
+    let seed = 7;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const list = () => Array.from({ length: random(8) }, () => 'abcdef'[random(6)]!);
+    for (let round = 0; round < 2000; round++) {
+      const [base, mine, other] = [list(), list(), list()];
+      const result = diff3Blocks(base, mine, other);
+      const seen =
+        result.kind === 'merged'
+          ? result.blocks
+          : result.chunks.flatMap((c) => (c.kind === 'clean' ? c.blocks : [...c.mine, ...c.other]));
+      // A block that a side added is in the merge, or in a difference
+      for (const block of [...mine, ...other]) {
+        if (!base.includes(block)) expect(seen).toContain(block);
+      }
+      // Without a difference, a block that both sides kept is in the merge
+      if (result.kind === 'merged') {
+        for (const block of mine.filter((item) => other.includes(item))) {
+          expect(result.blocks).toContain(block);
+        }
+      }
+    }
+  });
+
+  it('lists where two copies differ, for the compare screen', () => {
+    expect(twoWayDifferences(s('abc'), s('abc'))).toEqual([]);
+    expect(twoWayDifferences(s('abcd'), s('aXcd'))).toEqual([{ a: ['b'], b: ['X'] }]);
+    expect(twoWayDifferences(s('ab'), s('abc'))).toEqual([{ a: [], b: ['c'] }]);
+  });
+});

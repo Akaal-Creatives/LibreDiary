@@ -1127,6 +1127,7 @@
     "showCurrent": "Mostrar la página tal como está ahora",
     "changedElsewhereToast": "Otra persona cambió una página mientras escribías, así que tu texto no se guardó. Está en este dispositivo. Abre la página de nuevo para copiarlo.",
     "outdated": "Recarga para obtener la última versión de la aplicación. Hasta entonces, la página es de solo lectura.",
+    "nowLive": "Esta página ahora se actualiza en vivo para todos los que la tienen abierta.",
     "storedForReview": "Esta página está abierta para edición en vivo, así que tu texto no se aplicó. Se guarda hasta que un miembro lo acepte."
   }
 }

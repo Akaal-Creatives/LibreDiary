@@ -46,10 +46,15 @@ export interface LocalDocTarget {
   pageId: string;
   /** Required for an encrypted workspace; null when the workspace is plain. */
   cipher: DocCipher | null;
+  /**
+   * The Yjs history of a live (SYNCED) page. A copy is kept for one history only, so
+   * that it can never be merged into another. Absent: the copy of a page that is not live.
+   */
+  lineage?: string | null;
 }
 
 export interface LocalDocPersistence {
-  /** `{orgId}/{pageId}` */
+  /** `{orgId}/{pageId}`, then `@{lineage}` for a copy of a live page */
   readonly key: string;
   /**
    * Write pending changes, then release the database and the document lock.
@@ -72,9 +77,21 @@ function pageKey(orgId: string, pageId: string): string {
   return `${orgId}/${pageId}`;
 }
 
-/** A local copy of this page is open in this tab (an editor or a download). */
+/** The key of one copy of a page: the page, and the history it belongs to. */
+export function copyKey(orgId: string, pageId: string, lineage?: string | null): string {
+  assertIdPart('lineage', lineage ?? 'none');
+  return lineage ? `${pageKey(orgId, pageId)}@${lineage}` : pageKey(orgId, pageId);
+}
+
+/** A local copy of this page, of any history, is open in this tab (an editor or a download). */
 export function isLocalDocOpen(orgId: string, pageId: string): boolean {
   const key = pageKey(orgId, pageId);
+  return [...open].some((p) => p.key === key || p.key.startsWith(`${key}@`));
+}
+
+/** This copy of the page, of this history only, is open in this tab. */
+function isLocalCopyOpen(orgId: string, pageId: string, lineage?: string | null): boolean {
+  const key = copyKey(orgId, pageId, lineage);
   return [...open].some((p) => p.key === key);
 }
 
@@ -84,7 +101,9 @@ export function isLocalDocOpen(orgId: string, pageId: string): boolean {
  */
 async function recordPage(
   userId: string,
-  record: Omit<CachedPageRecord, 'kept' | 'lastOpenedAt'> & { lastOpenedAt?: number },
+  record: Omit<CachedPageRecord, 'kept' | 'lastOpenedAt' | 'localOnly'> & {
+    lastOpenedAt?: number;
+  },
   epoch: number
 ): Promise<void> {
   const db = await openLocalDbForWrite(userId, epoch);
@@ -92,11 +111,14 @@ async function recordPage(
   const key = pageKey(record.orgId, record.pageId);
   const tx = db.transaction('cachedPages', 'readwrite');
   const old = await tx.store.get(key);
+  // A flag about the content of one copy belongs to that copy only
+  const sameCopy = (old?.lineage ?? null) === (record.lineage ?? null);
   await tx.store.put(
     {
       ...record,
       lastOpenedAt: record.lastOpenedAt ?? old?.lastOpenedAt ?? Date.now(),
       kept: old?.kept ?? false,
+      ...(sameCopy && old?.localOnly && { localOnly: true }),
     },
     key
   );
@@ -113,19 +135,29 @@ function assertIdPart(label: string, value: string): void {
   }
 }
 
-export function ydocDbName(userId: string, orgId: string, pageId: string): string {
+export function ydocDbName(
+  userId: string,
+  orgId: string,
+  pageId: string,
+  lineage?: string | null
+): string {
   assertIdPart('user id', userId);
   assertIdPart('organisation id', orgId);
   assertIdPart('page id', pageId);
-  return `${LOCAL_DB_PREFIX}ydoc:${userId}:${orgId}/${pageId}`;
+  return `${LOCAL_DB_PREFIX}ydoc:${userId}:${copyKey(orgId, pageId, lineage)}`;
 }
 
 /** Name of the Web Lock that marks the local copy of a page as open. */
-export function docLockName(userId: string, orgId: string, pageId: string): string {
+export function docLockName(
+  userId: string,
+  orgId: string,
+  pageId: string,
+  lineage?: string | null
+): string {
   assertIdPart('user id', userId);
   assertIdPart('organisation id', orgId);
   assertIdPart('page id', pageId);
-  return `${LOCAL_DB_PREFIX}doc-open:${userId}:${orgId}/${pageId}`;
+  return `${LOCAL_DB_PREFIX}doc-open:${userId}:${copyKey(orgId, pageId, lineage)}`;
 }
 
 /** The Web Locks of this browser; null when it has none. */
@@ -207,6 +239,7 @@ class EncryptedDocPersistence implements LocalDocPersistence {
     private readonly doc: Y.Doc,
     private readonly userId: string,
     readonly key: string,
+    private readonly storeKey: string,
     private readonly cipher: DocCipher,
     private readonly measure: (bytes: number) => Promise<void>,
     private readonly release: ReleaseLock
@@ -214,7 +247,7 @@ class EncryptedDocPersistence implements LocalDocPersistence {
 
   async load(): Promise<void> {
     const db = await openLocalDb(this.userId);
-    const stored = await db.get('encryptedDocs', this.key);
+    const stored = await db.get('encryptedDocs', this.storeKey);
     if (this.stopped) return;
     if (stored) {
       const update = await this.cipher.decrypt(stored);
@@ -245,7 +278,7 @@ class EncryptedDocPersistence implements LocalDocPersistence {
     if (this.stopped) return;
     const db = await openLocalDb(this.userId);
     if (this.stopped) return;
-    await db.put('encryptedDocs', sealed, this.key);
+    await db.put('encryptedDocs', sealed, this.storeKey);
     await this.measure(state.byteLength);
   }
 
@@ -282,10 +315,11 @@ class EncryptedDocPersistence implements LocalDocPersistence {
  */
 export async function openLocalDoc(
   doc: Y.Doc,
-  target: LocalDocTarget
+  target: LocalDocTarget,
+  { record = true }: { record?: boolean } = {}
 ): Promise<LocalDocPersistence> {
-  const { userId, orgId, pageId } = target;
-  const lockName = docLockName(userId, orgId, pageId);
+  const { userId, orgId, pageId, lineage } = target;
+  const lockName = docLockName(userId, orgId, pageId, lineage);
   const epoch = localWriteEpoch();
   const locks = webLocks();
   // Before anything is read or written: this waits while another tab deletes
@@ -296,21 +330,32 @@ export async function openLocalDoc(
   try {
     // A wipe that ran during the wait did not see this copy: open nothing.
     if (!localWriteAllowed(epoch)) throw new Error(WIPED_WHILE_OPENING);
-    await startPersistence(doc, target, epoch, release, (started) => {
-      persistence = started;
-      open.add(started);
-    });
-    await recordPage(
-      userId,
-      {
-        orgId,
-        pageId,
-        encrypted: !!target.cipher,
-        bytes: docBytes(doc),
-        lastOpenedAt: Date.now(),
+    await startPersistence(
+      doc,
+      target,
+      epoch,
+      release,
+      (started) => {
+        persistence = started;
+        open.add(started);
       },
-      epoch
+      record
     );
+    // A probe that only reads a copy must not take over the record of the page
+    if (record) {
+      await recordPage(
+        userId,
+        {
+          orgId,
+          pageId,
+          encrypted: !!target.cipher,
+          bytes: docBytes(doc),
+          lastOpenedAt: Date.now(),
+          ...(lineage && { lineage }),
+        },
+        epoch
+      );
+    }
   } catch (error) {
     // TypeScript does not see the assignment inside the callback.
     const started = persistence as LocalDocPersistence | null;
@@ -327,17 +372,29 @@ export async function openLocalDoc(
  */
 async function startPersistence(
   doc: Y.Doc,
-  { userId, orgId, pageId, cipher }: LocalDocTarget,
+  { userId, orgId, pageId, cipher, lineage }: LocalDocTarget,
   epoch: number,
   release: ReleaseLock,
-  register: (persistence: LocalDocPersistence) => void
+  register: (persistence: LocalDocPersistence) => void,
+  record: boolean
 ): Promise<void> {
-  const key = pageKey(orgId, pageId);
+  const key = copyKey(orgId, pageId, lineage);
   const encrypted = !!cipher;
-  const measure = (bytes: number) => recordPage(userId, { orgId, pageId, encrypted, bytes }, epoch);
+  const measure = (bytes: number) =>
+    record
+      ? recordPage(userId, { orgId, pageId, encrypted, bytes, ...(lineage && { lineage }) }, epoch)
+      : Promise.resolve();
 
   if (cipher) {
-    const encryptedCopy = new EncryptedDocPersistence(doc, userId, key, cipher, measure, release);
+    const encryptedCopy = new EncryptedDocPersistence(
+      doc,
+      userId,
+      key,
+      copyKey(orgId, pageId, lineage),
+      cipher,
+      measure,
+      release
+    );
     register(encryptedCopy);
     await encryptedCopy.load();
     return;
@@ -345,7 +402,7 @@ async function startPersistence(
 
   // Record the name first, so a wipe on a browser without
   // indexedDB.databases() can still find this database.
-  const name = ydocDbName(userId, orgId, pageId);
+  const name = ydocDbName(userId, orgId, pageId, lineage);
   const db = await openLocalDbForWrite(userId, epoch);
   if (!db) throw new Error(WIPED_WHILE_OPENING);
   await db.put('meta', true, `${YDOC_DB_META_PREFIX}${name}`);
@@ -381,12 +438,12 @@ export async function deleteLocalDoc(
   record: CachedPageRecord,
   epoch: number = localWriteEpoch()
 ): Promise<boolean> {
-  const { orgId, pageId } = record;
-  if (isLocalDocOpen(orgId, pageId)) return false;
+  const { orgId, pageId, lineage } = record;
+  if (isLocalCopyOpen(orgId, pageId, lineage)) return false;
   const locks = webLocks();
   if (!locks) return removeLocalDoc(userId, record, epoch);
   return locks.request(
-    docLockName(userId, orgId, pageId),
+    docLockName(userId, orgId, pageId, lineage),
     { mode: 'exclusive', ifAvailable: true },
     // No lock: a tab has the page open.
     async (lock) => (lock ? removeLocalDoc(userId, record, epoch) : false)
@@ -398,19 +455,23 @@ async function removeLocalDoc(
   record: CachedPageRecord,
   epoch: number
 ): Promise<boolean> {
-  const { orgId, pageId } = record;
+  const { orgId, pageId, lineage } = record;
   const key = pageKey(orgId, pageId);
   // After a wipe there is nothing left to delete: do not reopen the database.
   const db = await openLocalDbForWrite(userId, epoch);
   if (!db) return false;
   if (record.encrypted) {
-    await db.delete('encryptedDocs', key);
+    await db.delete('encryptedDocs', copyKey(orgId, pageId, lineage));
   } else {
-    const name = ydocDbName(userId, orgId, pageId);
+    const name = ydocDbName(userId, orgId, pageId, lineage);
     await deleteDB(name);
     await db.delete('meta', `${YDOC_DB_META_PREFIX}${name}`);
   }
-  await db.delete('cachedPages', key);
+  // The record names one copy. A copy of an older history leaves the record of the live one
+  const stored = await db.get('cachedPages', key);
+  if (!stored || (stored.lineage ?? null) === (lineage ?? null)) {
+    await db.delete('cachedPages', key);
+  }
   return true;
 }
 
@@ -420,4 +481,51 @@ async function removeLocalDoc(
  */
 export async function stopAllLocalDocs(): Promise<void> {
   await Promise.all([...open].map((p) => p.stop()));
+}
+
+/** Whether this device holds a copy of the page under this history. Creates nothing. */
+export async function hasLocalCopy(
+  target: Omit<LocalDocTarget, 'cipher'> & { encrypted: boolean }
+) {
+  const { userId, orgId, pageId, lineage, encrypted } = target;
+  const db = await openLocalDb(userId);
+  if (encrypted) return !!(await db.get('encryptedDocs', copyKey(orgId, pageId, lineage)));
+  const name = ydocDbName(userId, orgId, pageId, lineage);
+  return !!(await db.get('meta', `${YDOC_DB_META_PREFIX}${name}`));
+}
+
+/**
+ * Read a copy into a detached document, for a look. It records nothing and keeps nothing
+ * open. The copy is never loaded into a live document: the caller destroys the document.
+ * @returns null when the device holds no such copy
+ */
+export async function readLocalCopy(target: LocalDocTarget): Promise<Y.Doc | null> {
+  if (!(await hasLocalCopy({ ...target, encrypted: !!target.cipher }))) return null;
+  const doc = new Y.Doc();
+  try {
+    const persistence = await openLocalDoc(doc, target, { record: false });
+    await persistence.stop();
+  } catch (error) {
+    doc.destroy();
+    throw error;
+  }
+  return doc;
+}
+
+/**
+ * Delete one copy of a page, and leave the record of another copy as it is. Leaves a
+ * copy that is open.
+ * @returns true when the copy was deleted
+ */
+export function removeLocalCopy(target: Omit<LocalDocTarget, 'cipher'> & { encrypted: boolean }) {
+  const { userId, orgId, pageId, lineage, encrypted } = target;
+  return deleteLocalDoc(userId, {
+    orgId,
+    pageId,
+    encrypted,
+    bytes: 0,
+    lastOpenedAt: 0,
+    kept: false,
+    ...(lineage && { lineage }),
+  });
 }

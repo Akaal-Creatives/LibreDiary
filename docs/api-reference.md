@@ -124,20 +124,23 @@ LibreDiary supports two authentication methods:
 
 ## Pages (`/organizations/:orgId/pages`)
 
-| Method | Path                                            | Auth   | Description            |
-| ------ | ----------------------------------------------- | ------ | ---------------------- |
-| POST   | `/organizations/:orgId/pages`                   | Member | Create page            |
-| GET    | `/organizations/:orgId/pages`                   | Member | Get page tree          |
-| GET    | `/organizations/:orgId/pages/:pageId`           | Member | Get single page        |
-| PATCH  | `/organizations/:orgId/pages/:pageId`           | Member | Update page            |
-| DELETE | `/organizations/:orgId/pages/:pageId`           | Member | Trash page             |
-| POST   | `/organizations/:orgId/pages/:pageId/move`      | Member | Move page              |
-| GET    | `/organizations/:orgId/pages/:pageId/ancestors` | Member | Get breadcrumbs        |
-| POST   | `/organizations/:orgId/pages/:pageId/duplicate` | Member | Duplicate page         |
-| POST   | `/organizations/:orgId/pages/:pageId/favorite`  | Member | Add to favourites      |
-| DELETE | `/organizations/:orgId/pages/:pageId/favorite`  | Member | Remove from favourites |
-| POST   | `/organizations/:orgId/pages/:pageId/restore`   | Member | Restore from trash     |
-| GET    | `/organizations/:orgId/pages/:pageId/yjs-state` | Member | Get the stored state   |
+| Method | Path                                                | Auth   | Description                     |
+| ------ | --------------------------------------------------- | ------ | ------------------------------- |
+| POST   | `/organizations/:orgId/pages`                       | Member | Create page                     |
+| GET    | `/organizations/:orgId/pages`                       | Member | Get page tree                   |
+| GET    | `/organizations/:orgId/pages/:pageId`               | Member | Get single page                 |
+| PATCH  | `/organizations/:orgId/pages/:pageId`               | Member | Update page                     |
+| DELETE | `/organizations/:orgId/pages/:pageId`               | Member | Trash page                      |
+| POST   | `/organizations/:orgId/pages/:pageId/move`          | Member | Move page                       |
+| GET    | `/organizations/:orgId/pages/:pageId/ancestors`     | Member | Get breadcrumbs                 |
+| POST   | `/organizations/:orgId/pages/:pageId/duplicate`     | Member | Duplicate page                  |
+| POST   | `/organizations/:orgId/pages/:pageId/favorite`      | Member | Add to favourites               |
+| DELETE | `/organizations/:orgId/pages/:pageId/favorite`      | Member | Remove from favourites          |
+| POST   | `/organizations/:orgId/pages/:pageId/restore`       | Member | Restore from trash              |
+| GET    | `/organizations/:orgId/pages/:pageId/yjs-state`     | Member | Get the stored state            |
+| GET    | `/organizations/:orgId/pages/:pageId/content-state` | Member | Get both copies for an adoption |
+| POST   | `/organizations/:orgId/pages/:pageId/adoption`      | Member | Make a page live                |
+| POST   | `/organizations/:orgId/pages/:pageId/needs-choice`  | Member | Mark that the copies differ     |
 
 ### Edit rights
 
@@ -256,6 +259,38 @@ To save the text that you made from the state, send a `PATCH` request with `html
 A duplicate of a page has the same `type`, `htmlContent`, `yjsState` and `htmlFromYjs` as its source. Its `contentRevision` is `0`. It has the `syncState` of its source, as the section "Pages open for live editing" describes.
 
 When a workspace ends encryption and the grace period ends, the server deletes the ciphertext. It also sets each page to `LEGACY` with `yjsLineage` equal to `null`, and adds 1 to `contentRevision`. It deletes the incoming copies that are ciphertext. It keeps the readable copies.
+
+### Adoption of a page
+
+An adoption changes a page from `LEGACY` or `NEEDS_CHOICE` to `SYNCED`. The browser compares the two copies of the page and decides. The server does not judge the content. It checks the request and stores the copies that it replaces.
+
+The server setting `LIVE_ADOPTION_ENABLED` controls the three routes. Its default is `false`. When it is `false`, each route returns `409 ADOPTION_OFF`, no page changes state, and a new page is `LEGACY`. When it is `true`, a new document page is `SYNCED` with a new `yjsLineage`. Only the words `true` and `false` are valid. Any other value prevents the server from running. After a change, restart the server. The setting `ADOPTION_MAX_BYTES` sets the largest Yjs state that one adoption can carry.
+
+`GET .../pages/:pageId/content-state` returns these fields: `syncState`, `contentRevision`, `yjsState`, `stateDigest` and `htmlDigest`. `yjsState` is the stored state in base64, without the encryption at rest, or `null`. Each digest is the SHA-256 value of a stored copy, or `none`. The member must be able to edit the page. The response has the header `Cache-Control: no-store`.
+
+`POST .../pages/:pageId/adoption` needs the header `Idempotency-Key`. The body has `expectedRevision`, `outcome`, `stateDigest` and `htmlDigest`. For the outcome `ONLY_HTML` it also has `yjsState`, which is the new state in base64. The other outcomes are `ONLY_YJS`, `EQUAL` and `BOTH_EMPTY`. They carry no state.
+
+The server runs the adoption in one transaction with a lock on the page row. It checks the revision, the two digests and the outcome against the stored copies. It stores the saved text and the old state as saved copies (`PageContentBackup`, reason `ADOPTION`), then writes the page. The page gets `syncState` equal to `SYNCED`, a new `yjsLineage` and a `contentRevision` that is 1 higher. The response has `syncState`, `yjsLineage` and `contentRevision`. A repeat request with the same key returns the first response and stores nothing more.
+
+`POST .../pages/:pageId/needs-choice` takes `expectedRevision`. It changes `LEGACY` to `NEEDS_CHOICE`. It changes no content and does not change `contentRevision`. A repeat request is not an error.
+
+| Condition                                      | Response                       |
+| ---------------------------------------------- | ------------------------------ |
+| The setting is `false`                         | `409 ADOPTION_OFF`             |
+| The member cannot edit the page                | `403 PAGE_READ_ONLY`           |
+| The page is in the trash                       | `400 PAGE_IN_TRASH`            |
+| The page is a canvas, or holds canvas elements | `409 PAGE_NOT_ADOPTABLE`       |
+| The revision or a digest is not current        | `409 CONTENT_CHANGED`          |
+| Another request made the page `SYNCED`         | `409 CONTENT_CHANGED`          |
+| The outcome or the state is not correct        | `422 ADOPTION_REFUSED`         |
+| The state is larger than the limit             | `413 ADOPTION_TOO_LARGE`       |
+| Another request used the key                   | `422 IDEMPOTENCY_KEY_REUSED`   |
+| The same request is still running              | `409 ADOPTION_IN_PROGRESS`     |
+| The header `Idempotency-Key` is not present    | `400 IDEMPOTENCY_KEY_REQUIRED` |
+
+The error `CONTENT_CHANGED` has `details` with `contentRevision`, `syncState` and `yjsLineage`. Get the page again.
+
+The `ETag` of a page includes `syncState`, `contentRevision` and `yjsLineage`. A client that holds the old page gets the new page after an adoption.
 
 ### Trash
 

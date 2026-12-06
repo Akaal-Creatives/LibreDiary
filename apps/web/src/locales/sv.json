@@ -1127,6 +1127,7 @@
     "showCurrent": "Visa sidan som den är nu",
     "changedElsewhereToast": "Någon annan ändrade en sida medan du skrev, så din text sparades inte. Den finns på den här enheten. Öppna sidan igen för att kopiera den.",
     "outdated": "Ladda om för att få den senaste versionen av appen. Tills dess är sidan skrivskyddad.",
+    "nowLive": "Den här sidan uppdateras nu live för alla som har den öppen.",
     "storedForReview": "Den här sidan är öppen för liveredigering, så din text tillämpades inte. Den sparas tills en medlem godkänner den."
   }
 }

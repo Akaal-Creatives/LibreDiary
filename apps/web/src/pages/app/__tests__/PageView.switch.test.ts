@@ -14,6 +14,11 @@ vi.mock('@hocuspocus/provider', () => ({
     this.destroy = () => events.push(`destroy ${name}`);
   }),
 }));
+// These tests are about other behaviour: the page is never compared
+vi.mock('@/services/page-adoption', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  adoptOnOpen: vi.fn().mockResolvedValue({ kind: 'skipped', reason: 'off' }),
+}));
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
   useRoute: () => ({ params: {} }),

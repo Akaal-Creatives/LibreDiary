@@ -493,7 +493,8 @@ describe('useCollaboration', () => {
       );
       await flushPromises();
 
-      expect(openLocal).toHaveBeenCalledWith(result.ydoc.value, 'org-1/page-1');
+      // The copy belongs to the history of the page
+      expect(openLocal).toHaveBeenCalledWith(result.ydoc.value, 'org-1/page-1/L1');
       expect(result.isLocalLoaded.value).toBe(false);
       expect(HocuspocusProvider).not.toHaveBeenCalled();
 
@@ -709,24 +710,66 @@ describe('useCollaboration', () => {
       unmount();
     });
 
-    it('opens and closes the provider with the lineage, and keeps the doc', async () => {
+    it('opens and closes the provider with the lineage, and keeps the doc of that history', async () => {
       const { result, lineage, openLocal, unmount } = open();
       await flushPromises();
-      const doc = result.ydoc.value;
+      const before = result.ydoc.value;
 
       lineage.value = 'L2';
       await flushPromises();
       expect(lastOptions().name).toBe('org-1/page-1/L2');
       // The route of the socket has two parts
       expect(lastOptions().url).toMatch(/collaboration\/org-1\/page-1$/);
+      // A page that became live gets a document of its own: the copy of before never meets it
+      const doc = result.ydoc.value;
+      expect(doc).not.toBe(before);
+      expect(openLocal).toHaveBeenLastCalledWith(doc, 'org-1/page-1/L2');
+      expect(lastOptions().document).toBe(doc);
 
       lineage.value = null;
       await flushPromises();
       expect(mockProviderDestroy).toHaveBeenCalledOnce();
       expect(result.provider.value).toBeNull();
       expect(result.ydoc.value).toBe(doc);
-      expect(openLocal).toHaveBeenCalledOnce();
+      expect(openLocal).toHaveBeenCalledTimes(2);
 
+      unmount();
+    });
+
+    it('never attaches the provider to the document that holds the copy of before', async () => {
+      const { result, lineage, openLocal, unmount } = open();
+      await flushPromises();
+      const old = result.ydoc.value;
+      expect(openLocal).toHaveBeenLastCalledWith(old, 'org-1/page-1');
+
+      lineage.value = 'L2';
+      await flushPromises();
+
+      expect(lastOptions().document).not.toBe(old);
+      expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
+      unmount();
+    });
+
+    it('opens the copy of the cached history, with no provider, while the page is not fetched', async () => {
+      const { result, openLocal, unmount } = open({ localLineage: () => 'L9' });
+      await flushPromises();
+
+      expect(openLocal).toHaveBeenCalledOnce();
+      expect(openLocal).toHaveBeenCalledWith(result.ydoc.value, 'org-1/page-1/L9');
+      expect(HocuspocusProvider).not.toHaveBeenCalled();
+      unmount();
+    });
+
+    it('opens the copy again for another lineage, not for the same one', async () => {
+      const { lineage, openLocal, unmount } = open({}, ref('L1'));
+      await flushPromises();
+      lineage.value = 'L1';
+      await flushPromises();
+      expect(openLocal).toHaveBeenCalledTimes(1);
+
+      lineage.value = 'L2';
+      await flushPromises();
+      expect(openLocal).toHaveBeenCalledTimes(2);
       unmount();
     });
 

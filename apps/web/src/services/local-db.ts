@@ -158,6 +158,10 @@ export interface CachedPageRecord {
   lastOpenedAt: number;
   /** Kept offline by the user: never evicted. */
   kept: boolean;
+  /** The Yjs history of the copy; absent for a copy of a page that was not live. */
+  lineage?: string;
+  /** The copy holds text or annotations that the page lacks: never evicted. */
+  localOnly?: boolean;
 }
 
 export type LocalDb = IDBPDatabase<LocalDbSchema>;

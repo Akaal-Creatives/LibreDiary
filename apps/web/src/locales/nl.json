@@ -1127,6 +1127,7 @@
     "showCurrent": "Toon de pagina zoals die nu is",
     "changedElsewhereToast": "Iemand anders heeft een pagina gewijzigd terwijl je schreef, dus je tekst is niet opgeslagen. Die staat op dit apparaat. Open de pagina opnieuw om de tekst te kopiëren.",
     "outdated": "Laad opnieuw om de nieuwste versie van de app te krijgen. Tot die tijd is de pagina alleen-lezen.",
+    "nowLive": "Deze pagina wordt nu live bijgewerkt voor iedereen die haar open heeft.",
     "storedForReview": "Deze pagina staat open voor live bewerken, dus je tekst is niet toegepast. Hij wordt bewaard tot een lid hem accepteert."
   }
 }

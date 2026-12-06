@@ -55,6 +55,11 @@ let mockCollabRefs: {
   disconnect: ReturnType<typeof vi.fn>;
 };
 
+// These tests are about other behaviour: the page is never compared
+vi.mock('@/services/page-adoption', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  adoptOnOpen: vi.fn().mockResolvedValue({ kind: 'skipped', reason: 'off' }),
+}));
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useRoute: () => ({ params: { pageId: 'page-1' } }),

@@ -59,6 +59,8 @@ const canvas = (id: string, title: string) =>
     id,
     title,
     type: 'canvas',
+    syncState: 'SYNCED',
+    yjsLineage: 'L1',
     htmlContent: '',
     parentId: null,
     position: 0,
@@ -198,6 +200,8 @@ describe('CanvasView offline', () => {
     const server = await visitOnline();
     goOffline();
     reload();
+    // The tree of the cached snapshot names the history of each copy
+    await usePagesStore().fetchPageTree();
     const view = await open();
     await vi.waitFor(() => expect(view.find('.stub-whiteboard').exists()).toBe(true));
     view.findComponent({ name: 'WhiteboardCanvas' }).vm.$emit('addElement', element('e2'));
@@ -206,6 +210,7 @@ describe('CanvasView offline', () => {
     expect(server.getMap('canvas-elements').has('e2')).toBe(false);
 
     reload();
+    await usePagesStore().fetchPageTree();
     const again = await open();
     await vi.waitFor(() => expect(again.find('.stub-whiteboard').text()).toBe('e1,e2'));
     // Offline, with no fetched state, there is no provider
@@ -236,6 +241,7 @@ describe('CanvasView offline', () => {
     await visitOnline();
     goOffline();
     reload();
+    await usePagesStore().fetchPageTree();
     const view = await open();
     await vi.waitFor(() => expect(view.find('.stub-whiteboard').text()).toBe('e1'));
     vi.mocked(pagesService.updatePage).mockClear();

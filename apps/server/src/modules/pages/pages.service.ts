@@ -17,6 +17,7 @@ import { assertFitsWorkspace } from '../../utils/content-form.js';
 import { flushLoadedDocument } from '../collaboration/hocuspocus.js';
 import { storeIncomingCopy } from './incoming-copy.service.js';
 import { randomUUID } from 'node:crypto';
+import { env } from '../../config/index.js';
 
 // ===========================================
 // TYPES
@@ -129,6 +130,12 @@ export async function createPage(
       icon: input.icon ?? null,
       type: input.type ?? 'document',
       position,
+      // A new document page has no copy to compare: it is live from the start
+      ...(env.LIVE_ADOPTION_ENABLED &&
+        (input.type ?? 'document') === 'document' && {
+          syncState: 'SYNCED' as const,
+          yjsLineage: randomUUID(),
+        }),
     },
   });
 

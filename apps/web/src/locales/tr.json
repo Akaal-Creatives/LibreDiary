@@ -1127,6 +1127,7 @@
     "showCurrent": "Sayfayı şimdiki haliyle göster",
     "changedElsewhereToast": "Siz yazarken başka biri bir sayfayı değiştirdi, bu yüzden metniniz kaydedilmedi. Metin bu cihazda duruyor. Kopyalamak için sayfayı yeniden açın.",
     "outdated": "Uygulamanın en son sürümünü almak için yeniden yükleyin. O zamana kadar sayfa salt okunurdur.",
+    "nowLive": "Bu sayfa artık açık tutan herkes için canlı olarak güncelleniyor.",
     "storedForReview": "Bu sayfa canlı düzenlemeye açık, bu yüzden metniniz uygulanmadı. Bir üye kabul edene kadar saklanır."
   }
 }

@@ -49,7 +49,7 @@ function resolveOriginPrefix(apiUrl: string | undefined): { origin: string; apiP
  *
  * Only organisation-scoped API GETs are cached. Auth, encryption, admin and
  * backup endpoints are never cached: they carry session or key material. Nor is
- * the state of a page or of a version (/yjs-state): the server sends it decrypted. Workbox does
+ * the state of a page or of a version (/yjs-state, /content-state): the server sends it decrypted. Workbox does
  * not obey Cache-Control: no-store, so only these patterns keep it out.
  */
 export function buildRuntimeCaching(apiUrl: string | undefined): RuntimeCaching[] {
@@ -57,7 +57,7 @@ export function buildRuntimeCaching(apiUrl: string | undefined): RuntimeCaching[
   const orgPrefix = `${origin}${apiPath}/organizations/[^/?#]+`;
 
   const neverCached =
-    '(?!/backups(?:[/?#]|$)|/pages/[^/?#]+/(?:versions/[^/?#]+/)?yjs-state(?:[/?#]|$))';
+    '(?!/backups(?:[/?#]|$)|/pages/[^/?#]+/(?:versions/[^/?#]+/)?(?:yjs-state|content-state)(?:[/?#]|$))';
 
   return [
     // A read that must show the page as it is now (`?fresh=1`): network first,

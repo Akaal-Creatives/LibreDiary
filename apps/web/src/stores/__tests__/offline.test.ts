@@ -62,9 +62,15 @@ function signIn(isEncrypted = false) {
   auth.currentOrganizationId = 'org-1';
 }
 
-async function localText(pageId: string): Promise<string> {
+async function localText(pageId: string, lineage: string | null = 'L1'): Promise<string> {
   const doc = new Y.Doc();
-  const p = await openLocalDoc(doc, { userId: 'user-1', orgId: 'org-1', pageId, cipher: null });
+  const p = await openLocalDoc(doc, {
+    userId: 'user-1',
+    orgId: 'org-1',
+    pageId,
+    cipher: null,
+    lineage,
+  });
   await p.destroy();
   return doc.getText('t').toString();
 }
@@ -124,7 +130,25 @@ describe('offline store', () => {
 
     await expect(useOfflineStore().downloadPage('page-1')).rejects.toThrow();
 
-    expect(await localText('page-1')).toBe('only on this device');
+    expect(await localText('page-1', null)).toBe('only on this device');
+  });
+
+  it('never merges the copy of before into the copy of the live history', async () => {
+    signIn();
+    const doc = new Y.Doc();
+    const copy = await openLocalDoc(doc, {
+      userId: 'user-1',
+      orgId: 'org-1',
+      pageId: 'page-1',
+      cipher: null,
+    });
+    doc.getText('t').insert(0, 'typed before the page was live');
+    await copy.destroy();
+
+    await useOfflineStore().downloadPage('page-1');
+
+    expect(await localText('page-1', 'L1')).toBe('from the server');
+    expect(await localText('page-1', null)).toBe('typed before the page was live');
   });
 
   it('downloads a page that was never opened, then keeps it', async () => {
@@ -261,7 +285,7 @@ describe('offline store', () => {
 
     await store.toggleKeep('page-1');
 
-    const sealed = await (await openLocalDb('user-1')).get('encryptedDocs', 'org-1/page-1');
+    const sealed = await (await openLocalDb('user-1')).get('encryptedDocs', 'org-1/page-1@L1');
     expect(sealed).toBeInstanceOf(Uint8Array);
     expect(new TextDecoder().decode(sealed)).not.toContain('from the server');
     const names = (await indexedDB.databases()).map((d) => d.name);
