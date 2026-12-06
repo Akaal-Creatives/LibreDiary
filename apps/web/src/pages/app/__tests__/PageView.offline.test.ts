@@ -111,6 +111,7 @@ describe('PageView — offline and expired session', () => {
       isSynced: ref(false),
       isLocalLoaded: ref(true),
       sessionExpired: ref(false),
+      isReadOnly: ref(false),
       connectionError: ref<string | null>(null),
       connectedUsers: ref([]),
       ydoc: shallowRef<Y.Doc | null>(ydoc),

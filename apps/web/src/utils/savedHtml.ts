@@ -5,10 +5,26 @@
  */
 
 import { createDocument, type Editor } from '@tiptap/core';
+import type { Schema } from '@tiptap/pm/model';
+
+/**
+ * Whether a newline in a text outside code blocks shows that the HTML was laid
+ * out by hand or by a converter. The editor writes none: its spaces are text.
+ */
+function isLaidOut(html: string): boolean {
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  body.querySelectorAll('pre').forEach((el) => el.remove());
+  return !!body.textContent?.includes('\n');
+}
+
+/** Parse the saved htmlContent of a page into a document of the editor schema. */
+export function parseSavedHtml(html: string, schema: Schema) {
+  return createDocument(html, schema, isLaidOut(html) ? {} : { preserveWhitespace: true });
+}
 
 /** Replace the editor document, outside the undo history and with no update event. */
 export function loadSavedHtml(editor: Editor, html: string): void {
-  const doc = createDocument(html, editor.schema);
+  const doc = parseSavedHtml(html, editor.schema);
   editor.view.dispatch(
     editor.state.tr
       .replaceWith(0, editor.state.doc.content.size, doc.content)

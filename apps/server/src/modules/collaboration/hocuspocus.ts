@@ -4,7 +4,7 @@ import * as collaborationService from './collaboration.service.js';
 import { getSessionByToken } from '../../services/session.service.js';
 import { validateWsToken } from '../../utils/tokens.js';
 import { env } from '../../config/index.js';
-import { yjsDocHasContent, yjsDocToText } from '../../utils/yjs-to-text.js';
+import { yjsDocToText } from '../../utils/yjs-to-text.js';
 import { prisma } from '../../lib/prisma.js';
 import { indexPage } from '../search/meilisearch.service.js';
 import { logger } from '../../lib/logger.js';
@@ -53,20 +53,70 @@ export interface HocuspocusContext {
 }
 
 /**
- * Parse document name into organization and page IDs
- * Format: "orgId/pageId"
+ * Parse a document name. Format: "orgId/pageId/lineage". Older web apps send
+ * no lineage: they parse here so that onAuthenticate can say why it refuses.
  */
 export function parseDocumentName(
   documentName: string
-): { organizationId: string; pageId: string } | null {
+): { organizationId: string; pageId: string; lineage: string | null } | null {
   const parts = documentName.split('/');
-  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+  if (parts.length < 2 || parts.length > 3 || parts.some((part) => !part)) {
     return null;
   }
-  return {
-    organizationId: parts[0],
-    pageId: parts[1],
-  };
+  const [organizationId, pageId, lineage = null] = parts as [string, string, string?];
+  return { organizationId, pageId, lineage };
+}
+
+/** Why a page may not sync; the provider passes it to the web app. */
+type Refusal = 'page-not-synced' | 'update-or-reload';
+
+function refusal(reason: Refusal): Error {
+  return Object.assign(new Error(reason), { reason });
+}
+
+/**
+ * The sync gate: only a SYNCED page syncs, and only with a client that holds
+ * its Yjs history. A copy with another history would be added to the stored
+ * body, not merged with it.
+ */
+function assertMaySync(
+  access: collaborationService.PageAccessResult,
+  lineage: string | null
+): asserts lineage is string {
+  if (access.syncState !== 'SYNCED') throw refusal('page-not-synced');
+  if (!lineage || lineage !== access.yjsLineage) throw refusal('update-or-reload');
+}
+
+/** The document name of a load or a store: it must name a lineage. */
+function syncTarget(documentName: string): collaborationService.SyncTarget | null {
+  const parsed = parseDocumentName(documentName);
+  return parsed?.lineage ? { ...parsed, lineage: parsed.lineage } : null;
+}
+
+/**
+ * Identify the user of a connection: a WS token or session token sent by the
+ * client, or the session cookie of the upgrade request.
+ */
+async function identifyUser(
+  clientToken: string,
+  cookieToken: string | undefined
+): Promise<{ userId: string; userName?: string } | null> {
+  // 1. Try WS token first (passed by client)
+  if (clientToken) {
+    const userId = validateWsToken(clientToken, env.SESSION_SECRET ?? env.APP_SECRET);
+    if (userId) return { userId };
+  }
+
+  // 2. Fall back to the session cookie, 3. then the client token as a session token
+  for (const token of [cookieToken, clientToken]) {
+    if (!token) continue;
+    const session = await getSessionByToken(token);
+    if (session) {
+      return { userId: session.userId, userName: session.user.name || session.user.email };
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -101,33 +151,9 @@ export function createHocuspocusServer(): Hocuspocus {
         throw new Error('Invalid document name format');
       }
 
-      // Try different authentication methods
-      let userId: string | null = null;
-      let userName: string | undefined;
-
-      // 1. Try WS token first (passed by client)
-      if (clientToken) {
-        const secret = env.SESSION_SECRET ?? env.APP_SECRET;
-        userId = validateWsToken(clientToken, secret);
-      }
-
-      // 2. Fall back to session cookie
-      if (!userId && cookieToken) {
-        const session = await getSessionByToken(cookieToken);
-        if (session) {
-          userId = session.userId;
-          userName = session.user.name || session.user.email;
-        }
-      }
-
-      // 3. Try client token as session token (for API clients)
-      if (!userId && clientToken) {
-        const session = await getSessionByToken(clientToken);
-        if (session) {
-          userId = session.userId;
-          userName = session.user.name || session.user.email;
-        }
-      }
+      const user = await identifyUser(clientToken, cookieToken);
+      const userId = user?.userId;
+      const userName = user?.userName;
 
       // Require authentication
       if (!userId) {
@@ -137,13 +163,23 @@ export function createHocuspocusServer(): Hocuspocus {
       // Check if user has access to this page
       const access = await collaborationService.validatePageAccess(parsed.pageId, userId);
 
-      if (!access.hasAccess) {
+      // The client chooses the document name: the page must really belong to the
+      // organisation it names, which load, store and encryption keys rely on.
+      if (!access.hasAccess || access.organizationId !== parsed.organizationId) {
         throw new Error('Access denied to this document');
       }
 
-      // Track last authenticated user for this document so onStoreDocument
+      // Before any load: nothing of a refused page is read or written
+      assertMaySync(access, parsed.lineage);
+
+      // Hocuspocus rejects the updates of a read-only connection
+      data.connectionConfig.readOnly = access.readOnly;
+
+      // Track the last writer of this document so onStoreDocument
       // can still save after all users disconnect
-      lastKnownUserByDocument.set(documentName, userId);
+      if (!access.readOnly) {
+        lastKnownUserByDocument.set(documentName, userId);
+      }
 
       // Return context for subsequent hooks
       return {
@@ -159,60 +195,25 @@ export function createHocuspocusServer(): Hocuspocus {
     async onLoadDocument(data) {
       const { documentName } = data;
 
-      const parsed = parseDocumentName(documentName);
-      if (!parsed) {
-        return; // Will create empty document
+      // openDirectConnection() does not run onAuthenticate: the load checks too.
+      // A refused or failed load must throw. An empty document served instead
+      // would be stored over the page's content.
+      const target = syncTarget(documentName);
+      if (!target) {
+        logger.warn('[hocuspocus] refused to load document %s: no lineage', documentName);
+        throw refusal('update-or-reload');
       }
 
-      try {
-        let yjsState = await collaborationService.loadDocument(
-          parsed.organizationId,
-          parsed.pageId
-        );
+      let yjsState = await collaborationService.loadDocument(target);
 
-        if (yjsState) {
-          // Decrypt if stored encrypted (for encrypted workspaces)
-          if (isEncryptedYjsState(yjsState)) {
-            yjsState = decryptYjsState(yjsState, parsed.organizationId);
-          }
-
-          // Decode yjsState and check whether it carries any content.
-          // If it's empty but the page has htmlContent, skip loading the
-          // Yjs state so the frontend's insertInitialContentIfEmpty()
-          // can restore from the HTML backup instead. Blocks without text
-          // (images, PDFs) and annotations count as content.
-          const tempDoc = new Y.Doc();
-          Y.applyUpdate(tempDoc, new Uint8Array(yjsState));
-          const hasContent = yjsDocHasContent(tempDoc);
-          tempDoc.destroy();
-
-          if (!hasContent) {
-            const page = await prisma.page.findFirst({
-              where: { id: parsed.pageId, organizationId: parsed.organizationId },
-              select: { htmlContent: true },
-            });
-
-            const hasHtmlContent =
-              page?.htmlContent &&
-              page.htmlContent.trim() &&
-              page.htmlContent !== '<p></p>' &&
-              page.htmlContent !== '<p><br></p>';
-
-            if (hasHtmlContent) {
-              logger.warn(
-                `[hocuspocus] yjsState for ${documentName} has no text content but htmlContent exists (${page.htmlContent!.length} chars) — skipping yjsState load so frontend can restore from htmlContent`
-              );
-              return data.document;
-            }
-          }
-
-          // Apply stored state to the Yjs document
-          const update = new Uint8Array(yjsState);
-          Y.applyUpdate(data.document, update);
+      if (yjsState) {
+        // Decrypt if stored encrypted (for encrypted workspaces)
+        if (isEncryptedYjsState(yjsState)) {
+          yjsState = decryptYjsState(yjsState, target.organizationId);
         }
-      } catch (error) {
-        logger.error(error, '[hocuspocus] error loading document %s', documentName);
-        // Continue with empty document if load fails
+
+        // Apply stored state to the Yjs document
+        Y.applyUpdate(data.document, new Uint8Array(yjsState));
       }
 
       return data.document;
@@ -226,8 +227,9 @@ export function createHocuspocusServer(): Hocuspocus {
       // `lastContext` (renamed from `context` in v3).
       const { documentName, lastContext, document } = data;
 
-      const parsed = parseDocumentName(documentName);
-      if (!parsed) {
+      const target = syncTarget(documentName);
+      if (!target) {
+        logger.warn('[hocuspocus] refused to store document %s: no lineage', documentName);
         return;
       }
 
@@ -249,21 +251,23 @@ export function createHocuspocusServer(): Hocuspocus {
 
         // Check if workspace has E2EE enabled — if so, encrypt at rest and skip text extraction
         const org = await prisma.organization.findUnique({
-          where: { id: parsed.organizationId },
+          where: { id: target.organizationId },
           select: { isEncrypted: true },
         });
 
         if (org?.isEncrypted) {
           // Encrypt yjsState at rest before storing to database
-          yjsState = encryptYjsState(yjsState, parsed.organizationId) as Buffer<ArrayBuffer>;
+          yjsState = encryptYjsState(yjsState, target.organizationId) as Buffer<ArrayBuffer>;
         }
 
-        await collaborationService.storeDocument(
-          parsed.organizationId,
-          parsed.pageId,
-          yjsState,
-          userId
-        );
+        const stored = await collaborationService.storeDocument(target, yjsState, userId);
+        if (!stored) {
+          logger.warn(
+            '[hocuspocus] skipped the store of %s: the page is not SYNCED under this name',
+            documentName
+          );
+          return;
+        }
 
         if (!org?.isEncrypted) {
           // Extract plain text from Yjs doc for search indexing
@@ -271,7 +275,7 @@ export function createHocuspocusServer(): Hocuspocus {
 
           // Update plainContent in PostgreSQL (triggers search_vector update)
           const page = await prisma.page.update({
-            where: { id: parsed.pageId },
+            where: { id: target.pageId },
             data: { plainContent },
             select: { id: true, title: true, createdById: true, createdAt: true, updatedAt: true },
           });
@@ -281,7 +285,7 @@ export function createHocuspocusServer(): Hocuspocus {
             id: page.id,
             title: page.title,
             plainContent,
-            orgId: parsed.organizationId,
+            orgId: target.organizationId,
             createdById: page.createdById,
             createdAt: Math.floor(page.createdAt.getTime() / 1000),
             updatedAt: Math.floor(page.updatedAt.getTime() / 1000),
@@ -289,7 +293,7 @@ export function createHocuspocusServer(): Hocuspocus {
             logger.error(
               err,
               '[meilisearch] failed to index page from collaboration %s',
-              parsed.pageId
+              target.pageId
             );
           });
         }

@@ -1,12 +1,20 @@
 <script lang="ts">
 /**
  * How the page body was loaded. Only `edit` saves. `changed`: a save was
- * refused because the page changed elsewhere. `unavailable`: offline with
+ * refused because the page changed elsewhere. `outdated`: the server refused the
+ * sync twice, so the app must be loaded again. `unavailable`: offline with
  * no stored content. `unconverted`: the text exists only as Yjs state, which
  * this editor cannot show.
  */
 export type BodyMode =
-  'edit' | 'offline' | 'unavailable' | 'locked' | 'unsupported' | 'unconverted' | 'changed';
+  | 'edit'
+  | 'offline'
+  | 'unavailable'
+  | 'locked'
+  | 'unsupported'
+  | 'unconverted'
+  | 'changed'
+  | 'outdated';
 </script>
 
 <script setup lang="ts">

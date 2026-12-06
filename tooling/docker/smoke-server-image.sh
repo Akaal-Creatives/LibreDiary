@@ -139,6 +139,9 @@ boot "Second boot after upgrade" upgrade
   fail "the new PageVersion columns are not empty on the old version"
 [ "$(sql upgrade "SELECT count(*) FROM \"Page\" WHERE id IN ('p1','p2','p3') AND NOT \"htmlFromYjs\"")" = 3 ] ||
   fail "htmlFromYjs is not false on the old pages"
+[ "$(sql upgrade "SELECT count(*) FROM \"Page\" WHERE id IN ('p1','p2','p3')
+  AND \"syncState\" = 'LEGACY' AND \"yjsLineage\" IS NULL AND \"contentRevision\" = 0")" = 3 ] ||
+  fail "the old pages are not LEGACY after the upgrade"
 [ "$(sql upgrade "SELECT count(*) FROM \"Template\" WHERE id='t1' AND \"htmlContent\" IS NULL")" = 1 ] ||
   fail "Template.htmlContent is not empty on the old template"
 [ "$(sql upgrade "SELECT count(*) FROM \"Page\" WHERE id='p1' AND search_vector IS NOT NULL")" = 1 ] ||

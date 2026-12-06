@@ -15,6 +15,13 @@ export interface UseCollaborationOptions {
   documentName: MaybeRefOrGetter<string | null>;
   /** Enable/disable collaboration - can be a boolean, ref, or getter */
   enabled?: MaybeRefOrGetter<boolean>;
+  /**
+   * The Yjs history of a page that may sync. Null or absent: no provider is
+   * created, and the document is the local copy only.
+   */
+  syncLineage?: MaybeRefOrGetter<string | null>;
+  /** The server closed the document: fetch the state of the page again. */
+  onServerReset?: () => void;
   onConnect?: () => void;
   onDisconnect?: () => void;
   onSynced?: () => void;
@@ -33,6 +40,13 @@ export class SessionExpiredError extends Error {
     super('The session has expired');
     this.name = 'SessionExpiredError';
   }
+}
+
+/** Reasons of the server's sync gate. The page handles them: they are no error. */
+export type GateRefusal = 'page-not-synced' | 'update-or-reload';
+
+export function isGateRefusal(reason: string): reason is GateRefusal {
+  return reason === 'page-not-synced' || reason === 'update-or-reload';
 }
 
 // Cache the WS token to avoid fetching on every connection
@@ -110,12 +124,16 @@ export function useCollaboration(options: UseCollaborationOptions) {
   const isLocalLoaded = ref(false);
   /** The session expired. Local edits are kept; the user must sign in to sync. */
   const sessionExpired = ref(false);
+  /** The server accepted this user for reading only: it rejects their changes. */
+  const isReadOnly = ref(false);
   const connectedUsers = ref<CollaborationUser[]>([]);
 
   // Yjs document and provider (use shallowRef to avoid reactivity issues)
   const ydoc = shallowRef<Y.Doc | null>(null);
   const provider = shallowRef<HocuspocusProvider | null>(null);
   let local: LocalDocPersistence | null = null;
+  /** The lineage the provider was last opened with; null when it was closed. */
+  let providerLineage: string | null = null;
   // Incremented by every connect() and disconnect(): an older connect() that
   // is still awaiting must not attach to a newer document.
   let generation = 0;
@@ -171,11 +189,31 @@ export function useCollaboration(options: UseCollaborationOptions) {
     }
     local = persistence;
     isLocalLoaded.value = true;
+    isConnecting.value = false;
+    syncProvider();
+  }
 
+  /** Open or close the provider as the lineage says. The doc stays. */
+  function syncProvider() {
+    const docName = currentDocumentName;
+    const doc = ydoc.value;
+    if (!docName || !doc || !isLocalLoaded.value) return;
+    const lineage = toValue(options.syncLineage) ?? null;
+    if (lineage === providerLineage) return;
+    detachProvider();
+    providerLineage = null;
+    if (lineage) attachProvider(docName, doc, lineage);
+  }
+
+  function attachProvider(docName: string, doc: Y.Doc, lineage: string) {
+    providerLineage = lineage;
+    isConnecting.value = true;
+    connectionError.value = null;
     // Create Hocuspocus provider with token
     provider.value = new HocuspocusProvider({
+      // The route has two parts; the lineage is part of the document name only
       url: getWebSocketUrl(docName),
-      name: docName,
+      name: `${docName}/${lineage}`,
       document: doc,
       token: provideToken,
       // Connection handlers
@@ -184,6 +222,9 @@ export function useCollaboration(options: UseCollaborationOptions) {
       },
       onUnsyncedChanges: ({ number }) => {
         setDocSyncState(docName, { unsynced: number > 0 });
+      },
+      onAuthenticated: ({ scope }) => {
+        isReadOnly.value = scope === 'readonly';
       },
       onConnect: () => {
         isConnected.value = true;
@@ -202,9 +243,13 @@ export function useCollaboration(options: UseCollaborationOptions) {
           options.onSynced?.();
         }
       },
+      onClose: ({ event }) => {
+        if (event.code === 1000 && event.reason === 'Reset Connection') options.onServerReset?.();
+      },
       onAuthenticationFailed: ({ reason }) => {
         isConnecting.value = false;
-        connectionError.value = reason || 'Authentication failed';
+        if (isGateRefusal(reason)) detachProvider();
+        else connectionError.value = reason || 'Authentication failed';
         options.onAuthenticationFailed?.(reason);
       },
       onAwarenessUpdate: ({ states }) => {
@@ -223,14 +268,25 @@ export function useCollaboration(options: UseCollaborationOptions) {
     });
   }
 
+  /** Stop syncing. A refused provider keeps its lineage until that changes. */
+  function detachProvider() {
+    if (!provider.value) return;
+    const closing = provider.value;
+    provider.value = null;
+    if (currentDocumentName) removeDocSyncState(currentDocumentName);
+    closing.destroy();
+    isReadOnly.value = false;
+    isConnected.value = false;
+    isSynced.value = false;
+    isConnecting.value = false;
+    connectedUsers.value = [];
+  }
+
   // Disconnect and cleanup
   function disconnect() {
     generation++;
-    if (currentDocumentName) removeDocSyncState(currentDocumentName);
-    if (provider.value) {
-      provider.value.destroy();
-      provider.value = null;
-    }
+    detachProvider();
+    providerLineage = null;
     if (local) {
       // Writes pending local changes, then releases the database
       local.destroy().catch((error: unknown) => {
@@ -244,10 +300,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
     }
     isLocalLoaded.value = false;
     sessionExpired.value = false;
-    isConnected.value = false;
-    isSynced.value = false;
     isConnecting.value = false;
-    connectedUsers.value = [];
     currentDocumentName = null;
   }
 
@@ -276,6 +329,8 @@ export function useCollaboration(options: UseCollaborationOptions) {
     { immediate: true }
   );
 
+  watch(() => toValue(options.syncLineage) ?? null, syncProvider);
+
   // Cleanup on unmount
   onUnmounted(() => {
     disconnect();
@@ -290,6 +345,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
     connectedUsers,
     isLocalLoaded,
     sessionExpired,
+    isReadOnly,
     // Refs
     ydoc,
     provider,

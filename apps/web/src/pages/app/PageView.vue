@@ -35,6 +35,9 @@ import { useHeldPageText } from '@/composables/useHeldPageText';
 import { isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
 import { useToast } from '@/composables/useToast';
 import { useStateConversion } from '@/composables/useStateConversion';
+import { usePageSync } from '@/composables/usePageSync';
+import { isGateRefusal } from '@/composables/useCollaboration';
+import { caretColour } from '@/utils/caretColour';
 import type { BodyMode } from '@/components/PageBodyNotices.vue';
 import { bodySavesSettled, queueBodySave, saveFromBase, type BodyBase } from '@/services/page-body';
 
@@ -91,8 +94,7 @@ const hasBeenModified = ref(false);
  */
 const bodyMode = ref<BodyMode | null>(null);
 // False when the server says this member can only view the loaded page
-const canEdit = ref(true);
-const bodyEditable = computed(() => bodyMode.value === 'edit' && canEdit.value);
+const pageCanEdit = ref(true);
 // The pageId whose stored htmlContent the editor holds (null until fetched)
 const htmlLoadedForPageId = ref<string | null>(null);
 // Counts the loads, so that each one gets a new editor and its own draft
@@ -142,7 +144,7 @@ let left = false;
 // The last edit the server does not have yet
 let pending: PendingBody | null = null;
 
-// Collaboration document name (orgId/pageId)
+// Name of the local copy (orgId/pageId). The server's name adds the lineage
 const documentName = computed(() => {
   const orgId = authStore.currentOrganizationId;
   return orgId ? `${orgId}/${props.pageId}` : null;
@@ -150,20 +152,78 @@ const documentName = computed(() => {
 
 const { openLocalCopy } = useLocalPageCopy();
 
+// Only a page that the server marks SYNCED gets a provider
+const pageSync = usePageSync(() => props.pageId, {
+  reload: () => void loadPage(),
+  outdated: () => {
+    bodyMode.value = 'outdated';
+  },
+});
+
 // Setup collaboration - pass reactive getters so connection updates when auth/pageId change
-const { isConnected, connectionError, connectedUsers, ydoc, isLocalLoaded, sessionExpired } =
-  useCollaboration({
-    documentName: () => documentName.value,
-    enabled: () => !!documentName.value,
-    openLocal: openLocalCopy,
-    onAuthenticationFailed: (reason) => {
-      // An expired session keeps the editor and the local edits; a banner asks
-      // the user to sign in again.
-      if (sessionExpired.value) return;
-      error.value = `Collaboration failed: ${reason}`;
-      loading.value = false;
-    },
-  });
+const {
+  isConnected,
+  isSynced,
+  isReadOnly,
+  connectionError,
+  connectedUsers,
+  ydoc,
+  provider,
+  isLocalLoaded,
+  sessionExpired,
+} = useCollaboration({
+  documentName: () => documentName.value,
+  enabled: () => !!documentName.value,
+  syncLineage: () => pageSync.lineage.value,
+  openLocal: openLocalCopy,
+  onSynced: () => pageSync.forgetRefusal(),
+  onServerReset: () => pageSync.closedByServer(),
+  onAuthenticationFailed: (reason) => {
+    // An expired session keeps the editor and the local edits; a banner asks
+    // the user to sign in again.
+    if (sessionExpired.value) return;
+    if (isGateRefusal(reason)) return pageSync.refused();
+    error.value = `Collaboration failed: ${reason}`;
+    loading.value = false;
+  },
+});
+
+// The body of a SYNCED page is the Yjs document, and nothing saves it over REST
+const collaborative = computed(() => !!pageSync.lineage.value && bodyMode.value === 'edit');
+// Read-only until the first sync: before it the document may be incomplete
+const bodySynced = ref(false);
+watch(
+  isSynced,
+  (synced) => {
+    if (synced) bodySynced.value = true;
+  },
+  { immediate: true }
+);
+// The page response decides; the scope of the provider is a second source
+const canEdit = computed(() => pageCanEdit.value && !isReadOnly.value);
+const bodyEditable = computed(
+  () => bodyMode.value === 'edit' && canEdit.value && (!collaborative.value || bodySynced.value)
+);
+const caretName = computed(() => authStore.user?.name || authStore.user?.email);
+const caretTint = computed(() => caretColour(authStore.user?.id ?? ''));
+
+const editorKey = computed(() => `${collaborative.value ? 'sync' : 'saved'}-${loadCount.value}`);
+/** Where the editor takes its body from: the Yjs document, or the saved text. */
+const bodySource = computed(() =>
+  collaborative.value
+    ? {
+        collaborative: true,
+        ydoc: ydoc.value,
+        provider: provider.value,
+        providerSynced: isSynced.value,
+        userName: caretName.value,
+        userColor: caretTint.value,
+      }
+    : { modelValue: pageContent.value, rawReadOnly: true, annotationDoc: ydoc.value }
+);
+
+/** The device copy to look for unsaved text in. A synced body is that text. */
+const deviceDoc = () => (collaborative.value ? null : ydoc.value);
 
 // The body is htmlContent, not the Yjs document. The local copy of the
 // document holds the annotations, and may hold text that was never saved.
@@ -172,7 +232,7 @@ watch(
   ([localLoaded, isLoading]) => {
     if (!localLoaded || isLoading) return;
     const known = ['edit', 'unsupported', 'unconverted'].includes(bodyMode.value ?? '');
-    void showHeld(props.pageId, ydoc.value, known ? originalHtmlContent : null);
+    void showHeld(props.pageId, deviceDoc(), known ? originalHtmlContent : null);
   }
 );
 
@@ -183,11 +243,11 @@ watch(
  */
 function markReadOnly(pageId: string) {
   if (pageId !== htmlLoadedForPageId.value) return;
-  canEdit.value = false;
+  pageCanEdit.value = false;
   if (contentSaveTimeout) clearTimeout(contentSaveTimeout);
   contentSaveTimeout = null;
   pending = null;
-  void showHeld(pageId, ydoc.value, originalHtmlContent);
+  void showHeld(pageId, deviceDoc(), originalHtmlContent);
 }
 
 /**
@@ -296,7 +356,10 @@ function clearPageState() {
   originalHtmlContent = '';
   htmlLoadedForPageId.value = null;
   bodyMode.value = null;
-  canEdit.value = true;
+  pageCanEdit.value = true;
+  pageSync.clear();
+  pageSync.forgetRefusal();
+  bodySynced.value = false;
   clearHeld();
 }
 
@@ -355,6 +418,8 @@ watch(
 /** Whether a version can be restored over the page as it is shown now. */
 const restoreAccess = computed(() => {
   if (!canEdit.value) return 'read-only';
+  // A restore writes the saved text, which is not the body of a SYNCED page
+  if (collaborative.value) return 'unavailable';
   const loaded = ['edit', 'unsupported', 'unconverted'].includes(bodyMode.value ?? '');
   return loaded ? 'ready' : 'unavailable';
 });
@@ -413,7 +478,9 @@ async function loadPage() {
   hasBeenModified.value = false;
   htmlLoadedForPageId.value = null;
   bodyMode.value = null;
-  canEdit.value = true;
+  pageCanEdit.value = true;
+  pageSync.clear();
+  bodySynced.value = false;
   const load = ++loadCount.value;
   const isStale = () => props.pageId !== pageId || loadCount.value !== load;
   // Not crypto.randomUUID(): a server on plain HTTP has no secure context
@@ -431,7 +498,9 @@ async function loadPage() {
     const page = await pagesStore.fetchPage(pageId, { fresh: true });
     // The user moved to another page while this fetch ran: drop the result
     if (isStale()) return;
-    applyLoadedPage(page, pageId, loadedMode(page, pageId));
+    const mode = loadedMode(page, pageId);
+    applyLoadedPage(page, pageId, mode);
+    if (mode === 'edit') pageSync.apply(page, pageId);
 
     // Eagerly fetch comment count so the badge updates without opening the panel
     refreshCommentCount();
@@ -448,11 +517,16 @@ async function loadPage() {
 
 function loadedMode(page: Page, pageId: string): BodyMode {
   if (pagesStore.isCiphertext(pageId)) return 'locked';
+  // A SYNCED page is never converted: that would write the saved text
+  if (page.syncState === 'SYNCED') return 'edit';
   return isOnlyInYjsState(page) ? 'unconverted' : 'edit';
 }
 
 function applyLoadedPage(
-  page: Pick<Page, 'title' | 'htmlContent' | 'canEdit' | 'contentRevision' | 'htmlFromYjs'>,
+  page: Pick<
+    Page,
+    'title' | 'htmlContent' | 'canEdit' | 'contentRevision' | 'htmlFromYjs' | 'syncState'
+  >,
   pageId: string,
   mode: BodyMode
 ) {
@@ -463,7 +537,7 @@ function applyLoadedPage(
   originalHtmlContent = html;
   bodyBase = { revision: page.contentRevision, stale: false };
   bodyMode.value = mode;
-  canEdit.value = page.canEdit !== false;
+  pageCanEdit.value = page.canEdit !== false;
   htmlLoadedForPageId.value = pageId;
 
   // Mark as modified if it already has content or a title (existing page)
@@ -472,9 +546,15 @@ function applyLoadedPage(
 }
 
 /** An existing page must never be binned as an empty one on leave. */
-function holdsContent(page: Pick<Page, 'htmlFromYjs'>, mode: BodyMode, html: string): boolean {
-  // The text is not shown, or the converted page can still hold annotations
+function holdsContent(
+  page: Pick<Page, 'htmlFromYjs' | 'syncState'>,
+  mode: BodyMode,
+  html: string
+): boolean {
+  // The text is not shown, or the converted page can still hold annotations.
+  // The saved text of a SYNCED page does not tell what its body holds
   if (mode === 'locked' || mode === 'unconverted' || page.htmlFromYjs) return true;
+  if (page.syncState === 'SYNCED') return true;
   return !!html.trim() && html !== '<p></p>';
 }
 
@@ -540,7 +620,7 @@ function updateTitle(event: Event) {
 function onContentUpdate(content: string) {
   // Only an editor loaded from the stored content of this page may save
   const pageId = htmlLoadedForPageId.value;
-  if (!bodyEditable.value || pageId !== props.pageId) return;
+  if (collaborative.value || !bodyEditable.value || pageId !== props.pageId) return;
   pageContent.value = content;
 
   // Mark as modified if content is meaningful
@@ -741,13 +821,11 @@ async function selectIcon(icon: string | null) {
       <div class="page-body">
         <template v-if="showEditor">
           <TiptapEditor
-            :key="loadCount"
+            :key="editorKey"
             ref="editorRef"
-            :model-value="pageContent"
+            v-bind="bodySource"
             placeholder="Start writing, or press '/' for commands..."
             :editable="bodyEditable"
-            raw-read-only
-            :annotation-doc="ydoc"
             :org-id="editorOrgId"
             :page-id="props.pageId"
             @update:model-value="onContentUpdate"

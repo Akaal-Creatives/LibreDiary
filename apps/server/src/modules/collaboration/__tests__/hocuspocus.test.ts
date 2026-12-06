@@ -34,7 +34,11 @@ import { createHocuspocusServer, parseDocumentName } from '../hocuspocus.js';
 interface HocuspocusServerInternal {
   configuration: {
     name: string;
-    onAuthenticate: (data: { documentName: string; token: string }) => Promise<{
+    onAuthenticate: (data: {
+      documentName: string;
+      token: string;
+      connectionConfig?: { readOnly: boolean };
+    }) => Promise<{
       userId: string;
       organizationId: string;
       userName: string;
@@ -93,7 +97,14 @@ describe('Hocuspocus Server', () => {
       expect(result).toEqual({
         organizationId: 'org-123',
         pageId: 'page-456',
+        lineage: null,
       });
+    });
+
+    it('should parse the lineage, and refuse an empty or extra part', () => {
+      expect(parseDocumentName('org-123/page-456/lineage-1')?.lineage).toBe('lineage-1');
+      expect(parseDocumentName('org-123/page-456/')).toBeNull();
+      expect(parseDocumentName('org-123/page-456/lineage-1/more')).toBeNull();
     });
 
     it('should return null for invalid document name', () => {
@@ -108,6 +119,7 @@ describe('Hocuspocus Server', () => {
       expect(result).toEqual({
         organizationId: 'clm123abc',
         pageId: 'clp456def',
+        lineage: null,
       });
     });
   });
@@ -152,14 +164,17 @@ describe('Hocuspocus Server', () => {
         hasAccess: true,
         organizationId: 'org-123',
         pageId: 'page-456',
+        syncState: 'SYNCED',
+        yjsLineage: 'lineage-1',
       });
 
       const server = createHocuspocusServer();
       const config = (server as unknown as HocuspocusServerInternal).configuration;
 
       const data = {
-        documentName: 'org-123/page-456',
+        documentName: 'org-123/page-456/lineage-1',
         token: 'valid-token',
+        connectionConfig: { readOnly: false },
       };
 
       const result = await config.onAuthenticate(data);
@@ -229,6 +244,27 @@ describe('Hocuspocus Server', () => {
       await expect(config.onAuthenticate(data)).rejects.toThrow('Access denied to this document');
     });
 
+    it('should reject a page named under another organisation', async () => {
+      mockSessionService.getSessionByToken.mockResolvedValue(mockSession);
+      mockCollaborationService.validatePageAccess.mockResolvedValue({
+        hasAccess: true,
+        organizationId: 'org-123',
+        pageId: 'page-456',
+        readOnly: false,
+      });
+
+      const server = createHocuspocusServer();
+      const config = (server as unknown as HocuspocusServerInternal).configuration;
+
+      const data = {
+        documentName: 'org-other/page-456',
+        token: 'valid-token',
+        connectionConfig: { readOnly: false },
+      };
+
+      await expect(config.onAuthenticate(data)).rejects.toThrow('Access denied to this document');
+    });
+
     it('should use email as userName fallback', async () => {
       const sessionWithNoName = {
         ...mockSession,
@@ -239,14 +275,17 @@ describe('Hocuspocus Server', () => {
         hasAccess: true,
         organizationId: 'org-123',
         pageId: 'page-456',
+        syncState: 'SYNCED',
+        yjsLineage: 'lineage-1',
       });
 
       const server = createHocuspocusServer();
       const config = (server as unknown as HocuspocusServerInternal).configuration;
 
       const data = {
-        documentName: 'org-123/page-456',
+        documentName: 'org-123/page-456/lineage-1',
         token: 'valid-token',
+        connectionConfig: { readOnly: false },
       };
 
       const result = await config.onAuthenticate(data);

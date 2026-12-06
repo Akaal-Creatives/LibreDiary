@@ -163,6 +163,9 @@ export interface Invitation {
 
 export type PageType = 'document' | 'canvas';
 
+/** Only a SYNCED page syncs through the collaboration server. */
+export type PageSyncState = 'LEGACY' | 'SYNCED' | 'NEEDS_CHOICE';
+
 export interface Page {
   id: string;
   organizationId: string;
@@ -177,6 +180,10 @@ export interface Page {
   contentRevision: number;
   /** htmlContent was made from the Yjs state of the page. Absent in lists. */
   htmlFromYjs?: boolean;
+  /** Absent in lists and in a copy cached by an older release: treat as LEGACY. */
+  syncState?: PageSyncState;
+  /** The Yjs history of a SYNCED page; null otherwise. */
+  yjsLineage?: string | null;
   isPublic: boolean;
   publicSlug: string | null;
   trashedAt: string | null;

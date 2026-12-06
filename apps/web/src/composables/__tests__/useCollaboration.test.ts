@@ -91,6 +91,7 @@ describe('useCollaboration', () => {
 
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: () => docName.value,
           enabled: () => true,
         })
@@ -110,6 +111,7 @@ describe('useCollaboration', () => {
 
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: () => docName.value,
           enabled: () => true,
         })
@@ -129,6 +131,7 @@ describe('useCollaboration', () => {
 
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: () => docName.value,
           enabled: () => true,
         })
@@ -146,7 +149,7 @@ describe('useCollaboration', () => {
       // Should have created a provider now
       expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
       expect(mockProviderCallArgs[0]).toMatchObject({
-        name: 'org-123/page-456',
+        name: 'org-123/page-456/L1',
       });
 
       unmount();
@@ -157,6 +160,7 @@ describe('useCollaboration', () => {
 
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: () => docName.value,
           enabled: () => true,
         })
@@ -166,7 +170,7 @@ describe('useCollaboration', () => {
       await flushPromises();
       expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
       expect(mockProviderCallArgs[0]).toMatchObject({
-        name: 'org-1/page-1',
+        name: 'org-1/page-1/L1',
       });
 
       // Change document name
@@ -178,7 +182,7 @@ describe('useCollaboration', () => {
       expect(mockProviderDestroy).toHaveBeenCalled();
       expect(HocuspocusProvider).toHaveBeenCalledTimes(2);
       expect(mockProviderCallArgs[1]).toMatchObject({
-        name: 'org-2/page-2',
+        name: 'org-2/page-2/L1',
       });
 
       unmount();
@@ -189,6 +193,7 @@ describe('useCollaboration', () => {
 
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: () => docName.value,
           enabled: () => true,
         })
@@ -219,6 +224,7 @@ describe('useCollaboration', () => {
     it('should not connect when enabled is false', async () => {
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: () => 'org-123/page-456',
           enabled: () => false,
         })
@@ -237,6 +243,7 @@ describe('useCollaboration', () => {
 
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: () => 'org-123/page-456',
           enabled: () => enabled.value,
         })
@@ -261,6 +268,7 @@ describe('useCollaboration', () => {
 
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: () => 'org-123/page-456',
           enabled: () => enabled.value,
         })
@@ -290,6 +298,7 @@ describe('useCollaboration', () => {
     it('should accept static string for documentName', async () => {
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: 'org-123/page-456',
           enabled: true,
         })
@@ -299,7 +308,7 @@ describe('useCollaboration', () => {
       await flushPromises();
 
       expect(mockProviderCallArgs[0]).toMatchObject({
-        name: 'org-123/page-456',
+        name: 'org-123/page-456/L1',
       });
 
       unmount();
@@ -308,6 +317,7 @@ describe('useCollaboration', () => {
     it('should accept static boolean for enabled', async () => {
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: 'org-123/page-456',
           enabled: true,
         })
@@ -331,6 +341,7 @@ describe('useCollaboration', () => {
     it('should construct correct WebSocket URL with documentName', async () => {
       const { unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: 'org-123/page-456',
           enabled: true,
         })
@@ -355,6 +366,7 @@ describe('useCollaboration', () => {
     it('should return connection state refs', () => {
       const { result, unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: 'org-123/page-456',
           enabled: true,
         })
@@ -372,6 +384,7 @@ describe('useCollaboration', () => {
     it('should return ydoc and provider refs', () => {
       const { result, unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: 'org-123/page-456',
           enabled: true,
         })
@@ -386,6 +399,7 @@ describe('useCollaboration', () => {
     it('should return connect and disconnect methods', () => {
       const { result, unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: 'org-123/page-456',
           enabled: true,
         })
@@ -408,6 +422,7 @@ describe('useCollaboration', () => {
     it('should cleanup provider and document when disconnect is called', async () => {
       const { result, unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: 'org-123/page-456',
           enabled: true,
         })
@@ -427,7 +442,11 @@ describe('useCollaboration', () => {
   describe('Sync status', () => {
     it('reports the page connection and unconfirmed edits to the header status', async () => {
       const { result, unmount } = withSetup(() =>
-        useCollaboration({ documentName: 'org-123/page-456', enabled: true })
+        useCollaboration({
+          syncLineage: () => 'L1',
+          documentName: 'org-123/page-456',
+          enabled: true,
+        })
       );
       await nextTick();
       await flushPromises();
@@ -466,7 +485,11 @@ describe('useCollaboration', () => {
       );
 
       const { result, unmount } = withSetup(() =>
-        useCollaboration({ documentName: () => 'org-1/page-1', openLocal })
+        useCollaboration({
+          syncLineage: () => 'L1',
+          documentName: () => 'org-1/page-1',
+          openLocal,
+        })
       );
       await flushPromises();
 
@@ -496,7 +519,11 @@ describe('useCollaboration', () => {
         .mockResolvedValue(null);
 
       const { unmount } = withSetup(() =>
-        useCollaboration({ documentName: () => docName.value, openLocal })
+        useCollaboration({
+          syncLineage: () => 'L1',
+          documentName: () => docName.value,
+          openLocal,
+        })
       );
       await flushPromises();
       docName.value = 'org-1/page-2';
@@ -506,7 +533,7 @@ describe('useCollaboration', () => {
       await flushPromises();
 
       expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
-      expect(mockProviderCallArgs[0]).toMatchObject({ name: 'org-1/page-2' });
+      expect(mockProviderCallArgs[0]).toMatchObject({ name: 'org-1/page-2/L1' });
       expect(persistence.destroy).toHaveBeenCalled();
       unmount();
     });
@@ -516,7 +543,11 @@ describe('useCollaboration', () => {
       const openLocal = vi.fn().mockRejectedValue(new Error('quota'));
 
       const { result, unmount } = withSetup(() =>
-        useCollaboration({ documentName: () => 'org-1/page-1', openLocal })
+        useCollaboration({
+          syncLineage: () => 'L1',
+          documentName: () => 'org-1/page-1',
+          openLocal,
+        })
       );
       await flushPromises();
 
@@ -530,6 +561,7 @@ describe('useCollaboration', () => {
       const persistence = { destroy: vi.fn().mockResolvedValue(undefined), stop: vi.fn() };
       const { result, unmount } = withSetup(() =>
         useCollaboration({
+          syncLineage: () => 'L1',
           documentName: () => 'org-1/page-1',
           openLocal: vi.fn().mockResolvedValue(persistence),
         })
@@ -552,7 +584,12 @@ describe('useCollaboration', () => {
     });
 
     it('passes a function, so each (re)connect fetches a current token', async () => {
-      const { unmount } = withSetup(() => useCollaboration({ documentName: () => 'org-1/page-1' }));
+      const { unmount } = withSetup(() =>
+        useCollaboration({
+          syncLineage: () => 'L1',
+          documentName: () => 'org-1/page-1',
+        })
+      );
       await flushPromises();
 
       expect(typeof tokenFn()).toBe('function');
@@ -563,7 +600,10 @@ describe('useCollaboration', () => {
     it('flags an expired session and fails the auth, keeping the doc', async () => {
       mockFetch.mockResolvedValueOnce({ ok: false, status: 401, json: () => Promise.resolve({}) });
       const { result, unmount } = withSetup(() =>
-        useCollaboration({ documentName: () => 'org-1/page-1' })
+        useCollaboration({
+          syncLineage: () => 'L1',
+          documentName: () => 'org-1/page-1',
+        })
       );
       await flushPromises();
       const doc = result.ydoc.value;
@@ -579,13 +619,145 @@ describe('useCollaboration', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
       const { result, unmount } = withSetup(() =>
-        useCollaboration({ documentName: () => 'org-1/page-1' })
+        useCollaboration({
+          syncLineage: () => 'L1',
+          documentName: () => 'org-1/page-1',
+        })
       );
       await flushPromises();
 
       await expect(tokenFn()()).resolves.toBe('');
       expect(result.sessionExpired.value).toBe(false);
       expect(warn).toHaveBeenCalled();
+      unmount();
+    });
+  });
+
+  describe('read-only scope', () => {
+    it('follows the scope the server grants, and resets on disconnect', async () => {
+      const { result, unmount } = withSetup(() =>
+        useCollaboration({
+          syncLineage: () => 'L1',
+          documentName: () => 'org-1/page-1',
+        })
+      );
+      await flushPromises();
+      const { onAuthenticated } = mockProviderCallArgs.at(-1) as {
+        onAuthenticated: (data: { scope: string }) => void;
+      };
+      expect(result.isReadOnly.value).toBe(false);
+
+      onAuthenticated({ scope: 'readonly' });
+      expect(result.isReadOnly.value).toBe(true);
+      onAuthenticated({ scope: 'read-write' });
+      expect(result.isReadOnly.value).toBe(false);
+      onAuthenticated({ scope: 'readonly' });
+      result.disconnect();
+      expect(result.isReadOnly.value).toBe(false);
+
+      unmount();
+    });
+  });
+
+  describe('sync gate', () => {
+    type Options = {
+      name: string;
+      url: string;
+      onAuthenticationFailed: (data: { reason: string }) => void;
+      onClose: (data: { event: { code: number; reason: string } }) => void;
+    };
+    const lastOptions = () => mockProviderCallArgs.at(-1) as Options;
+
+    function open(
+      extra: Partial<Parameters<typeof useCollaboration>[0]> = {},
+      lineage = ref<string | null>(null)
+    ) {
+      const openLocal = vi.fn().mockResolvedValue(null);
+      const setup = withSetup(() =>
+        useCollaboration({
+          documentName: () => 'org-1/page-1',
+          syncLineage: () => lineage.value,
+          openLocal,
+          ...extra,
+        })
+      );
+      return { ...setup, lineage, openLocal };
+    }
+
+    it('opens a new provider when the same lineage returns', async () => {
+      const { lineage, unmount } = open({}, ref('L1'));
+      await flushPromises();
+      lineage.value = null;
+      await flushPromises();
+      lineage.value = 'L1';
+      await flushPromises();
+
+      expect(HocuspocusProvider).toHaveBeenCalledTimes(2);
+
+      unmount();
+    });
+
+    it('loads the local copy and creates no provider while the page may not sync', async () => {
+      const { result, openLocal, unmount } = open();
+      await flushPromises();
+
+      expect(openLocal).toHaveBeenCalledOnce();
+      expect(result.isLocalLoaded.value).toBe(true);
+      expect(result.ydoc.value).not.toBeNull();
+      expect(HocuspocusProvider).not.toHaveBeenCalled();
+
+      unmount();
+    });
+
+    it('opens and closes the provider with the lineage, and keeps the doc', async () => {
+      const { result, lineage, openLocal, unmount } = open();
+      await flushPromises();
+      const doc = result.ydoc.value;
+
+      lineage.value = 'L2';
+      await flushPromises();
+      expect(lastOptions().name).toBe('org-1/page-1/L2');
+      // The route of the socket has two parts
+      expect(lastOptions().url).toMatch(/collaboration\/org-1\/page-1$/);
+
+      lineage.value = null;
+      await flushPromises();
+      expect(mockProviderDestroy).toHaveBeenCalledOnce();
+      expect(result.provider.value).toBeNull();
+      expect(result.ydoc.value).toBe(doc);
+      expect(openLocal).toHaveBeenCalledOnce();
+
+      unmount();
+    });
+
+    it.each(['page-not-synced', 'update-or-reload'])(
+      'stops the provider on "%s" without a connection error',
+      async (reason) => {
+        const onAuthenticationFailed = vi.fn();
+        const { result, unmount } = open({ onAuthenticationFailed }, ref('L1'));
+        await flushPromises();
+
+        lastOptions().onAuthenticationFailed({ reason });
+
+        expect(mockProviderDestroy).toHaveBeenCalledOnce();
+        expect(result.provider.value).toBeNull();
+        expect(result.connectionError.value).toBeNull();
+        expect(onAuthenticationFailed).toHaveBeenCalledWith(reason);
+
+        unmount();
+      }
+    );
+
+    it('reports a close by the server, and only that one', async () => {
+      const onServerReset = vi.fn();
+      const { unmount } = open({ onServerReset }, ref('L1'));
+      await flushPromises();
+
+      lastOptions().onClose({ event: { code: 1006, reason: '' } });
+      expect(onServerReset).not.toHaveBeenCalled();
+      lastOptions().onClose({ event: { code: 1000, reason: 'Reset Connection' } });
+      expect(onServerReset).toHaveBeenCalledOnce();
+
       unmount();
     });
   });

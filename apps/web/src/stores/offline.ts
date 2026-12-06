@@ -7,6 +7,7 @@ import { useToast } from '@/composables/useToast';
 import { i18n } from '@/i18n';
 import { getWebSocketUrl, getWsToken } from '@/composables/useCollaboration';
 import { workspaceCipher } from '@/composables/useWorkspaceCipher';
+import { pagesService } from '@/services/pages.service';
 import {
   deleteLocalDoc,
   isLocalDocOpen,
@@ -39,8 +40,22 @@ export class KeepOfflineError extends Error {
   }
 }
 
+/**
+ * The document name of a page on the server.
+ * @throws when the page does not sync: no provider may be opened for it
+ */
+async function syncDocName(orgId: string, pageId: string): Promise<string> {
+  const { page } = await pagesService.getPage(orgId, pageId, { fresh: true });
+  if (page.syncState !== 'SYNCED' || !page.yjsLineage) {
+    throw new Error(`Page ${pageId} does not sync`);
+  }
+  return `${orgId}/${pageId}/${page.yjsLineage}`;
+}
+
 /** Connect to the server once, wait for the first full sync, then disconnect. */
 function syncFromServer(doc: Y.Doc, docName: string): Promise<void> {
+  // The route of the socket has no lineage
+  const path = docName.split('/', 2).join('/');
   return new Promise((resolve, reject) => {
     let settled = false;
     const finish = (error?: Error) => {
@@ -56,7 +71,7 @@ function syncFromServer(doc: Y.Doc, docName: string): Promise<void> {
       DOWNLOAD_TIMEOUT_MS
     );
     const provider = new HocuspocusProvider({
-      url: getWebSocketUrl(docName),
+      url: getWebSocketUrl(path),
       name: docName,
       document: doc,
       token: async () => (await getWsToken()) ?? '',
@@ -132,16 +147,20 @@ export const useOfflineStore = defineStore('offline', () => {
     const cipher = org.isEncrypted ? await workspaceCipher(org.id) : null;
     if (org.isEncrypted && !cipher) throw new KeepOfflineError('locked');
 
+    // Before the local copy is touched: a page that does not sync changes nothing
+    const docName = await syncDocName(org.id, pageId);
+
     // Signed out (local data wiped) since the caller started: keep nothing.
     if (!localWriteAllowed(epoch)) return;
     const doc = new Y.Doc();
-    const hadCopy = records.value.some((r) => r.orgId === org.id && r.pageId === pageId);
+    // Read now: `records` may not be loaded, and a copy must never be taken as new
+    const hadCopy = (await listCachedPages(userId, org.id)).some((r) => r.pageId === pageId);
     let persistence: LocalDocPersistence | null = null;
     try {
       // No limit check here: the caller applies it once the page is kept, so a
       // page being kept is not evicted before it is marked.
       persistence = await openLocalDoc(doc, { userId, orgId: org.id, pageId, cipher });
-      await syncFromServer(doc, `${org.id}/${pageId}`);
+      await syncFromServer(doc, docName);
     } catch (error) {
       await persistence?.destroy();
       persistence = null;

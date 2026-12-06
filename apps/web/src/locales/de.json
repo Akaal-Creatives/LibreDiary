@@ -1122,6 +1122,7 @@
     "unconvertedViewer": "Der Text dieser Seite ist noch nicht bereit. Jemand, der die Seite bearbeiten kann, muss sie einmal öffnen.",
     "changedElsewhere": "Jemand anderes hat diese Seite geändert, während du geschrieben hast. Dein Text steht sicher unten. Kopiere ihn und öffne dann die Seite im aktuellen Stand.",
     "showCurrent": "Aktuellen Stand der Seite anzeigen",
-    "changedElsewhereToast": "Jemand anderes hat eine Seite geändert, während du geschrieben hast. Dein Text wurde deshalb nicht gespeichert. Er liegt auf diesem Gerät. Öffne die Seite erneut, um ihn zu kopieren."
+    "changedElsewhereToast": "Jemand anderes hat eine Seite geändert, während du geschrieben hast. Dein Text wurde deshalb nicht gespeichert. Er liegt auf diesem Gerät. Öffne die Seite erneut, um ihn zu kopieren.",
+    "outdated": "Lade neu, um die neueste Version der App zu erhalten. Bis dahin ist die Seite schreibgeschützt."
   }
 }

@@ -150,6 +150,7 @@ beforeEach(() => {
     isSynced: ref(false),
     isLocalLoaded: ref(true),
     sessionExpired: ref(false),
+    isReadOnly: ref(false),
     connectionError: ref(null),
     connectedUsers: ref([]),
     ydoc: shallowRef(new Y.Doc()),
