@@ -642,7 +642,8 @@
     "unreadable": "Deze versie kan niet worden gelezen.",
     "locked": "Ontgrendel de werkruimte om deze versie te lezen.",
     "restoreUnavailable": "Open de pagina opnieuw voordat u een versie terugzet.",
-    "editorsOnly": "Alleen een lid dat de pagina kan bewerken, kan deze oudere versie bekijken."
+    "editorsOnly": "Alleen een lid dat de pagina kan bewerken, kan deze oudere versie bekijken.",
+    "liveRestore": "Deze pagina staat open voor live bewerken, dus hier kan geen versie worden hersteld. Er is niets gewijzigd."
   },
   "mentions": {
     "placeholder": "Typ {'@'} om iemand te vermelden...",
@@ -874,7 +875,9 @@
     "queuedLocked": "Op dit apparaat opgeslagen — wordt gesynchroniseerd wanneer je de werkruimte ontgrendelt",
     "shortcutHint": "Snelle vastlegging",
     "shortcutDescription": "Snelle vastlegging openen",
-    "pageChanged": "De pagina is gewijzigd terwijl je notitie werd toegevoegd. De notitie blijft op dit apparaat en wordt opnieuw geprobeerd."
+    "pageChanged": "De pagina is gewijzigd terwijl je notitie werd toegevoegd. De notitie blijft op dit apparaat en wordt opnieuw geprobeerd.",
+    "tooLarge": "Deze notitie is te groot voor een pagina die openstaat voor live bewerken. Ze blijft op dit apparaat.",
+    "tooMany": "Er wachten al te veel notities op deze pagina. Een lid moet ze eerst afhandelen. Je notitie blijft op dit apparaat."
   },
   "bottomNav": {
     "home": "Start",
@@ -1123,6 +1126,7 @@
     "changedElsewhere": "Iemand anders heeft deze pagina gewijzigd terwijl je schreef. Je tekst staat veilig hieronder. Kopieer die en open daarna de pagina zoals die nu is.",
     "showCurrent": "Toon de pagina zoals die nu is",
     "changedElsewhereToast": "Iemand anders heeft een pagina gewijzigd terwijl je schreef, dus je tekst is niet opgeslagen. Die staat op dit apparaat. Open de pagina opnieuw om de tekst te kopiëren.",
-    "outdated": "Laad opnieuw om de nieuwste versie van de app te krijgen. Tot die tijd is de pagina alleen-lezen."
+    "outdated": "Laad opnieuw om de nieuwste versie van de app te krijgen. Tot die tijd is de pagina alleen-lezen.",
+    "storedForReview": "Deze pagina staat open voor live bewerken, dus je tekst is niet toegepast. Hij wordt bewaard tot een lid hem accepteert."
   }
 }

@@ -16,6 +16,13 @@ const PLAIN_MESSAGES: Partial<Record<string, string>> = {
   CONTENT_CHANGED: 'the page changed since you read it; read it again. Nothing was saved',
   REVISION_REQUIRED:
     'Nothing was saved. Read the page with pages_get, then send its contentRevision as expectedRevision',
+  PAGE_NOT_SYNCED: 'the page is not open for live editing under that history',
+  CONTENT_NOT_ENCRYPTED:
+    'the workspace is encrypted; send the text as an envelope. Nothing was saved',
+  INCOMING_COPY_TOO_LARGE:
+    'the text is too large for a page that is open for live editing. Nothing was saved',
+  TOO_MANY_INCOMING_COPIES:
+    'too many texts already wait for this page; a member must settle them. Nothing was saved',
 };
 
 /** Details that would invite a retry without a new read of the page. */

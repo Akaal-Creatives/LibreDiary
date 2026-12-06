@@ -329,6 +329,39 @@ describe('Backup Restore Service', () => {
       expect(result.pagesRestored).toBe(1);
     });
 
+    // A restore only creates pages, in the LEGACY state: it never writes the body of an
+    // existing page, so it cannot put a second source of truth under a SYNCED page
+    it('should create the page LEGACY, with no sync state, lineage or state', async () => {
+      const manifest = createManifest({
+        pages: [
+          {
+            id: 'old-page-1',
+            title: 'Test Page',
+            icon: null,
+            parentId: null,
+            position: 0,
+            htmlContent: '<p>Hello</p>',
+            isPublic: false,
+            createdAt: '2025-01-10T00:00:00.000Z',
+            updatedAt: '2025-01-10T00:00:00.000Z',
+          },
+        ],
+      });
+      mockPrisma.backup.findFirst.mockResolvedValue(createBackupRecord());
+      mockBackupStorage.download.mockResolvedValue(Buffer.from('archive'));
+      mockExtractTarGz.mockResolvedValue(undefined);
+      mockFs.readFileSync.mockReturnValue(Buffer.from(JSON.stringify(manifest)));
+      mockPrisma.page.create.mockResolvedValue({ id: 'new-page-1' });
+
+      await restoreOrgBackup('backup-1', 'org-1');
+
+      const { data } = mockPrisma.page.create.mock.calls[0]![0];
+      for (const field of ['syncState', 'yjsLineage', 'yjsState', 'id']) {
+        expect(data).not.toHaveProperty(field);
+      }
+      expect(mockPrisma.page).not.toHaveProperty('update');
+    });
+
     it('should restore page hierarchy by mapping old parent IDs to new ones', async () => {
       const manifest = createManifest({
         pages: [

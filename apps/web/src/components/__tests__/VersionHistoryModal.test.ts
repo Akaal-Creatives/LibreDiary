@@ -376,6 +376,19 @@ describe('VersionHistoryModal', () => {
       expect(wrapper.find('[role="status"][aria-live="polite"]').text()).toContain('not saved');
     });
 
+    it('says that a live page restores in the browser only, and loads the page again', async () => {
+      mockVersionsService.restoreVersion.mockRejectedValue(
+        new ApiError('RESTORE_IN_BROWSER', 'x', { syncState: 'SYNCED' })
+      );
+      const wrapper = await look(0);
+
+      await restore(wrapper);
+
+      expect(wrapper.find('[role="status"]').text()).toContain('open for live editing');
+      expect(wrapper.emitted('changed')).toHaveLength(1);
+      expect(wrapper.emitted('restored')).toBeUndefined();
+    });
+
     it('says the page changed elsewhere on a 409, and restores nothing', async () => {
       mockVersionsService.restoreVersion.mockRejectedValue(new ApiError('CONTENT_CHANGED', 'x'));
       const wrapper = await look(0);

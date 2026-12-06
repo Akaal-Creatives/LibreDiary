@@ -642,7 +642,8 @@
     "unreadable": "Impossibile leggere questa versione.",
     "locked": "Sblocca l’area di lavoro per leggere questa versione.",
     "restoreUnavailable": "Riapri la pagina prima di ripristinare una versione.",
-    "editorsOnly": "Solo chi può modificare la pagina può vedere questa versione precedente."
+    "editorsOnly": "Solo chi può modificare la pagina può vedere questa versione precedente.",
+    "liveRestore": "Questa pagina è aperta alla modifica in tempo reale, quindi qui non si può ripristinare una versione. Non è stato modificato nulla."
   },
   "mentions": {
     "placeholder": "Digiti {'@'} per menzionare qualcuno...",
@@ -874,7 +875,9 @@
     "queuedLocked": "Salvato su questo dispositivo — verrà sincronizzato quando sbloccherai lo spazio di lavoro",
     "shortcutHint": "Cattura rapida",
     "shortcutDescription": "Apri il foglio di cattura rapida",
-    "pageChanged": "La pagina è cambiata mentre veniva aggiunta la tua nota. La nota resta su questo dispositivo e verrà ritentata."
+    "pageChanged": "La pagina è cambiata mentre veniva aggiunta la tua nota. La nota resta su questo dispositivo e verrà ritentata.",
+    "tooLarge": "Questa nota è troppo grande per una pagina aperta alla modifica in tempo reale. Resta su questo dispositivo.",
+    "tooMany": "Ci sono già troppe note in attesa per questa pagina. Un membro deve prima gestirle. La tua nota resta su questo dispositivo."
   },
   "bottomNav": {
     "home": "Home",
@@ -1123,6 +1126,7 @@
     "changedElsewhere": "Un’altra persona ha modificato questa pagina mentre scrivevi. Il tuo testo è al sicuro qui sotto. Copialo, poi apri la pagina così com’è ora.",
     "showCurrent": "Mostra la pagina così com’è ora",
     "changedElsewhereToast": "Un’altra persona ha modificato una pagina mentre scrivevi, quindi il tuo testo non è stato salvato. È conservato su questo dispositivo. Riapri la pagina per copiarlo.",
-    "outdated": "Ricarica per ottenere l’ultima versione dell’app. Fino ad allora la pagina è di sola lettura."
+    "outdated": "Ricarica per ottenere l’ultima versione dell’app. Fino ad allora la pagina è di sola lettura.",
+    "storedForReview": "Questa pagina è aperta alla modifica in tempo reale, quindi il tuo testo non è stato applicato. Viene conservato finché un membro lo accetta."
   }
 }

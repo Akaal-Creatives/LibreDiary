@@ -94,6 +94,38 @@ function syncTarget(documentName: string): collaborationService.SyncTarget | nul
 }
 
 /**
+ * Store the open document of a SYNCED page now, as the debounced store would,
+ * and say so when that fails (the debounced store only logs). Another writer of
+ * the page calls it first, so that it reads a state that holds every edit the
+ * server has. Nothing to store when no document is open.
+ * @throws PAGE_FLUSH_FAILED
+ */
+export async function flushLoadedDocument(
+  target: collaborationService.SyncTarget & { userId: string }
+): Promise<void> {
+  const document = serverInstance?.documents.get(
+    `${target.organizationId}/${target.pageId}/${target.lineage}`
+  );
+  if (!document) return;
+  try {
+    const org = await prisma.organization.findUnique({
+      where: { id: target.organizationId },
+      select: { isEncrypted: true },
+    });
+    const state = Buffer.from(Y.encodeStateAsUpdate(document));
+    const stored = await collaborationService.storeDocument(
+      target,
+      org?.isEncrypted ? (encryptYjsState(state, target.organizationId) as Buffer) : state,
+      target.userId
+    );
+    if (!stored) throw new Error('the page is not SYNCED under this name');
+  } catch (error) {
+    logger.error(error, '[hocuspocus] could not store the open document of page %s', target.pageId);
+    throw new Error('PAGE_FLUSH_FAILED', { cause: error });
+  }
+}
+
+/**
  * Identify the user of a connection: a WS token or session token sent by the
  * client, or the session cookie of the upgrade request.
  */

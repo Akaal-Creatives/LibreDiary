@@ -41,12 +41,37 @@ const updatePageFields = z.object({
   expectedRevision: z.number().int().min(0).optional(),
   // htmlContent was made from the Yjs state of a page that has no saved text
   fromYjs: z.literal(true).optional(),
+  // The copy that the editor of a SYNCED page derives from the shared document
+  derived: z.literal(true).optional(),
+  yjsLineage: z.string().min(1).optional(),
 });
 
-const updatePageSchema = updatePageFields.refine(
-  (body) => !body.fromYjs || typeof body.htmlContent === 'string',
-  { path: ['htmlContent'], message: 'Required with fromYjs' }
-);
+const BODY_ONLY_FIELDS = [
+  'title',
+  'icon',
+  'coverUrl',
+  'isPublic',
+  'publicSlug',
+  'fromYjs',
+] as const;
+
+const updatePageSchema = updatePageFields
+  .refine((body) => !body.fromYjs || typeof body.htmlContent === 'string', {
+    path: ['htmlContent'],
+    message: 'Required with fromYjs',
+  })
+  .refine((body) => !body.derived || typeof body.htmlContent === 'string', {
+    path: ['htmlContent'],
+    message: 'Required with derived',
+  })
+  .refine((body) => !body.derived || typeof body.yjsLineage === 'string', {
+    path: ['yjsLineage'],
+    message: 'Required with derived',
+  })
+  .refine((body) => !body.derived || BODY_ONLY_FIELDS.every((field) => body[field] === undefined), {
+    path: ['derived'],
+    message: 'A derived save holds the body only',
+  });
 
 const movePageSchema = z.object({
   parentId: z.string().nullish(),
@@ -84,6 +109,36 @@ const errorMap: ErrorMap = {
     status: 428,
     code: 'REVISION_REQUIRED',
     message: 'Nothing was saved. Send the contentRevision of the page as expectedRevision.',
+  },
+  PAGE_NOT_SYNCED: {
+    status: 409,
+    code: 'PAGE_NOT_SYNCED',
+    message: 'Nothing was saved. The page is not open for live editing under this history.',
+  },
+  CONTENT_NOT_ENCRYPTED: {
+    status: 400,
+    code: 'CONTENT_NOT_ENCRYPTED',
+    message: 'Nothing was saved. The workspace is encrypted: send the text as an envelope.',
+  },
+  CONTENT_FORM_MISMATCH: {
+    status: 400,
+    code: 'CONTENT_FORM_MISMATCH',
+    message: 'Nothing was saved. The text does not have the form of the workspace.',
+  },
+  INCOMING_COPY_TOO_LARGE: {
+    status: 413,
+    code: 'INCOMING_COPY_TOO_LARGE',
+    message: 'Nothing was saved. The text is too large for a page that is open for live editing.',
+  },
+  TOO_MANY_INCOMING_COPIES: {
+    status: 409,
+    code: 'TOO_MANY_INCOMING_COPIES',
+    message: 'Nothing was saved. Too many texts wait for this page. A member must settle them.',
+  },
+  PAGE_FLUSH_FAILED: {
+    status: 503,
+    code: 'PAGE_FLUSH_FAILED',
+    message: 'The open page could not be stored. Try again.',
   },
   PAGE_HAS_SAVED_TEXT: {
     status: 409,
@@ -281,9 +336,24 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
             publicSlug: body.data.publicSlug,
             htmlContent: body.data.htmlContent,
             fromYjs: body.data.fromYjs,
+            derived: body.data.derived,
+            yjsLineage: body.data.yjsLineage,
             expectedRevision: body.data.expectedRevision,
           }
         );
+
+        if (page.storedAsIncomingCopy) {
+          const { storedAsIncomingCopy: _kept, ...unchanged } = page;
+          return reply.status(202).send({
+            success: true,
+            data: {
+              ...(await pageData(unchanged, request)),
+              code: 'STORED_AS_INCOMING_COPY',
+              message:
+                'The page is open for live editing. Your text was not applied: it waits for a member to accept it. No other field was changed.',
+            },
+          });
+        }
 
         return {
           success: true,

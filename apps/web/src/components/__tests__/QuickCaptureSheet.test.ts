@@ -246,6 +246,29 @@ describe('QuickCaptureSheet', () => {
     expect(wrapper.emitted('close')).toHaveLength(1);
   });
 
+  it('says that a live page kept the note for a member, and queues nothing', async () => {
+    mocks.updatePageData.mockRejectedValue(new ApiError('STORED_AS_INCOMING_COPY', 'kept'));
+
+    const wrapper = await fillAndSave('Idea', 'body');
+
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+    expect(mocks.toastInfo).toHaveBeenCalledWith('pageBody.storedForReview');
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(wrapper.emitted('close')).toHaveLength(1);
+  });
+
+  it.each([
+    ['INCOMING_COPY_TOO_LARGE', 'tooLarge'],
+    ['TOO_MANY_INCOMING_COPIES', 'tooMany'],
+  ])('keeps the note on the device when %s refused it', async (code, key) => {
+    mocks.updatePageData.mockRejectedValue(new ApiError(code, 'refused'));
+
+    await fillAndSave('Idea', 'body');
+
+    expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({ body: 'body' }));
+    expect(mocks.toastError).toHaveBeenCalledWith(`quickCapture.${key}`);
+  });
+
   describe('retry after a failed body write', () => {
     beforeEach(() => {
       vi.spyOn(console, 'error').mockImplementation(() => {});

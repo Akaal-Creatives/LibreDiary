@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isStaleBodyRefusal } from '@/utils/readOnly';
+import { incomingCopyRefusal, isIncomingCopyStored, isStaleBodyRefusal } from '@/utils/readOnly';
 import { ref, watch, nextTick, computed, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { usePagesStore } from '@/stores/pages';
@@ -81,19 +81,21 @@ async function resolveParentId(): Promise<string | null> {
 
 type Capture = Parameters<typeof offlineQueue.enqueue>[0];
 
-type QueueReason = 'queuedOffline' | 'queuedLocked' | 'pageChanged';
+type QueueReason = 'queuedOffline' | 'queuedLocked' | 'pageChanged' | 'tooLarge' | 'tooMany';
 
 /** The toast for a failure that a later replay can get past, else null. */
 function queueReason(error: unknown): QueueReason | null {
   if (error instanceof WorkspaceLockedError) return 'queuedLocked';
   if (isStaleBodyRefusal(error)) return 'pageChanged';
+  const refusal = incomingCopyRefusal(error);
+  if (refusal) return refusal;
   // navigator.onLine can be true with no route to the server
   return error instanceof ApiError && error.code === 'NETWORK_ERROR' ? 'queuedOffline' : null;
 }
 
 function queueCapture(capture: Capture, reason: QueueReason) {
   offlineQueue.enqueue(capture);
-  const show = reason === 'pageChanged' ? toast.error : toast.info;
+  const show = reason === 'queuedOffline' || reason === 'queuedLocked' ? toast.info : toast.error;
   show(t(`quickCapture.${reason}`));
 }
 
@@ -111,6 +113,11 @@ async function saveOnline(capture: Capture) {
     });
     toast.success(t('quickCapture.saved'));
   } catch (error) {
+    // The live page keeps the note for a member: it is stored, so nothing is queued
+    if (isIncomingCopyStored(error)) {
+      toast.info(t('pageBody.storedForReview'));
+      return;
+    }
     const reason = queueReason(error);
     if (!reason) throw error;
     queueCapture({ ...capture, pageId }, reason);

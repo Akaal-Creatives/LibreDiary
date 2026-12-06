@@ -74,7 +74,10 @@ export function registerPageTools(server: McpServer, client: LibreDiaryClient): 
   server.tool(
     'pages_update',
     'Update an existing page (title, content, icon, visibility, etc.). To change htmlContent, ' +
-      'first read the page with pages_get and send its contentRevision as expectedRevision.',
+      'first read the page with pages_get and send its contentRevision as expectedRevision. ' +
+      'If the page is open for live editing, the text is not applied: the answer has the code ' +
+      'STORED_AS_INCOMING_COPY and applied false, the text waits for a member to accept it, ' +
+      'and no other field of the request is changed.',
     {
       pageId: z.string().describe('The page ID to update'),
       title: z.string().min(1).max(255).optional().describe('New title'),
@@ -94,9 +97,23 @@ export function registerPageTools(server: McpServer, client: LibreDiaryClient): 
     },
     async ({ pageId, ...body }) => {
       try {
-        const data = await client.orgPatch(`/pages/${pageId}`, body);
+        const data = await client.orgPatch<{ code?: string; page?: unknown }>(
+          `/pages/${pageId}`,
+          body
+        );
+        // A page that is open for live editing keeps the text for a member; it is no save
+        const shown =
+          data.code === 'STORED_AS_INCOMING_COPY'
+            ? {
+                code: data.code,
+                applied: false,
+                message:
+                  'the page is open for live editing; your text waits for a member to accept it',
+                page: data.page,
+              }
+            : data;
         return {
-          content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify(shown, null, 2) }],
         };
       } catch (error) {
         return handleToolError(error);

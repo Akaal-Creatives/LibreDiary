@@ -85,6 +85,9 @@ describe('importNotionTemplates', () => {
       createdById: 'user-1',
       category: 'Other',
     });
+    // A template holds no page state: a page made from it is LEGACY
+    expect(data).not.toHaveProperty('syncState');
+    expect(data).not.toHaveProperty('yjsLineage');
     const xml = yjsText(data.yjsState);
     expect(xml).toContain('<image alt="Team board" src="/uploads/org-1/board.png">');
     // The _all.csv variant wins: it holds the third row.

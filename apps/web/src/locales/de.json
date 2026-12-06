@@ -642,7 +642,8 @@
     "unreadable": "Diese Version kann nicht gelesen werden.",
     "locked": "Entsperren Sie den Arbeitsbereich, um diese Version zu lesen.",
     "restoreUnavailable": "Öffnen Sie die Seite erneut, bevor Sie eine Version wiederherstellen.",
-    "editorsOnly": "Nur wer die Seite bearbeiten darf, kann diese ältere Version ansehen."
+    "editorsOnly": "Nur wer die Seite bearbeiten darf, kann diese ältere Version ansehen.",
+    "liveRestore": "Diese Seite ist für die Live-Bearbeitung geöffnet, daher kann hier keine Version wiederhergestellt werden. Es wurde nichts geändert."
   },
   "mentions": {
     "placeholder": "{'@'} eingeben, um jemanden zu erwähnen...",
@@ -874,7 +875,9 @@
     "queuedLocked": "Auf diesem Gerät gespeichert — wird nach dem Entsperren des Arbeitsbereichs synchronisiert",
     "shortcutHint": "Schnellerfassung",
     "shortcutDescription": "Schnellerfassungsblatt öffnen",
-    "pageChanged": "Die Seite wurde geändert, während deine Notiz hinzugefügt wurde. Die Notiz bleibt auf diesem Gerät und wird erneut gesendet."
+    "pageChanged": "Die Seite wurde geändert, während deine Notiz hinzugefügt wurde. Die Notiz bleibt auf diesem Gerät und wird erneut gesendet.",
+    "tooLarge": "Diese Notiz ist zu groß für eine Seite, die für die Live-Bearbeitung geöffnet ist. Sie bleibt auf diesem Gerät.",
+    "tooMany": "Für diese Seite warten schon zu viele Notizen. Zuerst muss ein Mitglied sie bearbeiten. Deine Notiz bleibt auf diesem Gerät."
   },
   "bottomNav": {
     "home": "Startseite",
@@ -1123,6 +1126,7 @@
     "changedElsewhere": "Jemand anderes hat diese Seite geändert, während du geschrieben hast. Dein Text steht sicher unten. Kopiere ihn und öffne dann die Seite im aktuellen Stand.",
     "showCurrent": "Aktuellen Stand der Seite anzeigen",
     "changedElsewhereToast": "Jemand anderes hat eine Seite geändert, während du geschrieben hast. Dein Text wurde deshalb nicht gespeichert. Er liegt auf diesem Gerät. Öffne die Seite erneut, um ihn zu kopieren.",
-    "outdated": "Lade neu, um die neueste Version der App zu erhalten. Bis dahin ist die Seite schreibgeschützt."
+    "outdated": "Lade neu, um die neueste Version der App zu erhalten. Bis dahin ist die Seite schreibgeschützt.",
+    "storedForReview": "Diese Seite ist für die Live-Bearbeitung geöffnet, daher wurde dein Text nicht übernommen. Er wird aufbewahrt, bis ein Mitglied ihn annimmt."
   }
 }

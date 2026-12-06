@@ -642,7 +642,8 @@
     "unreadable": "Cette version est illisible.",
     "locked": "Déverrouillez l’espace de travail pour lire cette version.",
     "restoreUnavailable": "Rouvrez la page avant de rétablir une version.",
-    "editorsOnly": "Seul un membre pouvant modifier la page peut consulter cette ancienne version."
+    "editorsOnly": "Seul un membre pouvant modifier la page peut consulter cette ancienne version.",
+    "liveRestore": "Cette page est ouverte à la modification en direct, donc une version ne peut pas être restaurée ici. Rien n'a été modifié."
   },
   "mentions": {
     "placeholder": "Tapez {'@'} pour mentionner quelqu'un...",
@@ -775,7 +776,9 @@
     "queuedLocked": "Enregistré sur cet appareil — sera synchronisé lorsque vous déverrouillerez l’espace de travail",
     "shortcutHint": "Capture rapide",
     "shortcutDescription": "Ouvrir la feuille de capture rapide",
-    "pageChanged": "La page a changé pendant l’ajout de votre note. Votre note reste sur cet appareil et un nouvel essai aura lieu."
+    "pageChanged": "La page a changé pendant l’ajout de votre note. Votre note reste sur cet appareil et un nouvel essai aura lieu.",
+    "tooLarge": "Cette note est trop volumineuse pour une page ouverte à la modification en direct. Elle reste sur cet appareil.",
+    "tooMany": "Trop de notes attendent déjà pour cette page. Un membre doit d'abord les traiter. Votre note reste sur cet appareil."
   },
   "bottomNav": {
     "home": "Accueil",
@@ -1123,6 +1126,7 @@
     "changedElsewhere": "Quelqu’un d’autre a modifié cette page pendant que vous écriviez. Votre texte est conservé ci-dessous. Copiez-le, puis ouvrez la page dans son état actuel.",
     "showCurrent": "Afficher la page dans son état actuel",
     "changedElsewhereToast": "Quelqu’un d’autre a modifié une page pendant que vous écriviez : votre texte n’a donc pas été enregistré. Il est conservé sur cet appareil. Rouvrez la page pour le copier.",
-    "outdated": "Rechargez pour obtenir la dernière version de l’application. La page reste en lecture seule jusque-là."
+    "outdated": "Rechargez pour obtenir la dernière version de l’application. La page reste en lecture seule jusque-là.",
+    "storedForReview": "Cette page est ouverte à la modification en direct, donc votre texte n'a pas été appliqué. Il est conservé jusqu'à ce qu'un membre l'accepte."
   }
 }

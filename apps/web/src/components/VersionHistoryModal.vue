@@ -7,7 +7,7 @@ import VersionPreview from '@/components/VersionPreview.vue';
 import { versionsService, type PageVersion } from '@/services';
 import { useOrganizationsStore } from '@/stores';
 import { readVersionContent, type VersionContent } from '@/services/version-content';
-import { isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
+import { isLiveRestoreRefusal, isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
 import { useToast } from '@/composables/useToast';
 import { trapFocus } from '@/utils/trapFocus';
 
@@ -115,6 +115,7 @@ async function selectVersion(version: PageVersion) {
 const refusalMessage = (e: unknown) => {
   if (isStaleBodyRefusal(e)) return t('versionHistory.changedElsewhere');
   if (isReadOnlyRefusal(e)) return t('pageBody.readOnly');
+  if (isLiveRestoreRefusal(e)) return t('versionHistory.liveRestore');
   return t('versionHistory.failedToRestore');
 };
 
@@ -164,7 +165,7 @@ async function restoreVersion() {
   } catch (e) {
     console.error('Failed to restore version:', e);
     refuse(refusalMessage(e));
-    if (isStaleBodyRefusal(e) || isReadOnlyRefusal(e)) emit('changed');
+    if (isStaleBodyRefusal(e) || isReadOnlyRefusal(e) || isLiveRestoreRefusal(e)) emit('changed');
   } finally {
     restoring.value = false;
   }

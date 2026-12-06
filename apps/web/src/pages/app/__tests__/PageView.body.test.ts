@@ -207,6 +207,21 @@ describe('PageView body', () => {
     expect(editor().getText()).toBe('Other');
   });
 
+  it('says that a live page kept the text, keeps the draft and sends it no more', async () => {
+    pagesStore.updatePageData.mockRejectedValue(new ApiError('STORED_AS_INCOMING_COPY', 'kept'));
+    await open();
+
+    await type(' x');
+    await settle(2000);
+    expect(useToast().toasts.value.at(-1)).toMatchObject({
+      type: 'info',
+      message: i18n.global.t('pageBody.storedForReview'),
+    });
+    await settle(10000);
+
+    expect(bodySaves()).toHaveLength(1);
+  });
+
   it('saves a pending edit before it loads the same page again', async () => {
     const order: string[] = [];
     pagesStore.updatePageData.mockImplementation(async () => {
@@ -771,7 +786,7 @@ describe('PageView for a SYNCED page', () => {
     await settle();
   }
 
-  it('shows the collaborative body and never saves or keeps it over REST', async () => {
+  it('shows the collaborative body, keeps no draft of it, and saves only the derived copy', async () => {
     await openSynced();
 
     expect(lineage()).toBe('L1');
@@ -783,10 +798,91 @@ describe('PageView for a SYNCED page', () => {
     wrapper.unmount();
     await settle(5000);
 
-    expect(bodySaves()).toEqual([]);
+    // No revision: every client derives the copy from one document
+    expect(bodySaves()).toEqual([
+      ['page-1', { htmlContent: '<p>Shared body. more</p>', derived: true, yjsLineage: 'L1' }],
+    ]);
     expect(await drafts()).toEqual([]);
     expect(pagesStore.trashPage).not.toHaveBeenCalled();
     expect(history().props('access')).toBe('unavailable');
+  });
+
+  it('sends one derived copy for edits that come close together, the last one', async () => {
+    await openSynced();
+
+    await type(' one');
+    await settle(500);
+    await type(' two');
+    await settle(5000);
+
+    expect(bodySaves()).toHaveLength(1);
+    expect(bodySaves()[0]![1]).toMatchObject({ htmlContent: '<p>Shared body. one two</p>' });
+  });
+
+  it('sends the pending copy when the page is left', async () => {
+    await openSynced();
+
+    await type(' last');
+    wrapper.unmount();
+    await settle();
+
+    expect(bodySaves()).toHaveLength(1);
+  });
+
+  it('never sends a derived copy before the first sync', async () => {
+    pagesStore.fetchPage.mockResolvedValue(synced);
+    collab.ydoc.value = deviceCopy('');
+    await open();
+
+    // The editor is read-only, but the document changes: an empty one would replace the copy
+    await type('Typed before the sync');
+    await settle(5000);
+
+    expect(editor().isEditable).toBe(false);
+    expect(bodySaves()).toEqual([]);
+    // Nor when the sync arrives: what the document held before it is not a copy to keep
+    collab.isSynced.value = true;
+    await settle(5000);
+    expect(bodySaves()).toEqual([]);
+  });
+
+  it('holds the copy while the connection is down and sends it when the sync returns', async () => {
+    await openSynced();
+
+    collab.isSynced.value = false;
+    await type(' offline');
+    await settle(5000);
+    expect(bodySaves()).toEqual([]);
+
+    collab.isSynced.value = true;
+    await settle(5000);
+
+    expect(bodySaves()).toHaveLength(1);
+    expect(bodySaves()[0]![1]).toMatchObject({ htmlContent: '<p>Shared body. offline</p>' });
+  });
+
+  it('fetches the page state again when the server says the page is not SYNCED', async () => {
+    await openSynced();
+    pagesStore.updatePageData.mockRejectedValueOnce(new ApiError('PAGE_NOT_SYNCED', 'not synced'));
+    pagesStore.fetchPage.mockResolvedValue(legacy);
+
+    await type(' x');
+    await settle(5000);
+
+    expect(pagesStore.fetchPage).toHaveBeenCalledTimes(2);
+    expect(lineage()).toBeNull();
+  });
+
+  it('stops saving when the right to edit was removed', async () => {
+    await openSynced();
+    pagesStore.updatePageData.mockRejectedValueOnce(new ApiError('PAGE_READ_ONLY', 'read-only'));
+
+    await type(' x');
+    await settle(5000);
+    await type(' y');
+    await settle(5000);
+
+    expect(bodySaves()).toHaveLength(1);
   });
 
   it('is read-only until the first sync', async () => {

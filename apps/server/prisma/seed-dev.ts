@@ -500,6 +500,28 @@ function resolvePageLinks(content: string, pageMap: Map<string, string>): string
   });
 }
 
+/**
+ * Write the seeded body of a page. The seed makes LEGACY pages: htmlContent is the body
+ * and yjsState is cleared. A SYNCED page has its body in the Yjs state, which only the
+ * sync may write, so the seed leaves such a page as it is.
+ */
+async function seedPageContent(page: { id: string; title: string }, html: string) {
+  const { count } = await prisma.page.updateMany({
+    where: { id: page.id, syncState: { not: 'SYNCED' } },
+    data: { htmlContent: html, yjsState: null, contentRevision: { increment: 1 } },
+  });
+  const links = (html.match(/data-page-link/g) || []).length;
+  const detail = links > 0 ? ` (${links} links)` : '';
+  if (count > 0) return console.log(`✅ Added content to "${page.title}"${detail}`);
+  // No row changed: the page is missing, or it is SYNCED. Say which
+  const found = await prisma.page.findUnique({ where: { id: page.id }, select: { id: true } });
+  console.log(
+    found
+      ? `ℹ️  "${page.title}" is open for live editing: content left as it is`
+      : `⚠️  "${page.title}" was not found: no content added`
+  );
+}
+
 async function main() {
   console.log('🌱 Starting development seed...\n');
 
@@ -710,23 +732,7 @@ async function main() {
       // Resolve page links in content
       const resolvedContent = resolvePageLinks(contentTemplate.trim(), pageMap);
 
-      // Update htmlContent and clear yjsState so the content gets loaded fresh
-      // The Hocuspocus server will convert htmlContent to Yjs state on first sync
-      await prisma.page.update({
-        where: { id: pageInfo.id },
-        data: {
-          htmlContent: resolvedContent,
-          yjsState: null, // Clear Yjs state to force reload from htmlContent
-          contentRevision: { increment: 1 },
-        },
-      });
-
-      const linkCount = (resolvedContent.match(/data-page-link/g) || []).length;
-      if (linkCount > 0) {
-        console.log(`✅ Added content to "${pageInfo.title}" (${linkCount} links)`);
-      } else {
-        console.log(`✅ Added content to "${pageInfo.title}"`);
-      }
+      await seedPageContent(pageInfo, resolvedContent);
     }
   }
 
