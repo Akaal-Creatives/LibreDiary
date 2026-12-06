@@ -370,7 +370,7 @@ describe('Templates Service', () => {
   // ===========================================
 
   describe('createPageFromTemplate', () => {
-    const SEALED = 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0';
+    const SEALED = 'AXNlYWxlZC1ib2R5LW9mLXRoZS1wYWdlLWluLWJhc2U2NA==';
     const state = Buffer.from('state');
 
     async function pageData(htmlContent: string | null, isEncrypted = false) {
@@ -426,6 +426,7 @@ describe('Templates Service', () => {
         organizationId: 'org-1',
         name: 'Meeting Notes',
         icon: '📝',
+        htmlContent: null,
         yjsState: Buffer.from('template-yjs-data'),
       };
 
@@ -459,6 +460,7 @@ describe('Templates Service', () => {
         organizationId: 'org-1',
         name: 'Meeting Notes',
         icon: '📝',
+        htmlContent: null,
         yjsState: null,
       };
 

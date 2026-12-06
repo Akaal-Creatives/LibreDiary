@@ -4,6 +4,7 @@
  * state. In an encrypted workspace the text is readable only here.
  */
 import * as Y from 'yjs';
+import { isSealedContent } from '@librediary/shared/utils';
 import type { Schema } from '@tiptap/pm/model';
 import { ApiError } from '@/services/api';
 import { versionsService, type PageVersion } from '@/services';
@@ -11,7 +12,6 @@ import { currentWorkspaceKey, type WorkspaceKeyState } from '@/composables/useWo
 import { useEncryption } from '@/composables/useEncryption';
 import { yjsStateToHtml } from '@/services/yjs-to-html';
 import { docText, htmlText } from '@/utils/heldText';
-import { isSealedContent } from '@/utils/savedHtml';
 
 export type VersionContent =
   | { kind: 'locked' }

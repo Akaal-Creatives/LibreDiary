@@ -1,6 +1,6 @@
 import { prisma } from '../../lib/prisma.js';
 import { logAudit } from '../audit/audit.service.js';
-import { isSealedContent } from '../../utils/content-form.js';
+import { isSealedContent } from '@librediary/shared/utils';
 import { htmlToText } from '../../utils/html-to-text.js';
 
 // ===========================================

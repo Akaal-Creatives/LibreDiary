@@ -9,9 +9,13 @@
  */
 
 import { prisma } from '../../lib/prisma.js';
-import { isSealedContent } from '../../utils/content-form.js';
+import { isSealedContent } from '@librediary/shared/utils';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { EXPIRATION } from '../../utils/tokens.js';
+import { GRACE_PERIOD_MS } from './constants.js';
+
+const PURGE_BATCH_SIZE = 200;
+const PURGE_TIMEOUT_MS = 10 * 60 * 1000;
 
 // =============================================
 // Types
@@ -502,7 +506,7 @@ export async function disableWorkspaceEncryption(input: DisableWorkspaceEncrypti
       where: { id: verifiedRequest.id },
       data: {
         status: 'COMPLETED',
-        scheduledPurgeAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        scheduledPurgeAt: new Date(Date.now() + GRACE_PERIOD_MS),
       },
     });
 
@@ -539,23 +543,26 @@ export async function cancelDisableEncryption(input: CancelDisableEncryptionInpu
     throw new Error('Workspace is not in encryption grace period');
   }
 
-  return prisma.organization.update({
-    where: { id: input.organizationId },
+  // One statement: a purge may have ended the grace period since the read above
+  const [updated] = await prisma.organization.updateManyAndReturn({
+    where: { id: input.organizationId, isEncrypted: false, encryptionDisabledAt: { not: null } },
     data: {
       isEncrypted: true,
       encryptionDisabledAt: null,
     },
   });
+
+  if (!updated) {
+    throw new Error('Workspace is not in encryption grace period');
+  }
+
+  return updated;
 }
 
 // =============================================
 // Data Purge (after grace period)
 // =============================================
 
-/**
- * Purge encrypted data after the 7-day grace period.
- * Deletes key shares and nulls out encrypted page content.
- */
 /**
  * Get organisation members who do not have a workspace key share.
  * Used to identify members who need to be granted encryption access.
@@ -607,52 +614,104 @@ export async function getMembersWithoutKeyShare(organizationId: string) {
     }));
 }
 
-export async function purgeEncryptedData(organizationId: string) {
-  return prisma.$transaction(async (tx) => {
-    await tx.workspaceKeyShare.deleteMany({
-      where: { organizationId },
-    });
+/**
+ * Null the page text that is ciphertext. Readable text stays, and so does
+ * yjsState: the server can always open it, and it also holds canvases and
+ * annotations.
+ */
+async function purgeSealedPageText(tx: Prisma.TransactionClient, organizationId: string) {
+  let afterId: string | undefined;
 
-    await tx.page.updateMany({
-      where: { organizationId },
-      data: {
-        htmlContent: null,
-        plainContent: null,
-        yjsState: null,
-        htmlFromYjs: false,
-        contentRevision: { increment: 1 },
+  for (;;) {
+    const pages = await tx.page.findMany({
+      where: {
+        organizationId,
+        ...(afterId !== undefined && { id: { gt: afterId } }),
+        htmlContent: { not: null },
       },
+      select: { id: true, htmlContent: true, plainContent: true, contentRevision: true },
+      orderBy: { id: 'asc' },
+      take: PURGE_BATCH_SIZE,
     });
 
-    // A template made from an encrypted page holds ciphertext too
-    const templates = await tx.template.findMany({
-      where: { organizationId, htmlContent: { not: null } },
-      select: { id: true, htmlContent: true },
-    });
-    const sealed = templates.filter((template) => isSealedContent(template.htmlContent ?? ''));
-    if (sealed.length > 0) {
-      await tx.template.updateMany({
-        where: { organizationId, id: { in: sealed.map((template) => template.id) } },
-        data: { htmlContent: null },
+    for (const { id, htmlContent, plainContent, contentRevision } of pages) {
+      const sealedBody = htmlContent !== null && isSealedContent(htmlContent);
+      if (!sealedBody) continue;
+      // Without a sealed body, a plain text of this form is one long word
+      const sealedPlain = plainContent !== null && isSealedContent(plainContent);
+
+      // A save made since the read must survive. A save of the body moves
+      // contentRevision; a collaboration save moves plainContent only
+      await tx.page.updateMany({
+        where: { id, organizationId, contentRevision, ...(sealedPlain && { plainContent }) },
+        data: {
+          htmlContent: null,
+          htmlFromYjs: false,
+          contentRevision: { increment: 1 },
+          ...(sealedPlain && { plainContent: null }),
+        },
       });
     }
 
-    // So do versions of encrypted pages
-    const versions = await tx.pageVersion.findMany({
-      where: { page: { organizationId }, htmlContent: { not: null } },
-      select: { id: true, htmlContent: true },
-    });
-    const sealedVersions = versions.filter((v) => isSealedContent(v.htmlContent ?? ''));
-    if (sealedVersions.length > 0) {
-      await tx.pageVersion.updateMany({
-        where: { id: { in: sealedVersions.map((v) => v.id) } },
-        data: { htmlContent: null },
-      });
-    }
+    if (pages.length < PURGE_BATCH_SIZE) return;
+    afterId = pages[pages.length - 1]?.id;
+  }
+}
 
-    await tx.organization.update({
-      where: { id: organizationId },
-      data: { encryptionDisabledAt: null },
-    });
-  });
+/**
+ * Purge encrypted data after the 7-day grace period: delete the key shares and
+ * null the ciphertext. Returns false, and changes nothing, when the workspace is
+ * no longer due (encryption was re-enabled, or a new grace period began).
+ */
+export async function purgeEncryptedData(organizationId: string): Promise<boolean> {
+  return prisma.$transaction(
+    async (tx) => {
+      // The scheduler's list can be out of date: check again before any delete
+      const { count } = await tx.organization.updateMany({
+        where: {
+          id: organizationId,
+          isEncrypted: false,
+          encryptionDisabledAt: { lte: new Date(Date.now() - GRACE_PERIOD_MS) },
+        },
+        data: { encryptionDisabledAt: null },
+      });
+      if (count === 0) return false;
+
+      await tx.workspaceKeyShare.deleteMany({
+        where: { organizationId },
+      });
+
+      await purgeSealedPageText(tx, organizationId);
+
+      // A template made from an encrypted page holds ciphertext too
+      const templates = await tx.template.findMany({
+        where: { organizationId, htmlContent: { not: null } },
+        select: { id: true, htmlContent: true },
+      });
+      for (const { id, htmlContent } of templates) {
+        if (htmlContent === null || !isSealedContent(htmlContent)) continue;
+        // By the old value too: a change made since the read must survive
+        await tx.template.updateMany({
+          where: { id, organizationId, htmlContent },
+          data: { htmlContent: null },
+        });
+      }
+
+      // So do versions of encrypted pages
+      const versions = await tx.pageVersion.findMany({
+        where: { page: { organizationId }, htmlContent: { not: null } },
+        select: { id: true, htmlContent: true },
+      });
+      for (const { id, htmlContent } of versions) {
+        if (htmlContent === null || !isSealedContent(htmlContent)) continue;
+        await tx.pageVersion.updateMany({
+          where: { id, htmlContent },
+          data: { htmlContent: null },
+        });
+      }
+
+      return true;
+    },
+    { timeout: PURGE_TIMEOUT_MS }
+  );
 }
