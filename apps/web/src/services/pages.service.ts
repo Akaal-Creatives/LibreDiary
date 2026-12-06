@@ -34,11 +34,13 @@ export interface ContentState {
 
 export interface AdoptionRequest {
   expectedRevision: number;
-  outcome: 'BOTH_EMPTY' | 'ONLY_HTML' | 'ONLY_YJS' | 'EQUAL';
+  outcome: 'BOTH_EMPTY' | 'ONLY_HTML' | 'ONLY_YJS' | 'EQUAL' | 'CHOICE';
   stateDigest: string;
   htmlDigest: string;
-  /** Base64; for ONLY_HTML only. */
+  /** Base64; for ONLY_HTML and CHOICE only. */
   yjsState?: string;
+  /** The saved text that matches `yjsState` (an envelope in an encrypted workspace); for CHOICE only. */
+  htmlContent?: string;
 }
 
 export interface AdoptionAnswer {
