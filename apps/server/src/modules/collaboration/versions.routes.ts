@@ -35,6 +35,7 @@ const errorMessages: Record<string, string> = {
   CONTENT_FORM_MISMATCH: 'Nothing was restored. The text does not have the form of the workspace.',
   VERSION_UNREADABLE: 'The text of this version cannot be read',
   CANVAS_RESTORE_NOT_SUPPORTED: 'A version of a canvas cannot be restored',
+  PAGE_FLUSH_FAILED: 'Nothing was saved. The open page could not be stored. Try again.',
 };
 
 // Error code to HTTP status mapping
@@ -45,6 +46,7 @@ const errorStatusMap: Record<string, number> = {
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
   PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR.status,
+  PAGE_FLUSH_FAILED: 503,
   REVISION_REQUIRED: 428,
   RESTORE_IN_BROWSER: 409,
   RESTORE_BODY_NOT_ALLOWED: 400,
@@ -68,6 +70,19 @@ function sendError(error: Error, reply: FastifyReply) {
         code: 'CONTENT_CHANGED',
         message: 'Nothing was restored. The page changed since you read it.',
         details: { contentRevision: error.contentRevision },
+      },
+    });
+  }
+  // The code is the one of a version with no text the server can use; the details tell
+  // the two apart. Here the page is open for live editing: sending htmlContent would not help
+  if (error.message === 'RESTORE_SYNCED') {
+    return reply.status(409).send({
+      success: false,
+      error: {
+        code: 'RESTORE_IN_BROWSER',
+        message:
+          'Nothing was restored. The page is open for live editing. Restore the version in the browser.',
+        details: { syncState: 'SYNCED' },
       },
     });
   }

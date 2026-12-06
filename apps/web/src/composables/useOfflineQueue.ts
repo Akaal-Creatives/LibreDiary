@@ -6,7 +6,7 @@ import { viewEpoch } from '@/composables/viewEpoch';
 import { OFFLINE_QUEUE_STORAGE_KEY } from '@/services/local-db';
 import { WorkspaceLockedError, currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
 import { useToast } from '@/composables/useToast';
-import { isStaleBodyRefusal } from '@/utils/readOnly';
+import { incomingCopyRefusal, isIncomingCopyStored, isStaleBodyRefusal } from '@/utils/readOnly';
 import { i18n } from '@/i18n';
 
 const STORAGE_KEY = OFFLINE_QUEUE_STORAGE_KEY;
@@ -178,7 +178,18 @@ export function useOfflineQueue() {
       remove(item.id);
       return 'sent';
     } catch (error) {
+      // The live page has the note, as an incoming copy that waits for a member
+      if (isIncomingCopyStored(error)) {
+        remove(item.id);
+        useToast().info(i18n.global.t('pageBody.storedForReview'));
+        return 'sent';
+      }
       console.warn('Failed to process queued capture:', item.id, error);
+      const refusal = incomingCopyRefusal(error);
+      if (refusal) {
+        useToast().error(i18n.global.t(`quickCapture.${refusal}`));
+        return 'changed';
+      }
       if (!isStaleBodyRefusal(error)) return 'failed';
       useToast().error(i18n.global.t('quickCapture.pageChanged'));
       return 'changed';

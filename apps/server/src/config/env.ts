@@ -99,6 +99,11 @@ const envSchema = z.object({
     .default(false),
   DEMO_RESEED_SCHEDULE: z.string().default('0 0 * * *'), // midnight daily
 
+  // Text that an outside client sends to a page that is open for live editing:
+  // it waits as an incoming copy. A set variable must be a positive whole number.
+  INCOMING_COPY_MAX_BYTES: z.coerce.number().int().positive().default(524288), // 512 KiB
+  INCOMING_COPY_MAX_PENDING: z.coerce.number().int().positive().default(20), // for each page
+
   // Search - Meilisearch (optional)
   MEILISEARCH_HOST: z.string().url().optional(),
   MEILISEARCH_API_KEY: z.string().optional(),

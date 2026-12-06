@@ -168,7 +168,7 @@ Page responses contain the fields `syncState` and `yjsLineage`. The page tree do
 | `SYNCED`       | The Yjs state is the body. Clients can sync the page.     |
 | `NEEDS_CHOICE` | The two copies of the body are different. No sync occurs. |
 
-The field `yjsLineage` identifies the Yjs history of a `SYNCED` page. It is `null` for other pages. You cannot set these two fields through the API. In this release, no operation sets a page to `SYNCED`.
+The field `yjsLineage` identifies the Yjs history of a `SYNCED` page. It is `null` for other pages. You cannot set these two fields through the API. In this release, no operation sets a page to `SYNCED`. A duplicate of a `SYNCED` page is the one exception. It is `SYNCED` with a new `yjsLineage`.
 
 ### Body revision
 
@@ -197,6 +197,46 @@ The rule applies to each request that contains `htmlContent`, and to `null` also
 
 This rule changes the API for clients that save the body. A client that sends no `expectedRevision` receives `428` for a page that contains text.
 
+### Pages open for live editing
+
+For a `SYNCED` page, the Yjs state is the body. The field `htmlContent` is a copy that the editor makes from the shared document. Public pages, share links, export and search use this copy. The editor never reads it back.
+
+A `PATCH` request that contains `htmlContent` follows these checks in this order:
+
+1. The permission. A member who cannot edit receives `403 PAGE_READ_ONLY`.
+2. The revision, as in the table of the section "Body revision".
+3. The state of the page.
+
+The editor of a `SYNCED` page sends the copy with `derived: true`, `yjsLineage` and `htmlContent`. The request has no other field. It needs no `expectedRevision`, because all editors make the copy from one document. The server saves the copy only when the page is `SYNCED` and `yjsLineage` is equal to the stored value. The server does not add 1 to `contentRevision`.
+
+| Condition                                               | Response                             |
+| ------------------------------------------------------- | ------------------------------------ |
+| The page is `SYNCED` and `yjsLineage` is correct        | `200`, and the server saves the copy |
+| The page is `SYNCED` and `yjsLineage` is different      | `409 PAGE_NOT_SYNCED`                |
+| The page is not `SYNCED`, and the revision check passes | `409 PAGE_NOT_SYNCED`                |
+| The page is not `SYNCED`, and the revision check fails  | `409` or `428`, as for a body save   |
+| `derived` has no `yjsLineage`, or has another field     | `400 VALIDATION_ERROR`               |
+
+Any other write of `htmlContent` to a `SYNCED` page does not change the page. This includes a write from an API token, from the MCP server and from an old browser tab. If the revision check passes, the server keeps the text as an incoming copy. A member must accept it later. The server then answers `202`. The answer has `data.code` equal to `STORED_AS_INCOMING_COPY` and `data.message`. The field `data.page` is the page as it was. The server applies no other field of that request.
+
+The server keeps one incoming copy for each different text. If you send the same text again, the server answers `202` and keeps one copy. A page can have a limited number of incoming copies that wait. The size of a copy is also limited. The server administrator sets both limits.
+
+| Condition                                                     | Response                       |
+| ------------------------------------------------------------- | ------------------------------ |
+| The text is larger than `INCOMING_COPY_MAX_BYTES`             | `413 INCOMING_COPY_TOO_LARGE`  |
+| `INCOMING_COPY_MAX_PENDING` copies wait for the page          | `409 TOO_MANY_INCOMING_COPIES` |
+| The workspace uses encryption and the text is not an envelope | `400 CONTENT_NOT_ENCRYPTED`    |
+| The workspace uses no encryption and the text is an envelope  | `400 CONTENT_FORM_MISMATCH`    |
+| `fromYjs` is `true`                                           | `409 CONTENT_CHANGED`          |
+
+When the server refuses the text, it stores nothing. Keep the text and try again later.
+
+The server does not restore a version of a `SYNCED` page. It returns `409 RESTORE_IN_BROWSER` for each version. In this case, `error.details.syncState` is `SYNCED`. Do not send `htmlContent`. The client must restore the version as an edit in the shared document.
+
+When a client creates a version of a `SYNCED` page, the server stores the open document first. The version then holds the stored state and the copy of `htmlContent`. If the server cannot store the open document, it makes no version. It returns `503 PAGE_FLUSH_FAILED`. A duplicate of a `SYNCED` page also stores the open document first.
+
+A duplicate of a `NEEDS_CHOICE` page stays `NEEDS_CHOICE` and keeps both copies. A duplicate of a `LEGACY` page is `LEGACY`.
+
 ### Pages with no saved text
 
 A page from a template, from an import or from an old duplicate can have `htmlContent` equal to `null`. Its text is then only in `yjsState`. The web app makes the saved text when a member who can edit opens the page.
@@ -213,7 +253,9 @@ A page from a template, from an import or from an old duplicate can have `htmlCo
 
 To save the text that you made from the state, send a `PATCH` request with `htmlContent`, `expectedRevision` and `fromYjs: true`. The server saves it only when `htmlContent` is still `null` and the number is correct. If not, the server returns `409 CONTENT_CHANGED`. The server then sets the field `htmlFromYjs` of the page to `true`. The server does not change `yjsState`.
 
-A duplicate of a page has the same `type`, `htmlContent`, `yjsState` and `htmlFromYjs` as its source. Its `contentRevision` is `0`.
+A duplicate of a page has the same `type`, `htmlContent`, `yjsState` and `htmlFromYjs` as its source. Its `contentRevision` is `0`. It has the `syncState` of its source, as the section "Pages open for live editing" describes.
+
+When a workspace ends encryption and the grace period ends, the server deletes the ciphertext. It also sets each page to `LEGACY` with `yjsLineage` equal to `null`, and adds 1 to `contentRevision`. It deletes the incoming copies that are ciphertext. It keeps the readable copies.
 
 ### Trash
 
@@ -278,6 +320,7 @@ Some versions have no text that the server can use. The version has no `htmlCont
 | No `expectedRevision`                                 | `428 REVISION_REQUIRED`            |
 | `expectedRevision` is different from the stored one   | `409 CONTENT_CHANGED`              |
 | `htmlContent` is necessary and the request has none   | `409 RESTORE_IN_BROWSER`           |
+| The page is `SYNCED`                                  | `409 RESTORE_IN_BROWSER`           |
 | The request has `htmlContent` and it is not necessary | `400 RESTORE_BODY_NOT_ALLOWED`     |
 | The form of `htmlContent` is wrong for the workspace  | `400 CONTENT_FORM_MISMATCH`        |
 | Encrypted text in a workspace with no encryption      | `422 VERSION_UNREADABLE`           |

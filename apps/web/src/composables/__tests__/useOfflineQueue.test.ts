@@ -577,6 +577,45 @@ describe('useOfflineQueue', () => {
       q.unmount();
     });
 
+    it('counts a capture as sent when the live page kept it as an incoming copy', async () => {
+      const q = setup({ htmlContent: '<p>a</p>', contentRevision: 1 });
+      q.update.mockRejectedValueOnce(new ApiError('STORED_AS_INCOMING_COPY', 'kept'));
+      q.enqueue('p1');
+
+      expect(await q.result.processQueue()).toBe(1);
+      expect(q.update).toHaveBeenCalledTimes(1);
+      expect(q.result.pending.value).toEqual([]);
+      expect(useToast().toasts.value.at(-1)).toMatchObject({
+        type: 'info',
+        message: i18n.global.t('pageBody.storedForReview'),
+      });
+      q.unmount();
+    });
+
+    it.each([
+      ['INCOMING_COPY_TOO_LARGE', 'tooLarge'],
+      ['TOO_MANY_INCOMING_COPIES', 'tooMany'],
+    ])(
+      'keeps a capture that %s refused, says why, and sends the ones behind it',
+      async (code, key) => {
+        const q = setup(
+          { htmlContent: '<p>a</p>', contentRevision: 1 },
+          { htmlContent: null, contentRevision: 0 }
+        );
+        q.update.mockRejectedValueOnce(new ApiError(code, 'refused'));
+        q.enqueue('p1');
+        q.enqueue('p2', 'next');
+
+        expect(await q.result.processQueue()).toBe(1);
+        expect(q.result.pending.value.map((item) => item.body)).toEqual(['mine']);
+        expect(useToast().toasts.value.at(-1)).toMatchObject({
+          type: 'error',
+          message: i18n.global.t(`quickCapture.${key}`),
+        });
+        q.unmount();
+      }
+    );
+
     it('does not append a capture the page already holds', async () => {
       const q = setup({ htmlContent: '<p>mine</p>', contentRevision: 3 });
       q.enqueue('p1');

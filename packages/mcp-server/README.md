@@ -109,6 +109,8 @@ Add to your Cursor MCP settings:
 
 To save `htmlContent`, first read the page with `pages_get`. Then send its `contentRevision` as `expectedRevision`. The server does not save a body without this value, unless the page has no text. The server also does not save a body if the page has a newer body than the one you read. Read the page again.
 
+A page can be open for live editing. In that case `pages_update` does not apply your `htmlContent`. The server keeps the text, and a member of the workspace must accept it. The answer has the code `STORED_AS_INCOMING_COPY` and `applied: false`. The server changes no other field of that request.
+
 ### Databases (11 tools)
 
 | Tool                        | Description                               |

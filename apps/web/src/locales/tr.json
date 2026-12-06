@@ -642,7 +642,8 @@
     "unreadable": "Bu sürüm okunamıyor.",
     "locked": "Bu sürümü okumak için çalışma alanının kilidini açın.",
     "restoreUnavailable": "Bir sürümü geri getirmeden önce sayfayı yeniden açın.",
-    "editorsOnly": "Bu eski sürümü yalnızca sayfayı düzenleyebilen bir üye görebilir."
+    "editorsOnly": "Bu eski sürümü yalnızca sayfayı düzenleyebilen bir üye görebilir.",
+    "liveRestore": "Bu sayfa canlı düzenlemeye açık, bu yüzden burada bir sürüm geri yüklenemez. Hiçbir şey değiştirilmedi."
   },
   "mentions": {
     "placeholder": "Birinden bahsetmek için {'@'} yazın...",
@@ -874,7 +875,9 @@
     "queuedLocked": "Bu cihaza kaydedildi — çalışma alanının kilidini açtığınızda senkronize edilecek",
     "shortcutHint": "Hızlı yakalama",
     "shortcutDescription": "Hızlı yakalama sayfasını aç",
-    "pageChanged": "Notunuz eklenirken sayfa değişti. Notunuz bu cihazda duruyor ve yeniden denenecek."
+    "pageChanged": "Notunuz eklenirken sayfa değişti. Notunuz bu cihazda duruyor ve yeniden denenecek.",
+    "tooLarge": "Bu not, canlı düzenlemeye açık bir sayfa için çok büyük. Bu cihazda kalır.",
+    "tooMany": "Bu sayfa için zaten çok fazla not bekliyor. Önce bir üyenin bunları ele alması gerekir. Notunuz bu cihazda kalır."
   },
   "bottomNav": {
     "home": "Ana Sayfa",
@@ -1123,6 +1126,7 @@
     "changedElsewhere": "Siz yazarken bu sayfayı başka biri değiştirdi. Metniniz aşağıda güvende. Metni kopyalayın, ardından sayfayı şimdiki haliyle açın.",
     "showCurrent": "Sayfayı şimdiki haliyle göster",
     "changedElsewhereToast": "Siz yazarken başka biri bir sayfayı değiştirdi, bu yüzden metniniz kaydedilmedi. Metin bu cihazda duruyor. Kopyalamak için sayfayı yeniden açın.",
-    "outdated": "Uygulamanın en son sürümünü almak için yeniden yükleyin. O zamana kadar sayfa salt okunurdur."
+    "outdated": "Uygulamanın en son sürümünü almak için yeniden yükleyin. O zamana kadar sayfa salt okunurdur.",
+    "storedForReview": "Bu sayfa canlı düzenlemeye açık, bu yüzden metniniz uygulanmadı. Bir üye kabul edene kadar saklanır."
   }
 }

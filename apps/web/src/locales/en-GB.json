@@ -655,7 +655,8 @@
     "unreadable": "This version cannot be read.",
     "locked": "Unlock the workspace to read this version.",
     "restoreUnavailable": "Open the page again before you bring a version back.",
-    "editorsOnly": "Only a member who can edit the page can look at this older version."
+    "editorsOnly": "Only a member who can edit the page can look at this older version.",
+    "liveRestore": "This page is open for live editing, so a version cannot be brought back here. Nothing was changed."
   },
   "mentions": {
     "placeholder": "Type {'@'} to mention someone...",
@@ -788,7 +789,9 @@
     "queuedLocked": "Saved on this device — it will sync when you unlock the workspace",
     "shortcutHint": "Quick capture",
     "shortcutDescription": "Open quick capture sheet",
-    "pageChanged": "The page changed while your note was added. Your note is still on this device and will be tried again."
+    "pageChanged": "The page changed while your note was added. Your note is still on this device and will be tried again.",
+    "tooLarge": "This note is too large for a page that is open for live editing. It stays on this device.",
+    "tooMany": "Too many notes already wait for this page. A member must settle them first. Your note stays on this device."
   },
   "bottomNav": {
     "home": "Home",
@@ -1144,6 +1147,7 @@
     "changedElsewhere": "Someone else changed this page while you were writing. Your text is safe below. Copy it, then open the page as it is now.",
     "showCurrent": "Show the page as it is now",
     "changedElsewhereToast": "Someone else changed a page while you were writing, so your text was not saved. This device kept it. Open that page again to copy it.",
-    "outdated": "Reload to get the latest version of the app. The page is read-only until then."
+    "outdated": "Reload to get the latest version of the app. The page is read-only until then.",
+    "storedForReview": "This page is open for live editing, so your text was not applied. It is kept for a member to accept."
   }
 }

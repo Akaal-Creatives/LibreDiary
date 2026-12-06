@@ -209,3 +209,30 @@ describe('a page body save that is refused', () => {
     expect(client.orgGet).not.toHaveBeenCalled();
   });
 });
+
+describe('a write to a page that is open for live editing', () => {
+  it.each([
+    ['PAGE_NOT_SYNCED', 409, 'the page is not open for live editing under that history'],
+    [
+      'CONTENT_NOT_ENCRYPTED',
+      400,
+      'the workspace is encrypted; send the text as an envelope. Nothing was saved',
+    ],
+    [
+      'INCOMING_COPY_TOO_LARGE',
+      413,
+      'the text is too large for a page that is open for live editing. Nothing was saved',
+    ],
+    [
+      'TOO_MANY_INCOMING_COPIES',
+      409,
+      'too many texts already wait for this page; a member must settle them. Nothing was saved',
+    ],
+  ])('%s is reported in plain words', (code, status, message) => {
+    const body = JSON.parse(
+      handleToolError(new LibreDiaryApiError(status, code, 'server wording')).content[0]!.text
+    );
+
+    expect(body).toEqual({ error: code, message, status });
+  });
+});

@@ -683,6 +683,25 @@ export async function purgeEncryptedData(organizationId: string): Promise<boolea
 
       await purgeSealedPageText(tx, organizationId);
 
+      // Saved and incoming copies that are ciphertext cannot be read any more. A copy
+      // the server can read (plain text, or Yjs state under the server's own key) stays,
+      // as readable page text does above
+      await tx.pageContentBackup.deleteMany({
+        where: {
+          organizationId,
+          payloadFormat: { in: ['HTML_ENVELOPE', 'YJS_CLIENT_ENCRYPTED'] },
+        },
+      });
+
+      // No page of a workspace without encryption keeps a sync state or a lineage that a
+      // client of the encrypted time holds. A new revision refuses a save made from the old
+      // state. Where the saved text was ciphertext it is null now, and the page is made
+      // again from its Yjs state when a member opens it
+      await tx.page.updateMany({
+        where: { organizationId, syncState: { not: 'LEGACY' } },
+        data: { syncState: 'LEGACY', yjsLineage: null, contentRevision: { increment: 1 } },
+      });
+
       // A template made from an encrypted page holds ciphertext too
       const templates = await tx.template.findMany({
         where: { organizationId, htmlContent: { not: null } },

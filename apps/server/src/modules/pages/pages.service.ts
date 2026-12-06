@@ -1,5 +1,6 @@
 import { prisma } from '../../lib/prisma.js';
 import type { Page, Favorite, Prisma } from '../../generated/prisma/client.js';
+import type { CreatePageRequest, UpdatePageRequest } from '@librediary/shared';
 import { decryptYjsState, isEncryptedYjsState } from '../collaboration/yjs-encrypt.js';
 import * as Y from 'yjs';
 import { yjsDocHasContent } from '../../utils/yjs-to-text.js';
@@ -12,30 +13,20 @@ import { htmlToText } from '../../utils/html-to-text.js';
 import { indexPage, removePage as removePageFromSearch } from '../search/meilisearch.service.js';
 import { TtlCache } from '../../utils/ttl-cache.js';
 import { logger } from '../../lib/logger.js';
+import { assertFitsWorkspace } from '../../utils/content-form.js';
+import { flushLoadedDocument } from '../collaboration/hocuspocus.js';
+import { storeIncomingCopy } from './incoming-copy.service.js';
+import { randomUUID } from 'node:crypto';
 
 // ===========================================
 // TYPES
 // ===========================================
 
-export interface CreatePageInput {
-  title?: string;
-  parentId?: string | null;
-  icon?: string | null;
-  type?: 'document' | 'canvas';
-}
+export type CreatePageInput = CreatePageRequest;
+export type UpdatePageInput = UpdatePageRequest;
 
-export interface UpdatePageInput {
-  title?: string;
-  icon?: string | null;
-  coverUrl?: string | null;
-  isPublic?: boolean;
-  publicSlug?: string | null;
-  htmlContent?: string | null;
-  /** The contentRevision the new htmlContent was made from. */
-  expectedRevision?: number;
-  /** htmlContent was made from yjsState: store it only while there is no saved text. */
-  fromYjs?: true;
-}
+/** An update that kept the text as an incoming copy: the page is as it was. */
+export type UpdatePageResult = Page & { storedAsIncomingCopy?: true };
 
 export interface MovePageInput {
   parentId?: string | null;
@@ -315,10 +306,16 @@ async function writeBody(
 
   const [updated] = await prisma.page.updateManyAndReturn({
     where: unrevisioned
-      ? { ...target, OR: [{ htmlContent: null }, { htmlContent: { in: EMPTY_BODIES } }] }
+      ? {
+          ...target,
+          // A page that became SYNCED meanwhile has its body in the Yjs state
+          syncState: { not: 'SYNCED' },
+          OR: [{ htmlContent: null }, { htmlContent: { in: EMPTY_BODIES } }],
+        }
       : {
           ...target,
           contentRevision: expectedRevision,
+          syncState: { not: 'SYNCED' },
           ...(fromYjs && { htmlContent: null, yjsState: { not: null } }),
         },
     data: { ...data, ...(fromYjs && { htmlFromYjs: true }), contentRevision: { increment: 1 } },
@@ -330,12 +327,64 @@ async function writeBody(
   throw new PageContentChangedError(current.contentRevision);
 }
 
+/**
+ * The revision rule of a body save made from outside the page state: the same
+ * answers as writeBody gives, from the page as it was read.
+ * @throws PageContentChangedError, or Error REVISION_REQUIRED
+ */
+function assertRevision(page: Page, expectedRevision: number | undefined, fromYjs = false): void {
+  if (expectedRevision === undefined) {
+    const emptyBody = page.htmlContent === null || EMPTY_BODIES.includes(page.htmlContent);
+    if (fromYjs || !emptyBody || hasContentOnlyInYjsState(page)) {
+      throw new Error('REVISION_REQUIRED');
+    }
+    return;
+  }
+  if (expectedRevision !== page.contentRevision) {
+    throw new PageContentChangedError(page.contentRevision);
+  }
+}
+
+/**
+ * The copy that the editor of a SYNCED page derives from the shared document.
+ * It never raises contentRevision: only an adoption or a change of state does.
+ * The lineage is part of the write, so a copy from an older history is refused.
+ * @throws PAGE_NOT_SYNCED
+ */
+async function writeDerivedCopy(
+  page: Page,
+  { htmlContent, expectedRevision, yjsLineage }: UpdatePageInput,
+  data: Prisma.PageUncheckedUpdateManyInput
+): Promise<Page> {
+  if (page.syncState !== 'SYNCED') {
+    // The same order of checks as every body save; only then the state
+    assertRevision(page, expectedRevision);
+    throw new Error('PAGE_NOT_SYNCED');
+  }
+  if (!yjsLineage || yjsLineage !== page.yjsLineage || typeof htmlContent !== 'string') {
+    throw new Error('PAGE_NOT_SYNCED');
+  }
+  const [updated] = await prisma.page.updateManyAndReturn({
+    where: {
+      id: page.id,
+      organizationId: page.organizationId,
+      syncState: 'SYNCED',
+      yjsLineage,
+    },
+    data,
+  });
+  if (!updated) throw new Error('PAGE_NOT_SYNCED');
+  return updated;
+}
+
 /** A change that holds the body is conditional; any other is not. */
 function writePage(
   page: Page,
-  { htmlContent, expectedRevision, fromYjs }: UpdatePageInput,
+  input: UpdatePageInput,
   data: Prisma.PageUncheckedUpdateManyInput
 ): Promise<Page> {
+  const { htmlContent, expectedRevision, fromYjs, derived } = input;
+  if (derived) return writeDerivedCopy(page, input, data);
   if (htmlContent !== undefined) return writeBody(page, expectedRevision, data, fromYjs);
   return prisma.page.update({ where: { id: page.id }, data });
 }
@@ -396,6 +445,61 @@ export function announcePageUpdate(page: Page, encrypted: boolean, plainContent?
   });
 }
 
+/** @throws SLUG_ALREADY_EXISTS when another page has the public slug. */
+async function assertSlugFree(pageId: string, publicSlug: string | null | undefined) {
+  if (publicSlug === undefined || publicSlug === null) return;
+  const existingSlug = await prisma.page.findFirst({
+    where: { publicSlug, id: { not: pageId } },
+  });
+  if (existingSlug) {
+    throw new Error('SLUG_ALREADY_EXISTS');
+  }
+}
+
+/**
+ * The rules for a write of htmlContent to a SYNCED page, whose body is the Yjs state.
+ * Order of the checks: permission (before this), then the revision, then the state.
+ * Only the editor's derived save skips the revision: all its clients derive it from
+ * one shared document. Returns the answer when the text was kept as an incoming copy,
+ * and null when the caller goes on (a derived save, or a page that is not SYNCED).
+ */
+async function writeToSyncedBody(
+  page: Page,
+  input: UpdatePageInput,
+  userId: string,
+  encrypted: boolean
+): Promise<UpdatePageResult | null> {
+  if (input.htmlContent === undefined || page.syncState !== 'SYNCED') return null;
+  if (!input.derived) return keepAsIncomingCopy(page, input, userId, encrypted);
+  assertFitsWorkspace(input.htmlContent ?? '', encrypted);
+  return null;
+}
+
+/**
+ * A write to the body of a SYNCED page that is not the editor's derived save
+ * (an outside client, an old tab). The text waits as an incoming copy; the page,
+ * and every other field of the request, stay as they are.
+ */
+async function keepAsIncomingCopy(
+  page: Page,
+  input: UpdatePageInput,
+  userId: string,
+  encrypted: boolean
+): Promise<UpdatePageResult> {
+  assertRevision(page, input.expectedRevision, input.fromYjs);
+  // A conversion makes text for a page that has none: this page is not one
+  if (input.fromYjs) throw new PageContentChangedError(page.contentRevision);
+  await storeIncomingCopy({
+    organizationId: page.organizationId,
+    pageId: page.id,
+    userId,
+    htmlContent: input.htmlContent ?? null,
+    encrypted,
+    contentRevision: page.contentRevision,
+  });
+  return { ...page, storedAsIncomingCopy: true };
+}
+
 /**
  * Update a page
  */
@@ -404,7 +508,7 @@ export async function updatePage(
   pageId: string,
   userId: string,
   input: UpdatePageInput
-): Promise<Page> {
+): Promise<UpdatePageResult> {
   const page = await findOrgPage(orgId, pageId);
 
   if (page.trashedAt) {
@@ -413,22 +517,13 @@ export async function updatePage(
 
   await assertCanChange(orgId, [pageId], userId);
 
-  // Validate public slug uniqueness if provided
-  if (input.publicSlug !== undefined && input.publicSlug !== null) {
-    const existingSlug = await prisma.page.findFirst({
-      where: {
-        publicSlug: input.publicSlug,
-        id: { not: pageId },
-      },
-    });
-
-    if (existingSlug) {
-      throw new Error('SLUG_ALREADY_EXISTS');
-    }
-  }
-
   // Skip plaintext processing for E2EE workspaces — content is encrypted client-side
   const encrypted = await isOrgEncrypted(orgId);
+
+  const kept = await writeToSyncedBody(page, input, userId, encrypted);
+  if (kept) return kept;
+
+  await assertSlugFree(pageId, input.publicSlug);
 
   // Block public sharing for encrypted workspaces — content is E2EE and cannot be viewed publicly
   if (input.isPublic === true && encrypted) {
@@ -709,10 +804,21 @@ export async function getPageAncestors(orgId: string, pageId: string): Promise<P
  * Duplicate a page (without children)
  */
 export async function duplicatePage(orgId: string, pageId: string, userId: string): Promise<Page> {
-  const page = await findOrgPage(orgId, pageId);
+  let page = await findOrgPage(orgId, pageId);
 
   if (page.trashedAt) {
     throw new Error('PAGE_IN_TRASH');
+  }
+
+  // The stored state of a SYNCED page can be behind its open document
+  if (page.syncState === 'SYNCED' && page.yjsLineage) {
+    await flushLoadedDocument({
+      organizationId: orgId,
+      pageId,
+      lineage: page.yjsLineage,
+      userId,
+    });
+    page = await findOrgPage(orgId, pageId);
   }
 
   const position = await getNextPosition(orgId, page.parentId);
@@ -732,6 +838,11 @@ export async function duplicatePage(orgId: string, pageId: string, userId: strin
       plainContent: page.plainContent,
       yjsState: page.yjsState,
       htmlFromYjs: page.htmlFromYjs,
+      // A SYNCED page has the Yjs history of its source: the copy gets a history of
+      // its own, so that no device copy of one is merged into the other. A page that
+      // waits for a choice keeps both copies and stays so. A LEGACY page needs no field
+      ...(page.syncState === 'SYNCED' && { syncState: 'SYNCED', yjsLineage: randomUUID() }),
+      ...(page.syncState === 'NEEDS_CHOICE' && { syncState: 'NEEDS_CHOICE' }),
       position,
     },
   });

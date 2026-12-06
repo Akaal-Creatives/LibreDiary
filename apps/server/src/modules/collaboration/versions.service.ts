@@ -12,6 +12,8 @@ import {
 import { logAudit } from '../audit/audit.service.js';
 import { PageContentChangedError } from '../../utils/errors.js';
 import { isSealedContent } from '@librediary/shared/utils';
+import { flushLoadedDocument } from './hocuspocus.js';
+import { fitsWorkspace } from '../../utils/content-form.js';
 import { htmlToText } from '../../utils/html-to-text.js';
 import { logger } from '../../lib/logger.js';
 import type { Page, PageVersion } from '../../generated/prisma/client.js';
@@ -68,7 +70,19 @@ async function findWritablePage(organizationId: string, pageId: string, userId: 
  * Create a new version snapshot of a page
  */
 export async function createVersion(organizationId: string, pageId: string, userId: string) {
-  const page = await findWritablePage(organizationId, pageId, userId);
+  let page = await findWritablePage(organizationId, pageId, userId);
+
+  // The stored state of a SYNCED page can be behind its open document: store that
+  // first, so that the version holds every edit the server has. A failure stops here
+  if (page.syncState === 'SYNCED' && page.yjsLineage) {
+    await flushLoadedDocument({
+      organizationId,
+      pageId,
+      lineage: page.yjsLineage,
+      userId,
+    });
+    page = await findWritablePage(organizationId, pageId, userId);
+  }
 
   // Get current version count to determine next version number
   const versionCount = await prisma.pageVersion.count({
@@ -200,10 +214,6 @@ async function findVersion(pageId: string, versionId: string): Promise<PageVersi
   return version;
 }
 
-/** Whether text of this form can be stored in the workspace. */
-const fitsWorkspace = (text: string, encrypted: boolean) =>
-  text === '' || isSealedContent(text) === encrypted;
-
 /**
  * The text a restore writes: the version's own, or the one the browser made
  * for a version the server has no usable text of.
@@ -249,6 +259,13 @@ export async function restoreVersion(
   const page = await findWritablePage(organizationId, pageId, userId);
   const version = await findVersion(pageId, versionId);
 
+  // A write of the body under a live document would make a second source of
+  // truth. The browser restores as an edit inside the live history. For every
+  // version, whatever text it has
+  if (page.syncState === 'SYNCED') {
+    throw new Error('RESTORE_SYNCED');
+  }
+
   // A canvas has no saved text: its elements exist only in yjsState
   if (page.type === 'canvas') {
     throw new Error('CANVAS_RESTORE_NOT_SUPPORTED');
@@ -265,13 +282,19 @@ export async function restoreVersion(
   const restored = await prisma.$transaction(async (tx) => {
     // First, and conditional: it locks the row, so that no save comes between
     const [present] = await tx.page.updateManyAndReturn({
-      where: { ...target, trashedAt: null, contentRevision: expectedRevision },
+      where: {
+        ...target,
+        trashedAt: null,
+        contentRevision: expectedRevision,
+        syncState: { not: 'SYNCED' },
+      },
       data: { contentRevision: { increment: 1 } },
     });
     if (!present) {
       const current = await tx.page.findFirst({ where: target });
       if (!current) throw new Error('PAGE_NOT_FOUND');
       if (current.trashedAt) throw new Error('PAGE_IN_TRASH');
+      if (current.syncState === 'SYNCED') throw new Error('RESTORE_SYNCED');
       throw new PageContentChangedError(current.contentRevision);
     }
 

@@ -1,31 +1,24 @@
-import { api } from './api';
-import type { Page, PageWithChildren, Favorite } from '@librediary/shared';
+import { api, ApiError } from './api';
+import type {
+  Page,
+  PageWithChildren,
+  Favorite,
+  CreatePageRequest,
+  UpdatePageRequest,
+} from '@librediary/shared';
 
 // ===========================================
 // TYPES
 // ===========================================
 
-export interface CreatePageInput {
-  title?: string;
-  parentId?: string | null;
-  icon?: string | null;
-  type?: 'document' | 'canvas';
-}
+export type CreatePageInput = CreatePageRequest;
+export type UpdatePageInput = UpdatePageRequest;
 
-export interface UpdatePageInput {
-  title?: string;
-  icon?: string | null;
-  coverUrl?: string | null;
-  isPublic?: boolean;
-  publicSlug?: string | null;
-  htmlContent?: string | null;
-  /**
-   * With htmlContent: the contentRevision that text was made from. It comes
-   * from the caller, never from a cache, which may hold a later one.
-   */
-  expectedRevision?: number;
-  /** htmlContent was made from the Yjs state: stored only while there is no saved text. */
-  fromYjs?: true;
+/** The answer to an update; `code` is set when the text was kept as an incoming copy. */
+interface UpdatePageAnswer {
+  page: Page;
+  code?: 'STORED_AS_INCOMING_COPY';
+  message?: string;
 }
 
 export interface MovePageInput {
@@ -81,9 +74,15 @@ export const pagesService = {
   ): Promise<{ page: Page }> {
     const url = `/organizations/${orgId}/pages/${pageId}`;
     // Pass options only when there are some
-    return options
-      ? api.patch<{ page: Page }>(url, input, options)
-      : api.patch<{ page: Page }>(url, input);
+    const data = await (options
+      ? api.patch<UpdatePageAnswer>(url, input, options)
+      : api.patch<UpdatePageAnswer>(url, input));
+    // The page is open for live editing: the text waits for a member and the page is
+    // as it was. It is no save, so the caller must not treat it as one
+    if (data.code === 'STORED_AS_INCOMING_COPY') {
+      throw new ApiError(data.code, data.message ?? 'The text waits for a member to accept it');
+    }
+    return data;
   },
 
   /**

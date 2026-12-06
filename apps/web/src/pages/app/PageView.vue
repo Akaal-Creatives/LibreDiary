@@ -32,10 +32,11 @@ import PageInfo from '@/components/PageInfo.vue';
 import { formatEditedAt } from '@/utils/editedAt';
 import PageBodyNotices from '@/components/PageBodyNotices.vue';
 import { useHeldPageText } from '@/composables/useHeldPageText';
-import { isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
+import { isIncomingCopyStored, isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
 import { useToast } from '@/composables/useToast';
 import { useStateConversion } from '@/composables/useStateConversion';
 import { usePageSync } from '@/composables/usePageSync';
+import { useDerivedSave } from '@/composables/useDerivedSave';
 import { isGateRefusal } from '@/composables/useCollaboration';
 import { caretColour } from '@/utils/caretColour';
 import type { BodyMode } from '@/components/PageBodyNotices.vue';
@@ -199,6 +200,15 @@ watch(
   },
   { immediate: true }
 );
+// The saved copy of a SYNCED page: the editor derives it from the shared document
+const derivedSave = useDerivedSave({
+  readOnly: (pageId) => markReadOnly(pageId),
+  notSynced: () => pageSync.closedByServer(),
+});
+// A copy made while the connection was down can go when the sync is back
+watch(isSynced, (synced) => {
+  if (synced) derivedSave.allowSend();
+});
 // The page response decides; the scope of the provider is a second source
 const canEdit = computed(() => pageCanEdit.value && !isReadOnly.value);
 const bodyEditable = computed(
@@ -368,6 +378,8 @@ function clearPageState() {
  * pending (and its draft on the device), so that leaving tries again.
  */
 async function savePending() {
+  // Started at once, so that a caller waits for it with bodySavesSettled
+  void derivedSave.flush();
   if (contentSaveTimeout) {
     clearTimeout(contentSaveTimeout);
     contentSaveTimeout = null;
@@ -392,6 +404,9 @@ async function savePending() {
     console.error('Failed to save content:', e);
     syncStore.markError(opId, 'Failed to save content');
     if (isReadOnlyRefusal(e)) return markReadOnly(edit.pageId);
+    // The page is open for live editing: the server kept the text for a member and did not
+    // apply it. Not retried, and the draft stays on this device
+    if (isIncomingCopyStored(e)) return useToast().info(t('pageBody.storedForReview'));
     // Never retried: a retry would need the new revision, over the other text
     if (isStaleBodyRefusal(e)) return markChangedElsewhere(edit);
     if (!pending && edit.pageId === htmlLoadedForPageId.value) pending = edit;
@@ -617,10 +632,23 @@ function updateTitle(event: Event) {
   saveTitleLater(pageId, newTitle);
 }
 
+/**
+ * A change of the shared document: derive the saved copy. Only a member who can edit,
+ * and only after the first full sync: before it the document may be incomplete, and an
+ * empty one would replace the copy.
+ */
+function queueDerivedCopy(pageId: string, html: string) {
+  const lineage = pageSync.lineage.value;
+  if (!lineage || !bodyEditable.value) return;
+  derivedSave.queue(pageId, lineage, html, isSynced.value);
+}
+
 function onContentUpdate(content: string) {
   // Only an editor loaded from the stored content of this page may save
   const pageId = htmlLoadedForPageId.value;
-  if (collaborative.value || !bodyEditable.value || pageId !== props.pageId) return;
+  if (pageId !== props.pageId) return;
+  if (collaborative.value) return queueDerivedCopy(pageId, content);
+  if (!bodyEditable.value) return;
   pageContent.value = content;
 
   // Mark as modified if content is meaningful

@@ -9,7 +9,8 @@ const { mockApi } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../api', () => ({
+vi.mock('../api', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   api: mockApi,
 }));
 
@@ -67,6 +68,27 @@ describe('Pages Service', () => {
   });
 
   describe('updatePage', () => {
+    it('rejects with STORED_AS_INCOMING_COPY when a live page only kept the text', async () => {
+      mockApi.patch.mockResolvedValue({
+        page: { id: 'page-1' },
+        code: 'STORED_AS_INCOMING_COPY',
+        message: 'kept for a member',
+      });
+
+      await expect(
+        pagesService.updatePage('org-1', 'page-1', { htmlContent: '<p>x</p>' })
+      ).rejects.toMatchObject({ name: 'ApiError', code: 'STORED_AS_INCOMING_COPY' });
+    });
+
+    it('resolves with the answer of an ordinary save', async () => {
+      const answer = { page: { id: 'page-1', title: 'Updated' } };
+      mockApi.patch.mockResolvedValue(answer);
+
+      await expect(pagesService.updatePage('org-1', 'page-1', { title: 'Updated' })).resolves.toBe(
+        answer
+      );
+    });
+
     it('should PATCH to correct endpoint with input', async () => {
       mockApi.patch.mockResolvedValue({ page: { id: 'page-1', title: 'Updated' } });
 

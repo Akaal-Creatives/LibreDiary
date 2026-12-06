@@ -401,6 +401,13 @@ describe('Templates Service', () => {
       expect(data).not.toHaveProperty('plainContent');
     });
 
+    it('should make a LEGACY page: it sets no sync state or lineage', async () => {
+      const data = await pageData('<p>Saved text</p>');
+
+      expect(data).not.toHaveProperty('syncState');
+      expect(data).not.toHaveProperty('yjsLineage');
+    });
+
     it('should give the state only for a template with no saved text', async () => {
       const data = await pageData(null);
 

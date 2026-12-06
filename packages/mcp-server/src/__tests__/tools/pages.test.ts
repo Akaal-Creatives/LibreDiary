@@ -178,6 +178,50 @@ describe('Page tools', () => {
     });
   });
 
+  describe('pages_update on a page that is open for live editing', () => {
+    const answer = {
+      page: { id: 'p1', title: 'Plan' },
+      code: 'STORED_AS_INCOMING_COPY',
+      message: 'server wording',
+    };
+
+    it('says in plain words that the text waits for a member, and that nothing was applied', async () => {
+      vi.mocked(client.orgPatch).mockResolvedValueOnce(answer);
+
+      const tool = findTool(server.tools, 'pages_update');
+      const result = (await tool.handler(
+        { pageId: 'p1', htmlContent: '<p>a</p>', expectedRevision: 2 },
+        {}
+      )) as { content: Array<{ text: string }>; isError?: boolean };
+      const parsed = JSON.parse(result.content[0]!.text);
+
+      expect(result.isError).toBeUndefined();
+      expect(parsed).toMatchObject({
+        code: 'STORED_AS_INCOMING_COPY',
+        applied: false,
+        message: 'the page is open for live editing; your text waits for a member to accept it',
+      });
+    });
+
+    it('answers an ordinary update as before', async () => {
+      vi.mocked(client.orgPatch).mockResolvedValueOnce({ page: { id: 'p1' } });
+
+      const tool = findTool(server.tools, 'pages_update');
+      const result = (await tool.handler({ pageId: 'p1', title: 'x' }, {})) as {
+        content: Array<{ text: string }>;
+      };
+
+      expect(JSON.parse(result.content[0]!.text)).toEqual({ page: { id: 'p1' } });
+    });
+
+    it('documents the answer in the description of the tool', () => {
+      const tool = findTool(server.tools, 'pages_update');
+
+      expect(tool.description).toContain('open for live editing');
+      expect(tool.description).toContain('waits for a member');
+    });
+  });
+
   describe('pages_trash', () => {
     it('should DELETE /pages/:id', async () => {
       vi.mocked(client.orgDelete).mockResolvedValueOnce({ message: 'Trashed' });

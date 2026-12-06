@@ -195,6 +195,37 @@ export interface Page {
   canEdit?: boolean;
 }
 
+/** The body of a request to create a page. */
+export interface CreatePageRequest {
+  title?: string;
+  parentId?: string | null;
+  icon?: string | null;
+  type?: 'document' | 'canvas';
+}
+
+/** The body of a request to update a page. */
+export interface UpdatePageRequest {
+  title?: string;
+  icon?: string | null;
+  coverUrl?: string | null;
+  isPublic?: boolean;
+  publicSlug?: string | null;
+  htmlContent?: string | null;
+  /**
+   * With htmlContent: the contentRevision that text was made from. It comes
+   * from the caller, never from a cache, which may hold a later one.
+   */
+  expectedRevision?: number;
+  /** htmlContent was made from the Yjs state: stored only while there is no saved text. */
+  fromYjs?: true;
+  /**
+   * The copy of the body that the editor of a SYNCED page derives from the shared
+   * document. It needs the page's yjsLineage and no revision.
+   */
+  derived?: true;
+  yjsLineage?: string;
+}
+
 export interface PageWithChildren extends Page {
   children: PageWithChildren[];
 }

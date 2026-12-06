@@ -642,7 +642,8 @@
     "unreadable": "No se puede leer esta versión.",
     "locked": "Desbloquee el espacio de trabajo para leer esta versión.",
     "restoreUnavailable": "Vuelva a abrir la página antes de recuperar una versión.",
-    "editorsOnly": "Solo un miembro que pueda editar la página puede ver esta versión antigua."
+    "editorsOnly": "Solo un miembro que pueda editar la página puede ver esta versión antigua.",
+    "liveRestore": "Esta página está abierta para edición en vivo, así que aquí no se puede restaurar una versión. No se cambió nada."
   },
   "mentions": {
     "placeholder": "Escriba {'@'} para mencionar a alguien...",
@@ -874,7 +875,9 @@
     "queuedLocked": "Guardado en este dispositivo — se sincronizará cuando desbloquee el espacio de trabajo",
     "shortcutHint": "Captura rápida",
     "shortcutDescription": "Abrir hoja de captura rápida",
-    "pageChanged": "La página cambió mientras se añadía tu nota. La nota sigue en este dispositivo y se volverá a intentar."
+    "pageChanged": "La página cambió mientras se añadía tu nota. La nota sigue en este dispositivo y se volverá a intentar.",
+    "tooLarge": "Esta nota es demasiado grande para una página abierta para edición en vivo. Se queda en este dispositivo.",
+    "tooMany": "Ya hay demasiadas notas esperando en esta página. Un miembro debe resolverlas primero. Tu nota se queda en este dispositivo."
   },
   "bottomNav": {
     "home": "Inicio",
@@ -1123,6 +1126,7 @@
     "changedElsewhere": "Otra persona cambió esta página mientras escribías. Tu texto está a salvo abajo. Cópialo y después abre la página tal como está ahora.",
     "showCurrent": "Mostrar la página tal como está ahora",
     "changedElsewhereToast": "Otra persona cambió una página mientras escribías, así que tu texto no se guardó. Está en este dispositivo. Abre la página de nuevo para copiarlo.",
-    "outdated": "Recarga para obtener la última versión de la aplicación. Hasta entonces, la página es de solo lectura."
+    "outdated": "Recarga para obtener la última versión de la aplicación. Hasta entonces, la página es de solo lectura.",
+    "storedForReview": "Esta página está abierta para edición en vivo, así que tu texto no se aplicó. Se guarda hasta que un miembro lo acepte."
   }
 }

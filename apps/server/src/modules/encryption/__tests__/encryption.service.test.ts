@@ -57,9 +57,11 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
   };
 
   const mockPageVersion = { findMany: vi.fn(async () => []), updateMany: vi.fn() };
+  const mockPageContentBackup = { deleteMany: vi.fn() };
 
   const mockPrisma = {
     pageVersion: mockPageVersion,
+    pageContentBackup: mockPageContentBackup,
     template: mockTemplate,
     userEncryption: mockUserEncryption,
     workspaceKeyShare: mockWorkspaceKeyShare,
@@ -891,6 +893,9 @@ describe('Encryption Service', () => {
       mockPrisma.organization.updateMany.mockResolvedValue({ count: 1 });
     });
 
+    // The reset of the sync state is a write too: these tests look at the body writes
+    const pageWrites = () =>
+      mockPrisma.page.updateMany.mock.calls.filter(([arg]) => !('syncState' in arg.where));
     const SEALED = 'AXNlYWxlZC1ib2R5LW9mLXRoZS1wYWdlLWluLWJhc2U2NA==';
     const pageRow = (id: string, htmlContent: string | null, plainContent: string | null) => ({
       id,
@@ -904,7 +909,7 @@ describe('Encryption Service', () => {
 
       await encryptionService.purgeEncryptedData('org-123');
 
-      expect(mockPrisma.page.updateMany.mock.calls).toEqual([
+      expect(pageWrites()).toEqual([
         [
           {
             where: { id: 'sealed', organizationId: 'org-123', contentRevision: 3 },
@@ -926,7 +931,7 @@ describe('Encryption Service', () => {
 
       await encryptionService.purgeEncryptedData('org-123');
 
-      expect(mockPrisma.page.updateMany).not.toHaveBeenCalled();
+      expect(pageWrites()).toHaveLength(0);
     });
 
     it('should keep readable plain text beside a sealed body', async () => {
@@ -934,7 +939,7 @@ describe('Encryption Service', () => {
 
       await encryptionService.purgeEncryptedData('org-123');
 
-      expect(mockPrisma.page.updateMany.mock.calls[0]?.[0].data).not.toHaveProperty('plainContent');
+      expect(pageWrites()[0]?.[0].data).not.toHaveProperty('plainContent');
     });
 
     it('should null a sealed plain text with its sealed body, only while unchanged', async () => {
@@ -967,7 +972,7 @@ describe('Encryption Service', () => {
         organizationId: 'org-123',
         id: { gt: 'page-199' },
       });
-      expect(mockPrisma.page.updateMany).toHaveBeenCalledTimes(1);
+      expect(pageWrites()).toHaveLength(1);
     });
 
     it('should do nothing when the workspace is no longer due for a purge', async () => {
@@ -1011,6 +1016,35 @@ describe('Encryption Service', () => {
         where: { id: 'sealed', htmlContent: SEALED },
         data: { htmlContent: null },
       });
+    });
+
+    it('should reset the sync state of the pages that are not LEGACY, with a new revision', async () => {
+      await encryptionService.purgeEncryptedData('org-123');
+
+      expect(mockPrisma.page.updateMany).toHaveBeenCalledWith({
+        where: { organizationId: 'org-123', syncState: { not: 'LEGACY' } },
+        data: { syncState: 'LEGACY', yjsLineage: null, contentRevision: { increment: 1 } },
+      });
+    });
+
+    it('should delete the saved and incoming copies that are ciphertext, and keep readable ones', async () => {
+      await encryptionService.purgeEncryptedData('org-123');
+
+      expect(mockPrisma.pageContentBackup.deleteMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: 'org-123',
+          payloadFormat: { in: ['HTML_ENVELOPE', 'YJS_CLIENT_ENCRYPTED'] },
+        },
+      });
+    });
+
+    it('should change no sync state and delete no copy when the workspace is not due', async () => {
+      mockPrisma.organization.updateMany.mockResolvedValue({ count: 0 });
+
+      await encryptionService.purgeEncryptedData('org-123');
+
+      expect(mockPrisma.pageContentBackup.deleteMany).not.toHaveBeenCalled();
+      expect(mockPrisma.page.updateMany).not.toHaveBeenCalled();
     });
 
     it('should delete key shares and end a grace period that has run out', async () => {

@@ -642,7 +642,8 @@
     "unreadable": "Nie można odczytać tej wersji.",
     "locked": "Odblokuj obszar roboczy, aby przeczytać tę wersję.",
     "restoreUnavailable": "Otwórz stronę ponownie przed przywróceniem wersji.",
-    "editorsOnly": "Tę starszą wersję może zobaczyć tylko osoba, która może edytować stronę."
+    "editorsOnly": "Tę starszą wersję może zobaczyć tylko osoba, która może edytować stronę.",
+    "liveRestore": "Ta strona jest otwarta do edycji na żywo, więc nie można tu przywrócić wersji. Nic nie zostało zmienione."
   },
   "mentions": {
     "placeholder": "Wpisz {'@'} aby wspomnieć kogoś...",
@@ -874,7 +875,9 @@
     "queuedLocked": "Zapisano na tym urządzeniu — zsynchronizuje się po odblokowaniu przestrzeni roboczej",
     "shortcutHint": "Szybkie przechwytywanie",
     "shortcutDescription": "Otwórz arkusz szybkiego przechwytywania",
-    "pageChanged": "Strona zmieniła się podczas dodawania notatki. Notatka pozostaje na tym urządzeniu i zostanie wysłana ponownie."
+    "pageChanged": "Strona zmieniła się podczas dodawania notatki. Notatka pozostaje na tym urządzeniu i zostanie wysłana ponownie.",
+    "tooLarge": "Ta notatka jest zbyt duża dla strony otwartej do edycji na żywo. Pozostaje na tym urządzeniu.",
+    "tooMany": "Zbyt wiele notatek już czeka na tę stronę. Najpierw musi je rozpatrzyć członek. Twoja notatka pozostaje na tym urządzeniu."
   },
   "bottomNav": {
     "home": "Strona główna",
@@ -1123,6 +1126,7 @@
     "changedElsewhere": "Ktoś inny zmienił tę stronę, gdy pisałeś. Twój tekst jest bezpieczny poniżej. Skopiuj go, a potem otwórz aktualną wersję strony.",
     "showCurrent": "Pokaż aktualną wersję strony",
     "changedElsewhereToast": "Ktoś inny zmienił stronę, gdy pisałeś, więc Twój tekst nie został zapisany. Jest na tym urządzeniu. Otwórz stronę ponownie, aby go skopiować.",
-    "outdated": "Odśwież, aby pobrać najnowszą wersję aplikacji. Do tego czasu strona jest tylko do odczytu."
+    "outdated": "Odśwież, aby pobrać najnowszą wersję aplikacji. Do tego czasu strona jest tylko do odczytu.",
+    "storedForReview": "Ta strona jest otwarta do edycji na żywo, więc Twój tekst nie został zastosowany. Czeka na zaakceptowanie przez członka."
   }
 }

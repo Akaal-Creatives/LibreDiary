@@ -47,6 +47,18 @@ describe('seedBuiltInTemplates', () => {
     expect(firstCall.data.yjsState.length).toBeGreaterThan(0);
   });
 
+  it('sets no sync state: a template is not a page', async () => {
+    mockPrisma.template.findMany.mockResolvedValue([]);
+    mockPrisma.template.create.mockResolvedValue({ id: 'tpl-1' });
+
+    await seedBuiltInTemplates('org-1', 'user-1');
+
+    for (const [{ data }] of mockPrisma.template.create.mock.calls) {
+      expect(data).not.toHaveProperty('syncState');
+      expect(data).not.toHaveProperty('yjsLineage');
+    }
+  });
+
   it('skips templates that already exist', async () => {
     mockPrisma.template.findMany.mockResolvedValue([
       { name: 'Meeting Notes' },

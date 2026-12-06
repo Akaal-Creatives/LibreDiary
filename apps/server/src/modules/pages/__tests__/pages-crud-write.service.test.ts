@@ -125,7 +125,12 @@ describe('Pages Service - Write Operations', () => {
       expect(result.htmlContent).toBe('<p>Hello World</p>');
       // One conditional statement: the revision is part of the write
       expect(mockPrismaPage.updateManyAndReturn).toHaveBeenCalledWith({
-        where: { id: 'page-123', organizationId: 'org-123', contentRevision: 3 },
+        where: {
+          id: 'page-123',
+          organizationId: 'org-123',
+          contentRevision: 3,
+          syncState: { not: 'SYNCED' },
+        },
         data: expect.objectContaining({
           htmlContent: '<p>Hello World</p>',
           updatedById: 'user-123',
@@ -166,6 +171,7 @@ describe('Pages Service - Write Operations', () => {
           id: 'page-123',
           organizationId: 'org-123',
           contentRevision: 0,
+          syncState: { not: 'SYNCED' },
           htmlContent: null,
           yjsState: { not: null },
         });
