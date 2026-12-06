@@ -75,7 +75,7 @@ describe('Encryption Purge Scheduler', () => {
   it('should purge data for organisations past grace period', async () => {
     const expiredOrgs = [{ id: 'org-1' }, { id: 'org-2' }];
     mockPrisma.organization.findMany.mockResolvedValue(expiredOrgs);
-    mockPurgeEncryptedData.mockResolvedValue(undefined);
+    mockPurgeEncryptedData.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 
     startEncryptionPurgeScheduler();
 
@@ -113,9 +113,9 @@ describe('Encryption Purge Scheduler', () => {
     const expiredOrgs = [{ id: 'org-1' }, { id: 'org-2' }, { id: 'org-3' }];
     mockPrisma.organization.findMany.mockResolvedValue(expiredOrgs);
     mockPurgeEncryptedData
-      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(true)
       .mockRejectedValueOnce(new Error('DB error'))
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce(true);
 
     startEncryptionPurgeScheduler();
 

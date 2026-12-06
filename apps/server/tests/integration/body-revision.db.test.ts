@@ -258,11 +258,18 @@ describe.skipIf(!databaseUrl)('page body revision on PostgreSQL', () => {
       expect((await get(`child-${org}/ancestors`)).ancestors[0].contentRevision).toBe(1);
     });
 
-    it('counts the purge of encrypted data as a change of every body', async () => {
+    it('counts the purge of a sealed body as a change of it', async () => {
       const { purgeEncryptedData } =
         await import('../../src/modules/encryption/encryption.service.js');
+      await setBody(Buffer.from(`\x01${'ciphertext'.repeat(4)}`).toString('base64'));
+      const { isEncrypted } = await db.organization.findUniqueOrThrow({ where: { id: org } });
+      await db.organization.update({
+        where: { id: org },
+        data: { isEncrypted: false, encryptionDisabledAt: new Date(0) },
+      });
 
       await purgeEncryptedData(org);
+      await db.organization.update({ where: { id: org }, data: { isEncrypted } });
 
       expect(await stored()).toMatchObject({ htmlContent: null, contentRevision: 1 });
     });

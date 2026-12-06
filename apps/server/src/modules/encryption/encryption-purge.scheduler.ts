@@ -1,6 +1,7 @@
 import cron, { type ScheduledTask } from 'node-cron';
 import { logger } from '../../lib/logger.js';
 import { prisma } from '../../lib/prisma.js';
+import { GRACE_PERIOD_MS } from './constants.js';
 import { purgeEncryptedData } from './encryption.service.js';
 
 let scheduledTask: ScheduledTask | null = null;
@@ -22,8 +23,7 @@ export function startEncryptionPurgeScheduler(): void {
     try {
       logger.info('[encryption-purge] Scheduled purge check starting...');
 
-      const gracePeriodMs = 7 * 24 * 60 * 60 * 1000;
-      const cutoff = new Date(Date.now() - gracePeriodMs);
+      const cutoff = new Date(Date.now() - GRACE_PERIOD_MS);
 
       const expiredOrgs = await prisma.organization.findMany({
         where: {
@@ -46,8 +46,12 @@ export function startEncryptionPurgeScheduler(): void {
 
       for (const org of expiredOrgs) {
         try {
-          await purgeEncryptedData(org.id);
-          logger.info(`[encryption-purge] Purged encrypted data for organisation ${org.id}`);
+          const purged = await purgeEncryptedData(org.id);
+          logger.info(
+            purged
+              ? `[encryption-purge] Purged encrypted data for organisation ${org.id}`
+              : `[encryption-purge] Organisation ${org.id} is no longer due, nothing purged`
+          );
         } catch (error) {
           logger.error(error, `[encryption-purge] Failed to purge organisation ${org.id}`);
         }

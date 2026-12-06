@@ -335,3 +335,25 @@ export * from './recurrence-rule.js';
 export * from './database-view.js';
 export * from './chart.js';
 export * from './gantt.js';
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const ENVELOPE_VERSION = 1;
+const SHORTEST_ENVELOPE = 1 + 12 + 16;
+
+/**
+ * True for the stored form of htmlContent in an encrypted workspace: the
+ * canonical base64 of one envelope (crypto/symmetric.ts), which is a version
+ * byte, a 12-byte IV and the ciphertext with its 16-byte tag. Anything else is
+ * readable content.
+ */
+export function isSealedContent(content: string): boolean {
+  // The length check stops atob throwing on a short readable word
+  if (content.length % 4 !== 0 || !BASE64.test(content)) return false;
+  const bytes = atob(content);
+  return (
+    bytes.length >= SHORTEST_ENVELOPE &&
+    bytes.charCodeAt(0) === ENVELOPE_VERSION &&
+    // Rejects missing padding and stray bits, which the decoder lets pass
+    btoa(bytes) === content
+  );
+}

@@ -426,7 +426,7 @@ describe('VersionHistoryModal', () => {
     it('decrypts the preview, and leaves the stored ciphertext to the server', async () => {
       workspace.state = { kind: 'key', key: new Uint8Array(32) };
       mockVersionsService.getVersion.mockResolvedValue({
-        htmlContent: 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0',
+        htmlContent: 'AXNlYWxlZC1ib2R5LW9mLXRoZS1wYWdlLWluLWJhc2U2NA==',
       });
       const wrapper = await look(0);
 
@@ -435,6 +435,16 @@ describe('VersionHistoryModal', () => {
       expect(mockVersionsService.restoreVersion).toHaveBeenCalledWith('org-1', 'page-1', 'v-3', {
         expectedRevision: 7,
       });
+    });
+
+    it('shows a saved hash as the text it is, not as ciphertext', async () => {
+      const hash = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+      mockVersionsService.getVersion.mockResolvedValue({ htmlContent: hash });
+
+      const wrapper = await look(0);
+
+      expect(preview(wrapper).text()).toBe(hash);
+      expect(restoreButton(wrapper).exists()).toBe(true);
     });
 
     it('encrypts the text it built before it leaves the browser', async () => {

@@ -11,7 +11,7 @@ import {
 } from '../pages/pages.service.js';
 import { logAudit } from '../audit/audit.service.js';
 import { PageContentChangedError } from '../../utils/errors.js';
-import { isSealedContent } from '../../utils/content-form.js';
+import { isSealedContent } from '@librediary/shared/utils';
 import { htmlToText } from '../../utils/html-to-text.js';
 import { logger } from '../../lib/logger.js';
 import type { Page, PageVersion } from '../../generated/prisma/client.js';

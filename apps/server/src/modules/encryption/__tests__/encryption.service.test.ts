@@ -21,6 +21,8 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
   const mockOrganization = {
     findUnique: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
+    updateManyAndReturn: vi.fn(),
   };
 
   const mockOrganizationMember = {
@@ -30,6 +32,7 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
 
   const mockPage = {
     count: vi.fn(),
+    findMany: vi.fn(),
     updateMany: vi.fn(),
   };
 
@@ -818,11 +821,9 @@ describe('Encryption Service', () => {
         id: 'member-123',
         role: 'OWNER',
       });
-      mockPrisma.organization.update.mockResolvedValue({
-        id: 'org-123',
-        isEncrypted: true,
-        encryptionDisabledAt: null,
-      });
+      mockPrisma.organization.updateManyAndReturn.mockResolvedValue([
+        { id: 'org-123', isEncrypted: true, encryptionDisabledAt: null },
+      ]);
 
       const result = await encryptionService.cancelDisableEncryption({
         organizationId: 'org-123',
@@ -830,13 +831,34 @@ describe('Encryption Service', () => {
       });
 
       expect(result.isEncrypted).toBe(true);
-      expect(mockPrisma.organization.update).toHaveBeenCalledWith({
-        where: { id: 'org-123' },
+      expect(mockPrisma.organization.updateManyAndReturn).toHaveBeenCalledWith({
+        where: { id: 'org-123', isEncrypted: false, encryptionDisabledAt: { not: null } },
         data: {
           isEncrypted: true,
           encryptionDisabledAt: null,
         },
       });
+    });
+
+    it('should not report success when a purge ended the grace period meanwhile', async () => {
+      mockPrisma.organization.findUnique.mockResolvedValue({
+        id: 'org-123',
+        isEncrypted: false,
+        encryptionDisabledAt: new Date(),
+      });
+      mockPrisma.organizationMember.findUnique.mockResolvedValue({
+        id: 'member-123',
+        role: 'OWNER',
+      });
+      mockPrisma.organization.updateManyAndReturn.mockResolvedValue([]);
+
+      await expect(
+        encryptionService.cancelDisableEncryption({
+          organizationId: 'org-123',
+          userId: 'user-123',
+        })
+      ).rejects.toThrow('Workspace is not in encryption grace period');
+      expect(mockPrisma.organization.update).not.toHaveBeenCalled();
     });
 
     it('should throw if workspace is not in grace period', async () => {
@@ -865,11 +887,103 @@ describe('Encryption Service', () => {
   describe('purgeEncryptedData', () => {
     beforeEach(() => {
       mockPrisma.template.findMany.mockResolvedValue([]);
+      mockPrisma.page.findMany.mockResolvedValue([]);
+      mockPrisma.organization.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    const SEALED = 'AXNlYWxlZC1ib2R5LW9mLXRoZS1wYWdlLWluLWJhc2U2NA==';
+    const pageRow = (id: string, htmlContent: string | null, plainContent: string | null) => ({
+      id,
+      htmlContent,
+      plainContent,
+      contentRevision: 3,
+    });
+
+    it('should null the ciphertext of a page, guarded by its revision', async () => {
+      mockPrisma.page.findMany.mockResolvedValueOnce([pageRow('sealed', SEALED, null)]);
+
+      await encryptionService.purgeEncryptedData('org-123');
+
+      expect(mockPrisma.page.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: { id: 'sealed', organizationId: 'org-123', contentRevision: 3 },
+            data: { htmlContent: null, htmlFromYjs: false, contentRevision: { increment: 1 } },
+          },
+        ],
+      ]);
+    });
+
+    it.each([
+      ['readable text', '<p>Written in the grace period</p>', 'Written in the grace period'],
+      ['an empty body', '', ''],
+      ['no saved text (the text is in yjsState)', null, 'Collaborative text'],
+      ['one long word of collaborative text and no saved text', null, SEALED],
+      ['text beside an older readable plain text', '<p>x</p>', SEALED],
+      ['ciphertext that was edited into HTML', `<p>${SEALED} edit</p>`, null],
+    ])('should not write to a page with %s', async (_name, html, plain) => {
+      mockPrisma.page.findMany.mockResolvedValueOnce([pageRow('kept', html, plain)]);
+
+      await encryptionService.purgeEncryptedData('org-123');
+
+      expect(mockPrisma.page.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('should keep readable plain text beside a sealed body', async () => {
+      mockPrisma.page.findMany.mockResolvedValueOnce([pageRow('p', SEALED, 'Readable words')]);
+
+      await encryptionService.purgeEncryptedData('org-123');
+
+      expect(mockPrisma.page.updateMany.mock.calls[0]?.[0].data).not.toHaveProperty('plainContent');
+    });
+
+    it('should null a sealed plain text with its sealed body, only while unchanged', async () => {
+      mockPrisma.page.findMany.mockResolvedValueOnce([pageRow('p', SEALED, SEALED)]);
+
+      await encryptionService.purgeEncryptedData('org-123');
+
+      expect(mockPrisma.page.updateMany).toHaveBeenCalledWith({
+        where: { id: 'p', organizationId: 'org-123', contentRevision: 3, plainContent: SEALED },
+        data: {
+          htmlContent: null,
+          htmlFromYjs: false,
+          contentRevision: { increment: 1 },
+          plainContent: null,
+        },
+      });
+    });
+
+    it('should read the pages in batches until none is left', async () => {
+      const first = Array.from({ length: 200 }, (_, i) =>
+        pageRow(`page-${String(i).padStart(3, '0')}`, '<p>x</p>', null)
+      );
+      mockPrisma.page.findMany
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce([pageRow('page-200', SEALED, null)]);
+
+      await encryptionService.purgeEncryptedData('org-123');
+
+      expect(mockPrisma.page.findMany.mock.calls[1]?.[0].where).toMatchObject({
+        organizationId: 'org-123',
+        id: { gt: 'page-199' },
+      });
+      expect(mockPrisma.page.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('should do nothing when the workspace is no longer due for a purge', async () => {
+      mockPrisma.organization.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(encryptionService.purgeEncryptedData('org-123')).resolves.toBe(false);
+
+      expect(mockPrisma.workspaceKeyShare.deleteMany).not.toHaveBeenCalled();
+      expect(mockPrisma.page.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.template.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.pageVersion.findMany).not.toHaveBeenCalled();
     });
 
     it('should null the ciphertext of templates, and keep readable text', async () => {
       mockPrisma.template.findMany.mockResolvedValue([
-        { id: 'sealed', htmlContent: 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0' },
+        { id: 'sealed', htmlContent: SEALED },
         { id: 'readable', htmlContent: '<p>Readable</p>' },
       ]);
 
@@ -880,51 +994,43 @@ describe('Encryption Service', () => {
         select: { id: true, htmlContent: true },
       });
       expect(mockPrisma.template.updateMany).toHaveBeenCalledWith({
-        where: { organizationId: 'org-123', id: { in: ['sealed'] } },
+        where: { id: 'sealed', organizationId: 'org-123', htmlContent: SEALED },
         data: { htmlContent: null },
       });
     });
 
     it('should null the ciphertext of versions, and keep readable text', async () => {
       mockPrisma.pageVersion.findMany.mockResolvedValueOnce([
-        { id: 'sealed', htmlContent: 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0' },
+        { id: 'sealed', htmlContent: SEALED },
         { id: 'readable', htmlContent: '<p>Readable</p>' },
       ] as never);
 
       await encryptionService.purgeEncryptedData('org-123');
 
       expect(mockPrisma.pageVersion.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['sealed'] } },
+        where: { id: 'sealed', htmlContent: SEALED },
         data: { htmlContent: null },
       });
     });
 
-    it('should delete key shares and null out encrypted page content', async () => {
-      mockPrisma.workspaceKeyShare.deleteMany.mockResolvedValue({ count: 2 });
-      mockPrisma.page.updateMany.mockResolvedValue({ count: 5 });
-      mockPrisma.organization.update.mockResolvedValue({
-        id: 'org-123',
-        encryptionDisabledAt: null,
+    it('should delete key shares and end a grace period that has run out', async () => {
+      vi.useFakeTimers({ now: new Date('2026-06-15T03:00:00.000Z') });
+      try {
+        await expect(encryptionService.purgeEncryptedData('org-123')).resolves.toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(mockPrisma.organization.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'org-123',
+          isEncrypted: false,
+          encryptionDisabledAt: { lte: new Date('2026-06-08T03:00:00.000Z') },
+        },
+        data: { encryptionDisabledAt: null },
       });
-
-      await encryptionService.purgeEncryptedData('org-123');
-
       expect(mockPrisma.workspaceKeyShare.deleteMany).toHaveBeenCalledWith({
         where: { organizationId: 'org-123' },
-      });
-      expect(mockPrisma.page.updateMany).toHaveBeenCalledWith({
-        where: { organizationId: 'org-123' },
-        data: {
-          htmlContent: null,
-          plainContent: null,
-          yjsState: null,
-          htmlFromYjs: false,
-          contentRevision: { increment: 1 },
-        },
-      });
-      expect(mockPrisma.organization.update).toHaveBeenCalledWith({
-        where: { id: 'org-123' },
-        data: { encryptionDisabledAt: null },
       });
     });
   });

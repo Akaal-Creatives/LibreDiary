@@ -20,9 +20,10 @@ const SCHEMA = `${PREFIX}versions_${process.pid}`;
 const WRITER = 'u-writer';
 const VIEWER = 'u-viewer';
 
-// Two base64 strings of the form an encrypted workspace stores
-const SEALED_OLD = Buffer.from('ciphertext of the older body, long enough').toString('base64');
-const SEALED_NEW = Buffer.from('ciphertext of the newer body, long enough').toString('base64');
+// Two strings of the form an encrypted workspace stores: version byte, then bytes
+const sealedForm = (text: string) => Buffer.from(`\x01${text}`).toString('base64');
+const SEALED_OLD = sealedForm('ciphertext of the older body, long enough');
+const SEALED_NEW = sealedForm('ciphertext of the newer body, long enough');
 
 function yjsState(text: string): Uint8Array<ArrayBuffer> {
   const doc = new Y.Doc();
@@ -409,7 +410,13 @@ describe.skipIf(!databaseUrl)('page versions on PostgreSQL', () => {
       const { purgeEncryptedData } =
         await import('../../src/modules/encryption/encryption.service.js');
 
+      // The purge acts only after the grace period of a disabled workspace
+      await db.organization.update({
+        where: { id: 'sealed' },
+        data: { isEncrypted: false, encryptionDisabledAt: new Date(0) },
+      });
       await purgeEncryptedData('sealed');
+      await db.organization.update({ where: { id: 'sealed' }, data: { isEncrypted: true } });
 
       expect((await db.pageVersion.findUniqueOrThrow({ where: { id } })).htmlContent).toBeNull();
     });

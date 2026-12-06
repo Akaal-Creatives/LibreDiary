@@ -239,7 +239,7 @@ describe('Version Diff Service', () => {
     });
 
     it('should not read ciphertext as text', async () => {
-      const sealed = 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0';
+      const sealed = 'AXNlYWxlZC1ib2R5LW9mLXRoZS1wYWdlLWluLWJhc2U2NA==';
       mockPrismaPage.findFirst.mockResolvedValue({ ...mockPage, htmlContent: sealed });
       mockPrismaPageVersion.findFirst.mockResolvedValue({ ...mockVersionA, htmlContent: sealed });
       mockYjsStateToText.mockReturnValue('from the state');

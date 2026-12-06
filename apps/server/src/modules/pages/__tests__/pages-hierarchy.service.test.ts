@@ -106,7 +106,7 @@ describe('Pages Service - Hierarchy Operations', () => {
       ...mockPage,
       type: 'canvas',
       // In an encrypted workspace this is the stored envelope: it is copied as it is
-      htmlContent: 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0',
+      htmlContent: 'AXNlYWxlZC1ib2R5LW9mLXRoZS1wYWdlLWluLWJhc2U2NA==',
       plainContent: null,
       yjsState: new Uint8Array([1, 2, 3, 4]),
       htmlFromYjs: true,
