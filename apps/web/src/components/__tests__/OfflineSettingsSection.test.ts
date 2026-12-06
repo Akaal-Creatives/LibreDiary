@@ -8,7 +8,11 @@ const MB = 1024 * 1024;
 
 const store = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 
-vi.mock('@/stores', () => ({ useOfflineStore: () => store.current }));
+vi.mock('@/stores', () => ({
+  useOfflineStore: () => store.current,
+  useAuthStore: () => ({ user: null, currentOrganizationId: null }),
+  usePagesStore: () => ({ pages: new Map() }),
+}));
 
 function mountWith(keptMb: number, usedMb: number) {
   store.current = reactive({

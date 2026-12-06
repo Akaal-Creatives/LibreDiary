@@ -7,6 +7,10 @@ import { useTitleSave, blurIfFocused, titlePageId } from '@/composables/useTitle
 import { useLocalPageCopy } from '@/composables/useLocalPageCopy';
 import { usePageSync } from '@/composables/usePageSync';
 import { isGateRefusal } from '@/composables/useCollaboration';
+import { useHeldCanvas } from '@/composables/useHeldCanvas';
+import { adoptCanvasOnOpen, mayAdoptCanvas } from '@/services/canvas-adoption';
+import HeldCopyViewOnly from '@/components/HeldCopyViewOnly.vue';
+import NoticeCard from '@/components/NoticeCard.vue';
 import { ApiError } from '@/services/api';
 import PageBreadcrumbs from '@/components/PageBreadcrumbs.vue';
 import PageBodyNotices from '@/components/PageBodyNotices.vue';
@@ -52,6 +56,8 @@ const documentName = computed(() => {
 });
 
 const { openLocalCopy } = useLocalPageCopy();
+// One attempt for each visit of a canvas: a conflict reads the page again, and never loops
+let adoptionAttemptedFor: string | null = null;
 
 // Only a canvas that the server marks SYNCED gets a provider
 const pageSync = usePageSync(() => props.canvasId, {
@@ -83,13 +89,34 @@ const {
   onSynced: () => {
     pageSync.forgetRefusal();
     loading.value = false;
+    // The copy of this device from before the canvas was live joins the canvas
+    void heldCanvas.run();
   },
   onServerReset: () => pageSync.closedByServer(),
+  // A member's right to edit changed: read the page again, and follow it
+  onStateless: (payload) => {
+    if (!payload.includes('access-changed')) return;
+    const canvasId = props.canvasId;
+    pagesStore
+      .fetchPage(canvasId, { fresh: true })
+      .then((page) => {
+        if (props.canvasId === canvasId) setCanEdit(page.canEdit !== false);
+      })
+      .catch((error: unknown) =>
+        console.warn('Failed to read the new access to the canvas:', error)
+      );
+  },
   onAuthenticationFailed: (reason) => {
     if (isGateRefusal(reason)) return pageSync.refused();
     error.value = t('canvas.collaborationFailed', { reason });
     loading.value = false;
   },
+});
+
+const heldCanvas = useHeldCanvas({
+  canvasId: () => props.canvasId,
+  liveDoc: () => ydoc.value,
+  canEdit: () => canEdit.value,
 });
 
 // Canvas elements synced via Yjs
@@ -118,6 +145,8 @@ watch(
     // would cancel that connection.
     canvasTitle.value = '';
     pageSync.forgetRefusal();
+    heldCanvas.reset();
+    adoptionAttemptedFor = null;
     void loadCanvas();
   }
 );
@@ -125,6 +154,7 @@ watch(
 onBeforeUnmount(() => blurIfFocused(titleHeading.value));
 
 onUnmounted(() => {
+  heldCanvas.reset();
   window.removeEventListener('online', reloadWhenOnline);
   void flushTitle();
   disconnectCollaboration();
@@ -183,9 +213,41 @@ async function loadCanvas() {
     setTimeout(() => {
       if (loading.value) loading.value = false;
     }, 5000);
+    // The canvas opens at once. Going live happens beside it, and reads the page again after
+    void adoptOnOpen(page, canvasId);
   } catch (e) {
     if (props.canvasId !== canvasId) return;
     handleLoadError(e);
+  }
+}
+
+/**
+ * A canvas that is not live yet becomes live when a member who can edit opens it: its state on
+ * the server is the canvas, so nothing is compared. The page is read again when it became live.
+ */
+async function adoptOnOpen(
+  page: { syncState?: string; canEdit?: boolean; contentRevision: number },
+  canvasId: string
+): Promise<boolean> {
+  const orgId = authStore.currentOrganizationId;
+  if (!orgId || !mayAdoptCanvas(page, navigator.onLine) || adoptionAttemptedFor === canvasId) {
+    return false;
+  }
+  adoptionAttemptedFor = canvasId;
+  try {
+    const result = await adoptCanvasOnOpen({
+      orgId,
+      pageId: canvasId,
+      revision: page.contentRevision,
+    });
+    if (props.canvasId !== canvasId) return true;
+    if (result.kind !== 'adopted' && result.kind !== 'conflict') return false;
+    await loadCanvas();
+    return true;
+  } catch (error) {
+    // Nothing changed that the local canvas cannot carry on from
+    console.warn('Failed to make the canvas live:', error);
+    return false;
   }
 }
 
@@ -275,6 +337,20 @@ function exportPng() {
       </div>
 
       <PageBodyNotices :mode="null" :held="[]" :read-only="viewOnly" />
+      <HeldCopyViewOnly :copies="heldCanvas.viewOnly.value" />
+      <NoticeCard v-if="heldCanvas.notice.value" data-test="canvas-notice">
+        <p>{{ heldCanvas.notice.value }}</p>
+        <template #actions>
+          <button
+            type="button"
+            class="notice-button"
+            data-test="close-notice"
+            @click="heldCanvas.notice.value = null"
+          >
+            {{ t('heldCopy.closeNotice') }}
+          </button>
+        </template>
+      </NoticeCard>
 
       <!-- Canvas area -->
       <div class="canvas-body">

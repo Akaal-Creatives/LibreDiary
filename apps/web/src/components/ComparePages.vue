@@ -38,6 +38,12 @@ const props = defineProps<{
   busy?: boolean;
   /** Something for the member to read, for example that a request failed. */
   message?: string | null;
+  /** Words that replace the usual lines under the title, for a copy that is not a full page. */
+  intro?: string;
+  /** More lines to read before choosing, for example that a copy is only part of the page. */
+  notes?: string[];
+  /** A whole-page shortcut that is not offered, because it would remove most of the page. */
+  omitShortcut?: Shortcut;
 }>();
 
 const emit = defineEmits<{
@@ -132,7 +138,9 @@ const shortcuts = computed(() =>
       ['second', t('compare.keepAllOf', { label: props.second.label })],
       ['both', t('compare.keepBothAll')],
     ] as const
-  ).map(([mode, label]) => ({ mode, label, note: leavesOut(mode) }))
+  )
+    .filter(([mode]) => mode !== props.omitShortcut)
+    .map(([mode, label]) => ({ mode, label, note: leavesOut(mode) }))
 );
 
 const visible = computed(() => {
@@ -174,6 +182,9 @@ function onKeydown(event: KeyboardEvent) {
   trapFocus(event, panel.value ?? undefined);
 }
 
+const introText = computed(() => props.intro ?? t('compare.intro'));
+const noteList = computed(() => props.notes ?? []);
+
 const copyName = (side: 'first' | 'second') =>
   side === 'first' ? props.first.label : props.second.label;
 </script>
@@ -192,7 +203,10 @@ const copyName = (side: 'first' | 'second') =>
         <h2 id="compare-title" ref="heading" tabindex="-1" class="compare-title">
           {{ t('compare.title') }}
         </h2>
-        <p id="compare-intro">{{ t('compare.intro') }}</p>
+        <p id="compare-intro">{{ introText }}</p>
+        <p v-for="note in noteList" :key="note" class="compare-safe" data-test="compare-note">
+          {{ note }}
+        </p>
         <p class="compare-safe">{{ t('compare.safeNote') }}</p>
       </header>
 

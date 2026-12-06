@@ -250,6 +250,7 @@ describe('useOfflineQueue', () => {
       expect(update).toHaveBeenCalledWith('new-page', {
         htmlContent: '<p>first line</p><p>second &lt;b&gt;line&lt;/b&gt; &amp; more</p>',
         expectedRevision: 0,
+        source: 'quick-capture',
       });
       expect(result.pending.value).toHaveLength(0);
       unmount();
@@ -328,6 +329,7 @@ describe('useOfflineQueue', () => {
       expect(update).toHaveBeenCalledWith('p', {
         htmlContent: '<p>secret text</p>',
         expectedRevision: 0,
+        source: 'quick-capture',
       });
       unmount();
     });
@@ -355,6 +357,7 @@ describe('useOfflineQueue', () => {
       expect(update).toHaveBeenLastCalledWith('created-once', {
         htmlContent: '<p>text</p>',
         expectedRevision: 0,
+        source: 'quick-capture',
       });
       unmount();
     });
@@ -537,6 +540,7 @@ describe('useOfflineQueue', () => {
       expect(q.update).toHaveBeenCalledWith('p1', {
         htmlContent: '<p>theirs</p><p>mine</p>',
         expectedRevision: 7,
+        source: 'quick-capture',
       });
       q.unmount();
     });
@@ -553,6 +557,7 @@ describe('useOfflineQueue', () => {
       expect(q.update).toHaveBeenLastCalledWith('p1', {
         htmlContent: '<p>b</p><p>mine</p>',
         expectedRevision: 2,
+        source: 'quick-capture',
       });
       q.unmount();
     });

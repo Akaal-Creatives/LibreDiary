@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { createPageSharedNotification } from '../notifications/notifications.service.js';
 import { logAudit } from '../audit/audit.service.js';
 import { logger } from '../../lib/logger.js';
+import { requestAccessRecheck } from '../collaboration/live-notifier.js';
 
 // ===========================================
 // TYPES
@@ -294,6 +295,8 @@ export async function grantPermission(
     }
   }
 
+  requestAccessRecheck(pageId);
+
   logAudit({
     action: 'PERMISSION_GRANTED',
     userId: grantedById,
@@ -320,6 +323,9 @@ export async function revokePermission(permissionId: string): Promise<void> {
   await prisma.pagePermission.delete({
     where: { id: permissionId },
   });
+
+  // An open connection of that member must lose what the permission gave
+  requestAccessRecheck(permission.pageId);
 
   logAudit({
     action: 'PERMISSION_REVOKED',
@@ -360,6 +366,8 @@ export async function updatePermissionLevel(
     data: { level },
     include: { user: true },
   });
+
+  requestAccessRecheck(permission.pageId);
 
   logAudit({
     action: 'PERMISSION_UPDATED',

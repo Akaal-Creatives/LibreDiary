@@ -29,6 +29,8 @@ export interface UseCollaborationOptions {
   onServerReset?: () => void;
   onConnect?: () => void;
   onDisconnect?: () => void;
+  /** The server sent a message to everyone who has the document open: its text, as JSON. */
+  onStateless?: (payload: string) => void;
   onSynced?: () => void;
   onAuthenticationFailed?: (reason: string) => void;
   /**
@@ -260,6 +262,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
           options.onSynced?.();
         }
       },
+      onStateless: ({ payload }) => options.onStateless?.(payload),
       onClose: ({ event }) => {
         if (event.code === 1000 && event.reason === 'Reset Connection') options.onServerReset?.();
       },

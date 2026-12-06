@@ -3,6 +3,8 @@ import { z } from 'zod';
 import crypto from 'crypto';
 import * as pagesService from './pages.service.js';
 import * as adoption from './adoption.service.js';
+import * as deviceCopies from './device-copy.service.js';
+import * as incomingCopies from './incoming-copy.service.js';
 import { env } from '../../config/index.js';
 import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/idempotency.js';
 import type { Page } from '../../generated/prisma/client.js';
@@ -48,6 +50,8 @@ const updatePageFields = z.object({
   // The copy that the editor of a SYNCED page derives from the shared document
   derived: z.literal(true).optional(),
   yjsLineage: z.string().min(1).optional(),
+  // Quick capture says so: its text is added to a page that is open for live editing
+  source: z.literal('quick-capture').optional(),
 });
 
 const BODY_ONLY_FIELDS = [
@@ -57,6 +61,7 @@ const BODY_ONLY_FIELDS = [
   'isPublic',
   'publicSlug',
   'fromYjs',
+  'source',
 ] as const;
 
 const updatePageSchema = updatePageFields
@@ -88,6 +93,20 @@ const adoptionSchema = z
   })
   .strict();
 
+const deviceCopySchema = z
+  .object({
+    format: z.enum(deviceCopies.DEVICE_COPY_FORMATS),
+    payload: z.string().min(1),
+    contentHash: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+    deviceLabel: z.string().min(1).max(80),
+  })
+  .strict();
+
+const settleSchema = z.object({ result: z.enum(['applied', 'released']) }).strict();
+
 const needsChoiceSchema = z.object({ expectedRevision: z.number().int().min(0) }).strict();
 
 const movePageSchema = z.object({
@@ -114,6 +133,12 @@ interface PageParams extends OrgParams {
 // ===========================================
 // ERROR MAP
 // ===========================================
+
+/** An answer that carries page text: no cache may keep it. */
+function sent<T>(reply: FastifyReply, data: T) {
+  reply.header('Cache-Control', 'no-store');
+  return { success: true, data };
+}
 
 const errorMap: ErrorMap = {
   PAGE_NOT_FOUND: {
@@ -186,6 +211,46 @@ const errorMap: ErrorMap = {
     status: 409,
     code: 'TOO_MANY_INCOMING_COPIES',
     message: 'Nothing was saved. Too many texts wait for this page. A member must settle them.',
+  },
+  PAGE_NO_ACCESS: {
+    status: 403,
+    code: 'PAGE_NO_ACCESS',
+    message: 'You cannot read this page',
+  },
+  INVALID_COPY: {
+    status: 400,
+    code: 'INVALID_COPY',
+    message: 'Nothing was saved. The copy cannot be read.',
+  },
+  CONTENT_HASH_MISMATCH: {
+    status: 400,
+    code: 'CONTENT_HASH_MISMATCH',
+    message: 'Nothing was saved. The hash does not match the copy.',
+  },
+  CONTENT_HASH_REQUIRED: {
+    status: 400,
+    code: 'CONTENT_HASH_REQUIRED',
+    message: 'Nothing was saved. The workspace is encrypted: send the keyed hash of the copy.',
+  },
+  DEVICE_COPY_TOO_LARGE: {
+    status: 413,
+    code: 'DEVICE_COPY_TOO_LARGE',
+    message: 'Nothing was saved. The copy is too large.',
+  },
+  TOO_MANY_DEVICE_COPIES: {
+    status: 409,
+    code: 'TOO_MANY_DEVICE_COPIES',
+    message: 'Nothing was saved. You already keep too many copies of this page.',
+  },
+  DEVICE_COPY_STORAGE_FULL: {
+    status: 409,
+    code: 'DEVICE_COPY_STORAGE_FULL',
+    message: 'Nothing was saved. The copies that you keep in this workspace use all the space.',
+  },
+  INCOMING_COPY_TAKEN: {
+    status: 409,
+    code: 'INCOMING_COPY_TAKEN',
+    message: 'Another member has this text, or it is settled.',
   },
   PAGE_FLUSH_FAILED: {
     status: 503,
@@ -410,6 +475,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
             htmlContent: body.data.htmlContent,
             fromYjs: body.data.fromYjs,
             derived: body.data.derived,
+            source: body.data.source,
             yjsLineage: body.data.yjsLineage,
             expectedRevision: body.data.expectedRevision,
           }
@@ -551,8 +617,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
           getAuthUser(request).id
         );
         // Page content with the encryption at rest removed
-        reply.header('Cache-Control', 'no-store');
-        return { success: true, data };
+        return sent(reply, data);
       } catch (error) {
         return mapServiceError(error, reply, errorMap);
       }
@@ -597,10 +662,112 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
           getAuthUser(request).id,
           { ...body.data, idempotencyKey: key }
         );
-        reply.header('Cache-Control', 'no-store');
-        return { success: true, data };
+        return sent(reply, data);
       } catch (error) {
         return sendAdoptionError(error, reply);
+      }
+    }
+  );
+
+  /**
+   * POST /organizations/:orgId/pages/:pageId/device-copies
+   * Keep a copy that a browser held from before the page was live, before it is merged.
+   */
+  fastify.post<{ Params: PageParams }>(
+    '/:pageId/device-copies',
+    {
+      // The copy travels as base64: a third more than its bytes
+      bodyLimit: Math.ceil((env.DEVICE_COPY_MAX_BYTES * 4) / 3) + 4096,
+      onRequest: [requireAuth, requireOrgAccess],
+    },
+    async (request: FastifyRequest<{ Params: PageParams }>, reply: FastifyReply) => {
+      const body = deviceCopySchema.safeParse(request.body);
+      if (!body.success) return sendValidationError(reply, body.error);
+      try {
+        const result = await deviceCopies.storeDeviceCopy({
+          orgId: request.params.orgId,
+          pageId: request.params.pageId,
+          userId: getAuthUser(request).id,
+          ...body.data,
+        });
+        const { created, ...data } = result;
+        reply.header('Cache-Control', 'no-store');
+        return reply
+          .status(created ? 201 : 200)
+          .send({ success: true, data: { stored: true, ...data } });
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+    }
+  );
+
+  /**
+   * GET /organizations/:orgId/pages/:pageId/incoming-copies
+   * The texts that outside clients sent to a live page and that wait for a member.
+   */
+  fastify.get<{ Params: PageParams }>(
+    '/:pageId/incoming-copies',
+    async (request: FastifyRequest<{ Params: PageParams }>, reply: FastifyReply) => {
+      try {
+        const copies = await incomingCopies.listIncomingCopies(
+          request.params.orgId,
+          request.params.pageId,
+          getAuthUser(request).id
+        );
+        return sent(reply, { copies });
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+    }
+  );
+
+  /**
+   * POST /organizations/:orgId/pages/:pageId/incoming-copies/:copyId/claim
+   * Take one waiting text to apply it. One member wins; the others get 409.
+   */
+  fastify.post<{ Params: PageParams & { copyId: string } }>(
+    '/:pageId/incoming-copies/:copyId/claim',
+    async (
+      request: FastifyRequest<{ Params: PageParams & { copyId: string } }>,
+      reply: FastifyReply
+    ) => {
+      try {
+        const data = await incomingCopies.claimIncomingCopy(
+          request.params.orgId,
+          request.params.pageId,
+          request.params.copyId,
+          getAuthUser(request).id
+        );
+        return sent(reply, data);
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+    }
+  );
+
+  /**
+   * POST /organizations/:orgId/pages/:pageId/incoming-copies/:copyId/settle
+   * End a claim: the text is in the page (applied), or the member gave it back (released).
+   */
+  fastify.post<{ Params: PageParams & { copyId: string } }>(
+    '/:pageId/incoming-copies/:copyId/settle',
+    async (
+      request: FastifyRequest<{ Params: PageParams & { copyId: string } }>,
+      reply: FastifyReply
+    ) => {
+      const body = settleSchema.safeParse(request.body);
+      if (!body.success) return sendValidationError(reply, body.error);
+      try {
+        await incomingCopies.settleIncomingCopy(
+          request.params.orgId,
+          request.params.pageId,
+          request.params.copyId,
+          getAuthUser(request).id,
+          body.data.result
+        );
+        return { success: true, data: { settled: true } };
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
       }
     }
   );

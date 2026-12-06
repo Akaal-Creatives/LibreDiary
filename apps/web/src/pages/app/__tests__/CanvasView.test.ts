@@ -36,6 +36,12 @@ vi.mock('@/composables', () => ({
   }),
 }));
 
+// These tests are about other behaviour: the canvas is never made live
+vi.mock('@/services/canvas-adoption', () => ({
+  adoptCanvasOnOpen: vi.fn().mockResolvedValue({ kind: 'skipped', reason: 'off' }),
+  mayAdoptCanvas: vi.fn().mockReturnValue(false),
+}));
+
 vi.mock('@/components/PageBreadcrumbs.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/canvas/CanvasToolbar.vue', () => ({
   default: { template: '<div class="stub-toolbar" />' },

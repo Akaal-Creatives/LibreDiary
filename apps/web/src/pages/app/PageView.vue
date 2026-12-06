@@ -33,6 +33,10 @@ import PageInfo from '@/components/PageInfo.vue';
 import { formatEditedAt } from '@/utils/editedAt';
 import PageBodyNotices from '@/components/PageBodyNotices.vue';
 import PageChoice from '@/components/PageChoice.vue';
+import HeldCopyPrompts from '@/components/HeldCopyPrompts.vue';
+import { useHeldCopies } from '@/composables/useHeldCopies';
+import { blockEntriesOfDocument } from '@/services/content-merge';
+import { useIncomingCopies } from '@/composables/useIncomingCopies';
 import { useHeldPageText } from '@/composables/useHeldPageText';
 import { isIncomingCopyStored, isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
 import { useToast } from '@/composables/useToast';
@@ -41,10 +45,9 @@ import { usePageSync } from '@/composables/usePageSync';
 import { useDerivedSave } from '@/composables/useDerivedSave';
 import { isGateRefusal } from '@/composables/useCollaboration';
 import { caretColour } from '@/utils/caretColour';
-import { adoptOnOpen, hasMarks, isAdoptionOff } from '@/services/page-adoption';
+import { adoptOnOpen, isAdoptionOff } from '@/services/page-adoption';
 import { useDeviceCopy } from '@/composables/useDeviceCopy';
 import { currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
-import type * as Y from 'yjs';
 import type { BodyMode } from '@/components/PageBodyNotices.vue';
 import { bodySavesSettled, queueBodySave, saveFromBase, type BodyBase } from '@/services/page-body';
 
@@ -207,6 +210,7 @@ const {
   openLocal: openLocalCopy,
   onSynced: () => pageSync.forgetRefusal(),
   onServerReset: () => pageSync.closedByServer(),
+  onStateless: (payload) => onServerMessage(payload),
   onAuthenticationFailed: (reason) => {
     // An expired session keeps the editor and the local edits; a banner asks
     // the user to sign in again.
@@ -251,6 +255,44 @@ async function afterChoice() {
 }
 
 const canEdit = computed(() => pageCanEdit.value && !isReadOnly.value);
+// Text and marks that only this device holds, and text that an outside client sent, for a live page
+const heldCopies = useHeldCopies({
+  pageId: () => props.pageId,
+  editor: () => editorRef.value?.editor ?? null,
+  liveDoc: () => ydoc.value,
+  revision: () => choiceRevision.value,
+  canEdit: () => canEdit.value,
+});
+/**
+ * The server told everyone who has this page open that text waits for a member, or that a
+ * member's right to edit changed. Both are read again from the server.
+ */
+function onServerMessage(payload: string) {
+  if (payload.includes('incoming-copy') && canEdit.value && bodySynced.value) {
+    void incomingCopies
+      .scan()
+      .catch((error: unknown) => console.warn('Failed to read text sent to the page:', error));
+  }
+  if (payload.includes('access-changed')) {
+    pagesStore
+      .fetchPage(props.pageId, { fresh: true })
+      .then((page) => {
+        if (page.id === props.pageId) pageCanEdit.value = page.canEdit !== false;
+      })
+      .catch((error: unknown) => console.warn('Failed to read the new access to the page:', error));
+  }
+}
+
+/** The text of the page as it is now, as blocks. */
+function blockEntriesOfEditor() {
+  const editor = editorRef.value?.editor;
+  return editor ? blockEntriesOfDocument(editor.state.doc) : [];
+}
+const incomingCopies = useIncomingCopies({
+  pageId: () => props.pageId,
+  editor: () => editorRef.value?.editor ?? null,
+});
+const allPrompts = computed(() => [...heldCopies.prompts.value, ...incomingCopies.prompts.value]);
 // The compare screen is for a member who can edit a page on the saved-text path
 const canChoose = computed(
   () => canEdit.value && bodyMode.value === 'edit' && !collaborative.value
@@ -301,30 +343,40 @@ watch(
 );
 
 async function showDeviceText(pageId: string, savedHtml: string | null) {
-  if (!collaborative.value) {
-    await showHeld(pageId, ydoc.value, savedHtml);
-    // The copy is the only place that holds this text: the cache limit must not delete it
-    if (savedHtml !== null) {
-      const holding = held.value.some((entry) => entry.draftId === null);
-      void deviceCopy.markHolding(pageId, holding).catch(() => undefined);
-    }
-    return;
-  }
-  let probe: Y.Doc | null = null;
-  try {
-    probe = await deviceCopy.readOld(pageId);
-    await showHeld(pageId, probe, savedHtml);
-    // Proven: no text of it is missing from the page, and it holds no annotation
-    const holdsText = held.value.some((entry) => entry.draftId === null);
-    if (probe && savedHtml !== null && !holdsText && !hasMarks(probe)) {
-      probe.destroy();
-      probe = null;
-      await deviceCopy.removeOld(pageId);
-    }
-  } finally {
-    probe?.destroy();
+  // A live page offers its held copies in the compare screen (useHeldCopies)
+  if (loadedSyncState === 'SYNCED') return;
+  await showHeld(pageId, ydoc.value, savedHtml);
+  // The copy is the only place that holds this text: the cache limit must not delete it
+  if (savedHtml !== null) {
+    const holding = held.value.some((entry) => entry.draftId === null);
+    void deviceCopy.markHolding(pageId, holding).catch(() => undefined);
   }
 }
+
+// A live page that has synced and has its editor: look at what only this device holds, and at
+// text that an outside client sent. Both are offered in the compare screen, never applied alone.
+watch(
+  () =>
+    [
+      collaborative.value,
+      bodySynced.value,
+      editorRef.value?.editor,
+      canEdit.value,
+      isLocalLoaded.value,
+    ] as const,
+  async ([live, synced, editor, , localLoaded]) => {
+    if (!live || !synced || !editor || !localLoaded) return;
+    const pageId = props.pageId;
+    const load = loadCount.value;
+    try {
+      await heldCopies.scan();
+      if (load !== loadCount.value || pageId !== props.pageId) return;
+      if (canEdit.value) await incomingCopies.scan();
+    } catch (error) {
+      console.warn('Failed to look at the copies of this page:', error);
+    }
+  }
+);
 
 /** Whether this open may compare the copies and make the page live. */
 async function mayAdopt(editor: unknown): Promise<boolean> {
@@ -519,6 +571,8 @@ function clearPageState() {
   pageSync.forgetRefusal();
   bodySynced.value = false;
   clearHeld();
+  heldCopies.reset();
+  incomingCopies.reset();
 }
 
 /**
@@ -996,6 +1050,13 @@ async function selectIcon(icon: string | null) {
         :read-only="!canEdit"
         @dismiss="dismissHeld"
         @show-current="loadPage"
+      />
+
+      <HeldCopyPrompts
+        :page-id="props.pageId"
+        :prompts="allPrompts"
+        :view-only="heldCopies.viewOnly.value"
+        :page-now="blockEntriesOfEditor"
       />
 
       <PageChoice

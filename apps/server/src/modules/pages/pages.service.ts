@@ -15,6 +15,7 @@ import { TtlCache } from '../../utils/ttl-cache.js';
 import { logger } from '../../lib/logger.js';
 import { assertFitsWorkspace } from '../../utils/content-form.js';
 import { flushLoadedDocument } from '../collaboration/hocuspocus.js';
+import { requestAccessRecheck } from '../collaboration/live-notifier.js';
 import { storeIncomingCopy } from './incoming-copy.service.js';
 import { randomUUID } from 'node:crypto';
 import { env } from '../../config/index.js';
@@ -503,6 +504,7 @@ async function keepAsIncomingCopy(
     htmlContent: input.htmlContent ?? null,
     encrypted,
     contentRevision: page.contentRevision,
+    source: input.source,
   });
   return { ...page, storedAsIncomingCopy: true };
 }
@@ -614,6 +616,8 @@ export async function trashPage(orgId: string, pageId: string, userId: string): 
   });
 
   invalidatePageTreeCache(orgId);
+  // Open live connections of a trashed page (and of its descendants) are closed
+  requestAccessRecheck(null);
 
   // Remove from Meilisearch index (fire-and-forget)
   removePageFromSearch(pageId).catch((err) => {

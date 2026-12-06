@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useOfflineStore } from '@/stores';
 import { CACHE_LIMIT_OPTIONS_MB, OfflineCacheFullError } from '@/services/offline-cache';
 import { useToast } from '@/composables/useToast';
+import HeldCopiesList from '@/components/HeldCopiesList.vue';
 
 const MB = 1024 * 1024;
 
@@ -141,6 +142,8 @@ function changeAutoSync(event: Event) {
           <p id="offline-autosync-hint" class="toggle-hint">{{ t('offline.autoSyncHint') }}</p>
         </div>
       </div>
+
+      <HeldCopiesList />
     </div>
   </section>
 </template>

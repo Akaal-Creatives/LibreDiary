@@ -121,7 +121,7 @@ export interface BlockEntry {
 }
 
 /** The blocks of an editor document, in order. A trailing empty paragraph is not a block. */
-function entriesOfDocument(doc: ProseMirrorNode): BlockEntry[] {
+export function blockEntriesOfDocument(doc: ProseMirrorNode): BlockEntry[] {
   const originals: JsonNode[] = [];
   doc.forEach((child) => originals.push(child.toJSON() as JsonNode));
   const nodes = originals.map((node) => normaliseNode(node));
@@ -143,7 +143,7 @@ const keysOf = (entries: BlockEntry[]) => entries.map((entry) => entry.key);
  */
 export function blockEntriesOfHtml(html: string, schema: Schema): BlockEntry[] {
   if (isSealedContent(html)) throw new UnmergeableError('The saved text is ciphertext');
-  return entriesOfDocument(parseSavedHtml(html, schema));
+  return blockEntriesOfDocument(parseSavedHtml(html, schema));
 }
 
 export const blocksOfHtml = (html: string, schema: Schema): string[] =>
@@ -188,7 +188,7 @@ function assertMergeable(ydoc: Y.Doc): void {
 /** The blocks of the body of a Yjs document (field "default"). */
 export function blockEntriesOfYjs(ydoc: Y.Doc, schema: Schema): BlockEntry[] {
   assertMergeable(ydoc);
-  return entriesOfDocument(
+  return blockEntriesOfDocument(
     yXmlFragmentToProseMirrorRootNode(ydoc.getXmlFragment(YJS_FIELD), schema)
   );
 }

@@ -240,6 +240,65 @@ When a client creates a version of a `SYNCED` page, the server stores the open d
 
 A duplicate of a `NEEDS_CHOICE` page stays `NEEDS_CHOICE` and keeps both copies. A duplicate of a `LEGACY` page is `LEGACY`.
 
+#### Source of an incoming copy
+
+A `PATCH` request can contain `source: "quick-capture"`. Quick capture sends it. The server then keeps the copy with the source `quick-capture`. Other writers, such as the MCP server, have the source `external`. If you send the same text again with `source: "quick-capture"`, the copy gets the source `quick-capture`.
+
+When the server keeps a new incoming copy, it sends the stateless message `{"type":"incoming-copy"}` to the members who have the page open. If the server cannot send the message, the write still works.
+
+#### Settle an incoming copy
+
+Each route in this section needs a member who can edit the page. A member who can only view receives `403 PAGE_READ_ONLY`. If the page is not `SYNCED`, the server returns `409 PAGE_NOT_SYNCED`. The responses have the header `Cache-Control: no-store`.
+
+| Method | Path                                               | Description                                 |
+| ------ | -------------------------------------------------- | ------------------------------------------- |
+| GET    | `.../pages/:pageId/incoming-copies`                | List the incoming copies that wait          |
+| POST   | `.../pages/:pageId/incoming-copies/:copyId/claim`  | Take one copy, to apply it to the page      |
+| POST   | `.../pages/:pageId/incoming-copies/:copyId/settle` | End the claim, with `applied` or `released` |
+
+The list returns `data.copies`, oldest copy first. Each copy has `id`, `source`, `createdAt`, `htmlContent` and `contentRevision`. In an encrypted workspace, `htmlContent` is an envelope. The list has the copies that nobody holds, the copies that the member holds, and the copies with an old claim.
+
+A claim lasts `INCOMING_COPY_CLAIM_LEASE_SECONDS` seconds. The default is `300`. When two requests claim one copy, only one receives `200`. This is also true for two tabs of one member. The response has `id`, `source` and `htmlContent`. The other member receives `409 INCOMING_COPY_TAKEN` and no text. After the lease ends, any member who can edit can claim the copy again.
+
+The settle request has the body `{ "result": "applied" }` or `{ "result": "released" }`. Only the member who holds the claim can send it. With `applied`, the copy stops waiting. The row stays as a saved copy, and the server deletes nothing. With `released`, the claim ends and the copy waits again. In all other cases, the server returns `409 INCOMING_COPY_TAKEN`.
+
+### Copies from a device
+
+A browser can keep a copy that it held before the page became `SYNCED`. The browser stores the copy on the server before it merges the copy into the page. The route does not change the page.
+
+`POST .../pages/:pageId/device-copies` has this body:
+
+| Field         | Type   | Description                                                                                                 |
+| ------------- | ------ | ----------------------------------------------------------------------------------------------------------- |
+| `format`      | string | `YJS_PLAIN`, `YJS_CLIENT_ENCRYPTED`, `HTML_PLAIN` or `HTML_ENVELOPE`                                        |
+| `payload`     | string | The copy, in base64                                                                                         |
+| `contentHash` | string | 64 lowercase hex characters. Optional in a workspace with no encryption. Required in an encrypted workspace |
+| `deviceLabel` | string | A name for the device, 1 to 80 characters                                                                   |
+
+A member who can read the page can send the request, also a member who can only view it. The page must be `SYNCED` and not in the trash. A member sees and changes only the copies of that member.
+
+In a workspace with no encryption, use `YJS_PLAIN` or `HTML_PLAIN`. The server calculates the SHA-256 value of the bytes. If the body has `contentHash`, it must be equal to that value. A `YJS_PLAIN` payload must be a Yjs update.
+
+In an encrypted workspace, use `YJS_CLIENT_ENCRYPTED` or `HTML_ENVELOPE`. The browser seals the copy before it sends the copy. The `contentHash` is a keyed hash that the browser makes. The server cannot read the copy and cannot check the hash.
+
+The response is `201` for a new copy and `200` for a copy that the server has. The response has `data.stored` equal to `true`, `data.contentHash` and, for a copy of the member, `data.id`. If another member sent the same content, `data.id` is not present. One member can keep one copy for each content. The server stores each copy as a `PageContentBackup` with the kind `DEVICE_COPY` and the reason `DEVICE_MERGE`.
+
+| Condition                                                                                    | Response                       |
+| -------------------------------------------------------------------------------------------- | ------------------------------ |
+| The member cannot read the page                                                              | `403 PAGE_NO_ACCESS`           |
+| The page is not `SYNCED`, or is in the trash                                                 | `409 PAGE_NOT_SYNCED`          |
+| The payload is not base64, or is not a Yjs update                                            | `400 INVALID_COPY`             |
+| `contentHash` is not equal to the calculated value                                           | `400 CONTENT_HASH_MISMATCH`    |
+| The workspace uses encryption and `contentHash` is not present                               | `400 CONTENT_HASH_REQUIRED`    |
+| The workspace uses encryption and the format is a plain format                               | `400 CONTENT_NOT_ENCRYPTED`    |
+| The workspace uses no encryption and the format is a sealed one                              | `400 CONTENT_FORM_MISMATCH`    |
+| The copy is larger than `DEVICE_COPY_MAX_BYTES`                                              | `413 DEVICE_COPY_TOO_LARGE`    |
+| The member has `DEVICE_COPY_MAX_PER_USER_PAGE` copies                                        | `409 TOO_MANY_DEVICE_COPIES`   |
+| The copies of the member in the workspace reach `DEVICE_COPY_MAX_TOTAL_BYTES_PER_USER` bytes | `409 DEVICE_COPY_STORAGE_FULL` |
+| In an encrypted workspace, `YJS_CLIENT_ENCRYPTED` bytes are too short, or are readable Yjs   | `400 CONTENT_NOT_ENCRYPTED`    |
+
+The count limit does not stop a repeat of a copy that the server has. The total limit is a soft limit. Two uploads by one member to two different pages at the same time can each pass the check, so the total can be more than the limit by one copy for each upload.
+
 ### Pages with no saved text
 
 A page from a template, from an import or from an old duplicate can have `htmlContent` equal to `null`. Its text is then only in `yjsState`. The web app makes the saved text when a member who can edit opens the page.
@@ -272,21 +331,24 @@ The server setting `LIVE_ADOPTION_ENABLED` controls the three routes. Its defaul
 
 The server runs the adoption in one transaction with a lock on the page row. It checks the revision, the two digests and the outcome against the stored copies. It stores the saved text and the old state as saved copies (`PageContentBackup`, reason `ADOPTION`), then writes the page. The page gets `syncState` equal to `SYNCED`, a new `yjsLineage` and a `contentRevision` that is 1 higher. The response has `syncState`, `yjsLineage` and `contentRevision`. A repeat request with the same key returns the first response and stores nothing more.
 
+A canvas has no saved text. A page is a canvas when its `type` is `canvas`. A page is also a canvas when its state holds canvas elements, because the web app stored older canvases with the type `document`. A canvas can use only two outcomes. Use `ONLY_YJS` when the state holds elements. Use `BOTH_EMPTY` when it holds none. The server stores the old state as a saved copy and keeps the state as it is. A canvas with saved text, or with a document outcome, receives `409 PAGE_NOT_ADOPTABLE`. A canvas never changes to `NEEDS_CHOICE`.
+
 `POST .../pages/:pageId/needs-choice` takes `expectedRevision`. It changes `LEGACY` to `NEEDS_CHOICE`. It changes no content and does not change `contentRevision`. A repeat request is not an error.
 
-| Condition                                      | Response                       |
-| ---------------------------------------------- | ------------------------------ |
-| The setting is `false`                         | `409 ADOPTION_OFF`             |
-| The member cannot edit the page                | `403 PAGE_READ_ONLY`           |
-| The page is in the trash                       | `400 PAGE_IN_TRASH`            |
-| The page is a canvas, or holds canvas elements | `409 PAGE_NOT_ADOPTABLE`       |
-| The revision or a digest is not current        | `409 CONTENT_CHANGED`          |
-| Another request made the page `SYNCED`         | `409 CONTENT_CHANGED`          |
-| The outcome or the state is not correct        | `422 ADOPTION_REFUSED`         |
-| The state is larger than the limit             | `413 ADOPTION_TOO_LARGE`       |
-| Another request used the key                   | `422 IDEMPOTENCY_KEY_REUSED`   |
-| The same request is still running              | `409 ADOPTION_IN_PROGRESS`     |
-| The header `Idempotency-Key` is not present    | `400 IDEMPOTENCY_KEY_REQUIRED` |
+| Condition                                           | Response                       |
+| --------------------------------------------------- | ------------------------------ |
+| The setting is `false`                              | `409 ADOPTION_OFF`             |
+| The member cannot edit the page                     | `403 PAGE_READ_ONLY`           |
+| The page is in the trash                            | `400 PAGE_IN_TRASH`            |
+| A canvas gets a document outcome, or has saved text | `409 PAGE_NOT_ADOPTABLE`       |
+| The outcome is not correct for the canvas           | `422 ADOPTION_REFUSED`         |
+| The revision or a digest is not current             | `409 CONTENT_CHANGED`          |
+| Another request made the page `SYNCED`              | `409 CONTENT_CHANGED`          |
+| The outcome or the state is not correct             | `422 ADOPTION_REFUSED`         |
+| The state is larger than the limit                  | `413 ADOPTION_TOO_LARGE`       |
+| Another request used the key                        | `422 IDEMPOTENCY_KEY_REUSED`   |
+| The same request is still running                   | `409 ADOPTION_IN_PROGRESS`     |
+| The header `Idempotency-Key` is not present         | `400 IDEMPOTENCY_KEY_REQUIRED` |
 
 The error `CONTENT_CHANGED` has `details` with `contentRevision`, `syncState` and `yjsLineage`. Get the page again.
 
@@ -712,6 +774,12 @@ The server refuses the document with one of these reasons:
 | ------------------ | ---------------------------------------------------- |
 | `page-not-synced`  | `syncState` of the page is not `SYNCED`.             |
 | `update-or-reload` | The name has a lineage that is not that of the page. |
+
+The largest message that the socket accepts is `WEBSOCKET_MAX_PAYLOAD_BYTES`. The default is 16777216 bytes. The value must be at least `ADOPTION_MAX_BYTES` plus 65536. If not, the server does not start.
+
+The server checks the access of each open connection again every `COLLAB_ACCESS_RECHECK_SECONDS` seconds. The default is `30`. It also checks when a permission, a member or a page changes. A member who can no longer edit the page gets a read-only connection and the stateless message `{"type":"access-changed"}`. A member who can no longer read the page, or a page that is in the trash, loses the connection.
+
+If the database cannot store an open document, the server keeps the document in memory. It logs an error and tries again every 2 seconds. It does not unload the document until the store works.
 
 ---
 

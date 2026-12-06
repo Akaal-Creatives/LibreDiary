@@ -1,3 +1,4 @@
+import { requestAccessRecheck } from '../collaboration/live-notifier.js';
 import { prisma } from '../../lib/prisma.js';
 import { sendInviteEmail } from '../../services/email.service.js';
 import { generateInviteToken, expiresIn, isExpired, EXPIRATION } from '../../utils/tokens.js';
@@ -309,6 +310,8 @@ export async function updateMemberRole(
     data: { role: newRole },
   });
 
+  requestAccessRecheck(null);
+
   logAudit({
     action: 'MEMBER_ROLE_CHANGED',
     organizationId: orgId,
@@ -363,6 +366,8 @@ export async function removeMember(
     logger.error(err, 'webhook delivery failed')
   );
 
+  requestAccessRecheck(null);
+
   logAudit({
     action: 'MEMBER_REMOVED',
     userId: actorId,
@@ -404,6 +409,8 @@ export async function leaveOrganization(orgId: string, userId: string): Promise<
   await prisma.organizationMember.delete({
     where: { id: membership.id },
   });
+
+  requestAccessRecheck(null);
 
   logAudit({
     action: 'MEMBER_LEFT',

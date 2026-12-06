@@ -1048,7 +1048,9 @@
     "connectionError": "Bağlantı hatası: {error}",
     "editing": "{count} kişi düzenliyor",
     "exportPng": "PNG dışa aktar",
-    "exportAsPng": "PNG olarak dışa aktar"
+    "exportAsPng": "PNG olarak dışa aktar",
+    "itemsDoubled": "{count} öge iki biçimde vardı, bu yüzden ikisi de tuvalde. | {count} öge iki biçimde vardı, bu yüzden ikisi de tuvalde.",
+    "itemsAdded": "Bu cihazdan {count} öge ekledik. | Bu cihazdan {count} öge ekledik."
   },
   "offline": {
     "banner": "Çevrimdışısınız. Bazı özellikler kullanılamayabilir.",
@@ -1181,5 +1183,41 @@
     "loading": "İki kopya yükleniyor…",
     "cannotRead": "İki kopya burada gösterilemiyor, bu yüzden hiçbir şey değiştirilmedi.",
     "notEqual": "Bu sayfada artık seçilecek bir şey yok. Sayfayı yeniden açın."
+  },
+  "heldCopy": {
+    "pageNow": "Sayfa şu anda",
+    "onThisDevice": "Bu cihazda",
+    "sentByApp": "Bir asistanın veya başka bir uygulamanın gönderdiği metin",
+    "action": "Sayfayla karşılaştır",
+    "intro": "Bu ikisi aynı değil. Neyin farklı olduğuna bakın, sonra neyi tutacağınızı seçin. “Seçimlerimi kullan” düğmesine basana kadar hiçbir şey değişmez.",
+    "bannerDevice": "Bu cihazda sayfada olmayan bir metin var. Onu sayfayla karşılaştırıp neyi tutacağınızı seçebilirsiniz.",
+    "bannerDraft": "Bu cihazda yaptığınız bir değişiklik sayfaya ulaşmadı. Onu sayfayla karşılaştırıp neyi tutacağınızı seçebilirsiniz.",
+    "bannerIncoming": "Bir asistan veya başka bir uygulama bu sayfaya metin gönderdi. Onu sayfayla karşılaştırıp neyi tutacağınızı seçebilirsiniz.",
+    "partialNote": "Bu kopya, bu cihazda yazdığınız sözcükler gibi sayfanın yalnızca bir parçası olabilir. Sayfanın tamamı olarak gösterilmez.",
+    "unchangedSince": "Bunu yazdıktan sonra kimse sayfayı değiştirmedi.",
+    "done": "Seçimleriniz sayfada. Tek adımda geri alabilirsiniz.",
+    "skipped": "Siz seçerken sayfada {count} yer değişti, bu yüzden olduğu gibi bırakıldı. Kopyanız hâlâ güvende. | Siz seçerken sayfada {count} yer değişti, bu yüzden olduğu gibi bırakıldı. Kopyanız hâlâ güvende.",
+    "marksAdded": "Bu cihazdan {count} öge ekledik. | Bu cihazdan {count} öge ekledik.",
+    "marksDoubled": "{count} öge iki biçimde vardı, bu yüzden ikisi de sayfada. | {count} öge iki biçimde vardı, bu yüzden ikisi de sayfada.",
+    "failed": "Seçimleriniz kullanılamadı. Kopyanız hâlâ güvende. Yeniden deneyin.",
+    "takenByOther": "Başka bir üye bu metinle zaten ilgilendi.",
+    "captureAdded": "Hızlı notunuz sayfanın sonuna eklendi.",
+    "incomingAdded": "Bu sayfaya gönderilen metin eklendi.",
+    "viewOnly": "Artık bu sayfayı düzenleyemezsiniz. Bu cihazdaki kopyanız güvende.",
+    "download": "Kopyamı indir",
+    "delete": "Kopyamı sil",
+    "confirmTitle": "Kopyanızı silin",
+    "confirmText": "Bu cihazdaki kopyanız silinsin mi? Geri alamazsınız.",
+    "confirmDelete": "Evet, kopyamı sil",
+    "keep": "Kopyamı tut",
+    "deleteFailed": "Kopya silinemedi. Yeniden deneyin.",
+    "listTitle": "Bu cihazda tutulan kopyalar",
+    "listIntro": "Bu kopyalar ve gönderilmemiş değişiklikler yalnızca bu cihazda. Her birini sayfayla karşılaştırmak için sayfayı açın.",
+    "listNone": "Bu cihazda hiç kopya yok.",
+    "kindCopy": "Sayfanın kopyası",
+    "kindDraft": "Gönderilmemiş değişiklik",
+    "unnamedPage": "Bir sayfa",
+    "listOpen": "Sayfayı aç",
+    "closeNotice": "Bu iletiyi kapat"
   }
 }

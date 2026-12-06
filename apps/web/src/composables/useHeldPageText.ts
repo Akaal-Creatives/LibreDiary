@@ -16,18 +16,27 @@ export interface HeldText {
   text: string;
 }
 
+/** Where this member's drafts of a page are kept. Null while nobody is signed in to a workspace. */
+export function heldDraftTarget(pageId: string): DraftTarget | null {
+  const authStore = useAuthStore();
+  const userId = authStore.user?.id;
+  const orgId = authStore.currentOrganizationId;
+  if (!userId || !orgId) return null;
+  const encrypted = !!authStore.currentOrganization?.isEncrypted;
+  return { userId, orgId, pageId, encrypted, cipher: () => workspaceCipher(orgId) };
+}
+
 const warn = (error: unknown) => console.warn('Failed to use the unsaved text of a page:', error);
 
 /** The text of a page that exists only on this device (see utils/heldText.ts). */
 export function useHeldPageText() {
-  const authStore = useAuthStore();
   const held = ref<HeldText[]>([]);
   let shownPageId: string | null = null;
   // The unsent text of this view, by draft id: the device may fail to store it
   const unsent = new Map<string, { pageId: string; html: string }>();
 
   async function draftsOf(pageId: string) {
-    const target = draftTarget(pageId);
+    const target = heldDraftTarget(pageId);
     const drafts = target ? await listPageDrafts(target).catch((error) => (warn(error), [])) : [];
     const stored = new Set(drafts.map((draft) => draft.id));
     for (const [id, edit] of unsent) {
@@ -36,21 +45,13 @@ export function useHeldPageText() {
     return drafts;
   }
 
-  function draftTarget(pageId: string): DraftTarget | null {
-    const userId = authStore.user?.id;
-    const orgId = authStore.currentOrganizationId;
-    if (!userId || !orgId) return null;
-    const encrypted = !!authStore.currentOrganization?.isEncrypted;
-    return { userId, orgId, pageId, encrypted, cipher: () => workspaceCipher(orgId) };
-  }
-
   /** `savedHtml` null: the server could not be asked. */
   async function showHeld(pageId: string, doc: Y.Doc | null, savedHtml: string | null) {
     shownPageId = pageId;
     const found: HeldText[] = [];
     const copy = doc ? heldDocText(doc, savedHtml) : null;
     if (copy) found.push({ draftId: null, text: copy });
-    const target = draftTarget(pageId);
+    const target = heldDraftTarget(pageId);
     for (const draft of await draftsOf(pageId)) {
       if (draft.html !== savedHtml) {
         found.push({ draftId: draft.id, text: htmlText(draft.html) });
@@ -71,7 +72,7 @@ export function useHeldPageText() {
   function dismissHeld(entry: HeldText) {
     held.value = held.value.filter((other) => other !== entry);
     if (entry.draftId) unsent.delete(entry.draftId);
-    const target = shownPageId ? draftTarget(shownPageId) : null;
+    const target = shownPageId ? heldDraftTarget(shownPageId) : null;
     if (target && entry.draftId) removePageDraft(target, entry.draftId).catch(warn);
   }
 
@@ -81,7 +82,7 @@ export function useHeldPageText() {
    * `revision` is the contentRevision the text started from.
    */
   function keepDraft(pageId: string, draftId: string, html: string, revision: number): () => void {
-    const target = draftTarget(pageId);
+    const target = heldDraftTarget(pageId);
     if (!target) return () => undefined;
     unsent.set(draftId, { pageId, html });
     writePageDraft(target, draftId, html, revision).catch(warn);

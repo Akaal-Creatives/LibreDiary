@@ -63,10 +63,24 @@ vi.mock('@/components/editor', async () => ({
     },
   },
 }));
+// The key state does not come from the auth store that this file fakes: an encrypted workspace is locked here
+vi.mock('@/composables/useWorkspaceCipher', () => ({
+  currentWorkspaceKey: async () =>
+    authStore.currentOrganization.isEncrypted ? { kind: 'locked' } : { kind: 'plain' },
+  workspaceCipher: async () => null,
+}));
 const adoption = vi.hoisted(() => ({ adoptOnOpen: vi.fn() }));
+const service = vi.hoisted(() => ({ storeDeviceCopy: vi.fn(), listIncomingCopies: vi.fn() }));
+vi.mock('@/services/pages.service', async (original) => {
+  const real = await original<Record<string, unknown>>();
+  return { ...real, pagesService: { ...(real.pagesService as object), ...service } };
+});
 vi.mock('@/services/page-adoption', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   adoptOnOpen: adoption.adoptOnOpen,
+}));
+vi.mock('@/services/versions.service', () => ({
+  versionsService: { createVersion: vi.fn().mockResolvedValue({}) },
 }));
 vi.mock('@/services/comments.service', () => ({
   commentsService: { getCommentCount: vi.fn().mockResolvedValue(0) },
@@ -147,6 +161,8 @@ beforeEach(async () => {
   pagesStore.fetchPage.mockResolvedValue({ title: 'Plan', htmlContent: SAVED });
   adoption.adoptOnOpen.mockResolvedValue({ kind: 'skipped', reason: 'off' });
   pagesStore.updatePageData.mockResolvedValue({});
+  service.storeDeviceCopy.mockResolvedValue({ stored: true });
+  service.listIncomingCopies.mockResolvedValue({ copies: [] });
   collab = {
     isConnected: ref(false),
     isSynced: ref(false),
@@ -435,49 +451,189 @@ describe('PageView after an adoption: the copy of before', () => {
     }
   });
 
-  it('still offers text that only the copy of before holds, and keeps that copy', async () => {
+  /** The live page as the members share it, and the page as the server says it is. */
+  function openLive(body: string, canEdit = true) {
+    collab.ydoc.value = deviceCopy(body);
+    pagesStore.fetchPage.mockResolvedValue({ ...synced, canEdit });
+  }
+
+  /** The provider has done its first full sync. */
+  async function firstSync() {
+    collab.isSynced.value = true;
+    await settle();
+    await settle();
+  }
+
+  it('offers text that only the copy of before holds in the compare screen, after the server kept it', async () => {
     await leaveOldCopy('Typed before the page was live.');
-    pagesStore.fetchPage.mockResolvedValue(synced);
-    collab.ydoc.value = deviceCopy('Shared body.');
+    openLive('Shared body.');
 
     await open();
+    await firstSync();
 
-    expect(wrapper.find('.held-text').text()).toContain('Typed before the page was live.');
+    expect(wrapper.find('[data-test="copy-prompt"]').text()).toContain(
+      'This device holds text that is not on this page'
+    );
+    expect(service.storeDeviceCopy).toHaveBeenCalledOnce();
+    expect(service.storeDeviceCopy.mock.calls[0]![2]).toMatchObject({ format: 'YJS_PLAIN' });
+    // Nothing was chosen, so the copy stays on the device and the page is as it was
     expect(await names()).toContain(orgName());
-    // The live document got none of it
     expect(collab.ydoc.value.getXmlFragment('default').toString()).not.toContain('Typed before');
+    expect(bodySaves()).toHaveLength(0);
+  });
+
+  it('puts the chosen text into the live page as one edit, after the server kept the copy, and then removes the copy', async () => {
+    await leaveOldCopy('Typed before the page was live.');
+    openLive('Shared body.');
+    await open();
+    await firstSync();
+
+    await wrapper.get('[data-test="open-compare"]').trigger('click');
+    await settle();
+    await wrapper.get('[data-test="shortcut-both"]').trigger('click');
+    await wrapper.get('[data-test="apply"]').trigger('click');
+    await settle();
+    await settle();
+
+    const body = collab.ydoc.value.getXmlFragment('default').toString();
+    expect(body).toContain('Shared body.');
+    expect(body).toContain('Typed before the page was live.');
+    expect(service.storeDeviceCopy).toHaveBeenCalled();
+    // The copy left the device only after the page took the text
+    expect(await names()).not.toContain(orgName());
+    // No save of the body over REST: a live page keeps its text in the shared document
+    expect(bodySaves()).toHaveLength(0);
+  });
+
+  it('plans on the page as it is when the copy is applied, so text typed during the upload stays', async () => {
+    await leaveOldCopy('Typed before the page was live.');
+    openLive('Shared body.');
+    await open();
+    await firstSync();
+
+    await wrapper.get('[data-test="open-compare"]').trigger('click');
+    await settle();
+    await wrapper.get('[data-test="shortcut-both"]').trigger('click');
+    // Another member types at the start while the copy goes to the server
+    service.storeDeviceCopy.mockImplementationOnce(async () => {
+      editor().commands.insertContentAt(0, '<p>Typed meanwhile.</p>');
+      return { stored: true };
+    });
+    await wrapper.get('[data-test="apply"]').trigger('click');
+    await settle();
+    await settle();
+
+    const body = collab.ydoc.value.getXmlFragment('default').toString();
+    expect(body).toContain('Typed meanwhile.');
+    expect(body).toContain('Shared body.');
+    expect(body).toContain('Typed before the page was live.');
+  });
+
+  it('applies nothing and removes nothing when the member goes to another page during the upload', async () => {
+    await leaveOldCopy('Typed before the page was live.');
+    openLive('Shared body.');
+    await open();
+    await firstSync();
+
+    await wrapper.get('[data-test="open-compare"]').trigger('click');
+    await settle();
+    await wrapper.get('[data-test="shortcut-both"]').trigger('click');
+    let finish: (value: unknown) => void = () => undefined;
+    service.storeDeviceCopy.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    await wrapper.get('[data-test="apply"]').trigger('click');
+    await settle();
+    await wrapper.setProps({ pageId: 'page-2' });
+    await settle();
+    finish({ stored: true });
+    await settle();
+    await settle();
+
+    // The copy of the first page is still on the device, and nothing was put into the next page
+    expect(await names()).toContain(orgName());
+    expect(editor().getText()).not.toContain('Typed before the page was live.');
+  });
+
+  it('keeps the copy and asks nothing while the encrypted workspace is locked', async () => {
+    authStore.currentOrganization.isEncrypted = true;
+    try {
+      await leaveOldCopy('Typed before the page was live.');
+      openLive('Shared body.');
+      await open();
+      await firstSync();
+
+      expect(wrapper.find('[data-test="copy-prompt"]').exists()).toBe(false);
+      expect(service.storeDeviceCopy).not.toHaveBeenCalled();
+      expect(await names()).toContain(orgName());
+    } finally {
+      authStore.currentOrganization.isEncrypted = false;
+    }
   });
 
   it('offers it again after a reload', async () => {
     await leaveOldCopy('Typed before the page was live.');
-    pagesStore.fetchPage.mockResolvedValue(synced);
+    openLive('Shared body.');
     await open();
+    await firstSync();
     wrapper.unmount();
     await settle();
+    collab.isSynced.value = false;
 
     await open();
+    await firstSync();
 
-    expect(wrapper.find('.held-text').text()).toContain('Typed before the page was live.');
+    expect(wrapper.find('[data-test="copy-prompt"]').text()).toContain('This device holds text');
+    expect(await names()).toContain(orgName());
   });
 
-  it('removes a copy whose text the page holds and that holds no annotation', async () => {
-    await leaveOldCopy('plan body.');
-    pagesStore.fetchPage.mockResolvedValue(synced);
+  it('removes a copy whose text the page holds, with no question and no upload', async () => {
+    await leaveOldCopy('Same text.');
+    openLive('Same text.');
 
     await open();
-    await settle();
+    await firstSync();
 
-    expect(wrapper.find('.held-text').exists()).toBe(false);
+    expect(wrapper.find('[data-test="copy-prompt"]').exists()).toBe(false);
+    expect(service.storeDeviceCopy).not.toHaveBeenCalled();
     expect(await names()).not.toContain(orgName());
   });
 
-  it('keeps a copy with an annotation, even when its text is in the page', async () => {
-    await leaveOldCopy('plan body.', { 'img-1': 'drawing' });
-    pagesStore.fetchPage.mockResolvedValue(synced);
+  it('unites the annotations of a copy into the page after the server kept it, and then removes it', async () => {
+    await leaveOldCopy('Same text.', { 'img-1|a1': '{"id":"a1"}' });
+    openLive('Same text.');
 
     await open();
-    await settle();
+    await firstSync();
 
+    expect(service.storeDeviceCopy).toHaveBeenCalledOnce();
+    expect(collab.ydoc.value.getMap('annotations').get('img-1|a1')).toBe('{"id":"a1"}');
+    expect(await names()).not.toContain(orgName());
+  });
+
+  it('keeps the copy on the device when the server does not confirm it', async () => {
+    service.storeDeviceCopy.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await leaveOldCopy('Same text.', { 'img-1|a1': '{"id":"a1"}' });
+    openLive('Same text.');
+
+    await open();
+    await firstSync();
+
+    expect(collab.ydoc.value.getMap('annotations').size).toBe(0);
+    expect(await names()).toContain(orgName());
+  });
+
+  it('shows a member who can only read the page that the copy is safe, and changes nothing', async () => {
+    await leaveOldCopy('Typed before the page was live.');
+    openLive('Shared body.', false);
+
+    await open();
+    await firstSync();
+
+    expect(wrapper.find('[data-test="view-only-copy"]').text()).toContain(
+      'Your copy from this device is safe'
+    );
+    expect(wrapper.find('[data-test="copy-prompt"]').exists()).toBe(false);
+    expect(service.storeDeviceCopy).not.toHaveBeenCalled();
     expect(await names()).toContain(orgName());
   });
 });

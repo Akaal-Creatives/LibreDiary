@@ -449,7 +449,7 @@ describe.skipIf(!databaseUrl)('live adoption on PostgreSQL', () => {
         expect(await backups()).toEqual([]);
       });
 
-      it('refuses a canvas that is stored as a document: its elements are the work', async () => {
+      it('treats a canvas that is stored as a document as a canvas: its elements are the work', async () => {
         const doc = new Y.Doc();
         doc.getMap('canvas-elements').set('e1', 'box');
         const canvasState = Y.encodeStateAsUpdate(doc);
@@ -460,13 +460,20 @@ describe.skipIf(!databaseUrl)('live adoption on PostgreSQL', () => {
         });
         const before = await columns();
 
+        // The state is served (the canvas is adopted on its own path, see phase-35.db)
         const state = await send('GET', `${PAGE}/content-state`);
+        expect(state.statusCode).toBe(200);
+        // The outcomes of a document are refused, and a canvas is never put to a choice
         const adopt = await send('POST', `${PAGE}/adoption`, await requestFor('BOTH_EMPTY'));
-
-        expect(state.statusCode).toBe(409);
-        expect(state.json().error.code).toBe('PAGE_NOT_ADOPTABLE');
-        expect(adopt.statusCode).toBe(409);
-        expect(adopt.json().error.code).toBe('PAGE_NOT_ADOPTABLE');
+        expect(adopt.statusCode).toBe(422);
+        expect(adopt.json().error.code).toBe('ADOPTION_REFUSED');
+        const choice = await send(
+          'POST',
+          `${PAGE}/adoption`,
+          await requestFor('ONLY_HTML', makeState(['x']))
+        );
+        expect(choice.statusCode).toBe(409);
+        expect(choice.json().error.code).toBe('PAGE_NOT_ADOPTABLE');
         expect(await columns()).toEqual(before);
         expect(await backups()).toEqual([]);
         const asked = await send('POST', `${PAGE}/needs-choice`, { expectedRevision: 4 });

@@ -43,6 +43,32 @@ export interface AdoptionRequest {
   htmlContent?: string;
 }
 
+/** A copy of this device that the server keeps before anything is changed. */
+export interface DeviceCopyRequest {
+  /** Plain workspace: optional, the server counts it itself. Encrypted: a keyed hash of the plain content. */
+  contentHash?: string;
+  format: 'YJS_PLAIN' | 'YJS_CLIENT_ENCRYPTED' | 'HTML_PLAIN' | 'HTML_ENVELOPE';
+  /** Base64. */
+  payload: string;
+  deviceLabel: string;
+}
+
+export interface DeviceCopyAnswer {
+  stored: true;
+  id?: string;
+  contentHash?: string;
+}
+
+/** Text that an outside client wrote to a live page, waiting for a member. */
+export interface IncomingCopy {
+  id: string;
+  source: 'external' | 'quick-capture';
+  createdAt: string;
+  /** The text as stored: an envelope in an encrypted workspace. */
+  htmlContent: string;
+  contentRevision?: number;
+}
+
 export interface AdoptionAnswer {
   syncState: 'SYNCED';
   yjsLineage: string;
@@ -174,6 +200,46 @@ export const pagesService = {
     expectedRevision: number
   ): Promise<{ syncState: 'NEEDS_CHOICE'; contentRevision: number }> {
     return api.post(`/organizations/${orgId}/pages/${pageId}/needs-choice`, { expectedRevision });
+  },
+
+  /** Keep a copy from this device on the server. A repeat of the same copy is one copy. */
+  async storeDeviceCopy(
+    orgId: string,
+    pageId: string,
+    input: DeviceCopyRequest
+  ): Promise<DeviceCopyAnswer> {
+    return api.post<DeviceCopyAnswer>(
+      `/organizations/${orgId}/pages/${pageId}/device-copies`,
+      input
+    );
+  },
+
+  /** The incoming copies of a live page that wait for a member who can edit. */
+  async listIncomingCopies(orgId: string, pageId: string): Promise<{ copies: IncomingCopy[] }> {
+    return api.get<{ copies: IncomingCopy[] }>(
+      `/organizations/${orgId}/pages/${pageId}/incoming-copies`
+    );
+  },
+
+  /** Take an incoming copy, so that no other member applies it too. 409 when it was taken. */
+  async claimIncomingCopy(
+    orgId: string,
+    pageId: string,
+    copyId: string
+  ): Promise<Pick<IncomingCopy, 'id' | 'htmlContent' | 'source'>> {
+    return api.post(`/organizations/${orgId}/pages/${pageId}/incoming-copies/${copyId}/claim`);
+  },
+
+  /** Say that a claimed copy is in the page ("applied"), or give it back ("released"). */
+  async settleIncomingCopy(
+    orgId: string,
+    pageId: string,
+    copyId: string,
+    result: 'applied' | 'released'
+  ): Promise<void> {
+    await api.post(`/organizations/${orgId}/pages/${pageId}/incoming-copies/${copyId}/settle`, {
+      result,
+    });
   },
 
   /**

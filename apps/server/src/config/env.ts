@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const envSchema = z.object({
+const baseSchema = z.object({
   // Application
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(3000),
@@ -103,6 +103,25 @@ const envSchema = z.object({
   // it waits as an incoming copy. A set variable must be a positive whole number.
   INCOMING_COPY_MAX_BYTES: z.coerce.number().int().positive().default(524288), // 512 KiB
   INCOMING_COPY_MAX_PENDING: z.coerce.number().int().positive().default(20), // for each page
+  // A member claims an incoming copy before applying it. A claim older than this many
+  // seconds is free again, so a browser that closed in the middle loses nothing.
+  INCOMING_COPY_CLAIM_LEASE_SECONDS: z.coerce.number().int().positive().default(300),
+
+  // Copies that a browser uploads before it merges them into a live page
+  DEVICE_COPY_MAX_BYTES: z.coerce.number().int().positive().default(8388608), // 8 MiB
+  DEVICE_COPY_MAX_PER_USER_PAGE: z.coerce.number().int().positive().default(20),
+  // All device copies of one member in one workspace, in bytes
+  DEVICE_COPY_MAX_TOTAL_BYTES_PER_USER: z.coerce.number().int().positive().default(67108864), // 64 MiB
+
+  // Live collaboration socket: the largest message in bytes, and how often (seconds) an
+  // open connection checks again that its member may still read and edit the page
+  WEBSOCKET_MAX_PAYLOAD_BYTES: z.coerce.number().int().positive().default(16777216), // 16 MiB
+  COLLAB_ACCESS_RECHECK_SECONDS: z.coerce.number().int().positive().default(30),
+  // A document whose store failed is stored again: the first wait, the longest wait (both in
+  // milliseconds; the wait doubles each time), and how many failures in a row end the retries
+  STORE_RETRY_DELAY_MS: z.coerce.number().int().positive().default(2000),
+  STORE_RETRY_MAX_DELAY_MS: z.coerce.number().int().positive().default(60000),
+  STORE_RETRY_MAX_ATTEMPTS: z.coerce.number().int().positive().default(12),
 
   // Live adoption: a LEGACY page becomes SYNCED (live collaboration) when a member opens it
   // and the browser proves one result. Off until the release that turns live sync on.
@@ -118,6 +137,19 @@ const envSchema = z.object({
   MEILISEARCH_HOST: z.string().url().optional(),
   MEILISEARCH_API_KEY: z.string().optional(),
   MEILISEARCH_INDEX_PREFIX: z.string().default('librediary'),
+});
+
+// The socket must hold the largest state that one adoption can send, as a sync message
+const WEBSOCKET_HEADROOM_BYTES = 65536;
+
+const envSchema = baseSchema.superRefine((value, context) => {
+  if (value.WEBSOCKET_MAX_PAYLOAD_BYTES < value.ADOPTION_MAX_BYTES + WEBSOCKET_HEADROOM_BYTES) {
+    context.addIssue({
+      code: 'custom',
+      path: ['WEBSOCKET_MAX_PAYLOAD_BYTES'],
+      message: `Must be at least ADOPTION_MAX_BYTES + ${WEBSOCKET_HEADROOM_BYTES}`,
+    });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

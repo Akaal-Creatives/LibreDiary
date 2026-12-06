@@ -158,7 +158,12 @@ describe('a save of the body, not derived, of a SYNCED page', () => {
       createdById: 'u-1',
     });
     expect(Buffer.from(create.payload).toString()).toBe('<p>From outside</p>');
-    expect(again).toEqual({ pending: true });
+    expect(again).toEqual({
+      pending: true,
+      reason: 'EXTERNAL_WRITE',
+      claimedById: null,
+      claimedAt: null,
+    });
   });
 
   it('applies none of the other fields of the request', async () => {
