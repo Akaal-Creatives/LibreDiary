@@ -26,6 +26,12 @@ const authStore = vi.hoisted(() => ({
 }));
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let collab: Record<string, any>;
+/** What the view passed to useCollaboration. */
+let collabOptions: {
+  syncLineage: () => string | null;
+  onAuthenticationFailed: (reason: string) => void;
+  onServerReset: () => void;
+};
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -43,7 +49,10 @@ vi.mock('@/stores', () => ({
   useOfflineStore: () => ({}),
 }));
 vi.mock('@/composables', () => ({
-  useCollaboration: () => collab,
+  useCollaboration: (options: typeof collabOptions) => {
+    collabOptions = options;
+    return collab;
+  },
   useMarkdownExport: () => ({ downloadAsMarkdown: vi.fn(), importFromFile: vi.fn() }),
 }));
 vi.mock('@/components/editor', async () => ({
@@ -137,6 +146,7 @@ beforeEach(async () => {
   collab = {
     isConnected: ref(false),
     isSynced: ref(false),
+    isReadOnly: ref(false),
     isLocalLoaded: ref(true),
     sessionExpired: ref(false),
     connectionError: ref(null),
@@ -711,5 +721,151 @@ describe('PageView and a version restore', () => {
     await open();
 
     expect(history().props('access')).toBe('read-only');
+  });
+});
+
+const lineage = () => collabOptions.syncLineage();
+const collaborativeProp = () =>
+  wrapper.findComponent({ name: 'TiptapEditor' }).props('collaborative');
+const synced = { title: 'Plan', htmlContent: SAVED, syncState: 'SYNCED', yjsLineage: 'L1' };
+const legacy = { title: 'Plan', htmlContent: SAVED, syncState: 'LEGACY', yjsLineage: null };
+
+describe('PageView for a page that does not sync', () => {
+  it.each([
+    ['a LEGACY page', legacy],
+    ['a page that waits for a choice', { ...legacy, syncState: 'NEEDS_CHOICE' }],
+    ['a page with no sync state', { title: 'Plan', htmlContent: SAVED }],
+  ])('asks for no provider for %s and saves the saved text', async (_case, page) => {
+    pagesStore.fetchPage.mockResolvedValue({ ...page, contentRevision: 4 });
+    await open();
+
+    expect(lineage()).toBeNull();
+    expect(collaborativeProp()).toBe(false);
+    await type(' x');
+    await settle(2000);
+    expect(bodySaves()).toEqual([
+      ['page-1', { htmlContent: '<p>Quarterly plan body. x</p>', expectedRevision: 4 }],
+    ]);
+  });
+
+  it('asks for no provider offline, also for a SYNCED page in memory', async () => {
+    pagesStore.fetchPage.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+    pagesStore.hasPageContent.mockReturnValue(true);
+    pagesStore.pages.set('page-1', synced);
+    await open();
+
+    expect(lineage()).toBeNull();
+    expect(editor().isEditable).toBe(false);
+  });
+});
+
+describe('PageView for a SYNCED page', () => {
+  const history = () => wrapper.findComponent({ name: 'VersionHistoryModal' });
+  const drafts = async () => (await openLocalDb('user-1')).getAllKeys('meta');
+  /** The body as the sync brought it. */
+  async function openSynced(page: Record<string, unknown> = synced) {
+    pagesStore.fetchPage.mockResolvedValue(page);
+    collab.ydoc.value = deviceCopy('Shared body.');
+    await open();
+    collab.isSynced.value = true;
+    await settle();
+  }
+
+  it('shows the collaborative body and never saves or keeps it over REST', async () => {
+    await openSynced();
+
+    expect(lineage()).toBe('L1');
+    expect(collaborativeProp()).toBe(true);
+    expect(editor().getText()).toBe('Shared body.');
+    expect(editor().isEditable).toBe(true);
+    expect(wrapper.find('.held-text').exists()).toBe(false);
+    await type(' more');
+    wrapper.unmount();
+    await settle(5000);
+
+    expect(bodySaves()).toEqual([]);
+    expect(await drafts()).toEqual([]);
+    expect(pagesStore.trashPage).not.toHaveBeenCalled();
+    expect(history().props('access')).toBe('unavailable');
+  });
+
+  it('is read-only until the first sync', async () => {
+    pagesStore.fetchPage.mockResolvedValue(synced);
+    await open();
+
+    expect(editor().isEditable).toBe(false);
+    collab.isSynced.value = true;
+    await settle();
+    expect(editor().isEditable).toBe(true);
+  });
+
+  it.each([
+    ['the page response', { canEdit: false }, false],
+    ['the scope of the provider', {}, true],
+  ])('is read-only for a view-only member by %s', async (_by, fields, isReadOnly) => {
+    collab.isReadOnly.value = isReadOnly;
+    await openSynced({ ...synced, ...fields });
+
+    expect(editor().isEditable).toBe(false);
+    expect(wrapper.find('.page-title').attributes('contenteditable')).toBe('false');
+    editor().commands.insertContent('forced');
+    wrapper.unmount();
+    await settle(5000);
+    expect(pagesStore.updatePageData).not.toHaveBeenCalled();
+    expect(pagesStore.trashPage).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the saved text when the server says the page does not sync', async () => {
+    await openSynced();
+    pagesStore.fetchPage.mockResolvedValue(legacy);
+
+    collabOptions.onAuthenticationFailed('page-not-synced');
+    await settle();
+
+    expect(wrapper.text()).not.toContain('Collaboration failed');
+    expect(lineage()).toBeNull();
+    expect(editor().getText()).toBe('Quarterly plan body.');
+    expect(wrapper.find('.held-text').text()).toContain('Shared body.');
+    expect(bodySaves()).toEqual([]);
+  });
+
+  it('fetches once on "update-or-reload", then asks for a reload', async () => {
+    await openSynced();
+
+    collabOptions.onAuthenticationFailed('update-or-reload');
+    await settle();
+    expect(pagesStore.fetchPage).toHaveBeenCalledTimes(2);
+    expect(lineage()).toBe('L1');
+    collabOptions.onAuthenticationFailed('update-or-reload');
+    await settle();
+
+    expect(pagesStore.fetchPage).toHaveBeenCalledTimes(2);
+    expect(lineage()).toBeNull();
+    expect(editor().isEditable).toBe(false);
+    expect(wrapper.text()).toContain('Reload to get the latest version of the app');
+    expect(wrapper.text()).not.toContain('Collaboration failed');
+  });
+
+  it('fetches the page state again when the server closes the document', async () => {
+    await openSynced();
+    pagesStore.fetchPage.mockResolvedValue(legacy);
+
+    collabOptions.onServerReset();
+    await settle();
+
+    expect(pagesStore.fetchPage).toHaveBeenCalledTimes(2);
+    expect(lineage()).toBeNull();
+    expect(collaborativeProp()).toBe(false);
+  });
+});
+
+describe('PageView connection errors', () => {
+  it('still reports an authentication failure that is not from the gate', async () => {
+    await open();
+
+    collabOptions.onAuthenticationFailed('Access denied to this document');
+    await settle();
+
+    expect(wrapper.text()).toContain('Collaboration failed: Access denied to this document');
   });
 });

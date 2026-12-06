@@ -1122,6 +1122,7 @@
     "unconvertedViewer": "Texten på den här sidan är inte klar än. Någon som kan redigera sidan måste öppna den en gång.",
     "changedElsewhere": "Någon annan ändrade sidan medan du skrev. Din text finns kvar nedan. Kopiera den och öppna sedan sidan som den är nu.",
     "showCurrent": "Visa sidan som den är nu",
-    "changedElsewhereToast": "Någon annan ändrade en sida medan du skrev, så din text sparades inte. Den finns på den här enheten. Öppna sidan igen för att kopiera den."
+    "changedElsewhereToast": "Någon annan ändrade en sida medan du skrev, så din text sparades inte. Den finns på den här enheten. Öppna sidan igen för att kopiera den.",
+    "outdated": "Ladda om för att få den senaste versionen av appen. Tills dess är sidan skrivskyddad."
   }
 }

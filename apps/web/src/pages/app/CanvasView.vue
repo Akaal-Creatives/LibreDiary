@@ -5,6 +5,8 @@ import { usePagesStore, useAuthStore } from '@/stores';
 import { useCollaboration } from '@/composables';
 import { useTitleSave, blurIfFocused, titlePageId } from '@/composables/useTitleSave';
 import { useLocalPageCopy } from '@/composables/useLocalPageCopy';
+import { usePageSync } from '@/composables/usePageSync';
+import { isGateRefusal } from '@/composables/useCollaboration';
 import { ApiError } from '@/services/api';
 import PageBreadcrumbs from '@/components/PageBreadcrumbs.vue';
 import PageBodyNotices from '@/components/PageBodyNotices.vue';
@@ -27,6 +29,8 @@ const error = ref<string | null>(null);
 const canvasTitle = ref('');
 // The page fetch failed with no network; the local copy may still hold the canvas
 const fetchFailedOffline = ref(false);
+// The server sent the canvas
+const fetched = ref(false);
 const activeTool = ref<ElementType | 'select'>('select');
 const canvasRef = shallowRef<InstanceType<typeof WhiteboardCanvas> | null>(null);
 // Set from the fetched page; offline, the local canvas stays editable
@@ -49,8 +53,18 @@ const documentName = computed(() => {
 
 const { openLocalCopy } = useLocalPageCopy();
 
+// Only a canvas that the server marks SYNCED gets a provider
+const pageSync = usePageSync(() => props.canvasId, {
+  reload: () => void loadCanvas(),
+  outdated: () => {
+    error.value = t('pageBody.outdated');
+    loading.value = false;
+  },
+});
+
 const {
   isConnected,
+  isReadOnly,
   connectionError,
   connectedUsers,
   ydoc,
@@ -59,11 +73,15 @@ const {
 } = useCollaboration({
   documentName: () => documentName.value,
   enabled: () => !!documentName.value,
+  syncLineage: () => pageSync.lineage.value,
   openLocal: openLocalCopy,
   onSynced: () => {
+    pageSync.forgetRefusal();
     loading.value = false;
   },
+  onServerReset: () => pageSync.closedByServer(),
   onAuthenticationFailed: (reason) => {
+    if (isGateRefusal(reason)) return pageSync.refused();
     error.value = t('canvas.collaborationFailed', { reason });
     loading.value = false;
   },
@@ -72,7 +90,19 @@ const {
 // Canvas elements synced via Yjs
 const { elements, addElement, updateElement, deleteElement } = useCanvasCollab(ydoc);
 
-onMounted(loadCanvas);
+// The page response decides; the scope of the provider is a second source
+const mayEdit = computed(() => canEdit.value && !isReadOnly.value);
+const viewOnly = computed(() => readOnly.value || isReadOnly.value);
+
+onMounted(() => {
+  window.addEventListener('online', reloadWhenOnline);
+  void loadCanvas();
+});
+
+/** Opened offline, the canvas has no provider: fetch its state once online. */
+function reloadWhenOnline() {
+  if (fetchFailedOffline.value) void loadCanvas();
+}
 
 watch(
   () => props.canvasId,
@@ -82,25 +112,30 @@ watch(
     // useCollaboration moves to the new document itself: a disconnect here
     // would cancel that connection.
     canvasTitle.value = '';
-    loadCanvas();
+    pageSync.forgetRefusal();
+    void loadCanvas();
   }
 );
 
 onBeforeUnmount(() => blurIfFocused(titleHeading.value));
 
 onUnmounted(() => {
+  window.removeEventListener('online', reloadWhenOnline);
   void flushTitle();
   disconnectCollaboration();
   pagesStore.setCurrentPage(null);
 });
 
 // The local copy has elements: show them now, without waiting for the server.
-// Offline, a canvas with no local elements is not available.
+// Offline, a canvas with no local elements is not available. A canvas that does
+// not sync has nothing more to wait for.
 watch(
-  () => [isLocalLoaded.value, fetchFailedOffline.value] as const,
-  ([localLoaded, fetchFailed]) => {
+  () => [isLocalLoaded.value, fetchFailedOffline.value, fetched.value] as const,
+  ([localLoaded, fetchFailed, wasFetched]) => {
     if (!localLoaded) return;
-    if (ydoc.value && ydoc.value.getMap('canvas-elements').size > 0) {
+    if (wasFetched && !pageSync.lineage.value) {
+      loading.value = false;
+    } else if (ydoc.value && ydoc.value.getMap('canvas-elements').size > 0) {
       loading.value = false;
     } else if (fetchFailed) {
       error.value = t('offline.pageUnavailable');
@@ -122,6 +157,8 @@ async function loadCanvas() {
   loading.value = true;
   error.value = null;
   fetchFailedOffline.value = false;
+  fetched.value = false;
+  pageSync.clear();
   canEdit.value = false;
   readOnly.value = false;
   pagesStore.setCurrentPage(canvasId);
@@ -133,6 +170,8 @@ async function loadCanvas() {
     if (props.canvasId !== canvasId) return;
     canvasTitle.value = page.title;
     setCanEdit(page.canEdit !== false);
+    pageSync.apply(page, canvasId);
+    fetched.value = true;
     pagesStore.expandToPage(canvasId);
     setTimeout(() => {
       if (loading.value) loading.value = false;
@@ -156,7 +195,7 @@ function handleLoadError(e: unknown) {
 }
 
 function updateTitle(event: Event) {
-  if (!canEdit.value) return;
+  if (!mayEdit.value) return;
   const el = event.target as HTMLElement;
   const newTitle = el.textContent?.trim() || DEFAULT_CANVAS_TITLE;
   canvasTitle.value = newTitle;
@@ -193,7 +232,7 @@ function exportPng() {
           <h1
             ref="titleHeading"
             class="canvas-title"
-            :contenteditable="canEdit"
+            :contenteditable="mayEdit"
             spellcheck="false"
             :data-placeholder="t('canvas.untitled')"
             :data-page-id="props.canvasId"
@@ -228,16 +267,16 @@ function exportPng() {
         {{ t('canvas.connectionError', { error: connectionError }) }}
       </div>
 
-      <PageBodyNotices :mode="null" :held="[]" :read-only="readOnly" />
+      <PageBodyNotices :mode="null" :held="[]" :read-only="viewOnly" />
 
       <!-- Canvas area -->
       <div class="canvas-body">
-        <CanvasToolbar v-if="canEdit" v-model:active-tool="activeTool" />
+        <CanvasToolbar v-if="mayEdit" v-model:active-tool="activeTool" />
         <WhiteboardCanvas
           ref="canvasRef"
           :elements="elements"
-          :active-tool="canEdit ? activeTool : 'none'"
-          :read-only="!canEdit"
+          :active-tool="mayEdit ? activeTool : 'none'"
+          :read-only="!mayEdit"
           @add-element="addElement"
           @update-element="updateElement"
           @delete-element="deleteElement"

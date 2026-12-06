@@ -1122,6 +1122,7 @@
     "unconvertedViewer": "El texto de esta página aún no está listo. Alguien que pueda editar la página debe abrirla una vez.",
     "changedElsewhere": "Otra persona cambió esta página mientras escribías. Tu texto está a salvo abajo. Cópialo y después abre la página tal como está ahora.",
     "showCurrent": "Mostrar la página tal como está ahora",
-    "changedElsewhereToast": "Otra persona cambió una página mientras escribías, así que tu texto no se guardó. Está en este dispositivo. Abre la página de nuevo para copiarlo."
+    "changedElsewhereToast": "Otra persona cambió una página mientras escribías, así que tu texto no se guardó. Está en este dispositivo. Abre la página de nuevo para copiarlo.",
+    "outdated": "Recarga para obtener la última versión de la aplicación. Hasta entonces, la página es de solo lectura."
   }
 }

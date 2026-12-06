@@ -1122,6 +1122,7 @@
     "unconvertedViewer": "De tekst van deze pagina is nog niet klaar. Iemand die de pagina kan bewerken, moet haar één keer openen.",
     "changedElsewhere": "Iemand anders heeft deze pagina gewijzigd terwijl je schreef. Je tekst staat veilig hieronder. Kopieer die en open daarna de pagina zoals die nu is.",
     "showCurrent": "Toon de pagina zoals die nu is",
-    "changedElsewhereToast": "Iemand anders heeft een pagina gewijzigd terwijl je schreef, dus je tekst is niet opgeslagen. Die staat op dit apparaat. Open de pagina opnieuw om de tekst te kopiëren."
+    "changedElsewhereToast": "Iemand anders heeft een pagina gewijzigd terwijl je schreef, dus je tekst is niet opgeslagen. Die staat op dit apparaat. Open de pagina opnieuw om de tekst te kopiëren.",
+    "outdated": "Laad opnieuw om de nieuwste versie van de app te krijgen. Tot die tijd is de pagina alleen-lezen."
   }
 }

@@ -693,7 +693,8 @@ export async function getPageAncestors(orgId: string, pageId: string): Promise<P
     SELECT "id", "organizationId", "parentId", "position", "title", "icon",
            "coverUrl", "yjsState", "htmlContent", "plainContent", "isPublic",
            "publicSlug", "trashedAt", "createdById", "updatedById",
-           "createdAt", "updatedAt", "contentRevision", "htmlFromYjs"
+           "createdAt", "updatedAt", "contentRevision", "htmlFromYjs",
+           "syncState", "yjsLineage"
     FROM ancestor_cte
     WHERE depth > 0
     ORDER BY depth DESC`,

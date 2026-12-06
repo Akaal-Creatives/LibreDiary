@@ -158,6 +158,18 @@ Page responses contain the boolean field `canEdit` for the caller. The responses
 
 Some requests change a permission or a share link. Such a request returns `404` when the page is not in the organisation. It also returns `404` when the permission ID is not for that page.
 
+### Sync state
+
+Page responses contain the fields `syncState` and `yjsLineage`. The page tree does not contain them.
+
+| `syncState`    | Meaning                                                   |
+| -------------- | --------------------------------------------------------- |
+| `LEGACY`       | The body is `htmlContent`. The page does not sync.        |
+| `SYNCED`       | The Yjs state is the body. Clients can sync the page.     |
+| `NEEDS_CHOICE` | The two copies of the body are different. No sync occurs. |
+
+The field `yjsLineage` identifies the Yjs history of a `SYNCED` page. It is `null` for other pages. You cannot set these two fields through the API. In this release, no operation sets a page to `SYNCED`.
+
 ### Body revision
 
 The field `htmlContent` holds the body of a page. Page responses contain the number `contentRevision`. Each save of the body adds 1 to this number.
@@ -600,11 +612,28 @@ AI features require both system-level and organisation-level AI to be enabled.
 
 ## WebSocket — Collaboration
 
-| Protocol  | Path                            | Auth | Description                        |
-| --------- | ------------------------------- | ---- | ---------------------------------- |
-| WebSocket | `/collaboration/:orgId/:pageId` | Yes  | Real-time editing (Hocuspocus/Yjs) |
+| Protocol  | Path                            | Auth | Description                |
+| --------- | ------------------------------- | ---- | -------------------------- |
+| WebSocket | `/collaboration/:orgId/:pageId` | Yes  | Page sync (Hocuspocus/Yjs) |
 
-Authentication via session cookie, Bearer token, or query string token.
+The client sends a WebSocket token or a session token in its messages. The server also accepts the session cookie of the upgrade request.
+
+The server accepts the upgrade request only from these origins:
+
+- An origin in `CORS_ORIGIN`.
+- The origin of `APP_URL` or `FRONTEND_URL`.
+- The host that the request is for.
+
+A request with no `Origin` header is also accepted. All other requests get the status `403`.
+
+The path does not give access. The document name in the messages is `orgId/pageId/yjsLineage`. The server examines this name before it reads the page. The server gives no answer to a name of two parts, `orgId/pageId`, which older web apps send. A member with only the right to view a page can read it, but cannot change it.
+
+The server refuses the document with one of these reasons:
+
+| Reason             | Condition                                            |
+| ------------------ | ---------------------------------------------------- |
+| `page-not-synced`  | `syncState` of the page is not `SYNCED`.             |
+| `update-or-reload` | The name has a lineage that is not that of the page. |
 
 ---
 

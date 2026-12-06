@@ -249,6 +249,12 @@ model Page {
   // True when htmlContent was made from yjsState by the conversion on first open.
   // Nothing writes the Yjs body of such a page afterwards, so its htmlContent is the later copy
   htmlFromYjs Boolean @default(false)
+  // Which copy of the body is the source of truth. Only a SYNCED page may sync
+  // through the collaboration server; every other page saves htmlContent over REST
+  syncState PageSyncState @default(LEGACY)
+  // Names the Yjs history of a SYNCED page, so that a copy of another history
+  // is never merged into it. Null until the page becomes SYNCED
+  yjsLineage String?
   // Maintained by a trigger (001_search_vector.sql). Declared here so that
   // "db push" keeps the column and its data; the client cannot read or write it.
   searchVector Unsupported("tsvector")? @map("search_vector")
@@ -280,6 +286,7 @@ model Page {
   comments     Comment[]
   databases    Database[]
   files        File[]
+  backups      PageContentBackup[]
 
   @@index([organizationId])
   @@index([parentId])
@@ -316,6 +323,63 @@ model PageVersion {
 
   @@unique([pageId, version])
   @@index([pageId])
+}
+
+// ============================================
+// PAGE SYNC STATE AND SAVED COPIES
+// ============================================
+
+enum PageSyncState {
+  LEGACY // htmlContent is saved over REST; the page never syncs
+  SYNCED // The Yjs state is the source of truth
+  NEEDS_CHOICE // The two copies differ and a member has to choose
+}
+
+enum ContentBackupKind {
+  SERVER_HTML
+  SERVER_YJS
+  DEVICE_COPY
+  INCOMING_HTML
+}
+
+enum ContentBackupReason {
+  ADOPTION
+  CHOICE
+  DEVICE_MERGE
+  OFFLINE_MERGE
+  RESTORE
+  EXTERNAL_WRITE
+}
+
+enum ContentBackupFormat {
+  HTML_PLAIN
+  HTML_ENVELOPE
+  YJS_PLAIN
+  YJS_LDYE
+  YJS_CLIENT_ENCRYPTED // Reserved for end-to-end encrypted Yjs payloads
+}
+
+// A copy of a page body kept before something replaces it
+model PageContentBackup {
+  id             String              @id @default(cuid())
+  organizationId String
+  pageId         String
+  kind           ContentBackupKind
+  reason         ContentBackupReason
+  payloadFormat  ContentBackupFormat
+  payload        Bytes
+  contentHash    String
+  pending        Boolean             @default(false)
+  deviceLabel    String?
+  createdById    String
+  createdAt      DateTime            @default(now())
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  // A repeated request stores one row
+  @@unique([pageId, kind, contentHash])
+  @@index([pageId])
+  @@index([organizationId])
 }
 
 // ============================================

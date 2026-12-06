@@ -26,6 +26,8 @@ vi.mock('@/stores', () => ({
 vi.mock('@/composables', () => ({
   useCollaboration: () => ({
     isConnected: ref(false),
+    isReadOnly: ref(false),
+    isSynced: ref(false),
     connectionError: ref(null),
     connectedUsers: ref([]),
     isLocalLoaded: ref(false),

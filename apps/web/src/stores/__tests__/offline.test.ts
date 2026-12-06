@@ -40,6 +40,11 @@ vi.mock('@hocuspocus/provider', () => ({
   },
 }));
 
+const pageState = vi.hoisted(() => ({
+  getPage: vi.fn(),
+}));
+vi.mock('@/services/pages.service', () => ({ pagesService: pageState }));
+
 vi.mock('@/composables/useWorkspaceCipher', () => ({
   workspaceCipher: vi.fn().mockResolvedValue(null),
 }));
@@ -71,6 +76,7 @@ describe('offline store', () => {
     providerSpy.created = [];
     providerSpy.destroyed = 0;
     providerSpy.fail = false;
+    pageState.getPage.mockResolvedValue({ page: { syncState: 'SYNCED', yjsLineage: 'L1' } });
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
   });
 
@@ -81,13 +87,53 @@ describe('offline store', () => {
     localStorage.clear();
   });
 
+  it.each(['LEGACY', 'NEEDS_CHOICE'])(
+    'opens no provider for a %s page, and keeps nothing new',
+    async (syncState) => {
+      signIn();
+      pageState.getPage.mockResolvedValue({ page: { syncState, yjsLineage: null } });
+      const store = useOfflineStore();
+
+      await expect(store.toggleKeep('page-1')).rejects.toThrow('does not sync');
+
+      expect(providerSpy.created).toEqual([]);
+      expect(await listCachedPages('user-1')).toEqual([]);
+    }
+  );
+
+  // The records of the store may not be read yet: an existing copy must survive
+  it.each([
+    ['the page state cannot be fetched', () => pageState.getPage.mockRejectedValue(new Error('x'))],
+    [
+      'the page does not sync',
+      () => pageState.getPage.mockResolvedValue({ page: { syncState: 'LEGACY' } }),
+    ],
+    ['the server sync fails', () => (providerSpy.fail = true)],
+  ])('keeps an existing device copy when %s', async (_case, breakDownload) => {
+    signIn();
+    const doc = new Y.Doc();
+    const copy = await openLocalDoc(doc, {
+      userId: 'user-1',
+      orgId: 'org-1',
+      pageId: 'page-1',
+      cipher: null,
+    });
+    doc.getText('t').insert(0, 'only on this device');
+    await copy.destroy();
+    breakDownload();
+
+    await expect(useOfflineStore().downloadPage('page-1')).rejects.toThrow();
+
+    expect(await localText('page-1')).toBe('only on this device');
+  });
+
   it('downloads a page that was never opened, then keeps it', async () => {
     signIn();
     const store = useOfflineStore();
 
     await expect(store.toggleKeep('page-1')).resolves.toBe(true);
 
-    expect(providerSpy.created).toEqual(['org-1/page-1']);
+    expect(providerSpy.created).toEqual(['org-1/page-1/L1']);
     expect(providerSpy.destroyed).toBe(1);
     expect(store.keptPageIds.has('page-1')).toBe(true);
     expect(await localText('page-1')).toBe('from the server');
@@ -239,7 +285,7 @@ describe('offline store', () => {
 
     await store.toggleKeep('page-1');
 
-    expect(providerSpy.created).toEqual(['org-1/page-1']);
+    expect(providerSpy.created).toEqual(['org-1/page-1/L1']);
     expect(await localText('page-1')).toBe('from the server');
   });
 

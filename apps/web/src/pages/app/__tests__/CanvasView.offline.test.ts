@@ -85,7 +85,7 @@ function goOnline() {
     pages: [canvas('c1', 'Roadmap'), canvas('c2', 'Second')],
   });
   vi.mocked(pagesService.getPage).mockImplementation(async (_org, id) => ({
-    page: canvas(id, 'Roadmap') as Page,
+    page: { ...canvas(id, 'Roadmap'), syncState: 'SYNCED', yjsLineage: 'L1' } as Page,
   }));
 }
 
@@ -108,13 +108,14 @@ function reconnect(server: Y.Doc) {
 let wrapper: VueWrapper | null = null;
 
 async function open(canvasId = 'c1') {
-  const count = providers.length;
   const view = mount(CanvasView, { props: { canvasId } });
   wrapper = view;
-  await vi.waitFor(() => expect(providers.length).toBeGreaterThan(count));
+  await vi.waitFor(() => expect(isLocalDocOpen('org-1', canvasId)).toBe(true));
   await flushPromises();
   return view;
 }
+
+const providerNames = () => (providers as ProviderOptions[]).map((provider) => provider.name);
 
 async function close() {
   wrapper?.unmount();
@@ -129,6 +130,7 @@ async function visitOnline(): Promise<Y.Doc> {
   goOnline();
   await usePagesStore().fetchPageTree();
   await open();
+  await vi.waitFor(() => expect(providers.length).toBeGreaterThan(0));
   reconnect(server);
   await flushPromises();
   await close();
@@ -206,6 +208,11 @@ describe('CanvasView offline', () => {
     reload();
     const again = await open();
     await vi.waitFor(() => expect(again.find('.stub-whiteboard').text()).toBe('e1,e2'));
+    // Offline, with no fetched state, there is no provider
+    const before = providers.length;
+    goOnline();
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(providers.length).toBeGreaterThan(before));
     reconnect(server);
 
     expect([...server.getMap('canvas-elements').keys()].sort()).toEqual(['e1', 'e2']);
@@ -238,8 +245,7 @@ describe('CanvasView offline', () => {
       expect(view.find('.canvas-error').text()).toContain('This page is not available offline')
     );
 
-    expect(lastProvider().name).toBe('org-1/c2');
-    expect(lastProvider().document.getMap('canvas-elements').size).toBe(0);
+    expect(providerNames().some((name) => name.startsWith('org-1/c2'))).toBe(false);
     await close();
     expect(pagesService.updatePage).not.toHaveBeenCalled();
   });
@@ -250,6 +256,22 @@ describe('CanvasView offline', () => {
 
     await view.setProps({ canvasId: 'c2' });
 
-    await vi.waitFor(() => expect(lastProvider().name).toBe('org-1/c2'));
+    await vi.waitFor(() => expect(lastProvider().name).toBe('org-1/c2/L1'));
   });
+
+  it.each(['LEGACY', 'NEEDS_CHOICE'])(
+    'opens a %s canvas from the local copy, with no provider',
+    async (syncState) => {
+      goOnline();
+      vi.mocked(pagesService.getPage).mockResolvedValue({
+        page: { ...canvas('c1', 'Roadmap'), syncState, yjsLineage: null } as Page,
+      });
+
+      const view = await open();
+
+      await vi.waitFor(() => expect(view.find('.stub-whiteboard').exists()).toBe(true));
+      expect(providers).toEqual([]);
+      expect(view.find('.canvas-error').exists()).toBe(false);
+    }
+  );
 });

@@ -1,23 +1,41 @@
-import type { FastifyPluginAsync } from 'fastify';
-import { getHocuspocusServer } from './hocuspocus.js';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { IncomingMessage } from '@hocuspocus/server';
+import { getHocuspocusServer, parseDocumentName } from './hocuspocus.js';
+import { isAllowedWebSocketOrigin } from '../../plugins/cors.js';
+import { logger } from '../../lib/logger.js';
 
-const SESSION_COOKIE_NAME = 'session_token';
+/** The payload shapes the `ws` library can emit. */
+type SocketData = Buffer | ArrayBuffer | Buffer[];
+
+function toUint8Array(data: SocketData): Uint8Array {
+  if (Array.isArray(data)) return Buffer.concat(data);
+  return data instanceof ArrayBuffer ? new Uint8Array(data) : data;
+}
 
 /**
- * Parse cookies from a cookie header string
+ * Whether a message is for a document with the two-part name (orgId/pageId) of
+ * a released web app. Such an app replaces the page with an error on any
+ * answer, so it gets none: the message is dropped before Hocuspocus, which
+ * would queue it. A message that cannot be read is left to Hocuspocus, which
+ * closes the socket.
  */
-function parseCookies(cookieHeader: string | undefined): Record<string, string> {
-  const cookies: Record<string, string> = {};
-  if (!cookieHeader) return cookies;
+function isForTwoPartName(data: Uint8Array): boolean {
+  try {
+    // A message starts with the document name, and may add "\0" and a session id
+    const [name = ''] = new IncomingMessage(data).readVarString().split('\0', 1);
+    const parsed = parseDocumentName(name);
+    return !!parsed && !parsed.lineage;
+  } catch {
+    return false;
+  }
+}
 
-  cookieHeader.split(';').forEach((cookie) => {
-    const [name, ...rest] = cookie.split('=');
-    if (name && rest.length > 0) {
-      cookies[name.trim()] = rest.join('=').trim();
-    }
-  });
-
-  return cookies;
+/** Refuse the upgrade of a page of another site, before the socket opens. */
+async function checkOrigin(request: FastifyRequest, reply: FastifyReply) {
+  const { origin } = request.headers;
+  if (isAllowedWebSocketOrigin(origin, request.host)) return;
+  logger.warn('[collaboration] refused a WebSocket from origin %s', origin);
+  return reply.code(403).send();
 }
 
 /**
@@ -31,41 +49,30 @@ const collaborationRoutes: FastifyPluginAsync = async (fastify) => {
   /**
    * WebSocket endpoint for collaboration
    * URL format: /collaboration/:orgId/:pageId
-   * Document name is constructed as: orgId/pageId
    *
-   * Authentication is handled via:
-   * 1. Session cookie (primary - for browser connections)
-   * 2. Authorization: Bearer token (for API clients)
-   * 3. Query string token (fallback)
+   * The URL grants nothing. Each document is named in the client's messages
+   * (orgId/pageId) and authorised in the onAuthenticate hook, with the token
+   * the client sends or the session cookie of the upgrade request.
    */
-  fastify.get('/:orgId/:pageId', { websocket: true }, async (socket, request) => {
-    // Extract token from cookie, Authorization header, or query string
-    const cookies = parseCookies(request.headers.cookie);
-    const sessionToken = cookies[SESSION_COOKIE_NAME];
+  fastify.get(
+    '/:orgId/:pageId',
+    { websocket: true, preValidation: checkOrigin },
+    (socket, request) => {
+      // v4 types handleConnection with web-standard Request; cast from Node.js IncomingMessage
+      const connection = hocuspocus.handleConnection(socket, request.raw as unknown as Request);
 
-    const authHeader = request.headers.authorization;
-    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
-
-    const queryToken = (request.query as Record<string, string>)?.token;
-
-    // Prefer cookie > bearer token > query token
-    const token = sessionToken || bearerToken || queryToken || '';
-
-    // Construct document name from URL params
-    const { orgId, pageId } = request.params as { orgId: string; pageId: string };
-    const documentName = `${orgId}/${pageId}`;
-
-    // Handle the WebSocket connection with Hocuspocus
-    // v4 types handleConnection with web-standard Request; cast from Node.js IncomingMessage
-    hocuspocus.handleConnection(socket, request.raw as unknown as Request, {
-      documentName,
-      token,
-      requestHeaders: request.headers as Record<string, string>,
-      connection: {
-        readOnly: false,
-      },
-    });
-  });
+      // Hocuspocus does not listen to the socket itself: forward its events.
+      // Attach before any await, or the first messages are lost.
+      socket.on('message', (data: SocketData) => {
+        const message = toUint8Array(data);
+        if (!isForTwoPartName(message)) connection.handleMessage(message);
+      });
+      socket.on('pong', () => connection.touch());
+      socket.on('close', (code: number, reason: Buffer) => {
+        connection.handleClose({ code, reason: reason.toString() });
+      });
+    }
+  );
 };
 
 export default collaborationRoutes;

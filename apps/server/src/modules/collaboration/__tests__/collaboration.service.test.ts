@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 const { mockPrisma, mockPrismaPage, mockPrismaOrganizationMember } = vi.hoisted(() => {
   const mockPrismaPage = {
     findFirst: vi.fn(),
-    update: vi.fn(),
+    updateMany: vi.fn(),
   };
 
   const mockPrismaOrganizationMember = {
@@ -12,6 +12,7 @@ const { mockPrisma, mockPrismaPage, mockPrismaOrganizationMember } = vi.hoisted(
   };
 
   const mockPrisma = {
+    pagePermission: { findFirst: vi.fn() },
     page: mockPrismaPage,
     organizationMember: mockPrismaOrganizationMember,
   };
@@ -55,6 +56,8 @@ describe('Collaboration Service', () => {
     yjsState: yjsState,
     trashedAt: null,
     createdById: 'user-123',
+    syncState: 'SYNCED',
+    yjsLineage: 'lineage-1',
     createdAt: now,
     updatedAt: now,
   };
@@ -66,46 +69,42 @@ describe('Collaboration Service', () => {
     role: 'MEMBER',
   };
 
+  const target = { organizationId: 'org-123', pageId: 'page-123', lineage: 'lineage-1' };
+  const syncedWhere = {
+    id: 'page-123',
+    organizationId: 'org-123',
+    trashedAt: null,
+    syncState: 'SYNCED',
+    yjsLineage: 'lineage-1',
+  };
+
   // ===========================================
   // LOAD DOCUMENT
   // ===========================================
 
   describe('loadDocument', () => {
-    it('should load Yjs state for a page', async () => {
+    it('should load the state of a SYNCED page under its lineage only', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
 
-      const result = await collaborationService.loadDocument('org-123', 'page-123');
+      const result = await collaborationService.loadDocument(target);
 
       expect(result).toEqual(yjsState);
       expect(mockPrismaPage.findFirst).toHaveBeenCalledWith({
-        where: {
-          id: 'page-123',
-          organizationId: 'org-123',
-          trashedAt: null,
-        },
-        select: {
-          yjsState: true,
-        },
+        where: syncedWhere,
+        select: { yjsState: true },
       });
     });
 
     it('should return null if page has no Yjs state', async () => {
-      mockPrismaPage.findFirst.mockResolvedValue({
-        ...mockPage,
-        yjsState: null,
-      });
+      mockPrismaPage.findFirst.mockResolvedValue({ ...mockPage, yjsState: null });
 
-      const result = await collaborationService.loadDocument('org-123', 'page-123');
-
-      expect(result).toBeNull();
+      await expect(collaborationService.loadDocument(target)).resolves.toBeNull();
     });
 
-    it('should throw PAGE_NOT_FOUND if page does not exist', async () => {
+    it('should throw when no SYNCED page matches', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(null);
 
-      await expect(collaborationService.loadDocument('org-123', 'nonexistent')).rejects.toThrow(
-        'PAGE_NOT_FOUND'
-      );
+      await expect(collaborationService.loadDocument(target)).rejects.toThrow('PAGE_NOT_SYNCED');
     });
   });
 
@@ -114,41 +113,25 @@ describe('Collaboration Service', () => {
   // ===========================================
 
   describe('storeDocument', () => {
-    it('should store Yjs state for a page', async () => {
-      mockPrismaPage.findFirst.mockResolvedValue(mockPage);
-      mockPrismaPage.update.mockResolvedValue({
-        ...mockPage,
-        yjsState: yjsState,
-      });
+    it('should store in one conditional write', async () => {
+      mockPrismaPage.updateMany.mockResolvedValue({ count: 1 });
 
-      await collaborationService.storeDocument('org-123', 'page-123', yjsState, 'user-123');
+      await expect(collaborationService.storeDocument(target, yjsState, 'user-123')).resolves.toBe(
+        true
+      );
 
-      expect(mockPrismaPage.update).toHaveBeenCalledWith({
-        where: { id: 'page-123' },
-        data: {
-          yjsState: yjsState,
-          updatedById: 'user-123',
-        },
+      expect(mockPrismaPage.updateMany).toHaveBeenCalledWith({
+        where: syncedWhere,
+        data: { yjsState, updatedById: 'user-123' },
       });
     });
 
-    it('should throw PAGE_NOT_FOUND if page does not exist', async () => {
-      mockPrismaPage.findFirst.mockResolvedValue(null);
+    it('should report that nothing was stored when no SYNCED page matches', async () => {
+      mockPrismaPage.updateMany.mockResolvedValue({ count: 0 });
 
-      await expect(
-        collaborationService.storeDocument('org-123', 'nonexistent', yjsState, 'user-123')
-      ).rejects.toThrow('PAGE_NOT_FOUND');
-    });
-
-    it('should throw PAGE_IN_TRASH if page is trashed', async () => {
-      mockPrismaPage.findFirst.mockResolvedValue({
-        ...mockPage,
-        trashedAt: now,
-      });
-
-      await expect(
-        collaborationService.storeDocument('org-123', 'page-123', yjsState, 'user-123')
-      ).rejects.toThrow('PAGE_IN_TRASH');
+      await expect(collaborationService.storeDocument(target, yjsState, 'user-123')).resolves.toBe(
+        false
+      );
     });
   });
 
@@ -167,6 +150,9 @@ describe('Collaboration Service', () => {
         hasAccess: true,
         organizationId: 'org-123',
         pageId: 'page-123',
+        readOnly: false,
+        syncState: 'SYNCED',
+        yjsLineage: 'lineage-1',
       });
     });
 
@@ -179,6 +165,9 @@ describe('Collaboration Service', () => {
         hasAccess: false,
         organizationId: null,
         pageId: 'nonexistent',
+        readOnly: true,
+        syncState: null,
+        yjsLineage: null,
       });
     });
 
@@ -194,6 +183,9 @@ describe('Collaboration Service', () => {
         hasAccess: false,
         organizationId: 'org-123',
         pageId: 'page-123',
+        readOnly: true,
+        syncState: null,
+        yjsLineage: null,
       });
     });
 
@@ -207,6 +199,9 @@ describe('Collaboration Service', () => {
         hasAccess: false,
         organizationId: 'org-123',
         pageId: 'page-123',
+        readOnly: true,
+        syncState: null,
+        yjsLineage: null,
       });
     });
   });

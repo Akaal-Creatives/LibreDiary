@@ -75,6 +75,8 @@ vi.mock('@/services/comments.service', () => ({
   commentsService: { getCommentCount: vi.fn().mockResolvedValue(0) },
 }));
 
+// Mocked, not only stubbed: the lazy import must not outlive the test environment
+vi.mock('@/components/CommentsPanel.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/PageBreadcrumbs.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/EmojiPicker.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/PageCoverImage.vue', () => ({ default: { template: '<div />' } }));
@@ -111,6 +113,7 @@ describe('PageView — offline and expired session', () => {
       isSynced: ref(false),
       isLocalLoaded: ref(true),
       sessionExpired: ref(false),
+      isReadOnly: ref(false),
       connectionError: ref<string | null>(null),
       connectedUsers: ref([]),
       ydoc: shallowRef<Y.Doc | null>(ydoc),

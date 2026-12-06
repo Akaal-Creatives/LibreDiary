@@ -1122,6 +1122,7 @@
     "unconvertedViewer": "Tekst tej strony nie jest jeszcze gotowy. Ktoś, kto może edytować stronę, musi ją raz otworzyć.",
     "changedElsewhere": "Ktoś inny zmienił tę stronę, gdy pisałeś. Twój tekst jest bezpieczny poniżej. Skopiuj go, a potem otwórz aktualną wersję strony.",
     "showCurrent": "Pokaż aktualną wersję strony",
-    "changedElsewhereToast": "Ktoś inny zmienił stronę, gdy pisałeś, więc Twój tekst nie został zapisany. Jest na tym urządzeniu. Otwórz stronę ponownie, aby go skopiować."
+    "changedElsewhereToast": "Ktoś inny zmienił stronę, gdy pisałeś, więc Twój tekst nie został zapisany. Jest na tym urządzeniu. Otwórz stronę ponownie, aby go skopiować.",
+    "outdated": "Odśwież, aby pobrać najnowszą wersję aplikacji. Do tego czasu strona jest tylko do odczytu."
   }
 }

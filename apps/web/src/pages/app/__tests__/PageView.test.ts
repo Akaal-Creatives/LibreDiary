@@ -51,6 +51,7 @@ let mockCollabRefs: {
   ydoc: ReturnType<typeof ref<any>>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   provider: ReturnType<typeof ref<any>>;
+  isReadOnly: ReturnType<typeof ref<boolean>>;
   disconnect: ReturnType<typeof vi.fn>;
 };
 
@@ -200,6 +201,7 @@ describe('PageView', () => {
       connectedUsers: ref([]),
       ydoc: ref(null),
       provider: ref(null),
+      isReadOnly: ref(false),
       disconnect: vi.fn(),
     };
 

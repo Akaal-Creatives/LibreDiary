@@ -430,20 +430,20 @@ if (props.collaborative) {
   createEditor(false);
 }
 
-// Watch for ydoc changes in collaborative mode
-// When ydoc changes, provider changes too (both created together in useCollaboration)
+// Watch for ydoc and provider changes in collaborative mode.
+// useCollaboration sets ydoc first and the provider only after the local copy
+// has loaded, so the editor is rebuilt when the provider arrives: the caret
+// extension needs it. A provider that goes away needs no rebuild.
 watch(
-  () => props.ydoc,
-  (newYdoc, oldYdoc) => {
+  () => [props.ydoc, props.provider] as const,
+  ([newYdoc, newProvider], [oldYdoc, oldProvider]) => {
     // Check that ydoc is a valid Y.Doc instance
-    if (props.collaborative && newYdoc && typeof newYdoc.get === 'function') {
-      // Only recreate if ydoc actually changed
-      if (newYdoc !== oldYdoc) {
-        createEditor(true, newYdoc, props.provider);
-      }
+    if (!props.collaborative || !newYdoc || typeof newYdoc.get !== 'function') return;
+    const providerArrived = !!newProvider && newProvider !== oldProvider;
+    if (newYdoc !== oldYdoc || providerArrived) {
+      createEditor(true, newYdoc, newProvider);
     }
-  },
-  { immediate: false }
+  }
 );
 
 // Watch for content changes (non-collaborative mode only)

@@ -1143,6 +1143,7 @@
     "unconvertedViewer": "The text of this page is not ready yet. Someone who can edit the page must open it once.",
     "changedElsewhere": "Someone else changed this page while you were writing. Your text is safe below. Copy it, then open the page as it is now.",
     "showCurrent": "Show the page as it is now",
-    "changedElsewhereToast": "Someone else changed a page while you were writing, so your text was not saved. This device kept it. Open that page again to copy it."
+    "changedElsewhereToast": "Someone else changed a page while you were writing, so your text was not saved. This device kept it. Open that page again to copy it.",
+    "outdated": "Reload to get the latest version of the app. The page is read-only until then."
   }
 }
