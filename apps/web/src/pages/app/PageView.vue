@@ -7,6 +7,7 @@ import {
   onBeforeUnmount,
   onUnmounted,
   defineAsyncComponent,
+  nextTick,
 } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -31,6 +32,7 @@ import { isOnlyInYjsState } from '@/utils/savedHtml';
 import PageInfo from '@/components/PageInfo.vue';
 import { formatEditedAt } from '@/utils/editedAt';
 import PageBodyNotices from '@/components/PageBodyNotices.vue';
+import PageChoice from '@/components/PageChoice.vue';
 import { useHeldPageText } from '@/composables/useHeldPageText';
 import { isIncomingCopyStored, isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
 import { useToast } from '@/composables/useToast';
@@ -111,6 +113,10 @@ const deviceCopy = useDeviceCopy();
 const adopting = ref(false);
 // The state of the loaded page. Only a page that is not live is adopted
 let loadedSyncState: Page['syncState'] = 'LEGACY';
+// The same, for the notice and the compare screen: what the page was when it was read
+const choiceState = ref<NonNullable<Page['syncState']>>('LEGACY');
+const choiceHtml = ref('');
+const choiceRevision = ref(0);
 let loadedPageType: Page['type'] = 'document';
 // One attempt for each visit of a page: a conflict fetches the page, never loops
 let adoptionAttemptedFor: string | null = null;
@@ -232,7 +238,24 @@ watch(isSynced, (synced) => {
   if (synced) derivedSave.allowSend();
 });
 // The page response decides; the scope of the provider is a second source
+/** Send text that was typed a moment ago, before the copies are read. */
+async function settleBodySaves(): Promise<void> {
+  await bodySavesSettled(props.pageId);
+}
+
+/** The page is live after a choice: read it again, and put the focus on its title. */
+async function afterChoice() {
+  await loadPage();
+  await nextTick();
+  titleHeading.value?.focus();
+}
+
 const canEdit = computed(() => pageCanEdit.value && !isReadOnly.value);
+// The compare screen is for a member who can edit a page on the saved-text path
+const canChoose = computed(
+  () => canEdit.value && bodyMode.value === 'edit' && !collaborative.value
+);
+const choiceSchema = computed(() => editorRef.value?.editor?.schema ?? null);
 const bodyEditable = computed(
   () =>
     bodyMode.value === 'edit' &&
@@ -350,7 +373,10 @@ watch(
         deviceDoc: ydoc.value,
       });
       if (load !== loadCount.value) return;
-      if (result.kind === 'needs-choice') loadedSyncState = 'NEEDS_CHOICE';
+      if (result.kind === 'needs-choice') {
+        loadedSyncState = 'NEEDS_CHOICE';
+        choiceState.value = 'NEEDS_CHOICE';
+      }
       if (result.kind === 'adopted') useToast().info(t('pageBody.nowLive'));
       if (result.kind === 'adopted' || result.kind === 'conflict') {
         adopting.value = false;
@@ -484,6 +510,8 @@ function clearPageState() {
   pageTitle.value = '';
   pageContent.value = '';
   originalHtmlContent = '';
+  choiceState.value = 'LEGACY';
+  choiceHtml.value = '';
   htmlLoadedForPageId.value = null;
   bodyMode.value = null;
   pageCanEdit.value = true;
@@ -675,6 +703,9 @@ function applyLoadedPage(
   pageCanEdit.value = page.canEdit !== false;
   htmlLoadedForPageId.value = pageId;
   loadedSyncState = page.syncState ?? 'LEGACY';
+  choiceState.value = loadedSyncState ?? 'LEGACY';
+  choiceHtml.value = html;
+  choiceRevision.value = page.contentRevision;
   loadedPageType = page.type ?? 'document';
 
   // Mark as modified if it already has content or a title (existing page)
@@ -967,6 +998,21 @@ async function selectIcon(icon: string | null) {
         @show-current="loadPage"
       />
 
+      <PageChoice
+        :org-id="coverOrgId"
+        :page-id="props.pageId"
+        :html="choiceHtml"
+        :revision="choiceRevision"
+        :schema="choiceSchema"
+        :sync-state="choiceState"
+        :can-choose="canChoose"
+        :read-only="!pageCanEdit"
+        :saved-at="pagesStore.currentPage?.updatedAt ?? null"
+        :prepare="settleBodySaves"
+        @reload="loadPage"
+        @applied="afterChoice"
+      />
+
       <!-- Page Body -->
       <div class="page-body">
         <template v-if="showEditor">
@@ -1005,7 +1051,7 @@ async function selectIcon(icon: string | null) {
       :page-title="pageTitle"
       :is-open="showVersionHistory"
       :access="restoreAccess"
-      :schema="editorRef?.editor?.schema ?? null"
+      :schema="choiceSchema"
       :prepare="revisionForRestore"
       @close="closeVersionHistory"
       @restored="showRestored"

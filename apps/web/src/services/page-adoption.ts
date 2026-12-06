@@ -58,9 +58,10 @@ export function isAdoptionOff(): boolean {
   return adoptionOff;
 }
 
-const fromBase64 = (data: string) => Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+export const fromBase64 = (data: string) =>
+  Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let text = '';
   for (let start = 0; start < bytes.length; start += 0x8000) {
     text += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
@@ -101,7 +102,7 @@ export function deviceCopyInResult(device: Y.Doc, result: Y.Doc): boolean {
   return true;
 }
 
-function holdsCanvasElements(doc: Y.Doc | null): boolean {
+export function holdsCanvasElements(doc: Y.Doc | null): boolean {
   return !!doc && footprint(doc).has('canvas-elements');
 }
 
@@ -110,7 +111,7 @@ function isConflict(error: unknown): boolean {
 }
 
 /** The answer to an error that is no failure of the app. Other errors are thrown. */
-function resultOfError(error: unknown): AdoptionResult {
+export function resultOfError(error: unknown): AdoptionResult {
   if (isConflict(error)) return { kind: 'conflict' };
   if (error instanceof UnmergeableError) return { kind: 'skipped', reason: 'unsupported' };
   if (error instanceof ApiError) {
@@ -132,7 +133,10 @@ function resultOfError(error: unknown): AdoptionResult {
 }
 
 /** Send the request. After a network failure it is sent once more, with the same key. */
-async function sendAdoption(context: AdoptionContext, request: AdoptionRequest) {
+export async function sendAdoption(
+  context: Pick<AdoptionContext, 'orgId' | 'pageId'>,
+  request: AdoptionRequest
+) {
   const { orgId, pageId } = context;
   const key = newKey();
   try {

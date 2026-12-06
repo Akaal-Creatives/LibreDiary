@@ -538,6 +538,149 @@ describe.skipIf(!databaseUrl)('live adoption on PostgreSQL', () => {
         expect(await columns()).toEqual(before);
       });
 
+      it('CHOICE: stores both copies as CHOICE backups, writes the chosen state and text, and goes SYNCED', async () => {
+        const frozen = makeState(['Older body'], { 'img-1': 'drawing' });
+        const chosen = makeState(['Chosen body'], { 'img-1': 'drawing' });
+        await makePage({
+          syncState: 'NEEDS_CHOICE',
+          htmlContent: html('Saved text'),
+          yjsState: storedState(frozen),
+        });
+        const old = await page();
+        const chosenHtml = html('Chosen body');
+
+        const response = await send('POST', `${PAGE}/adoption`, {
+          ...(await requestFor('CHOICE', chosen)),
+          htmlContent: chosenHtml,
+        });
+
+        expect(response.statusCode, response.body).toBe(200);
+        const after = await page();
+        expect(after).toMatchObject({
+          syncState: 'SYNCED',
+          contentRevision: 5,
+          htmlContent: chosenHtml,
+          htmlFromYjs: true,
+        });
+        if (kind === 'plain') expect(after.plainContent).toContain('Chosen body');
+        const written = Buffer.from(after.yjsState!);
+        expect(kind === 'sealed' ? decryptYjsState(written, org) : written).toEqual(
+          Buffer.from(chosen)
+        );
+        const rows = await backups();
+        expect(rows.map((row) => row.kind).sort()).toEqual(['SERVER_HTML', 'SERVER_YJS']);
+        expect(rows.every((row) => row.reason === 'CHOICE' && row.createdById === WRITER)).toBe(
+          true
+        );
+        const byKind = Object.fromEntries(rows.map((row) => [row.kind, row]));
+        expect(Buffer.from(byKind.SERVER_HTML!.payload).toString('utf8')).toBe(old.htmlContent);
+        expect(Buffer.from(byKind.SERVER_YJS!.payload)).toEqual(Buffer.from(old.yjsState!));
+      });
+
+      it('CHOICE: a second member who chooses at the same time gets the page as it is now', async () => {
+        await makePage({
+          syncState: 'NEEDS_CHOICE',
+          htmlContent: html('Saved text'),
+          yjsState: storedState(makeState(['Older body'])),
+        });
+        const request = {
+          ...(await requestFor('CHOICE', makeState(['A']))),
+          htmlContent: html('A'),
+        };
+        const other = {
+          ...(await requestFor('CHOICE', makeState(['B']))),
+          htmlContent: html('B'),
+        };
+        expect((await send('POST', `${PAGE}/adoption`, request)).statusCode).toBe(200);
+        const late = await send('POST', `${PAGE}/adoption`, other);
+        expect(late.statusCode).toBe(409);
+        expect((await backups()).length).toBe(2);
+      });
+
+      it('CHOICE: refuses what must never be written, and changes nothing', async () => {
+        await makePage({
+          syncState: 'NEEDS_CHOICE',
+          htmlContent: html('Saved text'),
+          yjsState: storedState(makeState(['Older body'], { 'img-1': 'drawing' })),
+        });
+        const before = await columns();
+        const good = makeState(['Chosen'], { 'img-1': 'drawing' });
+        const wrongForm = kind === 'sealed' ? '<p>Chosen</p>' : sealedForm('Chosen');
+        const cases: [string, object][] = [
+          ['no text with the choice', await requestFor('CHOICE', good)],
+          [
+            'a state that lost an annotation',
+            { ...(await requestFor('CHOICE', makeState(['Chosen']))), htmlContent: html('Chosen') },
+          ],
+          [
+            'a state with no body',
+            {
+              ...(await requestFor('CHOICE', makeState([], { 'img-1': 'drawing' }))),
+              htmlContent: html('x'),
+            },
+          ],
+          ['no state with the choice', { ...(await requestFor('CHOICE')), htmlContent: html('x') }],
+          [
+            'text in the other form',
+            { ...(await requestFor('CHOICE', good)), htmlContent: wrongForm },
+          ],
+          [
+            'text with another outcome',
+            { ...(await requestFor('EQUAL')), htmlContent: html('Chosen') },
+          ],
+        ];
+        for (const [name, payload] of cases) {
+          const response = await send('POST', `${PAGE}/adoption`, payload);
+          expect(response.statusCode, name).toBe(422);
+        }
+        expect(await columns()).toEqual(before);
+        expect(await backups()).toHaveLength(0);
+      });
+
+      it('CHOICE: refuses text over the size limit as too large, even when its JSON form is large', async () => {
+        await makePage({
+          syncState: 'NEEDS_CHOICE',
+          htmlContent: html('Saved text'),
+          yjsState: storedState(makeState(['Older body'])),
+        });
+        const before = await columns();
+        // Each control character is six bytes once the body is JSON
+        const text = '\u0001'.repeat(MAX_BYTES + 500);
+        const response = await send('POST', `${PAGE}/adoption`, {
+          ...(await requestFor('CHOICE', makeState(['x']))),
+          htmlContent: text,
+        });
+        expect(response.statusCode).toBe(413);
+        expect(response.json().error.code).toBe('ADOPTION_TOO_LARGE');
+        expect(await columns()).toEqual(before);
+      });
+
+      it('CHOICE: is refused for a page with one copy only, and for a view-only member', async () => {
+        await makePage({ htmlContent: html('Saved text') });
+        const only = await send('POST', `${PAGE}/adoption`, {
+          ...(await requestFor('CHOICE', makeState(['x']))),
+          htmlContent: html('x'),
+        });
+        expect(only.statusCode).toBe(422);
+
+        await makePage({
+          syncState: 'NEEDS_CHOICE',
+          htmlContent: html('Saved text'),
+          yjsState: storedState(makeState(['Older body'])),
+        });
+        await db.pagePermission.create({
+          data: { pageId: PAGE, userId: VIEWER, level: 'VIEW', grantedById: WRITER },
+        });
+        const viewer = await send(
+          'POST',
+          `${PAGE}/adoption`,
+          { ...(await requestFor('CHOICE', makeState(['x']))), htmlContent: html('x') },
+          { user: VIEWER }
+        );
+        expect(viewer.statusCode).toBe(403);
+        expect(await backups()).toHaveLength(0);
+      });
+
       it('refuses an oversize state', async () => {
         await makePage({ htmlContent: html('Saved') });
         const big = makeState([`${'word '.repeat(2000)}`]);

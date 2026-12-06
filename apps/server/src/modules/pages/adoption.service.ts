@@ -32,8 +32,12 @@ import { logAudit } from '../audit/audit.service.js';
  * byte for byte, from the locked row.
  */
 
-/** What the browser decided. BOTH_EMPTY, ONLY_YJS and EQUAL send no bytes. */
-export type AdoptionOutcome = 'BOTH_EMPTY' | 'ONLY_HTML' | 'ONLY_YJS' | 'EQUAL';
+/**
+ * What the browser decided. BOTH_EMPTY, ONLY_YJS and EQUAL send no bytes. CHOICE is a
+ * member's answer on the compare screen: the two copies differ, and the browser sends the
+ * state and the saved text that it made from the blocks the member kept.
+ */
+export type AdoptionOutcome = 'BOTH_EMPTY' | 'ONLY_HTML' | 'ONLY_YJS' | 'EQUAL' | 'CHOICE';
 
 export interface ContentState {
   syncState: 'LEGACY' | 'NEEDS_CHOICE';
@@ -58,8 +62,10 @@ export interface AdoptionInput {
   outcome: AdoptionOutcome;
   stateDigest: string;
   htmlDigest: string;
-  /** Base64 Yjs state, for ONLY_HTML only. */
+  /** Base64 Yjs state, for ONLY_HTML and CHOICE only. */
   yjsState?: string;
+  /** The saved text that matches the state (an envelope in an encrypted workspace), for CHOICE only. */
+  htmlContent?: string;
   idempotencyKey: string;
 }
 
@@ -256,8 +262,12 @@ function hasBody(doc: Y.Doc): boolean {
     });
 }
 
-/** The checks that the server can make on the state of an ONLY_HTML result. */
-function assertBuiltState(input: Buffer, old: Buffer | null): void {
+/**
+ * The checks that the server can make on the state of an ONLY_HTML or CHOICE result.
+ * ONLY_HTML: the old state has no body. CHOICE: it has one, and the member's result
+ * replaces it, so only the parts beside the body must stay.
+ */
+function assertBuiltState(input: Buffer, old: Buffer | null, outcome: AdoptionOutcome): void {
   const next = readState(input);
   const previous = old ? readState(old) : null;
   try {
@@ -265,7 +275,7 @@ function assertBuiltState(input: Buffer, old: Buffer | null): void {
     if (!hasBody(next)) throw new Error('ADOPTION_REFUSED');
     if (previous) {
       // The frozen copy has no body (that is what ONLY_HTML says); anything else must stay
-      if (hasBody(previous)) throw new Error('ADOPTION_REFUSED');
+      if (outcome === 'ONLY_HTML' && hasBody(previous)) throw new Error('ADOPTION_REFUSED');
       const kept = footprint(next);
       for (const [name, was] of footprint(previous)) {
         const now = kept.get(name);
@@ -295,6 +305,8 @@ const OUTCOME_RULES: Record<AdoptionOutcome, (facts: RowFacts) => boolean> = {
   ONLY_YJS: ({ htmlBlank, yjsHasBody }) => htmlBlank && yjsHasBody,
   ONLY_HTML: ({ htmlBlank, yjsHasBody }) => !htmlBlank && !yjsHasBody,
   EQUAL: ({ hasHtml, yjsHasBody }) => hasHtml && yjsHasBody,
+  // Both copies hold a body: a choice between them has two copies to store
+  CHOICE: ({ htmlBlank, yjsHasBody }) => !htmlBlank && yjsHasBody,
   // An envelope cannot be read: the browser vouched for it
   BOTH_EMPTY: ({ htmlBlank, yjsHasBody, encrypted }) => !yjsHasBody && (encrypted || htmlBlank),
 };
@@ -331,13 +343,14 @@ function stateHasBody(state: Buffer): boolean {
 function backupRows(
   page: LockedPage,
   organizationId: string,
-  userId: string
+  userId: string,
+  reason: 'ADOPTION' | 'CHOICE'
 ): Prisma.PageContentBackupCreateManyInput[] {
   const rows: Prisma.PageContentBackupCreateManyInput[] = [];
   const base = {
     organizationId,
     pageId: page.id,
-    reason: 'ADOPTION' as const,
+    reason,
     createdById: userId,
   };
   if (page.htmlContent !== null && page.htmlContent !== '') {
@@ -369,12 +382,24 @@ function requestHashOf(input: AdoptionInput): string {
     String(input.expectedRevision),
     input.stateDigest,
     input.htmlDigest,
-    input.yjsState ?? ''
+    input.yjsState ?? '',
+    input.htmlContent ?? ''
   );
 }
 
 function decodeState(input: AdoptionInput): Buffer | null {
-  if (input.outcome !== 'ONLY_HTML') {
+  const sendsState = input.outcome === 'ONLY_HTML' || input.outcome === 'CHOICE';
+  // Negative space: the saved text travels with a CHOICE and with nothing else
+  if ((input.outcome === 'CHOICE') !== (input.htmlContent !== undefined)) {
+    throw new Error('ADOPTION_REFUSED');
+  }
+  if (
+    input.htmlContent !== undefined &&
+    Buffer.byteLength(input.htmlContent) > env.ADOPTION_MAX_BYTES
+  ) {
+    throw new Error('ADOPTION_TOO_LARGE');
+  }
+  if (!sendsState) {
     // Negative space: the browser sends no bytes for these outcomes
     if (input.yjsState !== undefined) throw new Error('ADOPTION_REFUSED');
     return null;
@@ -386,6 +411,47 @@ function decodeState(input: AdoptionInput): Buffer | null {
   }
   if (bytes.byteLength > env.ADOPTION_MAX_BYTES) throw new Error('ADOPTION_TOO_LARGE');
   return bytes;
+}
+
+/** The columns that an adoption writes, and the search text it makes (plain workspaces only). */
+function buildUpdate(args: {
+  input: AdoptionInput;
+  userId: string;
+  orgId: string;
+  isEncrypted: boolean;
+  opened: Buffer | null;
+  clientState: Buffer | null;
+}): { data: Prisma.PageUncheckedUpdateInput; plain: string | undefined } {
+  const { input, userId, orgId, isEncrypted, opened, clientState } = args;
+  const data: Prisma.PageUncheckedUpdateInput = {
+    syncState: 'SYNCED',
+    yjsLineage: randomUUID(),
+    contentRevision: { increment: 1 },
+    updatedById: userId,
+  };
+  if (clientState) {
+    data.yjsState = (isEncrypted
+      ? encryptYjsState(clientState, orgId)
+      : clientState) as unknown as Uint8Array<ArrayBuffer>;
+  }
+  let plain: string | undefined;
+  const plainSource =
+    input.outcome === 'ONLY_YJS' ? opened : input.outcome === 'CHOICE' ? clientState : null;
+  if (!isEncrypted && plainSource) {
+    const doc = readState(plainSource);
+    plain = yjsDocToText(doc);
+    doc.destroy();
+    data.plainContent = plain;
+  }
+  if (input.outcome === 'CHOICE') {
+    data.htmlContent = input.htmlContent as string;
+    data.htmlFromYjs = true;
+  }
+  // Guard the invariant: an adopted page holds some state or none by choice
+  if ((input.outcome === 'ONLY_HTML' || input.outcome === 'CHOICE') && !data.yjsState) {
+    throw new Error(`Invariant broken: ${input.outcome} without a state`);
+  }
+  return { data, plain };
 }
 
 /**
@@ -436,36 +502,31 @@ export async function adoptPage(
       }
 
       assertOutcomeMatchesRow(input.outcome, page, opened, isEncrypted);
-      if (clientState) assertBuiltState(clientState, opened);
+      if (clientState) assertBuiltState(clientState, opened, input.outcome);
+      // The text must be in the form that the workspace stores
+      if (input.htmlContent !== undefined && isSealedContent(input.htmlContent) !== isEncrypted) {
+        throw new Error('ADOPTION_REFUSED');
+      }
 
       // Before any change: every copy that the adoption could replace
-      const backups = backupRows(page, orgId, userId);
+      const backups = backupRows(
+        page,
+        orgId,
+        userId,
+        input.outcome === 'CHOICE' ? 'CHOICE' : 'ADOPTION'
+      );
       if (backups.length > 0) {
         await tx.pageContentBackup.createMany({ data: backups, skipDuplicates: true });
       }
 
-      let nextPlain: string | undefined;
-      const data: Prisma.PageUncheckedUpdateInput = {
-        syncState: 'SYNCED',
-        yjsLineage: randomUUID(),
-        contentRevision: { increment: 1 },
-        updatedById: userId,
-      };
-      if (clientState) {
-        data.yjsState = (isEncrypted
-          ? encryptYjsState(clientState, orgId)
-          : clientState) as unknown as Uint8Array<ArrayBuffer>;
-      }
-      if (!isEncrypted && input.outcome === 'ONLY_YJS' && opened) {
-        const doc = readState(opened);
-        nextPlain = yjsDocToText(doc);
-        doc.destroy();
-        data.plainContent = nextPlain;
-      }
-      // Guard the invariant: an adopted page holds some state or none by choice
-      if (input.outcome === 'ONLY_HTML' && !data.yjsState) {
-        throw new Error('Invariant broken: ONLY_HTML without a state');
-      }
+      const { data, plain: nextPlain } = buildUpdate({
+        input,
+        userId,
+        orgId,
+        isEncrypted,
+        opened,
+        clientState,
+      });
 
       const updated = await tx.page.update({ where: { id: pageId }, data });
       const answer: AdoptionResult = {

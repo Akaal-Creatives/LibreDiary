@@ -195,6 +195,37 @@ describe('PageView adoption on open', () => {
     expect(adoption.adoptOnOpen.mock.calls[0]![0].schema).toBe(editor().schema);
   });
 
+  it('asks a member who can edit to compare the copies of a page that waits for a choice', async () => {
+    pagesStore.fetchPage.mockResolvedValue({ ...legacy, syncState: 'NEEDS_CHOICE', canEdit: true });
+
+    await open();
+
+    expect(wrapper.text()).toContain('This page has two different copies');
+    expect(wrapper.find('[data-test="open-compare"]').exists()).toBe(true);
+  });
+
+  it('tells a view-only member that someone who can edit will choose, with no action', async () => {
+    pagesStore.fetchPage.mockResolvedValue({
+      ...legacy,
+      syncState: 'NEEDS_CHOICE',
+      canEdit: false,
+    });
+
+    await open();
+
+    expect(wrapper.text()).toContain('A member who can edit will choose.');
+    expect(wrapper.find('[data-test="open-compare"]').exists()).toBe(false);
+  });
+
+  it('shows no notice for a page that is not waiting for a choice', async () => {
+    pagesStore.fetchPage.mockResolvedValue(legacy);
+
+    await open();
+
+    expect(wrapper.text()).not.toContain('two different copies');
+    expect(wrapper.text()).not.toContain('Two copies of this page');
+  });
+
   it('passes the state of a page that waits for a choice', async () => {
     pagesStore.fetchPage.mockResolvedValue({ ...legacy, syncState: 'NEEDS_CHOICE' });
 

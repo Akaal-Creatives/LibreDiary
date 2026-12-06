@@ -80,10 +80,11 @@ const updatePageSchema = updatePageFields
 const adoptionSchema = z
   .object({
     expectedRevision: z.number().int().min(0),
-    outcome: z.enum(['BOTH_EMPTY', 'ONLY_HTML', 'ONLY_YJS', 'EQUAL']),
+    outcome: z.enum(['BOTH_EMPTY', 'ONLY_HTML', 'ONLY_YJS', 'EQUAL', 'CHOICE']),
     stateDigest: z.string().min(1).max(64),
     htmlDigest: z.string().min(1).max(64),
     yjsState: z.string().min(1).optional(),
+    htmlContent: z.string().min(1).optional(),
   })
   .strict();
 
@@ -565,8 +566,10 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.post<{ Params: PageParams }>(
     '/:pageId/adoption',
     {
-      // The state travels as base64: a third more than its bytes
-      bodyLimit: Math.ceil((env.ADOPTION_MAX_BYTES * 4) / 3) + 4096,
+      // The state travels as base64: a third more than its bytes. A choice adds the saved text.
+      // JSON escaping can make a control character six bytes: the size check of the service must
+      // answer before this limit does
+      bodyLimit: Math.ceil((env.ADOPTION_MAX_BYTES * 4) / 3) + env.ADOPTION_MAX_BYTES * 6 + 4096,
       // The plugin hooks run after the body is read. Check the caller first, so that a client
       // that is not signed in or not a member cannot make the server read the larger body.
       onRequest: [requireAuth, requireOrgAccess],

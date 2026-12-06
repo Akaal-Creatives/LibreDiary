@@ -113,22 +113,41 @@ function canonical(value: Json | undefined): string {
 const isEmptyParagraph = (node: JsonNode) =>
   node.type === 'paragraph' && !node.content && !cleanAttrs('paragraph', node.attrs);
 
-/** The block keys of an editor document, in order. A trailing empty paragraph is not a block. */
-function blocksOfDocument(doc: ProseMirrorNode): string[] {
-  const nodes: JsonNode[] = [];
-  doc.forEach((child) => nodes.push(normaliseNode(child.toJSON() as JsonNode)));
-  while (nodes.length > 0 && isEmptyParagraph(nodes[nodes.length - 1]!)) nodes.pop();
-  return nodes.map((node) => canonical(node as unknown as Json));
+/** A block of a page: its key, and the node as the page holds it (not normalised). */
+export interface BlockEntry {
+  key: string;
+  /** The node as JSON, with its own spacing, for building a page from the block. */
+  json: string;
 }
+
+/** The blocks of an editor document, in order. A trailing empty paragraph is not a block. */
+function entriesOfDocument(doc: ProseMirrorNode): BlockEntry[] {
+  const originals: JsonNode[] = [];
+  doc.forEach((child) => originals.push(child.toJSON() as JsonNode));
+  const nodes = originals.map((node) => normaliseNode(node));
+  while (nodes.length > 0 && isEmptyParagraph(nodes[nodes.length - 1]!)) {
+    nodes.pop();
+    originals.pop();
+  }
+  return nodes.map((node, index) => ({
+    key: canonical(node as unknown as Json),
+    json: JSON.stringify(originals[index]),
+  }));
+}
+
+const keysOf = (entries: BlockEntry[]) => entries.map((entry) => entry.key);
 
 /**
  * The blocks of saved text, parsed as the page view parses it.
  * @throws UnmergeableError for a ciphertext: the workspace is locked
  */
-export function blocksOfHtml(html: string, schema: Schema): string[] {
+export function blockEntriesOfHtml(html: string, schema: Schema): BlockEntry[] {
   if (isSealedContent(html)) throw new UnmergeableError('The saved text is ciphertext');
-  return blocksOfDocument(parseSavedHtml(html, schema));
+  return entriesOfDocument(parseSavedHtml(html, schema));
 }
+
+export const blocksOfHtml = (html: string, schema: Schema): string[] =>
+  keysOf(blockEntriesOfHtml(html, schema));
 
 /** What one root type of a Yjs document holds: its keys, and the length of its list. */
 function contentOf(type: Y.Doc['share'] extends Map<string, infer T> ? T : never): {
@@ -167,12 +186,15 @@ function assertMergeable(ydoc: Y.Doc): void {
 }
 
 /** The blocks of the body of a Yjs document (field "default"). */
-export function blocksOfYjs(ydoc: Y.Doc, schema: Schema): string[] {
+export function blockEntriesOfYjs(ydoc: Y.Doc, schema: Schema): BlockEntry[] {
   assertMergeable(ydoc);
-  return blocksOfDocument(
+  return entriesOfDocument(
     yXmlFragmentToProseMirrorRootNode(ydoc.getXmlFragment(YJS_FIELD), schema)
   );
 }
+
+export const blocksOfYjs = (ydoc: Y.Doc, schema: Schema): string[] =>
+  keysOf(blockEntriesOfYjs(ydoc, schema));
 
 /** A Yjs document made from a state, or an error when the state is not whole. */
 export function docFromState(state: Uint8Array): Y.Doc {
@@ -242,6 +264,40 @@ export function buildStateFromHtml(
     } finally {
       seed.destroy();
     }
+    return Y.encodeStateAsUpdate(result);
+  } finally {
+    result.destroy();
+  }
+}
+
+/**
+ * The Yjs state for blocks that a member chose on the compare screen: the body from the
+ * blocks, and every root of the old state beside the body carried over (annotations,
+ * canvas elements, PDF marks). The old body is deleted, not kept as a second copy.
+ * @throws UnmergeableError when the old state has an unknown root or a missing part, or a block is no block
+ */
+export function buildStateFromBlocks(
+  blocks: readonly string[],
+  schema: Schema,
+  oldState: Uint8Array | null
+): Uint8Array {
+  let page: ProseMirrorNode;
+  try {
+    const content = blocks.map((block) => JSON.parse(block) as unknown);
+    page = schema.nodeFromJSON({ type: 'doc', content });
+    page.check();
+  } catch {
+    throw new UnmergeableError('A chosen block is not a block of this editor');
+  }
+  const result = new Y.Doc();
+  try {
+    if (oldState) {
+      Y.applyUpdate(result, oldState);
+      assertMergeable(result);
+      const body = result.getXmlFragment(YJS_FIELD);
+      if (body.length > 0) body.delete(0, body.length);
+    }
+    prosemirrorToYXmlFragment(page, result.getXmlFragment(YJS_FIELD));
     return Y.encodeStateAsUpdate(result);
   } finally {
     result.destroy();
@@ -339,20 +395,70 @@ export function diff3Blocks<T = string>(
   };
 }
 
+/** The most cells of the comparison table; a larger pair of lists is cut by its ends only. */
+const MAX_COMPARE_CELLS = 4_000_000;
+
+/**
+ * Index pairs that the two lists share. Above the size limit only the common start and
+ * end are paired, so that a huge page gives one coarse difference and never freezes.
+ */
+function pairsOf<T>(
+  a: readonly T[],
+  b: readonly T[],
+  key: (item: T) => string
+): [number, number][] {
+  if (a.length * b.length <= MAX_COMPARE_CELLS) return lcs(a, b, key);
+  const pairs: [number, number][] = [];
+  let start = 0;
+  while (start < a.length && start < b.length && key(a[start]!) === key(b[start]!)) {
+    pairs.push([start, start]);
+    start++;
+  }
+  let end = 0;
+  const tail: [number, number][] = [];
+  while (
+    end < a.length - start &&
+    end < b.length - start &&
+    key(a[a.length - 1 - end]!) === key(b[b.length - 1 - end]!)
+  ) {
+    tail.push([a.length - 1 - end, b.length - 1 - end]);
+    end++;
+  }
+  return [...pairs, ...tail.reverse()];
+}
+
+/** A part of two lists: items both have, or the items of each side where they differ. */
+export type TwoWayChunk<T> = { kind: 'same'; items: T[] } | { kind: 'differ'; a: T[]; b: T[] };
+
+/** Two lists in order, cut into the runs they share and the places where they differ. */
+export function twoWayChunks<T = string>(
+  a: readonly T[],
+  b: readonly T[],
+  key: (item: T) => string = String
+): TwoWayChunk<T>[] {
+  const chunks: TwoWayChunk<T>[] = [];
+  let i = 0;
+  let j = 0;
+  for (const [pi, pj] of [...pairsOf(a, b, key), [a.length, b.length] as [number, number]]) {
+    if (pi > i || pj > j) chunks.push({ kind: 'differ', a: a.slice(i, pi), b: b.slice(j, pj) });
+    if (pi < a.length) {
+      const last = chunks[chunks.length - 1];
+      if (last?.kind === 'same') last.items.push(a[pi]!);
+      else chunks.push({ kind: 'same', items: [a[pi]!] });
+    }
+    i = pi + 1;
+    j = pj + 1;
+  }
+  return chunks;
+}
+
 /** The places where two lists differ, for the compare screen. Equal lists give none. */
 export function twoWayDifferences<T = string>(
   a: readonly T[],
   b: readonly T[],
   key: (item: T) => string = String
 ): { a: T[]; b: T[] }[] {
-  const pairs = lcs(a, b, key);
-  const found: { a: T[]; b: T[] }[] = [];
-  let i = 0;
-  let j = 0;
-  for (const [pi, pj] of [...pairs, [a.length, b.length] as [number, number]]) {
-    if (pi > i || pj > j) found.push({ a: a.slice(i, pi), b: b.slice(j, pj) });
-    i = pi + 1;
-    j = pj + 1;
-  }
-  return found;
+  return twoWayChunks(a, b, key).flatMap((chunk) =>
+    chunk.kind === 'differ' ? [{ a: chunk.a, b: chunk.b }] : []
+  );
 }
