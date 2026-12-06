@@ -306,7 +306,8 @@ function assertOutcomeMatchesRow(
   opened: Buffer | null,
   encrypted: boolean
 ): void {
-  const rule = OUTCOME_RULES[outcome];
+  // Own keys only: the outcome comes from the request, so "constructor" must not resolve
+  const rule = Object.hasOwn(OUTCOME_RULES, outcome) ? OUTCOME_RULES[outcome] : undefined;
   if (!rule) throw new Error(`Unknown adoption outcome ${String(outcome)}`);
   const facts: RowFacts = {
     yjsHasBody: opened !== null && stateHasBody(opened),
