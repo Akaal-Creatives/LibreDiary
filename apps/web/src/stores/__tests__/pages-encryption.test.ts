@@ -479,4 +479,42 @@ describe('Pages Store — E2EE integration', () => {
       });
     });
   });
+
+  describe('copies and converted text in an encrypted workspace', () => {
+    beforeEach(() => {
+      setupAuthStore(true);
+      mockEncryption.isUnlocked.value = true;
+      mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
+      mockEncryption.encryptContent.mockResolvedValue('SEALED');
+      mockEncryption.decryptContent.mockResolvedValue('<p>readable</p>');
+    });
+
+    it('encrypts the text made from a state, and keeps the mark', async () => {
+      vi.mocked(pagesService.updatePage).mockResolvedValue({ page: makePage() });
+
+      await usePagesStore().updatePageData('page-1', {
+        htmlContent: '<p>x</p>',
+        expectedRevision: 0,
+        fromYjs: true,
+      });
+
+      expect(pagesService.updatePage).toHaveBeenCalledWith('org-1', 'page-1', {
+        htmlContent: 'SEALED',
+        expectedRevision: 0,
+        fromYjs: true,
+      });
+    });
+
+    it('decrypts the text of a duplicate', async () => {
+      vi.mocked(pagesService.duplicatePage).mockResolvedValue({
+        page: makePage({ id: 'page-2', htmlContent: 'SEALED' }),
+      });
+      const store = usePagesStore();
+
+      const copy = await store.duplicatePage('page-1');
+
+      expect(copy.htmlContent).toBe('<p>readable</p>');
+      expect(store.pages.get('page-2')?.htmlContent).toBe('<p>readable</p>');
+    });
+  });
 });

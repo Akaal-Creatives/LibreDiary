@@ -137,6 +137,7 @@ LibreDiary supports two authentication methods:
 | POST   | `/organizations/:orgId/pages/:pageId/favorite`  | Member | Add to favourites      |
 | DELETE | `/organizations/:orgId/pages/:pageId/favorite`  | Member | Remove from favourites |
 | POST   | `/organizations/:orgId/pages/:pageId/restore`   | Member | Restore from trash     |
+| GET    | `/organizations/:orgId/pages/:pageId/yjs-state` | Member | Get the stored state   |
 
 ### Edit rights
 
@@ -148,6 +149,7 @@ Without that right, these requests return `403 PAGE_READ_ONLY` and change nothin
 - Trash a parent page of the page.
 - Create or restore a version of the page.
 - Upload a file to the page, or delete a file of the page.
+- Get the stored state of the page.
 - Add, change or delete a permission or a share link of the page.
 
 The member can still read the page, add it to favourites and duplicate it. The member owns the copy.
@@ -175,11 +177,31 @@ To save the body:
 
 For `409`, the field `error.details.contentRevision` gives the stored number. Read the page again before you send the body again. If you send only the new number, you replace the text of a different person.
 
-The body contains no text when `htmlContent` is `null`, empty, `<p></p>` or `<p><br></p>`. A duplicated or imported page can have its text only in `yjsState`. The server counts that content, also an image or a drawing. In an encrypted workspace, the server can identify only a `null` or empty `htmlContent` as no text.
+The body contains no text when two conditions are true. First, `htmlContent` is `null`, empty, `<p></p>` or `<p><br></p>`. Second, the stored state contains no content. A page can have its text only in `yjsState`, for example a page from a template or from an import. The server counts that content, also an image or a drawing.
+
+In an encrypted workspace, the server can read a stored state. It cannot read the encrypted `htmlContent`.
 
 The rule applies to each request that contains `htmlContent`, and to `null` also. When the server refuses the request, it saves none of the other fields in that request. A request without `htmlContent` needs no `expectedRevision` and does not change the number.
 
 This rule changes the API for clients that save the body. A client that sends no `expectedRevision` receives `428` for a page that contains text.
+
+### Pages with no saved text
+
+A page from a template, from an import or from an old duplicate can have `htmlContent` equal to `null`. Its text is then only in `yjsState`. The web app makes the saved text when a member who can edit opens the page.
+
+`GET .../pages/:pageId/yjs-state` returns `state` (the stored state in base64) and `contentRevision`. The server removes its own encryption from the state. The response has the header `Cache-Control: no-store`.
+
+| Condition                       | Response                    |
+| ------------------------------- | --------------------------- |
+| The member cannot edit the page | `403 PAGE_READ_ONLY`        |
+| The page is in the trash        | `400 PAGE_IN_TRASH`         |
+| `htmlContent` is not `null`     | `409 PAGE_HAS_SAVED_TEXT`   |
+| The page has no state           | `404 PAGE_STATE_NOT_FOUND`  |
+| The server cannot read it       | `422 PAGE_STATE_UNREADABLE` |
+
+To save the text that you made from the state, send a `PATCH` request with `htmlContent`, `expectedRevision` and `fromYjs: true`. The server saves it only when `htmlContent` is still `null` and the number is correct. If not, the server returns `409 CONTENT_CHANGED`. The server then sets the field `htmlFromYjs` of the page to `true`. The server does not change `yjsState`.
+
+A duplicate of a page has the same `type`, `htmlContent`, `yjsState` and `htmlFromYjs` as its source. Its `contentRevision` is `0`.
 
 ### Trash
 
@@ -333,6 +355,10 @@ The server saves all rows in one transaction. If one row fails, the server saves
 | DELETE | `.../templates/:templateId`     | Member | Delete template           |
 | POST   | `.../templates/:templateId/use` | Member | Create page from template |
 | POST   | `.../templates/import/notion`   | Member | Import a Notion export    |
+
+A template that you create from a page contains the `htmlContent` and the `yjsState` of that page. A page that you create from the template contains both. The server does not create a template from a page in the trash (`400 PAGE_IN_TRASH`).
+
+A template can have `htmlContent` from before you changed the encryption of the workspace. A page from such a template gets only the `yjsState`.
 
 `POST .../templates/import/notion` imports a Notion export zip as templates. Send the zip as a multipart field named `file`, at most 25 MB. Send an `Idempotency-Key` header with 8 to 128 letters, digits, `-` or `_`. A second request with the same key and the same zip returns the first response and creates no templates. The same key with a different zip returns `422 IDEMPOTENCY_KEY_REUSED`. A request while the first one runs returns `409 IMPORT_IN_PROGRESS`. Other errors: `400 NOT_A_ZIP`, `400 ZIP_UNSAFE_PATH`, `413 ZIP_TOO_LARGE`, `413 ZIP_TOO_MANY_FILES`, `422 NO_PAGES` and `403 ENCRYPTED_ORG`.
 

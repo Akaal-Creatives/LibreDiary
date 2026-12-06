@@ -246,6 +246,9 @@ model Page {
   plainContent String?
   // Counts the saves of htmlContent. A save names the count it was made from
   contentRevision Int @default(0)
+  // True when htmlContent was made from yjsState by the conversion on first open.
+  // Nothing writes the Yjs body of such a page afterwards, so its htmlContent is the later copy
+  htmlFromYjs Boolean @default(false)
   // Maintained by a trigger (001_search_vector.sql). Declared here so that
   // "db push" keeps the column and its data; the client cannot read or write it.
   searchVector Unsupported("tsvector")? @map("search_vector")
@@ -759,6 +762,8 @@ model Template {
 
   // Template content (stored as Yjs state)
   yjsState Bytes?
+  // The saved text of the page the template was made from, in that workspace's stored form
+  htmlContent String?
 
   // Audit
   createdById String

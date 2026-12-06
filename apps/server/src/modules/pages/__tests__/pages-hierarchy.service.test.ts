@@ -102,6 +102,53 @@ describe('Pages Service - Hierarchy Operations', () => {
   });
 
   describe('duplicatePage', () => {
+    const source = {
+      ...mockPage,
+      type: 'canvas',
+      // In an encrypted workspace this is the stored envelope: it is copied as it is
+      htmlContent: 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0',
+      plainContent: null,
+      yjsState: new Uint8Array([1, 2, 3, 4]),
+      htmlFromYjs: true,
+      contentRevision: 7,
+    };
+
+    it.each([
+      ['saved text', source],
+      ['an empty body beside a state', { ...source, htmlContent: '<p></p>', htmlFromYjs: false }],
+    ])('copies both copies of the body: %s', async (_name, page) => {
+      mockPrismaPage.findFirst.mockResolvedValue(page);
+      mockPrismaPage.aggregate.mockResolvedValue({ _max: { position: 0 } });
+      mockPrismaPage.create.mockResolvedValue({ ...page, id: 'page-copy' });
+
+      await pagesService.duplicatePage('org-123', 'page-123', 'user-123');
+
+      const { data } = mockPrismaPage.create.mock.calls[0]![0];
+      expect(data).toMatchObject({
+        type: page.type,
+        htmlContent: page.htmlContent,
+        plainContent: page.plainContent,
+        yjsState: page.yjsState,
+        htmlFromYjs: page.htmlFromYjs,
+      });
+      // A new page: its own id and a revision count of its own, from 0
+      expect(data).not.toHaveProperty('id');
+      expect(data).not.toHaveProperty('contentRevision');
+      expect(mockPrismaPage.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses the page of another workspace', async () => {
+      mockPrismaPage.findFirst.mockResolvedValue(null);
+
+      await expect(pagesService.duplicatePage('org-other', 'page-123', 'user-123')).rejects.toThrow(
+        'PAGE_NOT_FOUND'
+      );
+      expect(mockPrismaPage.findFirst).toHaveBeenCalledWith({
+        where: { id: 'page-123', organizationId: 'org-other' },
+      });
+      expect(mockPrismaPage.create).not.toHaveBeenCalled();
+    });
+
     it('should duplicate a page', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
       mockPrismaPage.aggregate.mockResolvedValue({ _max: { position: 0 } });

@@ -400,6 +400,19 @@ describe('usePagesStore', () => {
       });
     });
 
+    describe('fetchPage with fresh', () => {
+      it('asks the service for a read that no cache answers first', async () => {
+        setupAuthStore();
+        vi.mocked(pagesService.getPage).mockResolvedValue({ page: mockPage });
+        const store = usePagesStore();
+        await store.fetchPage('page-1');
+
+        await store.fetchPage('page-1', { fresh: true });
+
+        expect(pagesService.getPage).toHaveBeenLastCalledWith('org-1', 'page-1', { fresh: true });
+      });
+    });
+
     describe('createPage', () => {
       it('should create page and insert into local tree optimistically', async () => {
         setupAuthStore();

@@ -43,6 +43,7 @@ const { mockPagesService, mockPage, mockFavorite, resetMocks } = vi.hoisted(() =
     movePage: vi.fn(),
     getPageAncestors: vi.fn(),
     duplicatePage: vi.fn(),
+    getUnconvertedState: vi.fn(),
     addFavorite: vi.fn(),
     removeFavorite: vi.fn(),
     restorePage: vi.fn(),
@@ -531,6 +532,59 @@ describe('Pages Routes', () => {
   // ===========================================
   // DUPLICATE PAGE
   // ===========================================
+
+  describe('conversion of a state into saved text', () => {
+    const url = '/organizations/org-123/pages/page-123';
+    const payload = { htmlContent: '<p>x</p>', expectedRevision: 0, fromYjs: true };
+
+    // no-store covers the HTTP cache only. The service worker ignores it: its
+    // route rules (apps/web/src/pwa/runtime-caching.ts) must exclude the path
+    it('reads the state, marked no-store', async () => {
+      mockPagesService.getUnconvertedState.mockResolvedValue({
+        state: 'AQID',
+        contentRevision: 2,
+      });
+
+      const response = await app.inject({ method: 'GET', url: `${url}/yjs-state` });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.json().data).toEqual({ state: 'AQID', contentRevision: 2 });
+    });
+
+    it.each([
+      ['PAGE_READ_ONLY', 403],
+      ['PAGE_HAS_SAVED_TEXT', 409],
+      ['PAGE_STATE_NOT_FOUND', 404],
+      ['PAGE_STATE_UNREADABLE', 422],
+    ])('answers %s with %i', async (code, status) => {
+      mockPagesService.getUnconvertedState.mockRejectedValue(new Error(code));
+
+      const response = await app.inject({ method: 'GET', url: `${url}/yjs-state` });
+
+      expect(response.statusCode).toBe(status);
+    });
+
+    it('passes the mark of a conversion on', async () => {
+      mockPagesService.updatePage.mockResolvedValue(mockPage);
+
+      const response = await app.inject({ method: 'PATCH', url, payload });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockPagesService.updatePage.mock.calls[0]![3]).toMatchObject(payload);
+    });
+
+    it.each([
+      ['no body', { expectedRevision: 0, fromYjs: true }],
+      ['a body of null', { ...payload, htmlContent: null }],
+      ['a mark that is not true', { ...payload, fromYjs: false }],
+    ])('refuses the mark with %s', async (_name, refused) => {
+      const response = await app.inject({ method: 'PATCH', url, payload: refused });
+
+      expect(response.statusCode).toBe(400);
+      expect(mockPagesService.updatePage).not.toHaveBeenCalled();
+    });
+  });
 
   describe('POST /organizations/:orgId/pages/:pageId/duplicate', () => {
     it('should duplicate a page', async () => {

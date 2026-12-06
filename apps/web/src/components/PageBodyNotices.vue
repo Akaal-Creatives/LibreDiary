@@ -28,7 +28,10 @@ const { t } = useI18n();
 
 const message = computed(() => {
   if (!props.mode || props.mode === 'edit' || props.mode === 'changed') return null;
-  return t(props.mode === 'unavailable' ? 'offline.pageUnavailable' : `pageBody.${props.mode}`);
+  if (props.mode === 'unavailable') return t('offline.pageUnavailable');
+  // A member who can edit has to open it once; a viewer cannot do that
+  if (props.mode === 'unconverted' && props.readOnly) return t('pageBody.unconvertedViewer');
+  return t(`pageBody.${props.mode}`);
 });
 </script>
 

@@ -427,7 +427,9 @@ export const usePagesStore = defineStore('pages', () => {
     // First fetch — must await
     loading.value = true;
     try {
-      const data = await pagesService.getPage(orgId, pageId);
+      const data = await (fresh
+        ? pagesService.getPage(orgId, pageId, { fresh })
+        : pagesService.getPage(orgId, pageId));
       const page = await readServerPage(data.page, owner);
       updatePage(page);
       fetchedPageIds.value.add(pageId);
@@ -615,10 +617,12 @@ export const usePagesStore = defineStore('pages', () => {
     loading.value = true;
     try {
       const data = await pagesService.duplicatePage(orgId, pageId);
+      // The copy carries the stored text: ciphertext in an encrypted workspace
+      const page = await decryptPageContent(data.page);
       // Optimistic insert into local tree
-      pages.value.set(data.page.id, data.page);
-      pageTree.value = insertIntoTree(pageTree.value, data.page, data.page.parentId);
-      return data.page;
+      pages.value.set(page.id, page);
+      pageTree.value = insertIntoTree(pageTree.value, page, page.parentId);
+      return page;
     } finally {
       loading.value = false;
     }

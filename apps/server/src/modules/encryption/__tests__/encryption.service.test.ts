@@ -48,7 +48,13 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
     updateMany: vi.fn(),
   };
 
+  const mockTemplate = {
+    findMany: vi.fn(),
+    updateMany: vi.fn(),
+  };
+
   const mockPrisma = {
+    template: mockTemplate,
     userEncryption: mockUserEncryption,
     workspaceKeyShare: mockWorkspaceKeyShare,
     organization: mockOrganization,
@@ -854,6 +860,28 @@ describe('Encryption Service', () => {
   // purgeEncryptedData
   // =============================================
   describe('purgeEncryptedData', () => {
+    beforeEach(() => {
+      mockPrisma.template.findMany.mockResolvedValue([]);
+    });
+
+    it('should null the ciphertext of templates, and keep readable text', async () => {
+      mockPrisma.template.findMany.mockResolvedValue([
+        { id: 'sealed', htmlContent: 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0' },
+        { id: 'readable', htmlContent: '<p>Readable</p>' },
+      ]);
+
+      await encryptionService.purgeEncryptedData('org-123');
+
+      expect(mockPrisma.template.findMany).toHaveBeenCalledWith({
+        where: { organizationId: 'org-123', htmlContent: { not: null } },
+        select: { id: true, htmlContent: true },
+      });
+      expect(mockPrisma.template.updateMany).toHaveBeenCalledWith({
+        where: { organizationId: 'org-123', id: { in: ['sealed'] } },
+        data: { htmlContent: null },
+      });
+    });
+
     it('should delete key shares and null out encrypted page content', async () => {
       mockPrisma.workspaceKeyShare.deleteMany.mockResolvedValue({ count: 2 });
       mockPrisma.page.updateMany.mockResolvedValue({ count: 5 });
@@ -873,6 +901,7 @@ describe('Encryption Service', () => {
           htmlContent: null,
           plainContent: null,
           yjsState: null,
+          htmlFromYjs: false,
           contentRevision: { increment: 1 },
         },
       });

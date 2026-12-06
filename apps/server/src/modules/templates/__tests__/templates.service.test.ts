@@ -10,6 +10,9 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
       update: vi.fn(),
       delete: vi.fn(),
     },
+    organization: {
+      findUnique: vi.fn(),
+    },
     page: {
       findFirst: vi.fn(),
       create: vi.fn(),
@@ -45,6 +48,7 @@ import {
 describe('Templates Service', () => {
   beforeEach(() => {
     resetMocks();
+    mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: false });
   });
 
   // ===========================================
@@ -145,6 +149,45 @@ describe('Templates Service', () => {
         data: expect.objectContaining({
           name: 'Sprint Retro',
         }),
+      });
+    });
+
+    it('should hold the saved text beside the state', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue({
+        id: 'page-1',
+        title: 'Plan',
+        icon: null,
+        htmlContent: '<p>Saved</p>',
+        yjsState: Buffer.from('frozen'),
+      });
+
+      await createTemplateFromPage('org-1', 'user-1', 'page-1');
+
+      expect(mockPrisma.template.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          htmlContent: '<p>Saved</p>',
+          yjsState: Buffer.from('frozen'),
+        }),
+      });
+    });
+
+    it('should refuse a page in the bin', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue({ id: 'page-1', trashedAt: new Date() });
+
+      await expect(createTemplateFromPage('org-1', 'user-1', 'page-1')).rejects.toThrow(
+        'PAGE_IN_TRASH'
+      );
+      expect(mockPrisma.template.create).not.toHaveBeenCalled();
+    });
+
+    it('should look for the page in this workspace only', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(null);
+
+      await expect(createTemplateFromPage('org-other', 'user-1', 'page-1')).rejects.toThrow(
+        'PAGE_NOT_FOUND'
+      );
+      expect(mockPrisma.page.findFirst).toHaveBeenCalledWith({
+        where: { id: 'page-1', organizationId: 'org-other' },
       });
     });
 
@@ -327,6 +370,56 @@ describe('Templates Service', () => {
   // ===========================================
 
   describe('createPageFromTemplate', () => {
+    const SEALED = 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0';
+    const state = Buffer.from('state');
+
+    async function pageData(htmlContent: string | null, isEncrypted = false) {
+      mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted });
+      mockPrisma.template.findFirst.mockResolvedValue({
+        id: 'tpl-1',
+        name: 'Plan',
+        htmlContent,
+        yjsState: state,
+      });
+      mockPrisma.page.create.mockResolvedValue({ id: 'page-new' });
+      await createPageFromTemplate('org-1', 'user-1', 'tpl-1');
+      return mockPrisma.page.create.mock.calls.at(-1)![0].data;
+    }
+
+    it('should copy the saved text and its plain text', async () => {
+      expect(await pageData('<p>Saved text</p>')).toMatchObject({
+        htmlContent: '<p>Saved text</p>',
+        plainContent: 'Saved text',
+        yjsState: state,
+      });
+    });
+
+    it('should copy the stored ciphertext in an encrypted workspace', async () => {
+      const data = await pageData(SEALED, true);
+
+      expect(data.htmlContent).toBe(SEALED);
+      expect(data).not.toHaveProperty('plainContent');
+    });
+
+    it('should give the state only for a template with no saved text', async () => {
+      const data = await pageData(null);
+
+      expect(data.yjsState).toBe(state);
+      expect(data.htmlContent).toBeNull();
+    });
+
+    // The workspace was encrypted, or made plain, after the template was saved
+    it.each([
+      ['plain text in an encrypted workspace', '<p>Readable</p>', true],
+      ['ciphertext in a plain workspace', SEALED, false],
+    ])('should not copy %s', async (_name, html, isEncrypted) => {
+      const data = await pageData(html, isEncrypted);
+
+      expect(data.htmlContent).toBeNull();
+      expect(data).not.toHaveProperty('plainContent');
+      expect(data.yjsState).toBe(state);
+    });
+
     it('should create a page with template yjsState', async () => {
       const mockTemplate = {
         id: 'tpl-1',

@@ -76,6 +76,11 @@ const errorMap: ErrorMap = {
     code: 'PAGE_NOT_FOUND',
     message: 'Page not found',
   },
+  PAGE_IN_TRASH: {
+    status: 400,
+    code: 'PAGE_IN_TRASH',
+    message: 'Cannot perform this operation on a trashed page',
+  },
   FILE_TOO_LARGE: {
     status: 413,
     code: 'FILE_TOO_LARGE',

@@ -33,6 +33,8 @@ export interface UpdatePageInput {
   htmlContent?: string | null;
   /** The contentRevision the new htmlContent was made from. */
   expectedRevision?: number;
+  /** htmlContent was made from yjsState: store it only while there is no saved text. */
+  fromYjs?: true;
 }
 
 export interface MovePageInput {
@@ -263,20 +265,25 @@ async function findOrgPage(orgId: string, pageId: string): Promise<Page> {
   return page;
 }
 
-/** Bodies that hold no text: a save with no revision can replace only these. */
+/** Empty bodies: with an empty state, a save with no revision can replace only these. */
 const EMPTY_BODIES = ['', '<p></p>', '<p><br></p>'];
 
+/** The stored state without the encryption at rest of an encrypted workspace. */
+function openState(yjsState: Uint8Array, orgId: string): Buffer {
+  const state = Buffer.from(yjsState);
+  return isEncryptedYjsState(state) ? decryptYjsState(state, orgId) : state;
+}
+
 /**
- * A duplicated, templated or imported page has no htmlContent: its body is only
- * in yjsState. A state that cannot be read counts as content.
+ * A duplicated, templated or imported page can have its text only in yjsState,
+ * beside no htmlContent or an empty one. A state that cannot be read counts as
+ * content.
  */
 function hasContentOnlyInYjsState({ organizationId, htmlContent, yjsState }: Page): boolean {
-  if (htmlContent !== null || !yjsState) return false;
+  if (!yjsState || (htmlContent !== null && !EMPTY_BODIES.includes(htmlContent))) return false;
   try {
-    const state = Buffer.from(yjsState);
-    const open = isEncryptedYjsState(state) ? decryptYjsState(state, organizationId) : state;
     const doc = new Y.Doc();
-    Y.applyUpdate(doc, new Uint8Array(open));
+    Y.applyUpdate(doc, new Uint8Array(openState(yjsState, organizationId)));
     return yjsDocHasContent(doc);
   } catch (error) {
     logger.warn(
@@ -291,24 +298,30 @@ function hasContentOnlyInYjsState({ organizationId, htmlContent, yjsState }: Pag
 /**
  * Store a change of the body, in one statement, only if the stored body is the
  * one it was made from. With no revision, only an empty body can be replaced.
+ * A conversion also needs that there is no saved text, and marks the page.
  * @throws PageContentChangedError, or Error REVISION_REQUIRED
  */
 async function writeBody(
   page: Page,
   expectedRevision: number | undefined,
-  data: Prisma.PageUncheckedUpdateManyInput
+  data: Prisma.PageUncheckedUpdateManyInput,
+  fromYjs = false
 ): Promise<Page> {
   const target = { id: page.id, organizationId: page.organizationId };
   const unrevisioned = expectedRevision === undefined;
-  if (unrevisioned && hasContentOnlyInYjsState(page)) {
+  if (unrevisioned && (fromYjs || hasContentOnlyInYjsState(page))) {
     throw new Error('REVISION_REQUIRED');
   }
 
   const [updated] = await prisma.page.updateManyAndReturn({
     where: unrevisioned
       ? { ...target, OR: [{ htmlContent: null }, { htmlContent: { in: EMPTY_BODIES } }] }
-      : { ...target, contentRevision: expectedRevision },
-    data: { ...data, contentRevision: { increment: 1 } },
+      : {
+          ...target,
+          contentRevision: expectedRevision,
+          ...(fromYjs && { htmlContent: null, yjsState: { not: null } }),
+        },
+    data: { ...data, ...(fromYjs && { htmlFromYjs: true }), contentRevision: { increment: 1 } },
   });
   if (updated) return updated;
 
@@ -320,11 +333,44 @@ async function writeBody(
 /** A change that holds the body is conditional; any other is not. */
 function writePage(
   page: Page,
-  { htmlContent, expectedRevision }: UpdatePageInput,
+  { htmlContent, expectedRevision, fromYjs }: UpdatePageInput,
   data: Prisma.PageUncheckedUpdateManyInput
 ): Promise<Page> {
-  if (htmlContent !== undefined) return writeBody(page, expectedRevision, data);
+  if (htmlContent !== undefined) return writeBody(page, expectedRevision, data, fromYjs);
   return prisma.page.update({ where: { id: page.id }, data });
+}
+
+/**
+ * The state of a page that has no saved text, for a member who can edit it: the
+ * browser makes the text from it. The encryption at rest is removed.
+ */
+export async function getUnconvertedState(
+  orgId: string,
+  pageId: string,
+  userId: string
+): Promise<{ state: string; contentRevision: number }> {
+  const page = await findOrgPage(orgId, pageId);
+
+  if (page.trashedAt) {
+    throw new Error('PAGE_IN_TRASH');
+  }
+
+  await assertCanChange(orgId, [pageId], userId);
+
+  if (page.htmlContent !== null) {
+    throw new Error('PAGE_HAS_SAVED_TEXT');
+  }
+  if (!page.yjsState) {
+    throw new Error('PAGE_STATE_NOT_FOUND');
+  }
+
+  try {
+    const state = openState(page.yjsState, orgId).toString('base64');
+    return { state, contentRevision: page.contentRevision };
+  } catch (error) {
+    logger.warn(error, '[pages] cannot read the yjsState of a page of organisation %s', orgId);
+    throw new Error('PAGE_STATE_UNREADABLE', { cause: error });
+  }
 }
 
 /**
@@ -643,7 +689,7 @@ export async function getPageAncestors(orgId: string, pageId: string): Promise<P
     SELECT "id", "organizationId", "parentId", "position", "title", "icon",
            "coverUrl", "yjsState", "htmlContent", "plainContent", "isPublic",
            "publicSlug", "trashedAt", "createdById", "updatedById",
-           "createdAt", "updatedAt", "contentRevision"
+           "createdAt", "updatedAt", "contentRevision", "htmlFromYjs"
     FROM ancestor_cte
     WHERE depth > 0
     ORDER BY depth DESC`,
@@ -674,7 +720,13 @@ export async function duplicatePage(orgId: string, pageId: string, userId: strin
       title: `${page.title} (copy)`,
       icon: page.icon,
       coverUrl: page.coverUrl,
+      type: page.type,
+      // Both copies of the body, as stored (ciphertext in an encrypted workspace).
+      // yjsState also holds the annotations and the elements of a canvas
+      htmlContent: page.htmlContent,
+      plainContent: page.plainContent,
       yjsState: page.yjsState,
+      htmlFromYjs: page.htmlFromYjs,
       position,
     },
   });

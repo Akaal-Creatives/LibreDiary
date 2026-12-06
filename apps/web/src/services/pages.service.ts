@@ -24,6 +24,8 @@ export interface UpdatePageInput {
    * from the caller, never from a cache, which may hold a later one.
    */
   expectedRevision?: number;
+  /** htmlContent was made from the Yjs state: stored only while there is no saved text. */
+  fromYjs?: true;
 }
 
 export interface MovePageInput {
@@ -61,8 +63,11 @@ export const pagesService = {
   /**
    * Get a single page
    */
-  async getPage(orgId: string, pageId: string): Promise<{ page: Page }> {
-    return api.get<{ page: Page }>(`/organizations/${orgId}/pages/${pageId}`);
+  // `fresh`: the service worker asks the server first, and uses its cached copy
+  // only when the server cannot be reached (see pwa/runtime-caching.ts)
+  async getPage(orgId: string, pageId: string, { fresh = false } = {}): Promise<{ page: Page }> {
+    const query = fresh ? '?fresh=1' : '';
+    return api.get<{ page: Page }>(`/organizations/${orgId}/pages/${pageId}${query}`);
   },
 
   /**
@@ -104,6 +109,18 @@ export const pagesService = {
    */
   async getAncestors(orgId: string, pageId: string): Promise<{ ancestors: Page[] }> {
     return api.get<{ ancestors: Page[] }>(`/organizations/${orgId}/pages/${pageId}/ancestors`);
+  },
+
+  /**
+   * The state of a page with no saved text, base64, with its revision
+   */
+  async getYjsState(
+    orgId: string,
+    pageId: string
+  ): Promise<{ state: string; contentRevision: number }> {
+    return api.get<{ state: string; contentRevision: number }>(
+      `/organizations/${orgId}/pages/${pageId}/yjs-state`
+    );
   },
 
   /**

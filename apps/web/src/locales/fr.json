@@ -1107,6 +1107,8 @@
   },
   "pageBody": {
     "readOnly": "Vous pouvez lire cette page. Vous ne pouvez pas la modifier.",
+    "unconverted": "Le texte de cette page est enregistré sous une forme que l’éditeur ne peut pas encore afficher. La page est en lecture seule pour que le texte ne soit pas remplacé.",
+    "unconvertedViewer": "Le texte de cette page n’est pas encore prêt. Une personne qui peut modifier la page doit l’ouvrir une fois.",
     "changedElsewhere": "Quelqu’un d’autre a modifié cette page pendant que vous écriviez. Votre texte est conservé ci-dessous. Copiez-le, puis ouvrez la page dans son état actuel.",
     "showCurrent": "Afficher la page dans son état actuel",
     "changedElsewhereToast": "Quelqu’un d’autre a modifié une page pendant que vous écriviez : votre texte n’a donc pas été enregistré. Il est conservé sur cet appareil. Rouvrez la page pour le copier."

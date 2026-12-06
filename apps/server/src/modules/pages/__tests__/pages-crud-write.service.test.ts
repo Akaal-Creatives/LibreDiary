@@ -1,3 +1,4 @@
+import * as Y from 'yjs';
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 
 // Mock setup using vi.hoisted for proper hoisting (avoids importing real Prisma)
@@ -145,6 +146,89 @@ describe('Pages Service - Write Operations', () => {
         })
       ).rejects.toMatchObject({ message: 'CONTENT_CHANGED', contentRevision: 5 });
     });
+
+    describe('conversion of a state into saved text', () => {
+      const unconverted = { ...mockPage, htmlContent: null, yjsState: new Uint8Array([1, 2, 3]) };
+      const convert = {
+        htmlContent: '<p>From state</p>',
+        expectedRevision: 0,
+        fromYjs: true as const,
+      };
+
+      it('stores the text and the mark only while the page has no saved text', async () => {
+        mockPrismaPage.findFirst.mockResolvedValue(unconverted);
+        mockPrismaPage.updateManyAndReturn.mockResolvedValue([mockPage]);
+
+        await pagesService.updatePage('org-123', 'page-123', 'user-123', convert);
+
+        const { where, data } = mockPrismaPage.updateManyAndReturn.mock.calls[0]![0];
+        expect(where).toEqual({
+          id: 'page-123',
+          organizationId: 'org-123',
+          contentRevision: 0,
+          htmlContent: null,
+          yjsState: { not: null },
+        });
+        expect(data).toMatchObject({ htmlContent: '<p>From state</p>', htmlFromYjs: true });
+        expect(data).not.toHaveProperty('yjsState');
+      });
+
+      it('is refused when the page has saved text by then', async () => {
+        mockPrismaPage.findFirst.mockResolvedValue({ ...unconverted, contentRevision: 1 });
+        mockPrismaPage.updateManyAndReturn.mockResolvedValue([]);
+
+        await expect(
+          pagesService.updatePage('org-123', 'page-123', 'user-123', convert)
+        ).rejects.toMatchObject({ message: 'CONTENT_CHANGED', contentRevision: 1 });
+      });
+
+      it('is refused with no revision', async () => {
+        // No state: nothing but the missing revision can refuse the save
+        mockPrismaPage.findFirst.mockResolvedValue({ ...unconverted, yjsState: null });
+
+        await expect(
+          pagesService.updatePage('org-123', 'page-123', 'user-123', {
+            htmlContent: '<p>From state</p>',
+            fromYjs: true,
+          })
+        ).rejects.toThrow('REVISION_REQUIRED');
+        expect(mockPrismaPage.updateManyAndReturn).not.toHaveBeenCalled();
+      });
+
+      it('is not marked on any other save', async () => {
+        mockPrismaPage.findFirst.mockResolvedValue(unconverted);
+        mockPrismaPage.updateManyAndReturn.mockResolvedValue([mockPage]);
+
+        await pagesService.updatePage('org-123', 'page-123', 'user-123', {
+          htmlContent: '<p>Typed</p>',
+          expectedRevision: 0,
+        });
+
+        const { data } = mockPrismaPage.updateManyAndReturn.mock.calls[0]![0];
+        expect(data).not.toHaveProperty('htmlFromYjs');
+      });
+    });
+
+    // The text of such a page is in its state: an empty htmlContent says nothing about it
+    it.each(['', '<p></p>', '<p><br></p>', null])(
+      'refuses a save with no revision over the body %j beside a state with text',
+      async (htmlContent) => {
+        const doc = new Y.Doc();
+        const paragraph = new Y.XmlElement('paragraph');
+        paragraph.insert(0, [new Y.XmlText('Only here')]);
+        doc.getXmlFragment('default').insert(0, [paragraph]);
+        mockPrismaPage.findFirst.mockResolvedValue({
+          ...mockPage,
+          htmlContent,
+          yjsState: Y.encodeStateAsUpdate(doc),
+        });
+
+        await expect(
+          pagesService.updatePage('org-123', 'page-123', 'user-123', { htmlContent: '<p>x</p>' })
+        ).rejects.toThrow('REVISION_REQUIRED');
+        expect(mockPrismaPage.updateManyAndReturn).not.toHaveBeenCalled();
+      }
+    );
 
     it('should let a save with no revision replace an empty body only', async () => {
       mockPrismaPage.findFirst.mockResolvedValue({ ...mockPage, htmlContent: 'text' });

@@ -34,6 +34,7 @@ import PageBodyNotices from '@/components/PageBodyNotices.vue';
 import { useHeldPageText } from '@/composables/useHeldPageText';
 import { isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
 import { useToast } from '@/composables/useToast';
+import { useStateConversion } from '@/composables/useStateConversion';
 import type { BodyMode } from '@/components/PageBodyNotices.vue';
 import { bodySavesSettled, queueBodySave, saveFromBase, type BodyBase } from '@/services/page-body';
 
@@ -288,6 +289,7 @@ watch(
  * after the old page's saves have read them.
  */
 function clearPageState() {
+  convertedPageId = null;
   hasBeenModified.value = false;
   pageTitle.value = '';
   pageContent.value = '';
@@ -332,6 +334,26 @@ async function savePending() {
     if (!pending && edit.pageId === htmlLoadedForPageId.value) pending = edit;
   }
 }
+
+// A page whose text exists only as state is converted by the first member who
+// can edit it. Once per visit: a second refusal must not make a loop
+const { converting, convert } = useStateConversion();
+let convertedPageId: string | null = null;
+watch(
+  () => [bodyMode.value, canEdit.value, editorRef.value?.editor] as const,
+  async ([mode, editable, editor]) => {
+    const pageId = htmlLoadedForPageId.value;
+    if (mode !== 'unconverted' || !editable || !editor || !pageId) return;
+    if (convertedPageId === pageId) return;
+    convertedPageId = pageId;
+    const load = loadCount.value;
+    const result = await convert(pageId, editor.schema);
+    if (result !== 'reload' || left || loadCount.value !== load) return;
+    await loadPage();
+  }
+);
+// No notice while the text is on its way
+const noticeMode = computed(() => (converting.value ? null : bodyMode.value));
 
 const mountedEpoch = viewEpoch.value;
 
@@ -403,7 +425,7 @@ function loadedMode(page: Page, pageId: string): BodyMode {
 }
 
 function applyLoadedPage(
-  page: Pick<Page, 'title' | 'htmlContent' | 'canEdit' | 'contentRevision'>,
+  page: Pick<Page, 'title' | 'htmlContent' | 'canEdit' | 'contentRevision' | 'htmlFromYjs'>,
   pageId: string,
   mode: BodyMode
 ) {
@@ -418,10 +440,15 @@ function applyLoadedPage(
   htmlLoadedForPageId.value = pageId;
 
   // Mark as modified if it already has content or a title (existing page)
-  const hasContent =
-    mode === 'locked' || mode === 'unconverted' || (!!html.trim() && html !== '<p></p>');
   const hasTitle = !!page.title && page.title !== 'Untitled';
-  if (hasContent || hasTitle) hasBeenModified.value = true;
+  if (holdsContent(page, mode, html) || hasTitle) hasBeenModified.value = true;
+}
+
+/** An existing page must never be binned as an empty one on leave. */
+function holdsContent(page: Pick<Page, 'htmlFromYjs'>, mode: BodyMode, html: string): boolean {
+  // The text is not shown, or the converted page can still hold annotations
+  if (mode === 'locked' || mode === 'unconverted' || page.htmlFromYjs) return true;
+  return !!html.trim() && html !== '<p></p>';
 }
 
 /**
@@ -676,7 +703,7 @@ async function selectIcon(icon: string | null) {
       </header>
 
       <PageBodyNotices
-        :mode="bodyMode"
+        :mode="noticeMode"
         :held="held"
         :read-only="!canEdit"
         @dismiss="dismissHeld"

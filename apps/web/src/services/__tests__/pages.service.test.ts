@@ -56,6 +56,16 @@ describe('Pages Service', () => {
     });
   });
 
+  describe('getPage, fresh', () => {
+    it('marks the read, so that the service worker asks the network first', async () => {
+      mockApi.get.mockResolvedValue({ page: { id: 'page-1' } });
+
+      await pagesService.getPage('org-1', 'page-1', { fresh: true });
+
+      expect(mockApi.get).toHaveBeenCalledWith('/organizations/org-1/pages/page-1?fresh=1');
+    });
+  });
+
   describe('updatePage', () => {
     it('should PATCH to correct endpoint with input', async () => {
       mockApi.patch.mockResolvedValue({ page: { id: 'page-1', title: 'Updated' } });

@@ -219,6 +219,7 @@
     "heldLabel": "Text held on this device",
     "discard": "Discard",
     "hide": "Hide",
-    "unconverted": "The text of this page is stored in a form that the editor cannot show yet. The page is read-only, so that the text is not replaced."
+    "unconverted": "The text of this page is stored in a form that the editor cannot show yet. The page is read-only, so that the text is not replaced.",
+    "unconvertedViewer": "The text of this page is not ready yet. Someone who can edit the page must open it once."
   }
 }

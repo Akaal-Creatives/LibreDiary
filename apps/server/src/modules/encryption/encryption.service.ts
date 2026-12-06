@@ -9,6 +9,7 @@
  */
 
 import { prisma } from '../../lib/prisma.js';
+import { isSealedContent } from '../../utils/content-form.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { EXPIRATION } from '../../utils/tokens.js';
 
@@ -618,9 +619,23 @@ export async function purgeEncryptedData(organizationId: string) {
         htmlContent: null,
         plainContent: null,
         yjsState: null,
+        htmlFromYjs: false,
         contentRevision: { increment: 1 },
       },
     });
+
+    // A template made from an encrypted page holds ciphertext too
+    const templates = await tx.template.findMany({
+      where: { organizationId, htmlContent: { not: null } },
+      select: { id: true, htmlContent: true },
+    });
+    const sealed = templates.filter((template) => isSealedContent(template.htmlContent ?? ''));
+    if (sealed.length > 0) {
+      await tx.template.updateMany({
+        where: { organizationId, id: { in: sealed.map((template) => template.id) } },
+        data: { htmlContent: null },
+      });
+    }
 
     await tx.organization.update({
       where: { id: organizationId },
