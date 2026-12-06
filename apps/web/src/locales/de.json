@@ -1107,6 +1107,8 @@
   },
   "pageBody": {
     "readOnly": "Du kannst diese Seite lesen. Du kannst sie nicht ändern.",
+    "unconverted": "Der Text dieser Seite ist in einer Form gespeichert, die der Editor noch nicht anzeigen kann. Die Seite ist schreibgeschützt, damit der Text nicht ersetzt wird.",
+    "unconvertedViewer": "Der Text dieser Seite ist noch nicht bereit. Jemand, der die Seite bearbeiten kann, muss sie einmal öffnen.",
     "changedElsewhere": "Jemand anderes hat diese Seite geändert, während du geschrieben hast. Dein Text steht sicher unten. Kopiere ihn und öffne dann die Seite im aktuellen Stand.",
     "showCurrent": "Aktuellen Stand der Seite anzeigen",
     "changedElsewhereToast": "Jemand anderes hat eine Seite geändert, während du geschrieben hast. Dein Text wurde deshalb nicht gespeichert. Er liegt auf diesem Gerät. Öffne die Seite erneut, um ihn zu kopieren."

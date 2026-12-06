@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { RegExpRoute, Router } from 'workbox-routing';
-import { NetworkFirst } from 'workbox-strategies';
+import { CacheFirst, NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies';
 import { buildRuntimeCaching } from '../runtime-caching';
 import { createCacheStorage } from '@/test/cache-storage';
 
 const APP_ORIGIN = 'https://app.example.com';
 
 function routeFor(apiUrl: string | undefined, cacheName: string): RegExpRoute {
-  const entry = buildRuntimeCaching(apiUrl).find((e) => e.options?.cacheName === cacheName);
+  // The last one of a cache: the fresh page reads come first
+  const entry = buildRuntimeCaching(apiUrl).findLast((e) => e.options?.cacheName === cacheName);
   if (!entry || !(entry.urlPattern instanceof RegExp)) {
     throw new Error(`No RegExp route for cache ${cacheName}`);
   }
@@ -56,6 +57,16 @@ describe('buildRuntimeCaching', () => {
       expect(matches(route, `${APP_ORIGIN}/api/v1/organizations/org1/backups/b1/download`)).toBe(
         false
       );
+    });
+
+    it('never caches the state of a page, which the server sends decrypted', () => {
+      const state = `${APP_ORIGIN}/api/v1/organizations/org1/pages/page1/yjs-state`;
+      for (const href of [state, `${state}?x=1`]) {
+        for (const entry of buildRuntimeCaching(undefined)) {
+          const route = routeFor(undefined, entry.options!.cacheName!);
+          expect(matches(route, href), entry.options!.cacheName).toBe(false);
+        }
+      }
     });
 
     it('does not match the same path on another origin', () => {
@@ -116,6 +127,90 @@ describe('buildRuntimeCaching', () => {
   it('rejects a VITE_API_URL that is not http(s) or a path', () => {
     expect(() => buildRuntimeCaching('ftp://api.example.com/api/v1')).toThrow();
     expect(() => buildRuntimeCaching('api/v1')).toThrow();
+  });
+});
+
+describe('page reads through the generated routes', () => {
+  const PAGE = `${APP_ORIGIN}/api/v1/organizations/org1/pages/page1`;
+  const FRESH = `${PAGE}?fresh=1`;
+  let body = 'old';
+  let online = true;
+  let router: Router;
+
+  beforeEach(() => {
+    vi.stubGlobal('location', new URL(`${APP_ORIGIN}/`));
+    vi.stubGlobal('caches', createCacheStorage());
+    vi.stubGlobal(
+      'ExtendableEvent',
+      class extends Event {
+        waitUntil(): void {}
+      }
+    );
+    body = 'old';
+    online = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        if (!online) throw new TypeError('Failed to fetch');
+        return new Response(body);
+      })
+    );
+    // As generateSW builds them, in order, from the same options
+    router = new Router();
+    for (const entry of buildRuntimeCaching(undefined)) {
+      const Strategy = { StaleWhileRevalidate, NetworkFirst, CacheFirst }[
+        entry.handler as 'StaleWhileRevalidate' | 'NetworkFirst' | 'CacheFirst'
+      ];
+      router.registerRoute(
+        new RegExpRoute(
+          entry.urlPattern as RegExp,
+          new Strategy({
+            cacheName: entry.options!.cacheName,
+            plugins: entry.options!.plugins ?? [],
+          })
+        )
+      );
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function read(href: string): Promise<string> {
+    const request = new Request(href);
+    const event = Object.assign(new ExtendableEvent('fetch'), { request }) as FetchEvent;
+    const text = await (await router.handleRequest({ request, event })!).text();
+    // Let the cache write settle
+    await new Promise((r) => setTimeout(r, 0));
+    return text;
+  }
+
+  it('answers a fresh read from the network, not with the cached page', async () => {
+    await read(PAGE);
+    body = 'new';
+    // Any other read gets the cached page first
+    expect(await read(PAGE)).toBe('old');
+    body = 'newest';
+
+    expect(await read(FRESH)).toBe('newest');
+  });
+
+  it('keeps the cached page for opening offline, as the fresh read left it', async () => {
+    await read(PAGE);
+    body = 'new';
+    await read(FRESH);
+    online = false;
+
+    expect(await read(FRESH)).toBe('new');
+    expect(await read(PAGE)).toBe('new');
+  });
+
+  it('opens a page offline that no fresh read has asked for', async () => {
+    await read(PAGE);
+    online = false;
+
+    expect(await read(FRESH)).toBe('old');
   });
 });
 

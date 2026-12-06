@@ -25,7 +25,7 @@ const createPageSchema = z.object({
   type: z.enum(['document', 'canvas']).optional(),
 });
 
-const updatePageSchema = z.object({
+const updatePageFields = z.object({
   title: z.string().min(1).max(255).optional(),
   icon: z.string().max(50).nullish(),
   coverUrl: z.string().nullish(),
@@ -39,7 +39,14 @@ const updatePageSchema = z.object({
   htmlContent: z.string().nullish(),
   // Required with htmlContent, unless the stored body is empty
   expectedRevision: z.number().int().min(0).optional(),
+  // htmlContent was made from the Yjs state of a page that has no saved text
+  fromYjs: z.literal(true).optional(),
 });
+
+const updatePageSchema = updatePageFields.refine(
+  (body) => !body.fromYjs || typeof body.htmlContent === 'string',
+  { path: ['htmlContent'], message: 'Required with fromYjs' }
+);
 
 const movePageSchema = z.object({
   parentId: z.string().nullish(),
@@ -77,6 +84,21 @@ const errorMap: ErrorMap = {
     status: 428,
     code: 'REVISION_REQUIRED',
     message: 'Nothing was saved. Send the contentRevision of the page as expectedRevision.',
+  },
+  PAGE_HAS_SAVED_TEXT: {
+    status: 409,
+    code: 'PAGE_HAS_SAVED_TEXT',
+    message: 'The page has saved text',
+  },
+  PAGE_STATE_NOT_FOUND: {
+    status: 404,
+    code: 'PAGE_STATE_NOT_FOUND',
+    message: 'The page has no state',
+  },
+  PAGE_STATE_UNREADABLE: {
+    status: 422,
+    code: 'PAGE_STATE_UNREADABLE',
+    message: 'The state of the page cannot be read',
   },
   PAGE_IN_TRASH: {
     status: 400,
@@ -258,6 +280,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
             isPublic: body.data.isPublic,
             publicSlug: body.data.publicSlug,
             htmlContent: body.data.htmlContent,
+            fromYjs: body.data.fromYjs,
             expectedRevision: body.data.expectedRevision,
           }
         );
@@ -341,6 +364,30 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
           success: true,
           data: await pageData(page, request),
         };
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+    }
+  );
+
+  /**
+   * GET /organizations/:orgId/pages/:pageId/yjs-state
+   * The state of a page with no saved text, for the conversion in the browser
+   */
+  fastify.get<{ Params: PageParams }>(
+    '/:pageId/yjs-state',
+    async (request: FastifyRequest<{ Params: PageParams }>, reply: FastifyReply) => {
+      try {
+        const data = await pagesService.getUnconvertedState(
+          request.params.orgId,
+          request.params.pageId,
+          getAuthUser(request).id
+        );
+
+        // Page content with the encryption at rest removed
+        reply.header('Cache-Control', 'no-store');
+
+        return { success: true, data };
       } catch (error) {
         return mapServiceError(error, reply, errorMap);
       }

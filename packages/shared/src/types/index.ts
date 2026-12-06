@@ -175,6 +175,8 @@ export interface Page {
   htmlContent: string | null;
   /** Counts the saves of htmlContent. A save sends the one it was made from. */
   contentRevision: number;
+  /** htmlContent was made from the Yjs state of the page. Absent in lists. */
+  htmlFromYjs?: boolean;
   isPublic: boolean;
   publicSlug: string | null;
   trashedAt: string | null;

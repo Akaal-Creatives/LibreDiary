@@ -48,13 +48,37 @@ function resolveOriginPrefix(apiUrl: string | undefined): { origin: string; apiP
  * Runtime caching routes for the generated service worker.
  *
  * Only organisation-scoped API GETs are cached. Auth, encryption, admin and
- * backup endpoints are never cached: they carry session or key material.
+ * backup endpoints are never cached: they carry session or key material. Nor is
+ * the state of a page (/yjs-state): the server sends it decrypted. Workbox does
+ * not obey Cache-Control: no-store, so only these patterns keep it out.
  */
 export function buildRuntimeCaching(apiUrl: string | undefined): RuntimeCaching[] {
   const { origin, apiPath } = resolveOriginPrefix(apiUrl);
   const orgPrefix = `${origin}${apiPath}/organizations/[^/?#]+`;
 
+  const neverCached = '(?!/backups(?:[/?#]|$)|/pages/[^/?#]+/yjs-state(?:[/?#]|$))';
+
   return [
+    // A read that must show the page as it is now (`?fresh=1`): network first,
+    // in the same cache entry as the other reads, so that the page still opens
+    // offline. Nothing is deleted before the answer is there.
+    {
+      urlPattern: new RegExp(`${orgPrefix}/pages/[^/?#]+\\?fresh=1$`),
+      handler: 'NetworkFirst',
+      options: {
+        cacheName: 'page-content',
+        networkTimeoutSeconds: 5,
+        plugins: [
+          {
+            // The build copies this function into the service worker: it can use
+            // nothing from outside itself
+            cacheKeyWillBeUsed: async ({ request }: { request: Request }) =>
+              request.url.replace('?fresh=1', ''),
+          },
+        ],
+        expiration: { maxEntries: 200, maxAgeSeconds: 7 * 24 * 60 * 60 },
+      },
+    },
     {
       urlPattern: new RegExp(`${orgPrefix}/pages/[^/?#]+$`),
       handler: 'StaleWhileRevalidate',
@@ -64,7 +88,7 @@ export function buildRuntimeCaching(apiUrl: string | undefined): RuntimeCaching[
       },
     },
     {
-      urlPattern: new RegExp(`${orgPrefix}(?!/backups(?:[/?#]|$))(?:[/?].*)?$`),
+      urlPattern: new RegExp(`${orgPrefix}${neverCached}(?:[/?].*)?$`),
       handler: 'NetworkFirst',
       options: {
         cacheName: 'api-cache',

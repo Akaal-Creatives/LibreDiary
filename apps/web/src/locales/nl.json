@@ -1107,6 +1107,8 @@
   },
   "pageBody": {
     "readOnly": "Je kunt deze pagina lezen. Je kunt haar niet wijzigen.",
+    "unconverted": "De tekst van deze pagina is opgeslagen in een vorm die de editor nog niet kan tonen. De pagina is alleen-lezen, zodat de tekst niet wordt vervangen.",
+    "unconvertedViewer": "De tekst van deze pagina is nog niet klaar. Iemand die de pagina kan bewerken, moet haar één keer openen.",
     "changedElsewhere": "Iemand anders heeft deze pagina gewijzigd terwijl je schreef. Je tekst staat veilig hieronder. Kopieer die en open daarna de pagina zoals die nu is.",
     "showCurrent": "Toon de pagina zoals die nu is",
     "changedElsewhereToast": "Iemand anders heeft een pagina gewijzigd terwijl je schreef, dus je tekst is niet opgeslagen. Die staat op dit apparaat. Open de pagina opnieuw om de tekst te kopiëren."

@@ -1,5 +1,7 @@
 import { prisma } from '../../lib/prisma.js';
 import { logAudit } from '../audit/audit.service.js';
+import { isSealedContent } from '../../utils/content-form.js';
+import { htmlToText } from '../../utils/html-to-text.js';
 
 // ===========================================
 // TYPES
@@ -79,6 +81,9 @@ export async function createTemplateFromPage(
   if (!page) {
     throw new Error('PAGE_NOT_FOUND');
   }
+  if (page.trashedAt) {
+    throw new Error('PAGE_IN_TRASH');
+  }
 
   return prisma.template.create({
     data: {
@@ -89,6 +94,7 @@ export async function createTemplateFromPage(
       icon: input?.icon ?? page.icon,
       category: input?.category,
       yjsState: page.yjsState,
+      htmlContent: page.htmlContent,
     },
   });
 }
@@ -206,6 +212,25 @@ export async function deleteTemplate(orgId: string, templateId: string) {
 }
 
 /**
+ * The saved text of a template for a new page. A template saved before the
+ * workspace was encrypted (or made plain) has the other stored form, which the
+ * browser cannot show: the new page then gets the state only.
+ */
+async function savedTextFor(orgId: string, htmlContent: string | null) {
+  if (htmlContent === null) return { htmlContent: null };
+  const org = await prisma.organization.findUnique({
+    where: { id: orgId },
+    select: { isEncrypted: true },
+  });
+  const encrypted = org?.isEncrypted ?? false;
+  if (htmlContent !== '' && isSealedContent(htmlContent) !== encrypted) {
+    return { htmlContent: null };
+  }
+  // The server never derives plain text in an encrypted workspace
+  return encrypted ? { htmlContent } : { htmlContent, plainContent: htmlToText(htmlContent) };
+}
+
+/**
  * Create a page from a template
  */
 export async function createPageFromTemplate(
@@ -233,6 +258,7 @@ export async function createPageFromTemplate(
       icon: template.icon,
       parentId: input?.parentId ?? null,
       yjsState: template.yjsState,
+      ...(await savedTextFor(orgId, template.htmlContent)),
     },
   });
 }
