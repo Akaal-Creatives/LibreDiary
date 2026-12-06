@@ -1048,7 +1048,9 @@
     "connectionError": "Erreur de connexion : {error}",
     "editing": "{count} en cours de modification",
     "exportPng": "Exporter en PNG",
-    "exportAsPng": "Exporter au format PNG"
+    "exportAsPng": "Exporter au format PNG",
+    "itemsDoubled": "{count} élément existait sous deux formes, donc les deux sont sur le canevas. | {count} éléments existaient sous deux formes, donc les deux sont sur le canevas.",
+    "itemsAdded": "Nous avons ajouté {count} élément de cet appareil. | Nous avons ajouté {count} éléments de cet appareil."
   },
   "offline": {
     "banner": "Vous êtes hors ligne. Certaines fonctionnalités peuvent être indisponibles.",
@@ -1181,5 +1183,41 @@
     "loading": "Chargement des deux copies…",
     "cannotRead": "Les deux copies ne peuvent pas être affichées ici, donc rien n’a été modifié.",
     "notEqual": "Il n’y a plus rien à choisir sur cette page. Rouvrez la page."
+  },
+  "heldCopy": {
+    "pageNow": "La page maintenant",
+    "onThisDevice": "Sur cet appareil",
+    "sentByApp": "Texte envoyé par un assistant ou une autre application",
+    "action": "Comparer avec la page",
+    "intro": "Ces deux versions ne sont pas identiques. Regardez ce qui diffère, puis choisissez ce que vous gardez. Rien ne change tant que vous n’appuyez pas sur « Utiliser mes choix ».",
+    "bannerDevice": "Cet appareil contient du texte qui n’est pas sur cette page. Vous pouvez le comparer avec la page et choisir ce que vous gardez.",
+    "bannerDraft": "Une modification faite sur cet appareil n’est pas arrivée sur cette page. Vous pouvez la comparer avec la page et choisir ce que vous gardez.",
+    "bannerIncoming": "Un assistant ou une autre application a envoyé du texte à cette page. Vous pouvez le comparer avec la page et choisir ce que vous gardez.",
+    "partialNote": "Cette copie ne représente peut-être qu’une partie de la page, par exemple les mots tapés sur cet appareil. Elle n’est pas présentée comme la page entière.",
+    "unchangedSince": "Personne n’a modifié la page après que vous l’avez écrit.",
+    "done": "Vos choix sont sur la page. Vous pouvez les annuler en une seule étape.",
+    "skipped": "{count} endroit de la page a changé pendant que vous choisissiez, il est donc resté tel quel. Votre copie est toujours en sécurité. | {count} endroits de la page ont changé pendant que vous choisissiez, ils sont donc restés tels quels. Votre copie est toujours en sécurité.",
+    "marksAdded": "Nous avons ajouté {count} élément de cet appareil. | Nous avons ajouté {count} éléments de cet appareil.",
+    "marksDoubled": "{count} élément existait sous deux formes, donc les deux sont sur la page. | {count} éléments existaient sous deux formes, donc les deux sont sur la page.",
+    "failed": "Vos choix n’ont pas pu être utilisés. Votre copie est toujours en sécurité. Réessayez.",
+    "takenByOther": "Un autre membre s’est déjà occupé de ce texte.",
+    "captureAdded": "Votre note rapide a été ajoutée à la fin de la page.",
+    "incomingAdded": "Le texte envoyé à cette page a été ajouté.",
+    "viewOnly": "Vous ne pouvez plus modifier cette page. Votre copie de cet appareil est en sécurité.",
+    "download": "Télécharger ma copie",
+    "delete": "Supprimer ma copie",
+    "confirmTitle": "Supprimer votre copie",
+    "confirmText": "Supprimer votre copie de cet appareil ? Vous ne pourrez pas la récupérer.",
+    "confirmDelete": "Oui, supprimer ma copie",
+    "keep": "Garder ma copie",
+    "deleteFailed": "La copie n’a pas pu être supprimée. Réessayez.",
+    "listTitle": "Copies conservées sur cet appareil",
+    "listIntro": "Ces copies et ces modifications non envoyées sont seulement sur cet appareil. Ouvrez la page pour comparer chacune avec la page.",
+    "listNone": "Cet appareil ne conserve aucune copie.",
+    "kindCopy": "Copie de la page",
+    "kindDraft": "Modification non envoyée",
+    "unnamedPage": "Une page",
+    "listOpen": "Ouvrir la page",
+    "closeNotice": "Fermer ce message"
   }
 }

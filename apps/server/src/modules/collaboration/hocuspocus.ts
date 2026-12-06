@@ -1,4 +1,4 @@
-import { Hocuspocus } from '@hocuspocus/server';
+import { Hocuspocus, type Document } from '@hocuspocus/server';
 import * as Y from 'yjs';
 import * as collaborationService from './collaboration.service.js';
 import { getSessionByToken } from '../../services/session.service.js';
@@ -9,6 +9,12 @@ import { prisma } from '../../lib/prisma.js';
 import { indexPage } from '../search/meilisearch.service.js';
 import { logger } from '../../lib/logger.js';
 import { encryptYjsState, decryptYjsState, isEncryptedYjsState } from './yjs-encrypt.js';
+import {
+  registerLiveHandlers,
+  unregisterLiveHandlers,
+  type LiveMessage,
+  type LiveTarget,
+} from './live-notifier.js';
 
 const SESSION_COOKIE_NAME = 'session_token';
 
@@ -17,6 +23,22 @@ const SESSION_COOKIE_NAME = 'session_token';
  * can still persist changes even after all users have disconnected.
  */
 const lastKnownUserByDocument = new Map<string, string>();
+
+/**
+ * Documents whose last store failed. Their changes exist only in memory, so the server
+ * must not unload them, and must try again until the database takes them.
+ */
+const failedStores = new Set<string>();
+const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const retryAttempts = new Map<string, number>();
+
+function clearFailedStore(documentName: string): void {
+  const timer = retryTimers.get(documentName);
+  if (timer !== undefined) clearTimeout(timer);
+  retryTimers.delete(documentName);
+  retryAttempts.delete(documentName);
+  failedStores.delete(documentName);
+}
 
 /**
  * Parse cookies from a cookie header string
@@ -293,6 +315,7 @@ export function createHocuspocusServer(): Hocuspocus {
         }
 
         const stored = await collaborationService.storeDocument(target, yjsState, userId);
+        clearFailedStore(documentName);
         if (!stored) {
           logger.warn(
             '[hocuspocus] skipped the store of %s: the page is not SYNCED under this name',
@@ -330,8 +353,25 @@ export function createHocuspocusServer(): Hocuspocus {
           });
         }
       } catch (error) {
-        logger.error(error, '[hocuspocus] error storing document %s', documentName);
-        // Don't throw - this would disconnect all users
+        logger.error(
+          error,
+          '[hocuspocus] error storing document %s: it stays in memory and the store runs again',
+          documentName
+        );
+        scheduleStoreRetry(server, data);
+        // Throw: Hocuspocus then keeps the document loaded. Swallowing the error made it
+        // count the store as done and unload the document with its changes. The error
+        // stops at Hocuspocus; no connection is closed.
+        throw error;
+      }
+    },
+
+    /**
+     * Never unload a document whose changes the database does not have yet.
+     */
+    async beforeUnloadDocument({ documentName }) {
+      if (failedStores.has(documentName)) {
+        throw new Error(`the document ${documentName} has changes that are not stored`);
       }
     },
 
@@ -363,6 +403,96 @@ export function createHocuspocusServer(): Hocuspocus {
   return server;
 }
 
+type StorePayload = Parameters<NonNullable<Hocuspocus['configuration']['onStoreDocument']>>[0];
+
+/** Run the store of a document again after a failure, until it works or the document is gone. */
+function scheduleStoreRetry(server: Hocuspocus, payload: StorePayload): void {
+  const { documentName, document } = payload;
+  failedStores.add(documentName);
+  if (retryTimers.has(documentName)) return;
+  const attempt = retryAttempts.get(documentName) ?? 0;
+  if (attempt >= env.STORE_RETRY_MAX_ATTEMPTS) {
+    // The error is permanent, or the database is down for long. The changes stay in memory and the
+    // document is not unloaded. The next change to it, or the shutdown flush, tries again.
+    logger.error(
+      `[hocuspocus] gave up retrying the store of ${documentName} after ${attempt} failures: its changes exist only in memory`
+    );
+    return;
+  }
+  retryAttempts.set(documentName, attempt + 1);
+  const delay = Math.min(env.STORE_RETRY_DELAY_MS * 2 ** attempt, env.STORE_RETRY_MAX_DELAY_MS);
+  const timer = setTimeout(() => {
+    retryTimers.delete(documentName);
+    if (server.documents.get(documentName) !== document) {
+      clearFailedStore(documentName);
+      return;
+    }
+    // A failure schedules the next retry from the hook
+    void server.storeDocumentHooks(document, payload, true);
+  }, delay);
+  timer.unref();
+  retryTimers.set(documentName, timer);
+}
+
+// ===========================================
+// ACCESS ON AN OPEN CONNECTION
+// ===========================================
+
+const REFUSED_CLOSE = { code: 4403, reason: 'access-denied' } as const;
+
+/**
+ * Check again, for every open connection (of one page, or of all), that the member may
+ * still read the page, and whether the member may still edit it. A member who may not
+ * read is closed. A member who may only read now gets a read-only connection and is told.
+ * A database error closes nothing: the next check runs again.
+ */
+async function recheckOpenConnections(server: Hocuspocus, pageId: string | null): Promise<void> {
+  for (const [name, document] of [...server.documents]) {
+    const parsed = parseDocumentName(name);
+    if (!parsed || (pageId !== null && parsed.pageId !== pageId)) continue;
+    for (const connection of document.getConnections()) {
+      const userId = (connection.context as { userId?: string } | undefined)?.userId;
+      if (userId) await recheckConnection(connection, parsed, userId);
+    }
+  }
+}
+
+type OpenConnection = ReturnType<Document['getConnections']>[number];
+
+/** One open connection: close it, make it read-only, or leave it. */
+async function recheckConnection(
+  connection: OpenConnection,
+  parsed: NonNullable<ReturnType<typeof parseDocumentName>>,
+  userId: string
+): Promise<void> {
+  try {
+    const access = await collaborationService.validatePageAccess(parsed.pageId, userId);
+    const mayRead =
+      access.hasAccess &&
+      access.organizationId === parsed.organizationId &&
+      access.syncState === 'SYNCED' &&
+      access.yjsLineage === parsed.lineage;
+    if (!mayRead) {
+      connection.close(REFUSED_CLOSE);
+    } else if (access.readOnly && !connection.readOnly) {
+      connection.readOnly = true;
+      connection.sendStateless(JSON.stringify({ type: 'access-changed' }));
+    }
+  } catch (error) {
+    logger.warn(error, '[hocuspocus] could not check the access of an open connection');
+  }
+}
+
+/** Tell the connected browsers of a page. A page that is not open has none. */
+function announce(server: Hocuspocus, target: LiveTarget, message: LiveMessage): void {
+  for (const [name, document] of server.documents) {
+    const parsed = parseDocumentName(name);
+    if (parsed?.organizationId === target.organizationId && parsed.pageId === target.pageId) {
+      document.broadcastStateless(JSON.stringify(message));
+    }
+  }
+}
+
 /**
  * Generate a consistent hex colour for a user based on their ID.
  * Uses 6-digit hex (#RRGGBB) as required by y-prosemirror.
@@ -390,10 +520,42 @@ function generateUserColor(userId: string): string {
 
 // Export singleton server instance
 let serverInstance: Hocuspocus | null = null;
+let recheckTimer: ReturnType<typeof setInterval> | null = null;
+// One check at a time, and one more when a request came in during it
+let rechecking: Promise<void> | null = null;
+let recheckAgain: string | null | undefined;
+
+function requestRecheck(server: Hocuspocus, pageId: string | null): void {
+  if (rechecking) {
+    // Two requests for different pages widen to all pages
+    recheckAgain = recheckAgain === undefined || recheckAgain === pageId ? pageId : null;
+    return;
+  }
+  rechecking = recheckOpenConnections(server, pageId)
+    .catch((error: unknown) => logger.error(error, '[hocuspocus] access check failed'))
+    .finally(() => {
+      rechecking = null;
+      if (recheckAgain !== undefined) {
+        const next = recheckAgain;
+        recheckAgain = undefined;
+        if (serverInstance === server) requestRecheck(server, next);
+      }
+    });
+}
 
 export function getHocuspocusServer(): Hocuspocus {
   if (!serverInstance) {
-    serverInstance = createHocuspocusServer();
+    const server = createHocuspocusServer();
+    serverInstance = server;
+    registerLiveHandlers({
+      recheck: (pageId) => requestRecheck(server, pageId),
+      announce: (target, message) => announce(server, target, message),
+    });
+    recheckTimer = setInterval(
+      () => requestRecheck(server, null),
+      env.COLLAB_ACCESS_RECHECK_SECONDS * 1000
+    );
+    recheckTimer.unref();
   }
   return serverInstance;
 }
@@ -426,6 +588,16 @@ export async function destroyHocuspocusServer(): Promise<void> {
     }
     await Promise.all(flushPromises);
 
+    // A document that is still here after the flush has changes that the database refused
+    for (const [name] of serverInstance.documents) {
+      if (failedStores.has(name)) {
+        logger.error('[hocuspocus] shutdown with changes that are not stored: %s', name);
+      }
+    }
+    if (recheckTimer) clearInterval(recheckTimer);
+    recheckTimer = null;
+    unregisterLiveHandlers();
+    for (const name of [...failedStores]) clearFailedStore(name);
     serverInstance.closeConnections();
     lastKnownUserByDocument.clear();
     serverInstance = null;

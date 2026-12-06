@@ -1061,7 +1061,9 @@
     "connectionError": "Connection error: {error}",
     "editing": "{count} editing",
     "exportPng": "Export PNG",
-    "exportAsPng": "Export as PNG"
+    "exportAsPng": "Export as PNG",
+    "itemsDoubled": "{count} item existed in two forms, so both are on the canvas. | {count} items existed in two forms, so both are on the canvas.",
+    "itemsAdded": "We added {count} item from this device. | We added {count} items from this device."
   },
   "offline": {
     "banner": "You are offline. Some features may be unavailable.",
@@ -1202,5 +1204,41 @@
     "loading": "Loading the two copies…",
     "cannotRead": "The two copies cannot be shown here, so nothing was changed.",
     "notEqual": "There is nothing left to choose between on this page now. Open the page again."
+  },
+  "heldCopy": {
+    "pageNow": "The page now",
+    "onThisDevice": "On this device",
+    "sentByApp": "Text sent by an assistant or another app",
+    "action": "Compare with the page",
+    "intro": "These two are not the same. Look at what is different, then choose what to keep. Nothing changes until you press “Use my choices”.",
+    "bannerDevice": "This device holds text that is not on this page. You can compare it with the page and choose what to keep.",
+    "bannerDraft": "An edit you made on this device did not reach this page. You can compare it with the page and choose what to keep.",
+    "bannerIncoming": "An assistant or another app sent text to this page. You can compare it with the page and choose what to keep.",
+    "partialNote": "This copy may be only a part of the page, such as the words you typed on this device. It is not shown as the whole page.",
+    "unchangedSince": "Nobody changed the page after you wrote this.",
+    "done": "Your choices are on the page. You can undo them in one step.",
+    "skipped": "{count} place on the page changed while you were choosing, so it was left as it is. Your copy is still safe. | {count} places on the page changed while you were choosing, so they were left as they are. Your copy is still safe.",
+    "marksAdded": "We added {count} item from this device. | We added {count} items from this device.",
+    "marksDoubled": "{count} item existed in two forms, so both are on the page. | {count} items existed in two forms, so both are on the page.",
+    "failed": "Your choices could not be used. Your copy is still safe. Try again.",
+    "takenByOther": "Another member has already dealt with this text.",
+    "captureAdded": "Your quick note was added to the end of the page.",
+    "incomingAdded": "Text that was sent to this page has been added.",
+    "viewOnly": "You can no longer edit this page. Your copy from this device is safe.",
+    "download": "Download my copy",
+    "delete": "Delete my copy",
+    "confirmTitle": "Delete your copy",
+    "confirmText": "Delete your copy from this device? You cannot get it back.",
+    "confirmDelete": "Yes, delete my copy",
+    "keep": "Keep my copy",
+    "deleteFailed": "The copy could not be deleted. Try again.",
+    "listTitle": "Copies held on this device",
+    "listIntro": "These copies and unsent edits are only on this device. Open the page to compare each one with the page.",
+    "listNone": "This device holds no copies.",
+    "kindCopy": "Copy of the page",
+    "kindDraft": "Edit that was not sent",
+    "unnamedPage": "A page",
+    "listOpen": "Open the page",
+    "closeNotice": "Close this message"
   }
 }

@@ -1048,7 +1048,9 @@
     "connectionError": "Verbindingsfout: {error}",
     "editing": "{count} aan het bewerken",
     "exportPng": "PNG exporteren",
-    "exportAsPng": "Exporteren als PNG"
+    "exportAsPng": "Exporteren als PNG",
+    "itemsDoubled": "{count} onderdeel bestond in twee vormen, dus beide staan op het canvas. | {count} onderdelen bestonden in twee vormen, dus beide staan op het canvas.",
+    "itemsAdded": "We hebben {count} onderdeel van dit apparaat toegevoegd. | We hebben {count} onderdelen van dit apparaat toegevoegd."
   },
   "offline": {
     "banner": "Je bent offline. Sommige functies zijn mogelijk niet beschikbaar.",
@@ -1181,5 +1183,41 @@
     "loading": "De twee kopieën laden…",
     "cannotRead": "De twee kopieën kunnen hier niet worden getoond, dus er is niets gewijzigd.",
     "notEqual": "Er valt op deze pagina niets meer te kiezen. Open de pagina opnieuw."
+  },
+  "heldCopy": {
+    "pageNow": "De pagina nu",
+    "onThisDevice": "Op dit apparaat",
+    "sentByApp": "Tekst van een assistent of een andere app",
+    "action": "Vergelijk met de pagina",
+    "intro": "Deze twee zijn niet hetzelfde. Bekijk wat anders is en kies wat je houdt. Er verandert niets tot je op “Mijn keuzes gebruiken” drukt.",
+    "bannerDevice": "Dit apparaat bewaart tekst die niet op deze pagina staat. Je kunt die met de pagina vergelijken en kiezen wat je houdt.",
+    "bannerDraft": "Een wijziging die je op dit apparaat maakte, kwam niet op deze pagina aan. Je kunt die met de pagina vergelijken en kiezen wat je houdt.",
+    "bannerIncoming": "Een assistent of een andere app heeft tekst naar deze pagina gestuurd. Je kunt die met de pagina vergelijken en kiezen wat je houdt.",
+    "partialNote": "Deze kopie is misschien maar een deel van de pagina, zoals de woorden die je op dit apparaat typte. Ze wordt niet als de hele pagina getoond.",
+    "unchangedSince": "Niemand heeft de pagina veranderd nadat je dit schreef.",
+    "done": "Je keuzes staan op de pagina. Je kunt ze in één stap ongedaan maken.",
+    "skipped": "{count} plek op de pagina veranderde terwijl je koos, dus die bleef zoals hij was. Je kopie is nog veilig. | {count} plekken op de pagina veranderden terwijl je koos, dus die bleven zoals ze waren. Je kopie is nog veilig.",
+    "marksAdded": "We hebben {count} onderdeel van dit apparaat toegevoegd. | We hebben {count} onderdelen van dit apparaat toegevoegd.",
+    "marksDoubled": "{count} onderdeel bestond in twee vormen, dus beide staan op de pagina. | {count} onderdelen bestonden in twee vormen, dus beide staan op de pagina.",
+    "failed": "Je keuzes konden niet worden gebruikt. Je kopie is nog veilig. Probeer het opnieuw.",
+    "takenByOther": "Een ander lid heeft deze tekst al afgehandeld.",
+    "captureAdded": "Je snelle notitie is aan het einde van de pagina toegevoegd.",
+    "incomingAdded": "De tekst die naar deze pagina is gestuurd, is toegevoegd.",
+    "viewOnly": "Je kunt deze pagina niet meer bewerken. Je kopie van dit apparaat is veilig.",
+    "download": "Mijn kopie downloaden",
+    "delete": "Mijn kopie verwijderen",
+    "confirmTitle": "Je kopie verwijderen",
+    "confirmText": "Je kopie van dit apparaat verwijderen? Je kunt haar niet terughalen.",
+    "confirmDelete": "Ja, mijn kopie verwijderen",
+    "keep": "Mijn kopie houden",
+    "deleteFailed": "De kopie kon niet worden verwijderd. Probeer het opnieuw.",
+    "listTitle": "Kopieën op dit apparaat",
+    "listIntro": "Deze kopieën en niet verzonden wijzigingen staan alleen op dit apparaat. Open de pagina om elke kopie met de pagina te vergelijken.",
+    "listNone": "Dit apparaat bewaart geen kopieën.",
+    "kindCopy": "Kopie van de pagina",
+    "kindDraft": "Wijziging die niet is verzonden",
+    "unnamedPage": "Een pagina",
+    "listOpen": "De pagina openen",
+    "closeNotice": "Dit bericht sluiten"
   }
 }

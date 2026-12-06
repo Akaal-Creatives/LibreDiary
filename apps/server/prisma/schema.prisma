@@ -349,6 +349,7 @@ enum ContentBackupReason {
   OFFLINE_MERGE
   RESTORE
   EXTERNAL_WRITE
+  QUICK_CAPTURE
 }
 
 enum ContentBackupFormat {
@@ -371,6 +372,9 @@ model PageContentBackup {
   contentHash    String
   pending        Boolean             @default(false)
   deviceLabel    String?
+  // Set while a member applies a pending incoming copy: the claim ends after a lease
+  claimedById    String?
+  claimedAt      DateTime?
   createdById    String
   createdAt      DateTime            @default(now())
 

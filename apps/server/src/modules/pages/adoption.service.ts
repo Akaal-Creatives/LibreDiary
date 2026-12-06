@@ -119,31 +119,35 @@ async function lockPage(
   return page;
 }
 
-/** Only a document page that is not SYNCED can be adopted. */
+/** Only a document page or a canvas that is not SYNCED can be adopted. */
 function assertAdoptable(page: { type: string; syncState: string }): void {
-  // A canvas has no HTML, and its device copy can be the only place that holds its work
-  if (page.type !== 'document') throw new Error('PAGE_NOT_ADOPTABLE');
+  if (page.type !== 'document' && page.type !== 'canvas') throw new Error('PAGE_NOT_ADOPTABLE');
   if (page.syncState === 'SYNCED') throw new Error('PAGE_ALREADY_SYNCED');
 }
 
-/**
- * A canvas made through the web before 16/06/2026 and since is stored as type "document",
- * so the type protects nothing. Its elements are the work of its members: a state that
- * holds any element is a canvas, and is never adopted.
- * @throws PAGE_NOT_ADOPTABLE
- */
-function assertNoCanvasElements(opened: Buffer | null): void {
-  if (!opened) return;
+/** Whether a state holds a canvas element. */
+function holdsCanvasElements(opened: Buffer | null): boolean {
+  if (!opened) return false;
   const doc = readState(opened);
   try {
     const elements = footprint(doc).get('canvas-elements');
-    if (elements && (elements.keys.size > 0 || elements.length > 0)) {
-      throw new Error('PAGE_NOT_ADOPTABLE');
-    }
+    return !!elements && (elements.keys.size > 0 || elements.length > 0);
   } finally {
     doc.destroy();
   }
 }
+
+/**
+ * A canvas made through the web before 16/06/2026 and since is stored as type "document",
+ * so the type alone does not tell. A page is a canvas when its type says so or when its
+ * state holds an element. A canvas has no saved text: its state is its content.
+ */
+function isCanvasPage(page: { type: string }, opened: Buffer | null): boolean {
+  return page.type === 'canvas' || holdsCanvasElements(opened);
+}
+
+/** A canvas takes the outcomes BOTH_EMPTY and ONLY_YJS only: the server state is the truth. */
+const CANVAS_OUTCOMES: readonly AdoptionOutcome[] = ['BOTH_EMPTY', 'ONLY_YJS'];
 
 /**
  * Lock the page, and check that it can be adopted from the revision the request names.
@@ -162,7 +166,6 @@ async function lockForAdoption(
   if (page.syncState === 'SYNCED') throw conflict();
   assertAdoptable(page);
   if (page.contentRevision !== expectedRevision) throw conflict();
-  assertNoCanvasElements(openStored(page.yjsState, orgId));
   return page;
 }
 
@@ -204,7 +207,6 @@ export async function getContentState(
   } catch {
     throw new Error('PAGE_STATE_UNREADABLE');
   }
-  assertNoCanvasElements(opened);
   return {
     syncState: page.syncState as 'LEGACY' | 'NEEDS_CHOICE',
     contentRevision: page.contentRevision,
@@ -311,6 +313,19 @@ const OUTCOME_RULES: Record<AdoptionOutcome, (facts: RowFacts) => boolean> = {
   BOTH_EMPTY: ({ htmlBlank, yjsHasBody, encrypted }) => !yjsHasBody && (encrypted || htmlBlank),
 };
 
+/**
+ * A canvas has no saved text: text beside its elements is a copy this step cannot judge.
+ * ONLY_YJS names a canvas that holds elements, BOTH_EMPTY one that holds none.
+ */
+function assertCanvasOutcome(
+  outcome: AdoptionOutcome,
+  htmlBlank: boolean,
+  opened: Buffer | null
+): void {
+  if (!CANVAS_OUTCOMES.includes(outcome) || !htmlBlank) throw new Error('PAGE_NOT_ADOPTABLE');
+  if ((outcome === 'ONLY_YJS') !== holdsCanvasElements(opened)) throw new Error('ADOPTION_REFUSED');
+}
+
 /** The server's own state must back the outcome, where it can be read. */
 function assertOutcomeMatchesRow(
   outcome: AdoptionOutcome,
@@ -321,9 +336,12 @@ function assertOutcomeMatchesRow(
   // Own keys only: the outcome comes from the request, so "constructor" must not resolve
   const rule = Object.hasOwn(OUTCOME_RULES, outcome) ? OUTCOME_RULES[outcome] : undefined;
   if (!rule) throw new Error(`Unknown adoption outcome ${String(outcome)}`);
+  const htmlBlank =
+    page.htmlContent === null || (!encrypted && EMPTY_BODIES.includes(page.htmlContent));
+  if (isCanvasPage(page, opened)) return assertCanvasOutcome(outcome, htmlBlank, opened);
   const facts: RowFacts = {
     yjsHasBody: opened !== null && stateHasBody(opened),
-    htmlBlank: page.htmlContent === null || (!encrypted && EMPTY_BODIES.includes(page.htmlContent)),
+    htmlBlank,
     hasHtml: page.htmlContent !== null,
     encrypted,
   };
@@ -572,6 +590,10 @@ export async function markNeedsChoice(
   await assertCanChange(orgId, [pageId], userId);
   return prisma.$transaction(async (tx) => {
     const page = await lockForAdoption(tx, orgId, pageId, expectedRevision);
+    // A canvas is never put to a choice: its copies are united
+    if (isCanvasPage(page, openStored(page.yjsState, orgId))) {
+      throw new Error('PAGE_NOT_ADOPTABLE');
+    }
     if (page.syncState !== 'NEEDS_CHOICE') {
       await tx.page.update({ where: { id: pageId }, data: { syncState: 'NEEDS_CHOICE' } });
     }

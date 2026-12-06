@@ -224,6 +224,11 @@ export interface UpdatePageRequest {
    */
   derived?: true;
   yjsLineage?: string;
+  /**
+   * Where a body write came from. Quick capture says so, because its meaning is "add this
+   * to the page": the server keeps that with the incoming copy of a live page.
+   */
+  source?: 'quick-capture';
 }
 
 export interface PageWithChildren extends Page {

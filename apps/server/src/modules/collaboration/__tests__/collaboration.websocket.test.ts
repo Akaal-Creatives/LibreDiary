@@ -9,12 +9,19 @@ import { request as httpRequest } from 'node:http';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 
+// The interval check runs every second in this file
+vi.hoisted(() => {
+  process.env.COLLAB_ACCESS_RECHECK_SECONDS = '1';
+});
+
 const db = vi.hoisted(() => ({
   pages: new Map<string, Record<string, unknown>>(),
   members: new Set<string>(),
   grants: [] as { pageId: string; userId: string; level: string; expiresAt: Date | null }[],
   encryptedOrgs: new Set<string>(),
   failLoad: false,
+  failStore: 0,
+  storeAttempts: 0,
 }));
 
 vi.mock('../../../lib/prisma.js', () => {
@@ -42,6 +49,13 @@ vi.mock('../../../lib/prisma.js', () => {
           where: Record<string, unknown>;
           data: Record<string, unknown>;
         }) => {
+          if (data.yjsState) {
+            db.storeAttempts += 1;
+            if (db.failStore > 0) {
+              db.failStore -= 1;
+              throw new Error('database unavailable');
+            }
+          }
           const rows = [...db.pages.values()].filter((page) => matches(page, where));
           rows.forEach((row) => Object.assign(row, data));
           return { count: rows.length };
@@ -89,6 +103,8 @@ import { destroyHocuspocusServer, getHocuspocusServer } from '../hocuspocus.js';
 import { decryptYjsState, isEncryptedYjsState } from '../yjs-encrypt.js';
 import { generateWsToken } from '../../../utils/tokens.js';
 import { env } from '../../../config/index.js';
+import { logger } from '../../../lib/logger.js';
+import { requestAccessRecheck, announceToOpenPage } from '../live-notifier.js';
 
 const ORG = 'org-1';
 const PAGE = 'page-1';
@@ -199,6 +215,8 @@ describe('collaboration over a real websocket', () => {
     db.grants = [{ pageId: PAGE, userId: 'viewer', level: 'VIEW', expiresAt: null }];
     db.encryptedOrgs.clear();
     db.failLoad = false;
+    db.failStore = 0;
+    db.storeAttempts = 0;
   });
 
   afterEach(async () => {
@@ -574,5 +592,165 @@ describe('collaboration over a real websocket', () => {
     const stored = new Y.Doc();
     Y.applyUpdate(stored, storedBytes()!);
     expect(stored.getXmlFragment('default').length).toBe(1);
+  });
+
+  // LD-31.2 finding: a failed store used to unload the document and drop its edits
+  it('keeps the open document in memory when the store fails, and stores it later', async () => {
+    const alice = connect('alice');
+    await synced(alice);
+    db.failStore = 2;
+    alice.text.insert(0, 'must not be lost');
+    await vi.waitFor(() => expect(alice.provider.hasUnsyncedChanges).toBe(false));
+    alice.provider.destroy();
+
+    // The first store fails after the last member left: the document must stay
+    await vi.waitFor(() => expect(db.storeAttempts).toBeGreaterThanOrEqual(1), { timeout: 5000 });
+    // Time for an unload that the guards do not stop: it runs right after the failed store
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(getHocuspocusServer().documents.size).toBe(1);
+    expect(storedBytes()).toBeNull();
+    // The second try fails too, and the document is still there for the third
+    await vi.waitFor(() => expect(db.storeAttempts).toBeGreaterThanOrEqual(2), { timeout: 8000 });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(getHocuspocusServer().documents.size).toBe(1);
+    expect(storedBytes()).toBeNull();
+
+    // The database works again: a retry stores the text, then the document unloads
+    await vi.waitFor(() => expect(storedBytes()).not.toBeNull(), { timeout: 20000 });
+    expect(storedText(storedBytes()!)).toBe('must not be lost');
+    await unloaded();
+  }, 40000);
+
+  it('stops the retries after the set number of failures, says so loudly, and keeps the document', async () => {
+    const saved = [
+      env.STORE_RETRY_DELAY_MS,
+      env.STORE_RETRY_MAX_DELAY_MS,
+      env.STORE_RETRY_MAX_ATTEMPTS,
+    ];
+    env.STORE_RETRY_DELAY_MS = 20;
+    env.STORE_RETRY_MAX_DELAY_MS = 40;
+    env.STORE_RETRY_MAX_ATTEMPTS = 3;
+    const loud = vi.spyOn(logger, 'error');
+    try {
+      const alice = connect('alice');
+      await synced(alice);
+      db.failStore = 1000;
+      alice.text.insert(0, 'must not be lost');
+      await vi.waitFor(() => expect(alice.provider.hasUnsyncedChanges).toBe(false));
+      alice.provider.destroy();
+
+      // The first try, and then three retries
+      await vi.waitFor(() => expect(db.storeAttempts).toBe(4), { timeout: 5000 });
+      await vi.waitFor(() =>
+        expect(loud.mock.calls.some((call) => String(call[0]).includes('gave up retrying'))).toBe(
+          true
+        )
+      );
+      // No more tries, and the changes are still in memory
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(db.storeAttempts).toBe(4);
+      expect(getHocuspocusServer().documents.size).toBe(1);
+
+      // The database works again, and the next change stores everything
+      db.failStore = 0;
+      const again = connect('alice');
+      await synced(again);
+      again.text.insert(again.text.length, '!');
+      await vi.waitFor(() => expect(storedBytes()).not.toBeNull(), { timeout: 10000 });
+      expect(storedText(storedBytes()!)).toContain('must not be lost');
+    } finally {
+      loud.mockRestore();
+      [env.STORE_RETRY_DELAY_MS, env.STORE_RETRY_MAX_DELAY_MS, env.STORE_RETRY_MAX_ATTEMPTS] =
+        saved as [number, number, number];
+    }
+  }, 30000);
+
+  // LD-31.2 finding: a message over 1 MiB closed the socket
+  it('accepts a sync message of 2 MiB', async () => {
+    const alice = connect('alice');
+    const bob = connect('bob');
+    await synced(alice);
+    await synced(bob);
+    const big = 'x'.repeat(2 * 1024 * 1024);
+
+    alice.text.insert(0, big);
+
+    await vi.waitFor(() => expect(bob.text.length).toBe(big.length), { timeout: 10000 });
+    expect(alice.provider.isSynced).toBe(true);
+  }, 20000);
+
+  describe('a permission change on an open connection', () => {
+    it('stops the writes of a member who lost the right to edit', async () => {
+      const alice = connect('alice');
+      const bob = connect('bob');
+      await synced(alice);
+      await synced(bob);
+      bob.text.insert(0, 'before');
+      await reads(alice, 'before');
+
+      db.grants.push({ pageId: PAGE, userId: 'bob', level: 'VIEW', expiresAt: null });
+      requestAccessRecheck(PAGE);
+      await vi.waitFor(() => {
+        const connections = [...getHocuspocusServer().documents.values()].flatMap((document) =>
+          document.getConnections()
+        );
+        expect(connections.some((connection) => connection.readOnly)).toBe(true);
+      });
+
+      bob.text.insert(bob.text.length, ' AFTER');
+      alice.text.insert(alice.text.length, '!');
+      await vi.waitFor(() => expect(bob.text.toString()).toContain('!'));
+      alice.provider.destroy();
+      bob.provider.destroy();
+      await unloaded();
+      expect(storedText(storedBytes()!)).toBe('before!');
+    });
+
+    it('closes the connection of a member who left the workspace', async () => {
+      const alice = connect('alice');
+      const bob = connect('bob');
+      await synced(alice);
+      await synced(bob);
+
+      db.members.delete(`${ORG}:bob`);
+      requestAccessRecheck(null);
+
+      await vi.waitFor(() => expect(getHocuspocusServer().getConnectionsCount()).toBe(1));
+      alice.text.insert(0, 'only alice');
+      await vi.waitFor(() => expect(alice.provider.hasUnsyncedChanges).toBe(false));
+    });
+
+    it('closes every connection when the page is trashed', async () => {
+      const alice = connect('alice');
+      await synced(alice);
+
+      db.pages.get(PAGE)!.trashedAt = new Date();
+      requestAccessRecheck(PAGE);
+
+      await vi.waitFor(() => expect(getHocuspocusServer().getConnectionsCount()).toBe(0));
+    });
+
+    it('checks again on its own interval, with no request', async () => {
+      const alice = connect('alice');
+      await synced(alice);
+      db.members.delete(`${ORG}:alice`);
+
+      await vi.waitFor(() => expect(getHocuspocusServer().getConnectionsCount()).toBe(0), {
+        timeout: 8000,
+      });
+    }, 15000);
+  });
+
+  it('tells the browsers of an open page that an incoming copy waits', async () => {
+    const alice = connect('alice');
+    await synced(alice);
+    const messages: string[] = [];
+    alice.provider.on('stateless', ({ payload }: { payload: string }) => messages.push(payload));
+
+    announceToOpenPage({ organizationId: ORG, pageId: PAGE }, { type: 'incoming-copy' });
+    // A page that is not open: nothing happens, and nothing throws
+    announceToOpenPage({ organizationId: ORG, pageId: 'closed' }, { type: 'incoming-copy' });
+
+    await vi.waitFor(() => expect(messages).toEqual([JSON.stringify({ type: 'incoming-copy' })]));
   });
 });

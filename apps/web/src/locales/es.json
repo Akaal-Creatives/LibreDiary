@@ -1048,7 +1048,9 @@
     "connectionError": "Error de conexión: {error}",
     "editing": "{count} editando",
     "exportPng": "Exportar PNG",
-    "exportAsPng": "Exportar como PNG"
+    "exportAsPng": "Exportar como PNG",
+    "itemsDoubled": "{count} elemento existía en dos formas, así que ambas están en el lienzo. | {count} elementos existían en dos formas, así que ambas están en el lienzo.",
+    "itemsAdded": "Añadimos {count} elemento de este dispositivo. | Añadimos {count} elementos de este dispositivo."
   },
   "offline": {
     "banner": "Estás sin conexión. Es posible que algunas funciones no estén disponibles.",
@@ -1181,5 +1183,41 @@
     "loading": "Cargando las dos copias…",
     "cannotRead": "Las dos copias no se pueden mostrar aquí, así que no se cambió nada.",
     "notEqual": "Ya no queda nada que elegir en esta página. Vuelve a abrirla."
+  },
+  "heldCopy": {
+    "pageNow": "La página ahora",
+    "onThisDevice": "En este dispositivo",
+    "sentByApp": "Texto enviado por un asistente u otra aplicación",
+    "action": "Comparar con la página",
+    "intro": "Estas dos versiones no son iguales. Mira qué es distinto y elige qué conservar. No cambia nada hasta que pulses «Usar mis elecciones».",
+    "bannerDevice": "Este dispositivo guarda texto que no está en esta página. Puedes compararlo con la página y elegir qué conservar.",
+    "bannerDraft": "Un cambio que hiciste en este dispositivo no llegó a esta página. Puedes compararlo con la página y elegir qué conservar.",
+    "bannerIncoming": "Un asistente u otra aplicación envió texto a esta página. Puedes compararlo con la página y elegir qué conservar.",
+    "partialNote": "Esta copia puede ser solo una parte de la página, como las palabras que escribiste en este dispositivo. No se muestra como la página completa.",
+    "unchangedSince": "Nadie cambió la página después de que escribieras esto.",
+    "done": "Tus elecciones están en la página. Puedes deshacerlas en un solo paso.",
+    "skipped": "{count} lugar de la página cambió mientras elegías, así que se dejó como estaba. Tu copia sigue a salvo. | {count} lugares de la página cambiaron mientras elegías, así que se dejaron como estaban. Tu copia sigue a salvo.",
+    "marksAdded": "Añadimos {count} elemento de este dispositivo. | Añadimos {count} elementos de este dispositivo.",
+    "marksDoubled": "{count} elemento existía en dos formas, así que ambas están en la página. | {count} elementos existían en dos formas, así que ambas están en la página.",
+    "failed": "No se pudieron usar tus elecciones. Tu copia sigue a salvo. Inténtalo de nuevo.",
+    "takenByOther": "Otro miembro ya se ocupó de este texto.",
+    "captureAdded": "Tu nota rápida se añadió al final de la página.",
+    "incomingAdded": "Se añadió el texto que se envió a esta página.",
+    "viewOnly": "Ya no puedes editar esta página. Tu copia de este dispositivo está a salvo.",
+    "download": "Descargar mi copia",
+    "delete": "Eliminar mi copia",
+    "confirmTitle": "Eliminar tu copia",
+    "confirmText": "¿Eliminar tu copia de este dispositivo? No podrás recuperarla.",
+    "confirmDelete": "Sí, eliminar mi copia",
+    "keep": "Conservar mi copia",
+    "deleteFailed": "No se pudo eliminar la copia. Inténtalo de nuevo.",
+    "listTitle": "Copias guardadas en este dispositivo",
+    "listIntro": "Estas copias y cambios sin enviar están solo en este dispositivo. Abre la página para comparar cada una con la página.",
+    "listNone": "Este dispositivo no guarda ninguna copia.",
+    "kindCopy": "Copia de la página",
+    "kindDraft": "Cambio que no se envió",
+    "unnamedPage": "Una página",
+    "listOpen": "Abrir la página",
+    "closeNotice": "Cerrar este mensaje"
   }
 }

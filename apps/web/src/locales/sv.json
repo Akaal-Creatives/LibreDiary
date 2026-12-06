@@ -1048,7 +1048,9 @@
     "connectionError": "Anslutningsfel: {error}",
     "editing": "{count} redigerar",
     "exportPng": "Exportera PNG",
-    "exportAsPng": "Exportera som PNG"
+    "exportAsPng": "Exportera som PNG",
+    "itemsDoubled": "{count} objekt fanns i två former, så båda finns på ritytan. | {count} objekt fanns i två former, så båda finns på ritytan.",
+    "itemsAdded": "Vi lade till {count} objekt från den här enheten. | Vi lade till {count} objekt från den här enheten."
   },
   "offline": {
     "banner": "Du är offline. Vissa funktioner kanske inte är tillgängliga.",
@@ -1181,5 +1183,41 @@
     "loading": "Läser in de två kopiorna …",
     "cannotRead": "De två kopiorna kan inte visas här, så inget har ändrats.",
     "notEqual": "Det finns inget mer att välja mellan på den här sidan. Öppna sidan igen."
+  },
+  "heldCopy": {
+    "pageNow": "Sidan nu",
+    "onThisDevice": "På den här enheten",
+    "sentByApp": "Text som skickats av en assistent eller en annan app",
+    "action": "Jämför med sidan",
+    "intro": "De här två är inte lika. Titta på vad som skiljer och välj vad du vill behålla. Inget ändras förrän du trycker på ”Använd mina val”.",
+    "bannerDevice": "Den här enheten har text som inte finns på sidan. Du kan jämföra den med sidan och välja vad du vill behålla.",
+    "bannerDraft": "En ändring du gjorde på den här enheten nådde inte sidan. Du kan jämföra den med sidan och välja vad du vill behålla.",
+    "bannerIncoming": "En assistent eller en annan app skickade text till sidan. Du kan jämföra den med sidan och välja vad du vill behålla.",
+    "partialNote": "Den här kopian kan vara bara en del av sidan, till exempel orden du skrev på den här enheten. Den visas inte som hela sidan.",
+    "unchangedSince": "Ingen ändrade sidan efter att du skrev det här.",
+    "done": "Dina val finns på sidan. Du kan ångra dem i ett enda steg.",
+    "skipped": "{count} ställe på sidan ändrades medan du valde och lämnades därför som det var. Din kopia är fortfarande säker. | {count} ställen på sidan ändrades medan du valde och lämnades därför som de var. Din kopia är fortfarande säker.",
+    "marksAdded": "Vi lade till {count} objekt från den här enheten. | Vi lade till {count} objekt från den här enheten.",
+    "marksDoubled": "{count} objekt fanns i två former, så båda finns på sidan. | {count} objekt fanns i två former, så båda finns på sidan.",
+    "failed": "Dina val kunde inte användas. Din kopia är fortfarande säker. Försök igen.",
+    "takenByOther": "En annan medlem har redan tagit hand om den här texten.",
+    "captureAdded": "Din snabbanteckning lades till sist på sidan.",
+    "incomingAdded": "Texten som skickades till sidan har lagts till.",
+    "viewOnly": "Du kan inte längre redigera den här sidan. Din kopia från den här enheten är säker.",
+    "download": "Ladda ned min kopia",
+    "delete": "Ta bort min kopia",
+    "confirmTitle": "Ta bort din kopia",
+    "confirmText": "Ta bort din kopia från den här enheten? Du kan inte få tillbaka den.",
+    "confirmDelete": "Ja, ta bort min kopia",
+    "keep": "Behåll min kopia",
+    "deleteFailed": "Kopian kunde inte tas bort. Försök igen.",
+    "listTitle": "Kopior på den här enheten",
+    "listIntro": "De här kopiorna och osända ändringarna finns bara på den här enheten. Öppna sidan för att jämföra var och en med sidan.",
+    "listNone": "Den här enheten har inga kopior.",
+    "kindCopy": "Kopia av sidan",
+    "kindDraft": "Ändring som inte skickades",
+    "unnamedPage": "En sida",
+    "listOpen": "Öppna sidan",
+    "closeNotice": "Stäng meddelandet"
   }
 }

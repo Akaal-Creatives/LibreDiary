@@ -136,6 +136,7 @@ describe('QuickCaptureSheet', () => {
     expect(mocks.updatePageData).toHaveBeenCalledWith('new-page', {
       htmlContent: '<p>line one</p><p>line &lt;two&gt;</p>',
       expectedRevision: 0,
+      source: 'quick-capture',
     });
     expect(mocks.enqueue).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).toHaveBeenCalled();
@@ -285,6 +286,7 @@ describe('QuickCaptureSheet', () => {
       expect(mocks.updatePageData).toHaveBeenLastCalledWith('new-page', {
         htmlContent: '<p>body</p>',
         expectedRevision: 0,
+        source: 'quick-capture',
       });
       expect(wrapper.emitted('close')).toHaveLength(1);
     });

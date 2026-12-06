@@ -1048,7 +1048,9 @@
     "connectionError": "Błąd połączenia: {error}",
     "editing": "Edytuje: {count}",
     "exportPng": "Eksportuj PNG",
-    "exportAsPng": "Eksportuj jako PNG"
+    "exportAsPng": "Eksportuj jako PNG",
+    "itemsDoubled": "{count} element istniał w dwóch postaciach, więc obie są na tablicy. | {count} elementy istniały w dwóch postaciach, więc obie są na tablicy.",
+    "itemsAdded": "Dodaliśmy {count} element z tego urządzenia. | Dodaliśmy {count} elementy z tego urządzenia."
   },
   "offline": {
     "banner": "Jesteś offline. Niektóre funkcje mogą być niedostępne.",
@@ -1181,5 +1183,41 @@
     "loading": "Wczytywanie dwóch kopii…",
     "cannotRead": "Nie można tu pokazać obu kopii, więc nic nie zmieniono.",
     "notEqual": "Na tej stronie nie ma już nic do wyboru. Otwórz stronę ponownie."
+  },
+  "heldCopy": {
+    "pageNow": "Strona teraz",
+    "onThisDevice": "Na tym urządzeniu",
+    "sentByApp": "Tekst wysłany przez asystenta lub inną aplikację",
+    "action": "Porównaj ze stroną",
+    "intro": "Te dwie wersje nie są takie same. Zobacz, co się różni, i wybierz, co zachować. Nic się nie zmieni, dopóki nie naciśniesz „Użyj moich wyborów”.",
+    "bannerDevice": "To urządzenie przechowuje tekst, którego nie ma na tej stronie. Możesz porównać go ze stroną i wybrać, co zachować.",
+    "bannerDraft": "Zmiana wykonana na tym urządzeniu nie dotarła do tej strony. Możesz porównać ją ze stroną i wybrać, co zachować.",
+    "bannerIncoming": "Asystent lub inna aplikacja wysłała tekst do tej strony. Możesz porównać go ze stroną i wybrać, co zachować.",
+    "partialNote": "Ta kopia może być tylko częścią strony, na przykład słowami wpisanymi na tym urządzeniu. Nie jest pokazana jako cała strona.",
+    "unchangedSince": "Nikt nie zmienił strony po tym, jak to napisałeś.",
+    "done": "Twoje wybory są na stronie. Możesz je cofnąć jednym krokiem.",
+    "skipped": "{count} miejsce na stronie zmieniło się podczas wybierania, więc zostało bez zmian. Twoja kopia jest nadal bezpieczna. | {count} miejsca na stronie zmieniły się podczas wybierania, więc zostały bez zmian. Twoja kopia jest nadal bezpieczna.",
+    "marksAdded": "Dodaliśmy {count} element z tego urządzenia. | Dodaliśmy {count} elementy z tego urządzenia.",
+    "marksDoubled": "{count} element istniał w dwóch postaciach, więc obie są na stronie. | {count} elementy istniały w dwóch postaciach, więc obie są na stronie.",
+    "failed": "Nie udało się użyć Twoich wyborów. Twoja kopia jest nadal bezpieczna. Spróbuj ponownie.",
+    "takenByOther": "Inny członek już zajął się tym tekstem.",
+    "captureAdded": "Twoja szybka notatka została dodana na końcu strony.",
+    "incomingAdded": "Tekst wysłany do tej strony został dodany.",
+    "viewOnly": "Nie możesz już edytować tej strony. Twoja kopia z tego urządzenia jest bezpieczna.",
+    "download": "Pobierz moją kopię",
+    "delete": "Usuń moją kopię",
+    "confirmTitle": "Usuń swoją kopię",
+    "confirmText": "Usunąć Twoją kopię z tego urządzenia? Nie będzie można jej odzyskać.",
+    "confirmDelete": "Tak, usuń moją kopię",
+    "keep": "Zachowaj moją kopię",
+    "deleteFailed": "Nie udało się usunąć kopii. Spróbuj ponownie.",
+    "listTitle": "Kopie na tym urządzeniu",
+    "listIntro": "Te kopie i niewysłane zmiany są tylko na tym urządzeniu. Otwórz stronę, aby porównać każdą z nich ze stroną.",
+    "listNone": "To urządzenie nie przechowuje żadnych kopii.",
+    "kindCopy": "Kopia strony",
+    "kindDraft": "Zmiana, która nie została wysłana",
+    "unnamedPage": "Strona",
+    "listOpen": "Otwórz stronę",
+    "closeNotice": "Zamknij tę wiadomość"
   }
 }

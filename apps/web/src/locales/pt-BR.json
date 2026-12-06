@@ -1048,7 +1048,9 @@
     "connectionError": "Erro de conexão: {error}",
     "editing": "{count} editando",
     "exportPng": "Exportar PNG",
-    "exportAsPng": "Exportar como PNG"
+    "exportAsPng": "Exportar como PNG",
+    "itemsDoubled": "{count} item existia em duas formas, então as duas estão no quadro. | {count} itens existiam em duas formas, então as duas estão no quadro.",
+    "itemsAdded": "Adicionamos {count} item deste dispositivo. | Adicionamos {count} itens deste dispositivo."
   },
   "offline": {
     "banner": "Você está offline. Alguns recursos podem não estar disponíveis.",
@@ -1181,5 +1183,41 @@
     "loading": "Carregando as duas cópias…",
     "cannotRead": "As duas cópias não podem ser mostradas aqui, então nada foi alterado.",
     "notEqual": "Não há mais nada a escolher nesta página. Abra a página de novo."
+  },
+  "heldCopy": {
+    "pageNow": "A página agora",
+    "onThisDevice": "Neste dispositivo",
+    "sentByApp": "Texto enviado por um assistente ou outro aplicativo",
+    "action": "Comparar com a página",
+    "intro": "Estas duas versões não são iguais. Veja o que é diferente e escolha o que manter. Nada muda até você tocar em “Usar minhas escolhas”.",
+    "bannerDevice": "Este dispositivo guarda texto que não está nesta página. Você pode compará-lo com a página e escolher o que manter.",
+    "bannerDraft": "Uma alteração feita neste dispositivo não chegou a esta página. Você pode compará-la com a página e escolher o que manter.",
+    "bannerIncoming": "Um assistente ou outro aplicativo enviou texto para esta página. Você pode compará-lo com a página e escolher o que manter.",
+    "partialNote": "Esta cópia pode ser só uma parte da página, como as palavras que você digitou neste dispositivo. Ela não é mostrada como a página inteira.",
+    "unchangedSince": "Ninguém alterou a página depois que você escreveu isto.",
+    "done": "Suas escolhas estão na página. Você pode desfazê-las em uma só etapa.",
+    "skipped": "{count} lugar da página mudou enquanto você escolhia, então ficou como estava. Sua cópia continua segura. | {count} lugares da página mudaram enquanto você escolhia, então ficaram como estavam. Sua cópia continua segura.",
+    "marksAdded": "Adicionamos {count} item deste dispositivo. | Adicionamos {count} itens deste dispositivo.",
+    "marksDoubled": "{count} item existia em duas formas, então as duas estão na página. | {count} itens existiam em duas formas, então as duas estão na página.",
+    "failed": "Não foi possível usar suas escolhas. Sua cópia continua segura. Tente de novo.",
+    "takenByOther": "Outro membro já cuidou deste texto.",
+    "captureAdded": "Sua nota rápida foi adicionada ao fim da página.",
+    "incomingAdded": "O texto enviado para esta página foi adicionado.",
+    "viewOnly": "Você não pode mais editar esta página. Sua cópia deste dispositivo está segura.",
+    "download": "Baixar minha cópia",
+    "delete": "Excluir minha cópia",
+    "confirmTitle": "Excluir sua cópia",
+    "confirmText": "Excluir sua cópia deste dispositivo? Você não poderá recuperá-la.",
+    "confirmDelete": "Sim, excluir minha cópia",
+    "keep": "Manter minha cópia",
+    "deleteFailed": "Não foi possível excluir a cópia. Tente de novo.",
+    "listTitle": "Cópias guardadas neste dispositivo",
+    "listIntro": "Estas cópias e alterações não enviadas estão só neste dispositivo. Abra a página para comparar cada uma com a página.",
+    "listNone": "Este dispositivo não guarda cópias.",
+    "kindCopy": "Cópia da página",
+    "kindDraft": "Alteração não enviada",
+    "unnamedPage": "Uma página",
+    "listOpen": "Abrir a página",
+    "closeNotice": "Fechar esta mensagem"
   }
 }

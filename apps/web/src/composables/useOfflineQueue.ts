@@ -65,6 +65,8 @@ async function appendToPage(
     await pagesStore.updatePageData(pageId, {
       htmlContent: EMPTY_BODIES.has(current) ? html : current + html,
       expectedRevision: page.contentRevision,
+      // Quick capture means "add this to the page": a live page keeps that with the text
+      source: 'quick-capture',
     });
   } catch (error) {
     if (!isStaleBodyRefusal(error) || triesLeft === 1) throw error;

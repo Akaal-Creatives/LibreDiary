@@ -1048,7 +1048,9 @@
     "connectionError": "Verbindungsfehler: {error}",
     "editing": "{count} bearbeiten",
     "exportPng": "PNG exportieren",
-    "exportAsPng": "Als PNG exportieren"
+    "exportAsPng": "Als PNG exportieren",
+    "itemsDoubled": "{count} Element gab es in zwei Fassungen, daher sind beide auf der Leinwand. | {count} Elemente gab es in zwei Fassungen, daher sind beide auf der Leinwand.",
+    "itemsAdded": "Wir haben {count} Element von diesem Gerät hinzugefügt. | Wir haben {count} Elemente von diesem Gerät hinzugefügt."
   },
   "offline": {
     "banner": "Du bist offline. Einige Funktionen sind eventuell nicht verfügbar.",
@@ -1181,5 +1183,41 @@
     "loading": "Die zwei Kopien werden geladen …",
     "cannotRead": "Die zwei Kopien können hier nicht angezeigt werden, deshalb wurde nichts geändert.",
     "notEqual": "Auf dieser Seite gibt es nichts mehr zu wählen. Öffnen Sie die Seite erneut."
+  },
+  "heldCopy": {
+    "pageNow": "Die Seite jetzt",
+    "onThisDevice": "Auf diesem Gerät",
+    "sentByApp": "Text von einem Assistenten oder einer anderen App",
+    "action": "Mit der Seite vergleichen",
+    "intro": "Diese beiden sind nicht gleich. Sieh dir an, was anders ist, und wähle dann, was bleibt. Es ändert sich nichts, bis du „Meine Auswahl verwenden“ drückst.",
+    "bannerDevice": "Dieses Gerät enthält Text, der nicht auf dieser Seite steht. Du kannst ihn mit der Seite vergleichen und wählen, was bleibt.",
+    "bannerDraft": "Eine Änderung, die du auf diesem Gerät gemacht hast, ist nicht auf dieser Seite angekommen. Du kannst sie mit der Seite vergleichen und wählen, was bleibt.",
+    "bannerIncoming": "Ein Assistent oder eine andere App hat Text an diese Seite geschickt. Du kannst ihn mit der Seite vergleichen und wählen, was bleibt.",
+    "partialNote": "Diese Kopie ist vielleicht nur ein Teil der Seite, etwa die Wörter, die du auf diesem Gerät getippt hast. Sie wird nicht als ganze Seite gezeigt.",
+    "unchangedSince": "Niemand hat die Seite geändert, nachdem du das geschrieben hast.",
+    "done": "Deine Auswahl steht jetzt auf der Seite. Du kannst sie mit einem Schritt rückgängig machen.",
+    "skipped": "{count} Stelle auf der Seite hat sich geändert, während du gewählt hast, und blieb deshalb unverändert. Deine Kopie ist weiterhin sicher. | {count} Stellen auf der Seite haben sich geändert, während du gewählt hast, und blieben deshalb unverändert. Deine Kopie ist weiterhin sicher.",
+    "marksAdded": "Wir haben {count} Element von diesem Gerät hinzugefügt. | Wir haben {count} Elemente von diesem Gerät hinzugefügt.",
+    "marksDoubled": "{count} Element gab es in zwei Fassungen, daher sind beide auf der Seite. | {count} Elemente gab es in zwei Fassungen, daher sind beide auf der Seite.",
+    "failed": "Deine Auswahl konnte nicht verwendet werden. Deine Kopie ist weiterhin sicher. Versuche es noch einmal.",
+    "takenByOther": "Ein anderes Mitglied hat sich schon um diesen Text gekümmert.",
+    "captureAdded": "Deine Schnellnotiz wurde am Ende der Seite hinzugefügt.",
+    "incomingAdded": "Text, der an diese Seite geschickt wurde, ist hinzugefügt worden.",
+    "viewOnly": "Du kannst diese Seite nicht mehr bearbeiten. Deine Kopie von diesem Gerät ist sicher.",
+    "download": "Meine Kopie herunterladen",
+    "delete": "Meine Kopie löschen",
+    "confirmTitle": "Deine Kopie löschen",
+    "confirmText": "Deine Kopie von diesem Gerät löschen? Du kannst sie nicht zurückholen.",
+    "confirmDelete": "Ja, meine Kopie löschen",
+    "keep": "Meine Kopie behalten",
+    "deleteFailed": "Die Kopie konnte nicht gelöscht werden. Versuche es noch einmal.",
+    "listTitle": "Kopien auf diesem Gerät",
+    "listIntro": "Diese Kopien und nicht gesendeten Änderungen sind nur auf diesem Gerät. Öffne die Seite, um jede mit der Seite zu vergleichen.",
+    "listNone": "Dieses Gerät enthält keine Kopien.",
+    "kindCopy": "Kopie der Seite",
+    "kindDraft": "Änderung, die nicht gesendet wurde",
+    "unnamedPage": "Eine Seite",
+    "listOpen": "Seite öffnen",
+    "closeNotice": "Diese Meldung schließen"
   }
 }
