@@ -168,16 +168,17 @@ describe('Versions Service', () => {
   // ===========================================
 
   describe('restoreVersion', () => {
+    const input = { expectedRevision: 3 };
     const mockRestoreResult = { id: pageId, title: 'Restored page' };
 
-    it('should call POST /organizations/{orgId}/pages/{pageId}/versions/{versionId}/restore with empty body', async () => {
+    it('should call POST /organizations/{orgId}/pages/{pageId}/versions/{versionId}/restore with the revision of the page', async () => {
       mockApi.post.mockResolvedValue(mockRestoreResult);
 
-      const result = await versionsService.restoreVersion(orgId, pageId, versionId);
+      const result = await versionsService.restoreVersion(orgId, pageId, versionId, input);
 
       expect(mockApi.post).toHaveBeenCalledWith(
         `/organizations/${orgId}/pages/${pageId}/versions/${versionId}/restore`,
-        {}
+        input
       );
       expect(result).toEqual(mockRestoreResult);
     });
@@ -185,7 +186,7 @@ describe('Versions Service', () => {
     it('should return response directly (not wrapped)', async () => {
       mockApi.post.mockResolvedValue(mockRestoreResult);
 
-      const result = await versionsService.restoreVersion(orgId, pageId, versionId);
+      const result = await versionsService.restoreVersion(orgId, pageId, versionId, input);
 
       expect(result).toBe(mockRestoreResult);
     });
@@ -193,7 +194,7 @@ describe('Versions Service', () => {
     it('should propagate API errors', async () => {
       mockApi.post.mockRejectedValue(new Error('Version not found'));
 
-      await expect(versionsService.restoreVersion(orgId, pageId, 'bad-id')).rejects.toThrow(
+      await expect(versionsService.restoreVersion(orgId, pageId, 'bad-id', input)).rejects.toThrow(
         'Version not found'
       );
     });

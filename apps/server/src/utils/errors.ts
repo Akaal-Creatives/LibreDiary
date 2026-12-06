@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { User } from '../generated/prisma/client.js';
+import type { ZodError } from 'zod';
 
 export interface ErrorMapping {
   status: number;
@@ -62,6 +63,18 @@ export function mapServiceError(
     error: {
       code: errorInfo.code,
       message: errorInfo.message,
+    },
+  });
+}
+
+/** The answer to a request body that does not match its schema. */
+export function sendValidationError(reply: FastifyReply, error: ZodError): FastifyReply {
+  return reply.status(400).send({
+    success: false,
+    error: {
+      code: 'VALIDATION_ERROR',
+      message: 'Invalid request body',
+      details: error.flatten().fieldErrors,
     },
   });
 }

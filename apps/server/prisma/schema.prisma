@@ -301,6 +301,13 @@ model PageVersion {
   version   Int
   title     String
   yjsState  Bytes?
+  // The saved text of the page, as stored there (ciphertext in an encrypted
+  // workspace). Null: the page had none, or the version was made before
+  // versions kept the saved text
+  htmlContent String?
+  // Set on a version that a restore made of the text it replaced: the number
+  // of the version that was brought back
+  beforeRestoreOf Int?
   createdById String
   createdAt DateTime @default(now())
 

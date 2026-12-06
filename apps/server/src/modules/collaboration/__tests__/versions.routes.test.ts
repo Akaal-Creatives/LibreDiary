@@ -12,6 +12,7 @@ const {
   const mockPrismaPage = {
     findFirst: vi.fn(),
     update: vi.fn(),
+    updateManyAndReturn: vi.fn(),
   };
 
   const mockPrismaPageVersion = {
@@ -35,6 +36,9 @@ const {
     pageVersion: mockPrismaPageVersion,
     organization: mockPrismaOrganization,
     organizationMember: mockPrismaOrganizationMember,
+    auditLog: { create: vi.fn(async () => ({})) },
+    webhook: { findMany: vi.fn(async () => []) },
+    $transaction: vi.fn(),
     pagePermission: { findFirst: vi.fn(async () => null) },
   };
 
@@ -121,6 +125,7 @@ describe('Versions Routes', () => {
     pageId: 'page-123',
     version: 1,
     title: 'Test Page',
+    htmlContent: '<p>Older</p>',
     yjsState: yjsState,
     createdById: 'user-123',
     createdAt: now,
@@ -329,16 +334,18 @@ describe('Versions Routes', () => {
     it('should restore page to a specific version', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
       mockPrismaPageVersion.findFirst.mockResolvedValue(mockVersion);
-      mockPrismaPage.update.mockResolvedValue({
-        ...mockPage,
-        title: mockVersion.title,
-        yjsState: mockVersion.yjsState,
-      });
+      mockPrismaPage.updateManyAndReturn.mockResolvedValue([mockPage]);
+      mockPrismaPage.update.mockResolvedValue(mockPage);
+      mockPrismaPageVersion.count.mockResolvedValue(1);
+      mockPrisma.$transaction.mockImplementation((work: (tx: unknown) => unknown) =>
+        work(mockPrisma)
+      );
 
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/organizations/org-123/pages/page-123/versions/version-123/restore',
         cookies: { session_token: 'valid-token' },
+        payload: { expectedRevision: 0 },
       });
 
       expect(response.statusCode).toBe(200);
@@ -346,6 +353,20 @@ describe('Versions Routes', () => {
       expect(body.success).toBe(true);
       expect(body.data.id).toBe('page-123');
     });
+
+    it.each([{ expectedRevision: -1 }, { expectedRevision: '0' }, { htmlContent: 5 }])(
+      'should reject the body %j',
+      async (payload) => {
+        const response = await app.inject({
+          method: 'POST',
+          url: '/api/v1/organizations/org-123/pages/page-123/versions/version-123/restore',
+          cookies: { session_token: 'valid-token' },
+          payload,
+        });
+
+        expect(response.statusCode).toBe(400);
+      }
+    );
 
     it('should return 404 if page not found', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(null);

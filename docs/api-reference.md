@@ -229,6 +229,62 @@ A duplicate of a page has the same `type`, `htmlContent`, `yjsState` and `htmlFr
 | GET    | `.../versions/:versionId/diff`    | Member | Compare versions   |
 | POST   | `.../versions/:versionId/restore` | Member | Restore to version |
 
+| Method | Path                                | Auth   | Description          |
+| ------ | ----------------------------------- | ------ | -------------------- |
+| GET    | `.../versions/:versionId/yjs-state` | Member | Get the stored state |
+
+### Contents of a version
+
+A new version holds the title, `htmlContent` and `yjsState` of the page. The server stores `htmlContent` as the page stores it. In an encrypted workspace, this text is encrypted.
+
+Version responses contain the boolean field `hasSavedText`. It is `false` when `htmlContent` of the version is `null`. The version list does not contain `htmlContent`. The request for one version contains it.
+
+A version from an older release has no `htmlContent`. Its `yjsState` can contain older text than the date of the version shows.
+
+The field `beforeRestoreOf` is not `null` on a version that a restore made. It gives the number of the restored version.
+
+The comparison route uses the text of `htmlContent` when the server can read it. If not, it uses the text of `yjsState`.
+
+### Restore a version
+
+Send `expectedRevision` with the `contentRevision` of the page. This field is also necessary for a page with no text.
+
+In one transaction, the server does these steps:
+
+1. It compares `expectedRevision` with the stored number.
+2. It makes a new version from the present page.
+3. It writes the title and `htmlContent` of the restored version to the page.
+4. It adds 1 to `contentRevision` and sets `htmlFromYjs` to `false`.
+
+The server does not change `yjsState` of the page. Thus, drawings and notes on images and PDF files do not change.
+
+Some versions have no text that the server can use. The version has no `htmlContent`, or it has readable text in an encrypted workspace. For these versions, make the text in the client and send it in `htmlContent`. In an encrypted workspace, encrypt the text first.
+
+| Condition                                             | Response                           |
+| ----------------------------------------------------- | ---------------------------------- |
+| The member cannot edit the page                       | `403 PAGE_READ_ONLY`               |
+| No `expectedRevision`                                 | `428 REVISION_REQUIRED`            |
+| `expectedRevision` is different from the stored one   | `409 CONTENT_CHANGED`              |
+| `htmlContent` is necessary and the request has none   | `409 RESTORE_IN_BROWSER`           |
+| The request has `htmlContent` and it is not necessary | `400 RESTORE_BODY_NOT_ALLOWED`     |
+| The form of `htmlContent` is wrong for the workspace  | `400 CONTENT_FORM_MISMATCH`        |
+| Encrypted text in a workspace with no encryption      | `422 VERSION_UNREADABLE`           |
+| The page is a canvas                                  | `422 CANVAS_RESTORE_NOT_SUPPORTED` |
+
+When the server refuses a restore, it changes no page and makes no version.
+
+This rule changes the API. A client that sends no `expectedRevision` cannot restore a version.
+
+### State of a version
+
+`GET .../versions/:versionId/yjs-state` returns `state` (base64) for a version with no `htmlContent`. The member must be able to edit the page. The server removes its own encryption. The response has the header `Cache-Control: no-store`.
+
+| Condition                  | Response                       |
+| -------------------------- | ------------------------------ |
+| The version has saved text | `409 VERSION_HAS_SAVED_TEXT`   |
+| The version has no state   | `404 VERSION_STATE_NOT_FOUND`  |
+| The server cannot read it  | `422 VERSION_STATE_UNREADABLE` |
+
 ---
 
 ## Permissions (`/organizations/:orgId/pages/:pageId/permissions`)

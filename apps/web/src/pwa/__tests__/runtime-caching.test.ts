@@ -59,9 +59,17 @@ describe('buildRuntimeCaching', () => {
       );
     });
 
-    it('never caches the state of a page, which the server sends decrypted', () => {
-      const state = `${APP_ORIGIN}/api/v1/organizations/org1/pages/page1/yjs-state`;
-      for (const href of [state, `${state}?x=1`]) {
+    it('still caches the version list and one version', () => {
+      const versions = `${APP_ORIGIN}/api/v1/organizations/org1/pages/page1/versions`;
+      for (const href of [versions, `${versions}/v1`]) {
+        expect(matches(routeFor(undefined, 'api-cache'), href)).toBe(true);
+      }
+    });
+
+    it('never caches the state of a page or version, which the server sends decrypted', () => {
+      const page = `${APP_ORIGIN}/api/v1/organizations/org1/pages/page1`;
+      const states = [`${page}/yjs-state`, `${page}/versions/v1/yjs-state`];
+      for (const href of states.flatMap((state) => [state, `${state}?x=1`])) {
         for (const entry of buildRuntimeCaching(undefined)) {
           const route = routeFor(undefined, entry.options!.cacheName!);
           expect(matches(route, href), entry.options!.cacheName).toBe(false);

@@ -1,6 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mount, flushPromises } from '@vue/test-utils';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mount, flushPromises, DOMWrapper } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
+import * as Y from 'yjs';
+import { getSchema } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { ApiError } from '@/services/api';
+import { useToast } from '@/composables/useToast';
 import type { PageVersion } from '@/services';
 
 // Hoist mock declarations so they are available before module imports
@@ -10,7 +15,18 @@ const { mockVersionsService } = vi.hoisted(() => ({
     getVersion: vi.fn(),
     createVersion: vi.fn(),
     restoreVersion: vi.fn(),
+    getVersionState: vi.fn(),
   },
+}));
+const workspace = vi.hoisted(() => ({ state: { kind: 'plain' } as Record<string, unknown> }));
+vi.mock('@/composables/useWorkspaceCipher', () => ({
+  currentWorkspaceKey: async () => workspace.state,
+}));
+vi.mock('@/composables/useEncryption', () => ({
+  useEncryption: () => ({
+    encryptContent: async (text: string) => `sealed(${text})`,
+    decryptContent: async () => '<p>Opened text</p>',
+  }),
 }));
 
 vi.mock('@/services', () => ({
@@ -27,16 +43,6 @@ vi.mock('@/stores', async (importOriginal) => {
   };
 });
 
-// Stub ConfirmDialog to avoid rendering its internal template
-vi.mock('@/components/ui/ConfirmDialog.vue', () => ({
-  default: {
-    name: 'ConfirmDialog',
-    template: '<div class="stub-confirm-dialog" />',
-    props: ['open', 'title', 'message', 'confirmText', 'cancelText', 'variant', 'loading'],
-    emits: ['confirm', 'close'],
-  },
-}));
-
 import VersionHistoryModal from '../VersionHistoryModal.vue';
 
 // ---------------------------------------------------------------------------
@@ -49,6 +55,7 @@ function makeVersions(): PageVersion[] {
       id: 'v-3',
       pageId: 'page-1',
       version: 3,
+      hasSavedText: true,
       title: 'Updated page',
       createdAt: new Date().toISOString(), // today
       createdBy: { id: 'user-1', name: 'Alice', email: 'alice@test.com' },
@@ -57,6 +64,7 @@ function makeVersions(): PageVersion[] {
       id: 'v-2',
       pageId: 'page-1',
       version: 2,
+      hasSavedText: false,
       title: 'Draft changes',
       createdAt: new Date(Date.now() - 86_400_000).toISOString(), // yesterday
       createdBy: { id: 'user-2', name: null, email: 'bob@test.com' },
@@ -65,6 +73,8 @@ function makeVersions(): PageVersion[] {
       id: 'v-1',
       pageId: 'page-1',
       version: 1,
+      hasSavedText: true,
+      beforeRestoreOf: 2,
       title: 'Initial version',
       createdAt: '2024-01-15T10:00:00Z',
       createdBy: { id: 'user-1', name: 'Alice', email: 'alice@test.com' },
@@ -76,10 +86,16 @@ function makeVersions(): PageVersion[] {
 // Mount helper
 // ---------------------------------------------------------------------------
 
+const schema = getSchema([StarterKit]);
+const prepare = vi.fn<() => Promise<number | null>>();
+
 const defaultProps = {
   pageId: 'page-1',
   pageTitle: 'My Test Page',
   isOpen: false,
+  access: 'ready' as 'ready' | 'read-only' | 'unavailable',
+  schema,
+  prepare,
 };
 
 function mountModal(props: Partial<typeof defaultProps> = {}) {
@@ -219,17 +235,22 @@ describe('VersionHistoryModal', () => {
       expect(wrapper.findAll('.version-item')).toHaveLength(3);
     });
 
-    it('should display "Current" badge for the first version in the list', async () => {
+    it('shows the number of each version, with no "current" one', async () => {
       const wrapper = await mountAndOpen();
-      const badges = wrapper.findAll('.version-badge');
-      expect(badges[0]!.text()).toBe('Current');
+      expect(wrapper.findAll('.version-badge').map((b) => b.text())).toEqual(['v3', 'v2', 'v1']);
     });
 
-    it('should display "vN" badges for non-first versions', async () => {
+    it('is a list, and each entry is a button the keyboard reaches', async () => {
       const wrapper = await mountAndOpen();
-      const badges = wrapper.findAll('.version-badge');
-      expect(badges[1]!.text()).toBe('v2');
-      expect(badges[2]!.text()).toBe('v1');
+      expect(wrapper.findAll('ul > li > button.version-item')).toHaveLength(3);
+    });
+
+    it('says what an older version and a "before restore" one hold', async () => {
+      const wrapper = await mountAndOpen();
+      const items = wrapper.findAll('.version-item');
+      expect(items[0]!.text()).not.toContain('older text than its date');
+      expect(items[1]!.text()).toContain('It can hold older text than its date says');
+      expect(items[2]!.text()).toContain('Before restore');
     });
 
     it('should display the version title for each item', async () => {
@@ -273,59 +294,197 @@ describe('VersionHistoryModal', () => {
   });
 
   // =========================================================================
-  // Confirm dialog for restore
+  // Preview and restore
   // =========================================================================
 
-  describe('restore confirmation', () => {
-    it('should open the confirm dialog when a version item is clicked', async () => {
-      const wrapper = await mountAndOpen();
-      const items = wrapper.findAll('.version-item');
+  function stateOf(node: string, text: string): string {
+    const doc = new Y.Doc();
+    const element = new Y.XmlElement(node);
+    element.insert(0, [new Y.XmlText(text)]);
+    doc.getXmlFragment('default').insert(0, [element]);
+    return btoa(String.fromCharCode(...Y.encodeStateAsUpdate(doc)));
+  }
 
-      // Click the second version (not current)
-      await items[1]!.trigger('click');
+  async function look(index: number, props: Partial<typeof defaultProps> = {}) {
+    const wrapper = await mountAndOpen(props);
+    await wrapper.findAll('.version-item')[index]!.trigger('click');
+    await flushPromises();
+    return wrapper;
+  }
 
-      const dialog = wrapper.findComponent({ name: 'ConfirmDialog' });
-      expect(dialog.props('open')).toBe(true);
-      expect(dialog.props('title')).toBe('Restore Version');
-      expect(dialog.props('message')).toContain('version 2');
-    });
+  const preview = (wrapper: ReturnType<typeof mountModal>) => wrapper.find('.preview-text');
+  const restoreButton = (wrapper: ReturnType<typeof mountModal>) =>
+    wrapper.find('[data-test="restore"]');
+  const restore = async (wrapper: ReturnType<typeof mountModal>) => {
+    await restoreButton(wrapper).trigger('click');
+    await flushPromises();
+  };
 
-    it('should call restoreVersion and emit restored + close on confirm', async () => {
-      mockVersionsService.restoreVersion.mockResolvedValue({
-        id: 'page-1',
-        title: 'Draft changes',
+  describe('preview and restore', () => {
+    beforeEach(() => {
+      workspace.state = { kind: 'plain' };
+      prepare.mockResolvedValue(7);
+      mockVersionsService.getVersion.mockResolvedValue({ htmlContent: '<p>Saved words</p>' });
+      mockVersionsService.getVersionState.mockResolvedValue({
+        state: stateOf('paragraph', 'Frozen words'),
       });
-      const wrapper = await mountAndOpen();
-
-      // Select a version
-      const items = wrapper.findAll('.version-item');
-      await items[1]!.trigger('click');
-
-      // Simulate the ConfirmDialog emitting "confirm"
-      const dialog = wrapper.findComponent({ name: 'ConfirmDialog' });
-      dialog.vm.$emit('confirm');
-      await flushPromises();
-
-      expect(mockVersionsService.restoreVersion).toHaveBeenCalledWith('org-1', 'page-1', 'v-2');
-      expect(wrapper.emitted('restored')).toHaveLength(1);
-      expect(wrapper.emitted('close')).toHaveLength(1);
+      mockVersionsService.restoreVersion.mockResolvedValue({ id: 'page-1' });
     });
 
-    it('should show error message when restore fails', async () => {
-      mockVersionsService.restoreVersion.mockRejectedValue(new Error('Restore failed'));
-      const wrapper = await mountAndOpen();
+    it('shows what a version holds and restores nothing by itself', async () => {
+      const wrapper = await look(0);
 
-      // Select a version
-      const items = wrapper.findAll('.version-item');
-      await items[1]!.trigger('click');
+      expect(preview(wrapper).text()).toBe('Saved words');
+      expect(mockVersionsService.restoreVersion).not.toHaveBeenCalled();
+    });
 
-      // Simulate confirm
-      const dialog = wrapper.findComponent({ name: 'ConfirmDialog' });
-      dialog.vm.$emit('confirm');
-      await flushPromises();
+    it('has no restore button while the version is on its way', async () => {
+      mockVersionsService.getVersion.mockReturnValue(new Promise(() => {}));
+      const wrapper = await look(0);
 
-      expect(wrapper.find('.modal-error').exists()).toBe(true);
-      expect(wrapper.find('.modal-error p').text()).toBe('Failed to restore version');
+      expect(restoreButton(wrapper).attributes('disabled')).toBeDefined();
+    });
+
+    it('restores with the revision of the page, after the pending save', async () => {
+      const order: string[] = [];
+      prepare.mockImplementation(async () => (order.push('prepare'), 7));
+      mockVersionsService.restoreVersion.mockImplementation(async () => {
+        order.push('restore');
+        return { id: 'page-1' };
+      });
+      const wrapper = await look(0);
+
+      await restore(wrapper);
+
+      expect(order).toEqual(['prepare', 'restore']);
+      expect(mockVersionsService.restoreVersion).toHaveBeenCalledWith('org-1', 'page-1', 'v-3', {
+        expectedRevision: 7,
+      });
+      expect(wrapper.emitted('restored')).toHaveLength(1);
+      // Closed, so that the restored text shows, with a word on the old text
+      expect(wrapper.emitted('close')).toHaveLength(1);
+      expect(useToast().toasts.value.at(-1)?.message).toContain('Before restore');
+    });
+
+    it('restores nothing while an edit is not saved', async () => {
+      prepare.mockResolvedValue(null);
+      const wrapper = await look(0);
+
+      await restore(wrapper);
+
+      expect(mockVersionsService.restoreVersion).not.toHaveBeenCalled();
+      expect(wrapper.find('[role="status"][aria-live="polite"]').text()).toContain('not saved');
+    });
+
+    it('says the page changed elsewhere on a 409, and restores nothing', async () => {
+      mockVersionsService.restoreVersion.mockRejectedValue(new ApiError('CONTENT_CHANGED', 'x'));
+      const wrapper = await look(0);
+
+      await restore(wrapper);
+
+      expect(wrapper.find('[role="status"]').text()).toContain('Someone else changed this page');
+      expect(wrapper.emitted('changed')).toHaveLength(1);
+      expect(wrapper.emitted('restored')).toBeUndefined();
+    });
+
+    it('says that a restore failed', async () => {
+      mockVersionsService.restoreVersion.mockRejectedValue(new Error('x'));
+      const wrapper = await look(0);
+
+      await restore(wrapper);
+
+      expect(wrapper.find('[role="status"]').text()).toBe('Failed to restore version');
+      expect(wrapper.emitted('restored')).toBeUndefined();
+    });
+
+    it('previews an older version from its state and sends the text it built', async () => {
+      const wrapper = await look(1);
+
+      expect(preview(wrapper).text()).toBe('Frozen words');
+      expect(wrapper.text()).toContain('It can hold older text than its date says');
+
+      await restore(wrapper);
+
+      expect(mockVersionsService.restoreVersion).toHaveBeenCalledWith('org-1', 'page-1', 'v-2', {
+        expectedRevision: 7,
+        htmlContent: '<p>Frozen words</p>',
+      });
+    });
+
+    it('lets an older version be read, not restored, when the editor cannot hold it', async () => {
+      mockVersionsService.getVersionState.mockResolvedValue({
+        state: stateOf('unknownBlock', 'Words in an unknown block'),
+      });
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const wrapper = await look(1);
+
+      expect(preview(wrapper).text()).toBe('Words in an unknown block');
+      expect(restoreButton(wrapper).exists()).toBe(false);
+      expect(wrapper.text()).toContain('read and copy it');
+    });
+
+    it('decrypts the preview, and leaves the stored ciphertext to the server', async () => {
+      workspace.state = { kind: 'key', key: new Uint8Array(32) };
+      mockVersionsService.getVersion.mockResolvedValue({
+        htmlContent: 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0',
+      });
+      const wrapper = await look(0);
+
+      expect(preview(wrapper).text()).toBe('Opened text');
+      await restore(wrapper);
+      expect(mockVersionsService.restoreVersion).toHaveBeenCalledWith('org-1', 'page-1', 'v-3', {
+        expectedRevision: 7,
+      });
+    });
+
+    it('encrypts the text it built before it leaves the browser', async () => {
+      workspace.state = { kind: 'key', key: new Uint8Array(32) };
+      const wrapper = await look(1);
+
+      await restore(wrapper);
+
+      expect(mockVersionsService.restoreVersion).toHaveBeenCalledWith('org-1', 'page-1', 'v-2', {
+        expectedRevision: 7,
+        htmlContent: 'sealed(<p>Frozen words</p>)',
+      });
+    });
+
+    it('reads nothing in a locked workspace', async () => {
+      workspace.state = { kind: 'locked' };
+      const wrapper = await look(0);
+
+      expect(preview(wrapper).exists()).toBe(false);
+      expect(restoreButton(wrapper).exists()).toBe(false);
+      expect(wrapper.text()).toContain('Unlock the workspace');
+    });
+
+    it('gives a member who cannot edit the list and the text, and no restore button', async () => {
+      const wrapper = await look(0, { access: 'read-only' });
+
+      expect(preview(wrapper).text()).toBe('Saved words');
+      expect(restoreButton(wrapper).exists()).toBe(false);
+    });
+
+    it('says why a member who cannot edit sees no older text', async () => {
+      mockVersionsService.getVersionState.mockRejectedValue(new ApiError('PAGE_READ_ONLY', 'x'));
+      const wrapper = await look(1, { access: 'read-only' });
+
+      expect(wrapper.text()).toContain('Only a member who can edit');
+    });
+
+    it('asks for the page to be opened again when it cannot restore now', async () => {
+      const wrapper = await look(0, { access: 'unavailable' });
+
+      expect(restoreButton(wrapper).exists()).toBe(false);
+      expect(wrapper.text()).toContain('Open the page again');
+    });
+
+    it('goes back to the list', async () => {
+      const wrapper = await look(0);
+
+      await wrapper.find('[data-test="back"]').trigger('click');
+
+      expect(wrapper.findAll('.version-item')).toHaveLength(3);
     });
   });
 
@@ -425,5 +584,112 @@ describe('VersionHistoryModal', () => {
       expect(dateText).toMatch(/Jan/);
       expect(dateText).toMatch(/15/);
     });
+  });
+});
+
+describe('VersionHistoryModal keyboard', () => {
+  let opener: HTMLButtonElement;
+  let wrapper: ReturnType<typeof mountModal>;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    setActivePinia(createPinia());
+    workspace.state = { kind: 'plain' };
+    mockVersionsService.getVersions.mockResolvedValue(makeVersions());
+    mockVersionsService.getVersion.mockResolvedValue({ htmlContent: '<p>Saved words</p>' });
+    opener = document.body.appendChild(document.createElement('button'));
+    opener.focus();
+    wrapper = mount(VersionHistoryModal, {
+      attachTo: document.body,
+      props: defaultProps,
+      // A real Teleport: its stub remounts the content on every change
+      global: { stubs: { Transition: true } },
+    });
+    await wrapper.setProps({ isOpen: true });
+    await flushPromises();
+  });
+
+  afterEach(() => {
+    wrapper.unmount();
+    opener.remove();
+  });
+
+  const body = new DOMWrapper(document.body);
+  const find = (selector: string) => body.find(selector);
+  const dialog = () => find('[role="dialog"]');
+  const close = () => find('.close-btn').element;
+  const entries = () => body.findAll('.version-item');
+  const press = (key: string, shiftKey = false) =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true })
+    );
+
+  it('is a modal dialog that takes the focus when it opens', () => {
+    expect(dialog().attributes('aria-modal')).toBe('true');
+    expect(document.activeElement).toBe(close());
+  });
+
+  it('keeps Tab and Shift+Tab inside', () => {
+    press('Tab', true);
+    expect(document.activeElement).toBe(entries().at(-1)!.element);
+
+    press('Tab');
+    expect(document.activeElement).toBe(close());
+  });
+
+  it('closes on Escape', () => {
+    press('Escape');
+
+    expect(wrapper.emitted('close')).toHaveLength(1);
+  });
+
+  it('gives the focus back to what had it, on close', async () => {
+    await wrapper.setProps({ isOpen: false });
+
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('moves the focus to the preview, and back to the entry it came from', async () => {
+    await entries()[1]!.trigger('click');
+    await flushPromises();
+    expect(document.activeElement).toBe(find('.preview-title').element);
+
+    await find('[data-test="back"]').trigger('click');
+    await flushPromises();
+    expect(document.activeElement).toBe(entries()[1]!.element);
+  });
+
+  it.each([
+    ['a 409', new ApiError('CONTENT_CHANGED', 'x'), 'unavailable'],
+    ['a read-only refusal', new ApiError('PAGE_READ_ONLY', 'x'), 'read-only'],
+    ['an unsaved edit', null, 'unavailable'],
+  ] as const)('keeps the focus in the dialog after %s', async (_case, refusal, access) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    prepare.mockResolvedValue(refusal ? 7 : null);
+    mockVersionsService.restoreVersion.mockRejectedValue(refusal);
+    await entries()[0]!.trigger('click');
+    await flushPromises();
+    const button = find('[data-test="restore"]');
+    (button.element as HTMLElement).focus();
+
+    await button.trigger('click');
+    await flushPromises();
+    // The page was read again: the button goes
+    await wrapper.setProps({ access });
+
+    expect(find('[data-test="restore"]').exists()).toBe(false);
+    expect(dialog().element.contains(document.activeElement)).toBe(true);
+    press('Escape');
+    expect(wrapper.emitted('close')).toHaveLength(1);
+  });
+
+  it('keeps the focus inside while a restore removes nothing it stood on', async () => {
+    await entries()[0]!.trigger('click');
+    await flushPromises();
+    (find('[data-test="restore"]').element as HTMLElement).focus();
+
+    press('Tab');
+
+    expect(document.activeElement).toBe(close());
   });
 });

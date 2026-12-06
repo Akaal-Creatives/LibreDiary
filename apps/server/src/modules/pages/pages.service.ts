@@ -58,7 +58,7 @@ export type FavoriteWithPage = Favorite & {
  * Check if an organisation has E2EE enabled.
  * When encrypted, the server skips plaintext processing (search indexing, text extraction).
  */
-async function isOrgEncrypted(orgId: string): Promise<boolean> {
+export async function isOrgEncrypted(orgId: string): Promise<boolean> {
   const org = await prisma.organization.findUnique({
     where: { id: orgId },
     select: { isEncrypted: true },
@@ -269,7 +269,7 @@ async function findOrgPage(orgId: string, pageId: string): Promise<Page> {
 const EMPTY_BODIES = ['', '<p></p>', '<p><br></p>'];
 
 /** The stored state without the encryption at rest of an encrypted workspace. */
-function openState(yjsState: Uint8Array, orgId: string): Buffer {
+export function openState(yjsState: Uint8Array, orgId: string): Buffer {
   const state = Buffer.from(yjsState);
   return isEncryptedYjsState(state) ? decryptYjsState(state, orgId) : state;
 }
@@ -373,6 +373,29 @@ export async function getUnconvertedState(
   }
 }
 
+/** Tell the search index and the webhooks that a page changed. */
+export function announcePageUpdate(page: Page, encrypted: boolean, plainContent?: string): void {
+  const { id, organizationId: orgId, title } = page;
+  // Skip search indexing for E2EE workspaces — encrypted content cannot be searched server-side
+  if (!encrypted) {
+    indexPage({
+      id,
+      title,
+      plainContent: plainContent ?? page.plainContent ?? '',
+      orgId,
+      createdById: page.createdById,
+      createdAt: Math.floor(page.createdAt.getTime() / 1000),
+      updatedAt: Math.floor(page.updatedAt.getTime() / 1000),
+    }).catch((err) => {
+      logger.error(err, '[meilisearch] failed to index page %s', id);
+    });
+  }
+
+  triggerWebhooks(orgId, 'page.updated', { pageId: id, title }).catch((err) => {
+    logger.error(err, '[webhook] page.updated delivery failed');
+  });
+}
+
 /**
  * Update a page
  */
@@ -433,26 +456,7 @@ export async function updatePage(
   };
   const updated = await writePage(page, input, data);
 
-  // Skip search indexing for E2EE workspaces — encrypted content cannot be searched server-side
-  if (!encrypted) {
-    indexPage({
-      id: updated.id,
-      title: updated.title,
-      plainContent: plainContent ?? updated.plainContent ?? '',
-      orgId: orgId,
-      createdById: updated.createdById,
-      createdAt: Math.floor(updated.createdAt.getTime() / 1000),
-      updatedAt: Math.floor(updated.updatedAt.getTime() / 1000),
-    }).catch((err) => {
-      logger.error(err, '[meilisearch] failed to index page %s', updated.id);
-    });
-  }
-
-  triggerWebhooks(orgId, 'page.updated', { pageId: updated.id, title: updated.title }).catch(
-    (err) => {
-      logger.error(err, '[webhook] page.updated delivery failed');
-    }
-  );
+  announcePageUpdate(updated, encrypted, plainContent);
 
   // Log public/private changes specifically, otherwise general update
   if (input.isPublic === true && !page.isPublic) {

@@ -102,7 +102,9 @@ sql upgrade "INSERT INTO \"User\"(id,email,\"updatedAt\") VALUES ('u1','smoke@ex
   ('p2','o1','Kept state','u1',now(),NULL,'\x0102030405'),
   ('p3','o1','Kept blank','u1',now(),NULL,NULL);
   INSERT INTO \"Template\"(id,\"organizationId\",name,\"createdById\",\"updatedAt\",\"yjsState\")
-  VALUES ('t1','o1','Kept template','u1',now(),'\\x0102030405')"
+  VALUES ('t1','o1','Kept template','u1',now(),'\\x0102030405');
+  INSERT INTO \"PageVersion\"(id,\"pageId\",version,title,\"createdById\",\"yjsState\")
+  VALUES ('v1','p1',1,'Kept version','u1','\\x0102030405')"
 
 # Only the pages seeded here (start-up adds a welcome page), with a hash of both copies of its body
 body_hashes() {
@@ -113,7 +115,13 @@ body_hashes() {
 template_hash() {
   sql upgrade "SELECT md5(encode(\"yjsState\", 'hex')) FROM \"Template\" WHERE id='t1'"
 }
+version_hash() {
+  sql upgrade "SELECT md5(concat_ws('|', \"pageId\", version, title, encode(\"yjsState\", 'hex'),
+    \"createdById\", \"createdAt\")) FROM \"PageVersion\" WHERE id='v1'"
+}
 before="$(body_hashes)"
+version_before="$(version_hash)"
+[ -n "$version_before" ] || fail "the version was not seeded"
 template_before="$(template_hash)"
 [ -n "$template_before" ] || fail "the template was not seeded"
 [ "$(wc -l <<<"$before")" = 3 ] || fail "the pages were not seeded"
@@ -123,7 +131,12 @@ boot "Second boot after upgrade" upgrade
 [ "$(body_hashes)" = "$before" ] || fail "a page body changed during the upgrade from $BASE_REF"
 [ "$(template_hash)" = "$template_before" ] ||
   fail "a template changed during the upgrade from $BASE_REF"
+[ "$(version_hash)" = "$version_before" ] ||
+  fail "a version changed during the upgrade from $BASE_REF"
 # The new columns arrive empty: no data statement runs
+[ "$(sql upgrade "SELECT count(*) FROM \"PageVersion\" WHERE id='v1'
+  AND \"htmlContent\" IS NULL AND \"beforeRestoreOf\" IS NULL")" = 1 ] ||
+  fail "the new PageVersion columns are not empty on the old version"
 [ "$(sql upgrade "SELECT count(*) FROM \"Page\" WHERE id IN ('p1','p2','p3') AND NOT \"htmlFromYjs\"")" = 3 ] ||
   fail "htmlFromYjs is not false on the old pages"
 [ "$(sql upgrade "SELECT count(*) FROM \"Template\" WHERE id='t1' AND \"htmlContent\" IS NULL")" = 1 ] ||

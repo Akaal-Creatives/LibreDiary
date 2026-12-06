@@ -79,7 +79,16 @@ function mountPage(pageId = 'page-1') {
     props: { pageId },
     global: {
       plugins: [i18n],
-      stubs: { Teleport: true, ShareModal: true, VersionHistoryModal: true, CommentsPanel: true },
+      stubs: {
+        Teleport: true,
+        ShareModal: true,
+        CommentsPanel: true,
+        VersionHistoryModal: {
+          name: 'VersionHistoryModal',
+          props: ['access', 'prepare'],
+          template: '<div />',
+        },
+      },
     },
   });
 }
@@ -650,5 +659,57 @@ describe('PageView body revision', () => {
 
     const drafts = await (await openLocalDb('user-1')).getAll('meta');
     expect(drafts).toEqual([{ html: '<p>Quarterly plan body. x</p>', revision: 4 }]);
+  });
+});
+
+describe('PageView and a version restore', () => {
+  const history = () => wrapper.findComponent({ name: 'VersionHistoryModal' });
+  const prepare = () => (history().props('prepare') as () => Promise<number | null>)();
+
+  beforeEach(() => {
+    pagesStore.fetchPage.mockResolvedValue({
+      title: 'Plan',
+      htmlContent: SAVED,
+      contentRevision: 4,
+    });
+    pagesStore.updatePageData.mockResolvedValue({ contentRevision: 5 });
+  });
+
+  it('sends the pending edit first and gives the revision it made', async () => {
+    await open();
+    await type(' x');
+
+    expect(await prepare()).toBe(5);
+    expect(bodySaves()).toHaveLength(1);
+  });
+
+  it('gives no revision while the edit is not saved', async () => {
+    pagesStore.updatePageData.mockRejectedValue(new Error('down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await open();
+    await type(' x');
+
+    expect(await prepare()).toBeNull();
+  });
+
+  it('shows the restored text at once', async () => {
+    await open();
+    pagesStore.fetchPage.mockResolvedValue({
+      title: 'Plan',
+      htmlContent: '<p>Brought back.</p>',
+      contentRevision: 5,
+    });
+
+    history().vm.$emit('restored');
+    await settle();
+
+    expect(editor().getText()).toBe('Brought back.');
+  });
+
+  it('offers no restore to a member who cannot edit', async () => {
+    pagesStore.fetchPage.mockResolvedValue({ title: 'Plan', htmlContent: SAVED, canEdit: false });
+    await open();
+
+    expect(history().props('access')).toBe('read-only');
   });
 });

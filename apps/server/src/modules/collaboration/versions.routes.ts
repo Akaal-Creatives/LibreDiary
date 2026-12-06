@@ -1,8 +1,14 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { z } from 'zod';
 import * as versionsService from './versions.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
-import { getAuthUser, PAGE_READ_ONLY_ERROR } from '../../utils/errors.js';
+import {
+  getAuthUser,
+  PageContentChangedError,
+  PAGE_READ_ONLY_ERROR,
+  sendValidationError,
+} from '../../utils/errors.js';
 import { withCanEdit } from '../permissions/permissions.service.js';
 
 // Request types
@@ -12,6 +18,25 @@ interface VersionParams {
   versionId?: string;
 }
 
+const restoreSchema = z.object({
+  // Required; the service asks for it after the permission check
+  expectedRevision: z.number().int().min(0).optional(),
+  htmlContent: z.string().optional(),
+});
+
+const errorMessages: Record<string, string> = {
+  VERSION_NOT_FOUND: 'Version not found',
+  [PAGE_READ_ONLY_ERROR.code]: PAGE_READ_ONLY_ERROR.message,
+  REVISION_REQUIRED:
+    'Nothing was restored. Send the contentRevision of the page as expectedRevision.',
+  RESTORE_IN_BROWSER:
+    'Nothing was restored. This version has no text the server can use: send htmlContent.',
+  RESTORE_BODY_NOT_ALLOWED: 'Nothing was restored. This version has its own text.',
+  CONTENT_FORM_MISMATCH: 'Nothing was restored. The text does not have the form of the workspace.',
+  VERSION_UNREADABLE: 'The text of this version cannot be read',
+  CANVAS_RESTORE_NOT_SUPPORTED: 'A version of a canvas cannot be restored',
+};
+
 // Error code to HTTP status mapping
 const errorStatusMap: Record<string, number> = {
   PAGE_NOT_FOUND: 404,
@@ -20,16 +45,44 @@ const errorStatusMap: Record<string, number> = {
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
   PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR.status,
+  REVISION_REQUIRED: 428,
+  RESTORE_IN_BROWSER: 409,
+  RESTORE_BODY_NOT_ALLOWED: 400,
+  CONTENT_FORM_MISMATCH: 400,
+  VERSION_UNREADABLE: 422,
+  CANVAS_RESTORE_NOT_SUPPORTED: 422,
+  VERSION_HAS_SAVED_TEXT: 409,
+  VERSION_STATE_NOT_FOUND: 404,
+  VERSION_STATE_UNREADABLE: 422,
 };
 
 function getErrorStatus(error: Error): number {
   return errorStatusMap[error.message] || 500;
 }
 
-function sendWriteError(error: Error, reply: FastifyReply) {
+function sendError(error: Error, reply: FastifyReply) {
+  if (error instanceof PageContentChangedError) {
+    return reply.status(409).send({
+      success: false,
+      error: {
+        code: 'CONTENT_CHANGED',
+        message: 'Nothing was restored. The page changed since you read it.',
+        details: { contentRevision: error.contentRevision },
+      },
+    });
+  }
   const code = error.message;
-  const message = code === PAGE_READ_ONLY_ERROR.code ? PAGE_READ_ONLY_ERROR.message : code;
+  const message = errorMessages[code] ?? code;
   return reply.status(getErrorStatus(error)).send({ success: false, error: { code, message } });
+}
+
+/** Answer with what `work` returns, or with the error it throws. */
+async function answer(reply: FastifyReply, work: () => Promise<unknown>, status = 200) {
+  try {
+    return reply.status(status).send({ success: true, data: await work() });
+  } catch (error) {
+    return sendError(error as Error, reply);
+  }
 }
 
 export default async function versionsRoutes(fastify: FastifyInstance) {
@@ -45,17 +98,7 @@ export default async function versionsRoutes(fastify: FastifyInstance) {
     '/',
     async (request: FastifyRequest<{ Params: VersionParams }>, reply: FastifyReply) => {
       const { orgId, pageId } = request.params;
-
-      try {
-        const versions = await versionsService.getVersions(orgId, pageId);
-        return reply.send({ success: true, data: versions });
-      } catch (error) {
-        const status = getErrorStatus(error as Error);
-        return reply.status(status).send({
-          success: false,
-          error: { code: (error as Error).message, message: (error as Error).message },
-        });
-      }
+      return answer(reply, () => versionsService.getVersions(orgId, pageId));
     }
   );
 
@@ -67,25 +110,29 @@ export default async function versionsRoutes(fastify: FastifyInstance) {
     '/:versionId',
     async (request: FastifyRequest<{ Params: VersionParams }>, reply: FastifyReply) => {
       const { orgId, pageId, versionId } = request.params;
-
-      try {
+      return answer(reply, async () => {
         const version = await versionsService.getVersion(orgId, pageId, versionId!);
+        if (!version) throw new Error('VERSION_NOT_FOUND');
+        return version;
+      });
+    }
+  );
 
-        if (!version) {
-          return reply.status(404).send({
-            success: false,
-            error: { code: 'VERSION_NOT_FOUND', message: 'Version not found' },
-          });
-        }
-
-        return reply.send({ success: true, data: version });
-      } catch (error) {
-        const status = getErrorStatus(error as Error);
-        return reply.status(status).send({
-          success: false,
-          error: { code: (error as Error).message, message: (error as Error).message },
-        });
-      }
+  /**
+   * GET /api/v1/organizations/:orgId/pages/:pageId/versions/:versionId/yjs-state
+   * The state of a version with no saved text, for the browser to read
+   */
+  fastify.get(
+    '/:versionId/yjs-state',
+    async (request: FastifyRequest<{ Params: VersionParams }>, reply: FastifyReply) => {
+      const { orgId, pageId, versionId } = request.params;
+      const userId = getAuthUser(request).id;
+      return answer(reply, async () => {
+        const data = await versionsService.getVersionState(orgId, pageId, versionId!, userId);
+        // Page content with the encryption at rest removed
+        reply.header('Cache-Control', 'no-store');
+        return data;
+      });
     }
   );
 
@@ -98,13 +145,7 @@ export default async function versionsRoutes(fastify: FastifyInstance) {
     async (request: FastifyRequest<{ Params: VersionParams }>, reply: FastifyReply) => {
       const { orgId, pageId } = request.params;
       const userId = getAuthUser(request).id;
-
-      try {
-        const version = await versionsService.createVersion(orgId, pageId, userId);
-        return reply.status(201).send({ success: true, data: version });
-      } catch (error) {
-        return sendWriteError(error as Error, reply);
-      }
+      return answer(reply, () => versionsService.createVersion(orgId, pageId, userId), 201);
     }
   );
 
@@ -131,16 +172,9 @@ export default async function versionsRoutes(fastify: FastifyInstance) {
         });
       }
 
-      try {
-        const diff = await versionsService.diffVersions(orgId, pageId, versionId!, compareWith);
-        return reply.send({ success: true, data: diff });
-      } catch (error) {
-        const status = getErrorStatus(error as Error);
-        return reply.status(status).send({
-          success: false,
-          error: { code: (error as Error).message, message: (error as Error).message },
-        });
-      }
+      return answer(reply, () =>
+        versionsService.diffVersions(orgId, pageId, versionId!, compareWith)
+      );
     }
   );
 
@@ -153,13 +187,19 @@ export default async function versionsRoutes(fastify: FastifyInstance) {
     async (request: FastifyRequest<{ Params: VersionParams }>, reply: FastifyReply) => {
       const { orgId, pageId, versionId } = request.params;
       const userId = getAuthUser(request).id;
+      const body = restoreSchema.safeParse(request.body ?? {});
+      if (!body.success) return sendValidationError(reply, body.error);
 
-      try {
-        const page = await versionsService.restoreVersion(orgId, pageId, versionId!, userId);
-        return reply.send({ success: true, data: await withCanEdit(page, userId) });
-      } catch (error) {
-        return sendWriteError(error as Error, reply);
-      }
+      return answer(reply, async () => {
+        const page = await versionsService.restoreVersion(
+          orgId,
+          pageId,
+          versionId!,
+          userId,
+          body.data
+        );
+        return withCanEdit(page, userId);
+      });
     }
   );
 }

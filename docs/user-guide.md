@@ -122,11 +122,19 @@ To restore: open Trash from the sidebar, find the page, and click "Restore".
 
 ### Page History
 
-LibreDiary automatically saves page versions. You can:
+A version is a copy of the title and text of a page at one time. Open **Version history** to see the versions of a page.
 
-- View the version history timeline
-- Compare any two versions with a diff view
-- Restore a previous version
+To bring back a version:
+
+1. Select the version. Its text shows as a preview.
+2. Read the preview.
+3. Select **Restore Version**.
+
+LibreDiary keeps the replaced title and text as a new version with the label **Before restore**. Drawings and notes on images and PDF files do not change.
+
+Some versions are from an older release and have no saved text. Such a version can contain older text than its date shows. The editor cannot hold all of some of these versions. You can read and copy them, but you cannot bring them back.
+
+You cannot bring back a version if you can only view the page.
 
 ---
 

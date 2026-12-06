@@ -13,6 +13,7 @@ const { mockPrisma, mockPrismaPageVersion, mockPrismaPage } = vi.hoisted(() => {
   const mockPrismaPage = {
     findFirst: vi.fn(),
     update: vi.fn(),
+    updateManyAndReturn: vi.fn(),
   };
 
   const mockPrisma = {
@@ -20,6 +21,9 @@ const { mockPrisma, mockPrismaPageVersion, mockPrismaPage } = vi.hoisted(() => {
     page: mockPrismaPage,
     pagePermission: { findFirst: vi.fn(async () => null) },
     organizationMember: { findUnique: vi.fn(async () => ({ role: 'MEMBER' })) },
+    organization: { findUnique: vi.fn(async () => ({ isEncrypted: false })) },
+    auditLog: { create: vi.fn(async () => ({})) },
+    webhook: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(),
   };
 
@@ -60,6 +64,7 @@ describe('Versions Service', () => {
     id: 'page-123',
     organizationId: 'org-123',
     title: 'Test Page',
+    htmlContent: '<p>Present</p>',
     yjsState: yjsState,
     trashedAt: null,
     createdById: 'user-123',
@@ -99,6 +104,7 @@ describe('Versions Service', () => {
           pageId: 'page-123',
           version: 3,
           title: 'Test Page',
+          htmlContent: '<p>Present</p>',
           yjsState: yjsState,
           createdById: 'user-123',
         },
@@ -218,28 +224,44 @@ describe('Versions Service', () => {
   // ===========================================
 
   describe('restoreVersion', () => {
-    it('should restore page to a specific version', async () => {
-      mockPrismaPage.findFirst.mockResolvedValue(mockPage);
-      mockPrismaPageVersion.findFirst.mockResolvedValue(mockVersion);
-      mockPrismaPage.update.mockResolvedValue({
-        ...mockPage,
-        title: mockVersion.title,
-        yjsState: mockVersion.yjsState,
+    const restore = (pageId = 'page-123', versionId = 'version-123') =>
+      versionsService.restoreVersion('org-123', pageId, versionId, 'user-456', {
+        expectedRevision: 3,
       });
 
-      const result = await versionsService.restoreVersion(
-        'org-123',
-        'page-123',
-        'version-123',
-        'user-456'
+    it('keeps the present page as a version, then writes the text and not the state', async () => {
+      mockPrismaPage.findFirst.mockResolvedValue(mockPage);
+      mockPrismaPageVersion.findFirst.mockResolvedValue({
+        ...mockVersion,
+        htmlContent: '<p>Older</p>',
+      });
+      mockPrismaPageVersion.count.mockResolvedValue(1);
+      mockPrismaPage.updateManyAndReturn.mockResolvedValue([mockPage]);
+      mockPrismaPage.update.mockResolvedValue({ ...mockPage, htmlContent: '<p>Older</p>' });
+      mockPrisma.$transaction.mockImplementation((work: (tx: unknown) => unknown) =>
+        work(mockPrisma)
       );
 
-      expect(result.yjsState).toEqual(mockVersion.yjsState);
+      await restore();
+
+      expect(mockPrismaPageVersion.create).toHaveBeenCalledWith({
+        data: {
+          pageId: 'page-123',
+          version: 2,
+          title: 'Test Page',
+          htmlContent: '<p>Present</p>',
+          yjsState,
+          beforeRestoreOf: 1,
+          createdById: 'user-456',
+        },
+      });
       expect(mockPrismaPage.update).toHaveBeenCalledWith({
         where: { id: 'page-123' },
         data: {
           title: mockVersion.title,
-          yjsState: mockVersion.yjsState,
+          htmlContent: '<p>Older</p>',
+          plainContent: 'Older',
+          htmlFromYjs: false,
           updatedById: 'user-456',
         },
       });
@@ -248,9 +270,7 @@ describe('Versions Service', () => {
     it('should throw PAGE_NOT_FOUND if page does not exist', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(null);
 
-      await expect(
-        versionsService.restoreVersion('org-123', 'nonexistent', 'version-123', 'user-123')
-      ).rejects.toThrow('PAGE_NOT_FOUND');
+      await expect(restore('nonexistent', 'version-123')).rejects.toThrow('PAGE_NOT_FOUND');
     });
 
     it('should throw PAGE_IN_TRASH if page is trashed', async () => {
@@ -259,18 +279,14 @@ describe('Versions Service', () => {
         trashedAt: now,
       });
 
-      await expect(
-        versionsService.restoreVersion('org-123', 'page-123', 'version-123', 'user-123')
-      ).rejects.toThrow('PAGE_IN_TRASH');
+      await expect(restore('page-123', 'version-123')).rejects.toThrow('PAGE_IN_TRASH');
     });
 
     it('should throw VERSION_NOT_FOUND if version does not exist', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
       mockPrismaPageVersion.findFirst.mockResolvedValue(null);
 
-      await expect(
-        versionsService.restoreVersion('org-123', 'page-123', 'nonexistent', 'user-123')
-      ).rejects.toThrow('VERSION_NOT_FOUND');
+      await expect(restore('page-123', 'nonexistent')).rejects.toThrow('VERSION_NOT_FOUND');
     });
   });
 });

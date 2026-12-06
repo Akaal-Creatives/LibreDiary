@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue';
+import { ref, watch, computed, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
+import type { Schema } from '@tiptap/pm/model';
+import VersionList from '@/components/VersionList.vue';
+import VersionPreview from '@/components/VersionPreview.vue';
 import { versionsService, type PageVersion } from '@/services';
 import { useOrganizationsStore } from '@/stores';
-import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
+import { readVersionContent, type VersionContent } from '@/services/version-content';
+import { isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
+import { useToast } from '@/composables/useToast';
+import { trapFocus } from '@/utils/trapFocus';
 
 const { t } = useI18n();
 
@@ -11,11 +17,19 @@ const props = defineProps<{
   pageId: string;
   pageTitle: string;
   isOpen: boolean;
+  /** `unavailable`: the page must be loaded again before a restore. */
+  access: 'ready' | 'read-only' | 'unavailable';
+  /** The editor's schema, to read versions that have no saved text. */
+  schema: Schema | null;
+  /** Save what is pending; the revision of the page, or null when that failed. */
+  prepare: () => Promise<number | null>;
 }>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'restored'): void;
+  /** The page is not the one that was loaded. */
+  (e: 'changed'): void;
 }>();
 
 const orgStore = useOrganizationsStore();
@@ -25,17 +39,38 @@ const loading = ref(true);
 const versions = ref<PageVersion[]>([]);
 const restoring = ref(false);
 const selectedVersion = ref<PageVersion | null>(null);
-const showConfirmDialog = ref(false);
+const content = ref<VersionContent | null>(null);
+const previewFailed = ref(false);
+// Read out by screen readers: why a restore did not happen
+const status = ref('');
 const error = ref<string | null>(null);
+const dialog = ref<HTMLElement | null>(null);
+const closeButton = ref<HTMLButtonElement | null>(null);
+// The list entry the preview was opened from
+const returnTo = ref<string | null>(null);
+let opener: HTMLElement | null = null;
 
 const orgId = computed(() => orgStore.currentOrganization?.id);
 
 watch(
-  () => props.isOpen,
-  (open) => {
+  () => [props.isOpen, props.pageId] as const,
+  ([open]) => {
+    showList();
+    returnTo.value = null;
+    status.value = '';
     if (open) {
       loadVersions();
     }
+  }
+);
+
+watch(
+  () => props.isOpen,
+  async (open) => {
+    if (!open) return opener?.focus();
+    opener = document.activeElement as HTMLElement | null;
+    await nextTick();
+    closeButton.value?.focus();
   }
 );
 
@@ -55,48 +90,90 @@ async function loadVersions() {
   }
 }
 
-function selectVersion(version: PageVersion) {
+function showList() {
+  returnTo.value = selectedVersion.value?.id ?? null;
+  selectedVersion.value = null;
+  content.value = null;
+  previewFailed.value = false;
+}
+
+async function selectVersion(version: PageVersion) {
+  if (!orgId.value) return;
+  showList();
+  status.value = '';
   selectedVersion.value = version;
-  showConfirmDialog.value = true;
+  const shown = () => selectedVersion.value?.id === version.id;
+  try {
+    const read = await readVersionContent(orgId.value, props.pageId, version, props.schema);
+    if (shown()) content.value = read;
+  } catch (e) {
+    console.error('Failed to read the version:', e);
+    if (shown()) previewFailed.value = true;
+  }
+}
+
+const refusalMessage = (e: unknown) => {
+  if (isStaleBodyRefusal(e)) return t('versionHistory.changedElsewhere');
+  if (isReadOnlyRefusal(e)) return t('pageBody.readOnly');
+  return t('versionHistory.failedToRestore');
+};
+
+/** What a restore needs, or null when none may start now. */
+function restoreTarget() {
+  const version = selectedVersion.value;
+  const read = content.value;
+  const org = orgId.value;
+  if (!org || !version || read?.kind !== 'text' || !read.restorable) return null;
+  if (props.access !== 'ready' || restoring.value) return null;
+  return { org, version, htmlContent: read.htmlContent };
+}
+
+/**
+ * Say why nothing was restored. The page is then often read again, which takes
+ * the restore button away: the focus must not be on it, or it leaves the dialog.
+ */
+function refuse(message: string) {
+  status.value = message;
+  closeButton.value?.focus();
 }
 
 async function restoreVersion() {
-  if (!orgId.value || !selectedVersion.value) return;
+  const target = restoreTarget();
+  if (!target) return;
+  const { org, version, htmlContent } = target;
 
   restoring.value = true;
+  status.value = '';
+  const pageId = props.pageId;
 
   try {
-    await versionsService.restoreVersion(orgId.value, props.pageId, selectedVersion.value.id);
-    showConfirmDialog.value = false;
+    const expectedRevision = await props.prepare();
+    if (expectedRevision === null) {
+      refuse(t('versionHistory.unsaved'));
+      return;
+    }
+    await versionsService.restoreVersion(org, pageId, version.id, {
+      expectedRevision,
+      ...(htmlContent !== undefined && { htmlContent }),
+    });
+    if (props.pageId !== pageId) return;
     emit('restored');
+    // Out of the way of the restored text; the toast is read out politely
+    useToast().success(t('versionHistory.restored'), 8000);
     close();
   } catch (e) {
     console.error('Failed to restore version:', e);
-    error.value = t('versionHistory.failedToRestore');
+    refuse(refusalMessage(e));
+    if (isStaleBodyRefusal(e) || isReadOnlyRefusal(e)) emit('changed');
   } finally {
     restoring.value = false;
   }
 }
 
-function formatDate(dateString: string): string {
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) {
-    return `${t('time.today')} at ${date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
-  } else if (diffDays === 1) {
-    return `${t('time.yesterday')} at ${date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
-  } else if (diffDays < 7) {
-    return t('time.daysAgo', { count: diffDays });
-  } else {
-    return date.toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
-    });
-  }
+/** Escape closes; Tab stays inside the dialog. */
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') close();
+  trapFocus(event, dialog.value ?? undefined);
 }
 
 function close() {
@@ -108,7 +185,14 @@ function close() {
   <Teleport to="body">
     <Transition name="modal">
       <div v-if="isOpen" class="modal-overlay" @click.self="close">
-        <div class="modal-container">
+        <div
+          ref="dialog"
+          class="modal-container"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="version-history-title"
+          @keydown="onKeydown"
+        >
           <!-- Header -->
           <header class="modal-header">
             <div class="header-content">
@@ -125,11 +209,18 @@ function close() {
                 </svg>
               </div>
               <div>
-                <h2 class="modal-title">{{ $t('versionHistory.title') }}</h2>
+                <h2 id="version-history-title" class="modal-title">
+                  {{ $t('versionHistory.title') }}
+                </h2>
                 <p class="modal-subtitle">{{ pageTitle }}</p>
               </div>
             </div>
-            <button class="close-btn" :aria-label="$t('common.close')" @click="close">
+            <button
+              ref="closeButton"
+              class="close-btn"
+              :aria-label="$t('common.close')"
+              @click="close"
+            >
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
                 <path
                   d="M15 5L5 15M5 5L15 15"
@@ -141,8 +232,23 @@ function close() {
             </button>
           </header>
 
+          <p class="restore-status" role="status" aria-live="polite">{{ status }}</p>
+
+          <!-- Preview of one version -->
+          <VersionPreview
+            v-if="selectedVersion"
+            :key="selectedVersion.id"
+            :version="selectedVersion"
+            :content="content"
+            :failed="previewFailed"
+            :access="access"
+            :restoring="restoring"
+            @back="showList"
+            @restore="restoreVersion"
+          />
+
           <!-- Loading Skeleton -->
-          <div v-if="loading" class="modal-loading">
+          <div v-else-if="loading" class="modal-loading">
             <div class="skeleton-list">
               <div v-for="i in 4" :key="i" class="skeleton-item">
                 <div class="skeleton-badge"></div>
@@ -198,60 +304,11 @@ function close() {
           </div>
 
           <!-- Version List -->
-          <div v-else class="modal-body">
-            <TransitionGroup name="list" tag="div" class="version-list">
-              <button
-                v-for="(version, index) in versions"
-                :key="version.id"
-                class="version-item"
-                :class="{ current: index === 0 }"
-                @click="selectVersion(version)"
-              >
-                <div class="version-badge" :class="{ current: index === 0 }">
-                  <span v-if="index === 0">{{ $t('versionHistory.current') }}</span>
-                  <span v-else>v{{ version.version }}</span>
-                </div>
-                <div class="version-content">
-                  <span class="version-title">{{ version.title }}</span>
-                  <div class="version-meta">
-                    <span class="version-author">{{
-                      version.createdBy.name || version.createdBy.email
-                    }}</span>
-                    <span class="version-separator">·</span>
-                    <span class="version-date">{{ formatDate(version.createdAt) }}</span>
-                  </div>
-                </div>
-                <div class="version-action">
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                    <path
-                      d="M6 12L10 8L6 4"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                </div>
-              </button>
-            </TransitionGroup>
-          </div>
+          <VersionList v-else :versions="versions" :focus-id="returnTo" @select="selectVersion" />
         </div>
       </div>
     </Transition>
   </Teleport>
-
-  <!-- Restore Confirmation Dialog -->
-  <ConfirmDialog
-    :open="showConfirmDialog"
-    :title="$t('versionHistory.restoreVersion')"
-    :message="$t('versionHistory.restoreVersionConfirm', { version: selectedVersion?.version })"
-    :confirm-text="$t('common.restore')"
-    :cancel-text="$t('common.cancel')"
-    variant="default"
-    :loading="restoring"
-    @confirm="restoreVersion"
-    @close="showConfirmDialog = false"
-  />
 </template>
 
 <style scoped>
@@ -500,116 +557,15 @@ function close() {
   color: var(--color-text-tertiary);
 }
 
-/* Body — scrollable version list */
-.modal-body {
-  max-height: 400px;
-  padding: var(--space-4) var(--space-5);
-  overflow-y: auto;
-}
-
-/* Version List */
-.version-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.version-item {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  width: 100%;
-  padding: var(--space-3) var(--space-4);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  background: var(--color-surface-sunken);
-  border: 1px solid transparent;
-  border-radius: var(--radius-lg);
-  transition:
-    background var(--transition-fast),
-    border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
-}
-
-.version-item:hover {
-  background: var(--color-surface-hover);
-  border-color: var(--color-border);
-  box-shadow: var(--shadow-xs);
-}
-
-.version-item:hover .version-action {
-  color: var(--color-accent);
-  opacity: 1;
-}
-
-.version-item:focus-visible {
-  border-color: var(--color-accent);
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-
-.version-item.current {
-  background: var(--color-accent-subtle);
-  border-color: var(--color-accent-muted);
-}
-
-.version-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 56px;
-  height: 24px;
-  padding: 0 var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--color-text-tertiary);
-  background: var(--color-surface);
-  border-radius: var(--radius-sm);
-}
-
-.version-badge.current {
-  color: var(--color-accent);
-  background: var(--color-accent-muted);
-}
-
-.version-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.version-title {
-  display: block;
-  overflow: hidden;
+.restore-status {
+  padding: var(--space-3) var(--space-6) 0;
+  margin: 0;
   font-size: var(--text-sm);
-  font-weight: 500;
   color: var(--color-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.version-meta {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  margin-top: 2px;
-  font-size: var(--text-xs);
-  color: var(--color-text-tertiary);
-}
-
-.version-separator {
-  opacity: 0.5;
-}
-
-.version-action {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  color: var(--color-text-tertiary);
-  opacity: 0;
-  transition: all var(--transition-fast);
+.restore-status:empty {
+  padding: 0;
 }
 
 /* Transitions — organic cubic-bezier for natural feel */
@@ -646,20 +602,5 @@ function close() {
 .modal-leave-to .modal-container {
   opacity: 0;
   transform: scale(0.98) translateY(4px);
-}
-
-.list-enter-active,
-.list-leave-active {
-  transition: all var(--transition-base);
-}
-
-.list-enter-from,
-.list-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
-}
-
-.list-move {
-  transition: transform var(--transition-base);
 }
 </style>
