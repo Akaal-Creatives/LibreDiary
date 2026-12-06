@@ -2,12 +2,16 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import crypto from 'crypto';
 import * as pagesService from './pages.service.js';
+import * as adoption from './adoption.service.js';
+import { env } from '../../config/index.js';
+import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/idempotency.js';
 import type { Page } from '../../generated/prisma/client.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import {
   getAuthUser,
   mapServiceError,
+  sendValidationError,
   PageContentChangedError,
   PAGE_READ_ONLY_ERROR,
   type ErrorMap,
@@ -73,6 +77,18 @@ const updatePageSchema = updatePageFields
     message: 'A derived save holds the body only',
   });
 
+const adoptionSchema = z
+  .object({
+    expectedRevision: z.number().int().min(0),
+    outcome: z.enum(['BOTH_EMPTY', 'ONLY_HTML', 'ONLY_YJS', 'EQUAL']),
+    stateDigest: z.string().min(1).max(64),
+    htmlDigest: z.string().min(1).max(64),
+    yjsState: z.string().min(1).optional(),
+  })
+  .strict();
+
+const needsChoiceSchema = z.object({ expectedRevision: z.number().int().min(0) }).strict();
+
 const movePageSchema = z.object({
   parentId: z.string().nullish(),
   position: z.number().int().min(0).optional(),
@@ -109,6 +125,41 @@ const errorMap: ErrorMap = {
     status: 428,
     code: 'REVISION_REQUIRED',
     message: 'Nothing was saved. Send the contentRevision of the page as expectedRevision.',
+  },
+  ADOPTION_OFF: {
+    status: 409,
+    code: 'ADOPTION_OFF',
+    message: 'Live adoption is switched off on this server',
+  },
+  PAGE_ALREADY_SYNCED: {
+    status: 409,
+    code: 'PAGE_ALREADY_SYNCED',
+    message: 'The page is already open for live editing',
+  },
+  PAGE_NOT_ADOPTABLE: {
+    status: 409,
+    code: 'PAGE_NOT_ADOPTABLE',
+    message: 'This kind of page cannot be adopted',
+  },
+  ADOPTION_REFUSED: {
+    status: 422,
+    code: 'ADOPTION_REFUSED',
+    message: 'Nothing was changed. The copies do not match the result that was sent.',
+  },
+  ADOPTION_TOO_LARGE: {
+    status: 413,
+    code: 'ADOPTION_TOO_LARGE',
+    message: 'Nothing was changed. The state is too large to adopt.',
+  },
+  ADOPTION_IN_PROGRESS: {
+    status: 409,
+    code: 'ADOPTION_IN_PROGRESS',
+    message: 'The same adoption is still running. Try again.',
+  },
+  IDEMPOTENCY_KEY_REUSED: {
+    status: 422,
+    code: 'IDEMPOTENCY_KEY_REUSED',
+    message: 'This Idempotency-Key was already used with a different request',
   },
   PAGE_NOT_SYNCED: {
     status: 409,
@@ -192,6 +243,25 @@ const errorMap: ErrorMap = {
   },
 };
 
+/** A conflict names the page as it is now, so that the browser fetches it again. */
+function sendAdoptionError(error: unknown, reply: FastifyReply): FastifyReply {
+  if (error instanceof adoption.AdoptionConflictError) {
+    return reply.status(409).send({
+      success: false,
+      error: {
+        code: 'CONTENT_CHANGED',
+        message: 'Nothing was changed. The page changed since you read it.',
+        details: {
+          contentRevision: error.contentRevision,
+          syncState: error.syncState,
+          yjsLineage: error.yjsLineage,
+        },
+      },
+    });
+  }
+  return mapServiceError(error, reply, errorMap);
+}
+
 /** The body of a page response: the page and the caller's right to edit it. */
 async function pageData(page: Page, request: FastifyRequest) {
   return { page: await withCanEdit(page, getAuthUser(request).id) };
@@ -234,6 +304,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
           title: body.data.title,
           parentId: body.data.parentId ?? null,
           icon: body.data.icon ?? null,
+          type: body.data.type,
         });
 
         return reply.status(201).send({
@@ -287,7 +358,8 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
 
       // ETag for conditional requests. canEdit is part of it: a changed grant
       // does not touch updatedAt.
-      const version = `${page.updatedAt.toISOString()}:${data.page.canEdit}`;
+      // The state and the revision too: an adoption must reach a client that holds the old page
+      const version = `${page.updatedAt.toISOString()}:${data.page.canEdit}:${page.syncState}:${page.contentRevision}:${page.yjsLineage ?? ''}`;
       const etag = `"${crypto.createHash('md5').update(version).digest('hex')}"`;
       const ifNoneMatch = request.headers['if-none-match'];
 
@@ -460,6 +532,100 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
         return { success: true, data };
       } catch (error) {
         return mapServiceError(error, reply, errorMap);
+      }
+    }
+  );
+
+  /**
+   * GET /organizations/:orgId/pages/:pageId/content-state
+   * The copies of a page that is not SYNCED, for the browser to compare (live adoption)
+   */
+  fastify.get<{ Params: PageParams }>(
+    '/:pageId/content-state',
+    async (request: FastifyRequest<{ Params: PageParams }>, reply: FastifyReply) => {
+      try {
+        const data = await adoption.getContentState(
+          request.params.orgId,
+          request.params.pageId,
+          getAuthUser(request).id
+        );
+        // Page content with the encryption at rest removed
+        reply.header('Cache-Control', 'no-store');
+        return { success: true, data };
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+    }
+  );
+
+  /**
+   * POST /organizations/:orgId/pages/:pageId/adoption
+   * Make a LEGACY page SYNCED. Needs an Idempotency-Key header.
+   */
+  fastify.post<{ Params: PageParams }>(
+    '/:pageId/adoption',
+    {
+      // The state travels as base64: a third more than its bytes
+      bodyLimit: Math.ceil((env.ADOPTION_MAX_BYTES * 4) / 3) + 4096,
+      // The plugin hooks run after the body is read. Check the caller first, so that a client
+      // that is not signed in or not a member cannot make the server read the larger body.
+      onRequest: [requireAuth, requireOrgAccess],
+    },
+    async (request: FastifyRequest<{ Params: PageParams }>, reply: FastifyReply) => {
+      try {
+        adoption.assertAdoptionOn();
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+      const body = adoptionSchema.safeParse(request.body);
+      if (!body.success) return sendValidationError(reply, body.error);
+      const key = readIdempotencyKey(request.headers);
+      if (key === null) return reply.status(400).send(INVALID_IDEMPOTENCY_KEY_BODY);
+      if (key === undefined) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'IDEMPOTENCY_KEY_REQUIRED', message: 'Send an Idempotency-Key header' },
+        });
+      }
+      try {
+        const data = await adoption.adoptPage(
+          request.params.orgId,
+          request.params.pageId,
+          getAuthUser(request).id,
+          { ...body.data, idempotencyKey: key }
+        );
+        reply.header('Cache-Control', 'no-store');
+        return { success: true, data };
+      } catch (error) {
+        return sendAdoptionError(error, reply);
+      }
+    }
+  );
+
+  /**
+   * POST /organizations/:orgId/pages/:pageId/needs-choice
+   * The two copies differ: the page waits for a member to choose. No content changes.
+   */
+  fastify.post<{ Params: PageParams }>(
+    '/:pageId/needs-choice',
+    async (request: FastifyRequest<{ Params: PageParams }>, reply: FastifyReply) => {
+      try {
+        adoption.assertAdoptionOn();
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+      const body = needsChoiceSchema.safeParse(request.body);
+      if (!body.success) return sendValidationError(reply, body.error);
+      try {
+        const data = await adoption.markNeedsChoice(
+          request.params.orgId,
+          request.params.pageId,
+          getAuthUser(request).id,
+          body.data.expectedRevision
+        );
+        return { success: true, data };
+      } catch (error) {
+        return sendAdoptionError(error, reply);
       }
     }
   );

@@ -1127,6 +1127,7 @@
     "showCurrent": "Afficher la page dans son état actuel",
     "changedElsewhereToast": "Quelqu’un d’autre a modifié une page pendant que vous écriviez : votre texte n’a donc pas été enregistré. Il est conservé sur cet appareil. Rouvrez la page pour le copier.",
     "outdated": "Rechargez pour obtenir la dernière version de l’application. La page reste en lecture seule jusque-là.",
+    "nowLive": "Cette page se met désormais à jour en direct pour toutes les personnes qui l'ont ouverte.",
     "storedForReview": "Cette page est ouverte à la modification en direct, donc votre texte n'a pas été appliqué. Il est conservé jusqu'à ce qu'un membre l'accepte."
   }
 }

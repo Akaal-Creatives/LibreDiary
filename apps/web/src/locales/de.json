@@ -1127,6 +1127,7 @@
     "showCurrent": "Aktuellen Stand der Seite anzeigen",
     "changedElsewhereToast": "Jemand anderes hat eine Seite geändert, während du geschrieben hast. Dein Text wurde deshalb nicht gespeichert. Er liegt auf diesem Gerät. Öffne die Seite erneut, um ihn zu kopieren.",
     "outdated": "Lade neu, um die neueste Version der App zu erhalten. Bis dahin ist die Seite schreibgeschützt.",
+    "nowLive": "Diese Seite wird jetzt live für alle aktualisiert, die sie geöffnet haben.",
     "storedForReview": "Diese Seite ist für die Live-Bearbeitung geöffnet, daher wurde dein Text nicht übernommen. Er wird aufbewahrt, bis ein Mitglied ihn annimmt."
   }
 }

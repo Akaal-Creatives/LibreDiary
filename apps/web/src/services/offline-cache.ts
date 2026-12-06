@@ -29,7 +29,6 @@ import {
 import type * as Y from 'yjs';
 import {
   deleteLocalDoc,
-  isLocalDocOpen,
   openLocalDoc,
   type LocalDocPersistence,
   type LocalDocTarget,
@@ -174,7 +173,8 @@ export async function enforceCacheLimit(
   const records = await listCachedPages(userId);
   let total = totalBytes(records);
   const candidates = records
-    .filter((r) => !r.kept && !isLocalDocOpen(r.orgId, r.pageId))
+    // A copy with text the page lacks is the only place that text lives
+    .filter((r) => !r.kept && !r.localOnly)
     .sort((a, b) => a.lastOpenedAt - b.lastOpenedAt);
 
   const evicted: CachedPageRecord[] = [];
@@ -188,6 +188,34 @@ export async function enforceCacheLimit(
     evicted.push(record);
   }
   return evicted;
+}
+
+/**
+ * Say whether the copy of a page holds text or annotations that the page lacks. Such a
+ * copy is never evicted. Only the copy that the record names is marked.
+ * @returns false when the record names another copy or none
+ */
+export async function markCopyLocalOnly(
+  userId: string,
+  orgId: string,
+  pageId: string,
+  lineage: string | null,
+  localOnly: boolean,
+  epoch: number = localWriteEpoch()
+): Promise<boolean> {
+  const db = await openLocalDbForWrite(userId, epoch);
+  if (!db) return false;
+  const key = `${orgId}/${pageId}`;
+  const tx = db.transaction('cachedPages', 'readwrite');
+  const record = await tx.store.get(key);
+  if (!record || (record.lineage ?? null) !== lineage) {
+    await tx.done;
+    return false;
+  }
+  const { localOnly: _was, ...rest } = record;
+  await tx.store.put(localOnly ? { ...rest, localOnly: true } : rest, key);
+  await tx.done;
+  return true;
 }
 
 /**

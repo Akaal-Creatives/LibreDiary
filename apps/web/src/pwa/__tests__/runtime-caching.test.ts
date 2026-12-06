@@ -68,7 +68,11 @@ describe('buildRuntimeCaching', () => {
 
     it('never caches the state of a page or version, which the server sends decrypted', () => {
       const page = `${APP_ORIGIN}/api/v1/organizations/org1/pages/page1`;
-      const states = [`${page}/yjs-state`, `${page}/versions/v1/yjs-state`];
+      const states = [
+        `${page}/yjs-state`,
+        `${page}/versions/v1/yjs-state`,
+        `${page}/content-state`,
+      ];
       for (const href of states.flatMap((state) => [state, `${state}?x=1`])) {
         for (const entry of buildRuntimeCaching(undefined)) {
           const route = routeFor(undefined, entry.options!.cacheName!);

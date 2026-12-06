@@ -1148,6 +1148,7 @@
     "showCurrent": "Show the page as it is now",
     "changedElsewhereToast": "Someone else changed a page while you were writing, so your text was not saved. This device kept it. Open that page again to copy it.",
     "outdated": "Reload to get the latest version of the app. The page is read-only until then.",
+    "nowLive": "This page now updates live for everyone who has it open.",
     "storedForReview": "This page is open for live editing, so your text was not applied. It is kept for a member to accept."
   }
 }

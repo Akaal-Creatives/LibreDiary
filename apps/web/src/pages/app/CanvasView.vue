@@ -74,6 +74,11 @@ const {
   documentName: () => documentName.value,
   enabled: () => !!documentName.value,
   syncLineage: () => pageSync.lineage.value,
+  // Offline, or before the fetch: the copy of the history that the cached page names
+  localLineage: () => {
+    const cached = pagesStore.pages.get(props.canvasId);
+    return cached?.syncState === 'SYNCED' ? (cached.yjsLineage ?? null) : null;
+  },
   openLocal: openLocalCopy,
   onSynced: () => {
     pageSync.forgetRefusal();
@@ -136,6 +141,8 @@ watch(
     if (wasFetched && !pageSync.lineage.value) {
       loading.value = false;
     } else if (ydoc.value && ydoc.value.getMap('canvas-elements').size > 0) {
+      // The cached page named the history of the copy after the first look found none
+      if (error.value === t('offline.pageUnavailable')) error.value = null;
       loading.value = false;
     } else if (fetchFailed) {
       error.value = t('offline.pageUnavailable');

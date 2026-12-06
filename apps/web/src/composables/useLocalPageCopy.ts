@@ -16,13 +16,20 @@ export function useLocalPageCopy() {
   async function openLocalCopy(doc: Y.Doc, docName: string): Promise<LocalDocPersistence | null> {
     const userId = authStore.user?.id;
     const org = authStore.currentOrganization;
-    const [orgId, pageId] = docName.split('/');
+    // The name of a live page ends with its Yjs history: the copy belongs to that history
+    const [orgId, pageId, lineage] = docName.split('/');
     if (!userId || !orgId || !pageId || org?.id !== orgId) return null;
 
     // D1: an encrypted workspace keeps no local copy while it is locked.
     const cipher = org.isEncrypted ? await workspaceCipher(orgId) : null;
     if (org.isEncrypted && !cipher) return null;
-    const copy = await openCachedDoc(doc, { userId, orgId, pageId, cipher });
+    const copy = await openCachedDoc(doc, {
+      userId,
+      orgId,
+      pageId,
+      cipher,
+      lineage: lineage ?? null,
+    });
     return useOfflineStore().refreshAfterClose(copy);
   }
 

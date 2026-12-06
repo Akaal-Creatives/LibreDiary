@@ -1127,6 +1127,7 @@
     "showCurrent": "Pokaż aktualną wersję strony",
     "changedElsewhereToast": "Ktoś inny zmienił stronę, gdy pisałeś, więc Twój tekst nie został zapisany. Jest na tym urządzeniu. Otwórz stronę ponownie, aby go skopiować.",
     "outdated": "Odśwież, aby pobrać najnowszą wersję aplikacji. Do tego czasu strona jest tylko do odczytu.",
+    "nowLive": "Ta strona aktualizuje się teraz na żywo dla wszystkich, którzy mają ją otwartą.",
     "storedForReview": "Ta strona jest otwarta do edycji na żywo, więc Twój tekst nie został zastosowany. Czeka na zaakceptowanie przez członka."
   }
 }

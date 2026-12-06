@@ -39,6 +39,10 @@ import { usePageSync } from '@/composables/usePageSync';
 import { useDerivedSave } from '@/composables/useDerivedSave';
 import { isGateRefusal } from '@/composables/useCollaboration';
 import { caretColour } from '@/utils/caretColour';
+import { adoptOnOpen, hasMarks, isAdoptionOff } from '@/services/page-adoption';
+import { useDeviceCopy } from '@/composables/useDeviceCopy';
+import { currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
+import type * as Y from 'yjs';
 import type { BodyMode } from '@/components/PageBodyNotices.vue';
 import { bodySavesSettled, queueBodySave, saveFromBase, type BodyBase } from '@/services/page-body';
 
@@ -102,6 +106,16 @@ const htmlLoadedForPageId = ref<string | null>(null);
 const loadCount = ref(0);
 let draftId = '';
 const { held, showHeld, clearHeld, dismissHeld, keepDraft } = useHeldPageText();
+const deviceCopy = useDeviceCopy();
+// The page is being compared and made live: nothing may be typed meanwhile
+const adopting = ref(false);
+// The state of the loaded page. Only a page that is not live is adopted
+let loadedSyncState: Page['syncState'] = 'LEGACY';
+let loadedPageType: Page['type'] = 'document';
+// One attempt for each visit of a page: a conflict fetches the page, never loops
+let adoptionAttemptedFor: string | null = null;
+// The load whose held text was looked at: adoption waits for it
+const heldSettledLoad = ref(0);
 // The editor mounts only with stored content and the annotation document
 const showEditor = computed(
   () => !!htmlLoadedForPageId.value && bodyMode.value !== 'locked' && isLocalLoaded.value
@@ -153,6 +167,12 @@ const documentName = computed(() => {
 
 const { openLocalCopy } = useLocalPageCopy();
 
+/** The Yjs history of a live page, from the page that the store holds. */
+function cachedLineage(pageId: string): string | null {
+  const cached = pagesStore.pages.get(pageId);
+  return cached?.syncState === 'SYNCED' ? (cached.yjsLineage ?? null) : null;
+}
+
 // Only a page that the server marks SYNCED gets a provider
 const pageSync = usePageSync(() => props.pageId, {
   reload: () => void loadPage(),
@@ -176,6 +196,8 @@ const {
   documentName: () => documentName.value,
   enabled: () => !!documentName.value,
   syncLineage: () => pageSync.lineage.value,
+  // Offline, or before the fetch: the copy of the history that the cached page names
+  localLineage: () => cachedLineage(props.pageId),
   openLocal: openLocalCopy,
   onSynced: () => pageSync.forgetRefusal(),
   onServerReset: () => pageSync.closedByServer(),
@@ -212,7 +234,11 @@ watch(isSynced, (synced) => {
 // The page response decides; the scope of the provider is a second source
 const canEdit = computed(() => pageCanEdit.value && !isReadOnly.value);
 const bodyEditable = computed(
-  () => bodyMode.value === 'edit' && canEdit.value && (!collaborative.value || bodySynced.value)
+  () =>
+    bodyMode.value === 'edit' &&
+    canEdit.value &&
+    !adopting.value &&
+    (!collaborative.value || bodySynced.value)
 );
 const caretName = computed(() => authStore.user?.name || authStore.user?.email);
 const caretTint = computed(() => caretColour(authStore.user?.id ?? ''));
@@ -235,14 +261,107 @@ const bodySource = computed(() =>
 /** The device copy to look for unsaved text in. A synced body is that text. */
 const deviceDoc = () => (collaborative.value ? null : ydoc.value);
 
-// The body is htmlContent, not the Yjs document. The local copy of the
-// document holds the annotations, and may hold text that was never saved.
+// The body is htmlContent, not the Yjs document. The local copy of the document holds the
+// annotations, and may hold text that was never saved. A live page has a copy of its own
+// history: the copy of before is read on a detached document, never loaded into it.
 watch(
   () => [isLocalLoaded.value, loading.value, htmlLoadedForPageId.value, bodyMode.value] as const,
-  ([localLoaded, isLoading]) => {
+  async ([localLoaded, isLoading]) => {
     if (!localLoaded || isLoading) return;
+    const load = loadCount.value;
     const known = ['edit', 'unsupported', 'unconverted'].includes(bodyMode.value ?? '');
-    void showHeld(props.pageId, deviceDoc(), known ? originalHtmlContent : null);
+    await showDeviceText(props.pageId, known ? originalHtmlContent : null).catch((error: unknown) =>
+      console.warn('Failed to look at the copy on this device:', error)
+    );
+    if (load === loadCount.value) heldSettledLoad.value = load;
+  }
+);
+
+async function showDeviceText(pageId: string, savedHtml: string | null) {
+  if (!collaborative.value) {
+    await showHeld(pageId, ydoc.value, savedHtml);
+    // The copy is the only place that holds this text: the cache limit must not delete it
+    if (savedHtml !== null) {
+      const holding = held.value.some((entry) => entry.draftId === null);
+      void deviceCopy.markHolding(pageId, holding).catch(() => undefined);
+    }
+    return;
+  }
+  let probe: Y.Doc | null = null;
+  try {
+    probe = await deviceCopy.readOld(pageId);
+    await showHeld(pageId, probe, savedHtml);
+    // Proven: no text of it is missing from the page, and it holds no annotation
+    const holdsText = held.value.some((entry) => entry.draftId === null);
+    if (probe && savedHtml !== null && !holdsText && !hasMarks(probe)) {
+      probe.destroy();
+      probe = null;
+      await deviceCopy.removeOld(pageId);
+    }
+  } finally {
+    probe?.destroy();
+  }
+}
+
+/** Whether this open may compare the copies and make the page live. */
+async function mayAdopt(editor: unknown): Promise<boolean> {
+  const pageId = htmlLoadedForPageId.value;
+  if (!pageId || pageId !== props.pageId || !editor) return false;
+  if (bodyMode.value !== 'edit' || !canEdit.value || collaborative.value || adopting.value) {
+    return false;
+  }
+  if (adoptionAttemptedFor === pageId || isAdoptionOff() || !navigator.onLine) return false;
+  if (loadedSyncState === 'SYNCED' || loadedPageType !== 'document') return false;
+  if (heldSettledLoad.value !== loadCount.value || bodyBase.stale) return false;
+  // A save that waits, or an edit that was never sent: the saved-text path goes first
+  if (pending || contentSaveTimeout || held.value.some((entry) => entry.draftId)) return false;
+  if (isEncrypted.value && (await currentWorkspaceKey()).kind === 'locked') return false;
+  return true;
+}
+
+watch(
+  () =>
+    [
+      bodyMode.value,
+      canEdit.value,
+      editorRef.value?.editor,
+      collaborative.value,
+      heldSettledLoad.value,
+    ] as const,
+  async ([, , editor]) => {
+    if (!(await mayAdopt(editor))) return;
+    const pageId = props.pageId;
+    const orgId = authStore.currentOrganizationId;
+    const schema = editorRef.value?.editor?.schema;
+    if (!orgId || !schema) return;
+    const load = loadCount.value;
+    adoptionAttemptedFor = pageId;
+    adopting.value = true;
+    try {
+      await bodySavesSettled(pageId);
+      if (load !== loadCount.value || pending) return;
+      const result = await adoptOnOpen({
+        orgId,
+        pageId,
+        schema,
+        html: originalHtmlContent,
+        revision: bodyBase.revision,
+        syncState: loadedSyncState === 'NEEDS_CHOICE' ? 'NEEDS_CHOICE' : 'LEGACY',
+        deviceDoc: ydoc.value,
+      });
+      if (load !== loadCount.value) return;
+      if (result.kind === 'needs-choice') loadedSyncState = 'NEEDS_CHOICE';
+      if (result.kind === 'adopted') useToast().info(t('pageBody.nowLive'));
+      if (result.kind === 'adopted' || result.kind === 'conflict') {
+        adopting.value = false;
+        await loadPage();
+      }
+    } catch (error) {
+      // Nothing changed that the saved-text path cannot carry on from
+      console.warn('Failed to make the page live:', error);
+    } finally {
+      adopting.value = false;
+    }
   }
 );
 
@@ -347,6 +466,7 @@ watch(
     // useCollaboration moves to the new document itself: a disconnect here
     // would cancel that connection.
     // Reset modification tracking and panel state for new page
+    adoptionAttemptedFor = null;
     clearPageState();
     closePanels();
     loadPage();
@@ -540,7 +660,7 @@ function loadedMode(page: Page, pageId: string): BodyMode {
 function applyLoadedPage(
   page: Pick<
     Page,
-    'title' | 'htmlContent' | 'canEdit' | 'contentRevision' | 'htmlFromYjs' | 'syncState'
+    'title' | 'htmlContent' | 'canEdit' | 'contentRevision' | 'htmlFromYjs' | 'syncState' | 'type'
   >,
   pageId: string,
   mode: BodyMode
@@ -554,6 +674,8 @@ function applyLoadedPage(
   bodyMode.value = mode;
   pageCanEdit.value = page.canEdit !== false;
   htmlLoadedForPageId.value = pageId;
+  loadedSyncState = page.syncState ?? 'LEGACY';
+  loadedPageType = page.type ?? 'document';
 
   // Mark as modified if it already has content or a title (existing page)
   const hasTitle = !!page.title && page.title !== 'Untitled';

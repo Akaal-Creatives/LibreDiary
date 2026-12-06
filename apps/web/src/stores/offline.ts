@@ -149,17 +149,21 @@ export const useOfflineStore = defineStore('offline', () => {
 
     // Before the local copy is touched: a page that does not sync changes nothing
     const docName = await syncDocName(org.id, pageId);
+    // The copy of this history only: a copy of another history is never merged into it
+    const lineage = docName.split('/')[2] ?? null;
 
     // Signed out (local data wiped) since the caller started: keep nothing.
     if (!localWriteAllowed(epoch)) return;
     const doc = new Y.Doc();
     // Read now: `records` may not be loaded, and a copy must never be taken as new
-    const hadCopy = (await listCachedPages(userId, org.id)).some((r) => r.pageId === pageId);
+    const hadCopy = (await listCachedPages(userId, org.id)).some(
+      (r) => r.pageId === pageId && (r.lineage ?? null) === lineage
+    );
     let persistence: LocalDocPersistence | null = null;
     try {
       // No limit check here: the caller applies it once the page is kept, so a
       // page being kept is not evicted before it is marked.
-      persistence = await openLocalDoc(doc, { userId, orgId: org.id, pageId, cipher });
+      persistence = await openLocalDoc(doc, { userId, orgId: org.id, pageId, cipher, lineage });
       await syncFromServer(doc, docName);
     } catch (error) {
       await persistence?.destroy();
@@ -168,7 +172,15 @@ export const useOfflineStore = defineStore('offline', () => {
       if (!hadCopy) {
         await deleteLocalDoc(
           userId,
-          { orgId: org.id, pageId, encrypted: !!cipher, bytes: 0, lastOpenedAt: 0, kept: false },
+          {
+            orgId: org.id,
+            pageId,
+            encrypted: !!cipher,
+            bytes: 0,
+            lastOpenedAt: 0,
+            kept: false,
+            ...(lineage && { lineage }),
+          },
           epoch
         ).catch(() => undefined);
       }

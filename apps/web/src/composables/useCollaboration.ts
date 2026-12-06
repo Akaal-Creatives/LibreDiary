@@ -20,6 +20,11 @@ export interface UseCollaborationOptions {
    * created, and the document is the local copy only.
    */
   syncLineage?: MaybeRefOrGetter<string | null>;
+  /**
+   * The history whose local copy is opened, when the page is not fetched yet or cannot
+   * be (offline): from the cached page. The provider never uses it. Absent: `syncLineage`.
+   */
+  localLineage?: MaybeRefOrGetter<string | null>;
   /** The server closed the document: fetch the state of the page again. */
   onServerReset?: () => void;
   onConnect?: () => void;
@@ -134,6 +139,12 @@ export function useCollaboration(options: UseCollaborationOptions) {
   let local: LocalDocPersistence | null = null;
   /** The lineage the provider was last opened with; null when it was closed. */
   let providerLineage: string | null = null;
+  /**
+   * The history the document was made for. Its local copy belongs to that history, so a
+   * page that becomes live gets a new document: a copy of another history never meets the
+   * provider.
+   */
+  let docLineage: string | null = null;
   // Incremented by every connect() and disconnect(): an older connect() that
   // is still awaiting must not attach to a newer document.
   let generation = 0;
@@ -160,6 +171,11 @@ export function useCollaboration(options: UseCollaborationOptions) {
     }
   }
 
+  /** The history that the local copy belongs to: the fetched one, else the cached one. */
+  function copyLineage(): string | null {
+    return toValue(options.syncLineage) ?? toValue(options.localLineage) ?? null;
+  }
+
   // Initialize collaboration
   async function connect() {
     const docName = toValue(options.documentName);
@@ -178,7 +194,8 @@ export function useCollaboration(options: UseCollaborationOptions) {
     // offline and the server sync merges into the local state.
     const doc = new Y.Doc();
     ydoc.value = doc;
-    const persistence = await loadLocal(doc, docName);
+    docLineage = copyLineage();
+    const persistence = await loadLocal(doc, docLineage ? `${docName}/${docLineage}` : docName);
     if (gen !== generation) {
       // disconnect() or a newer connect() ran meanwhile
       persistence?.destroy().catch((error: unknown) => {
@@ -302,6 +319,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
     sessionExpired.value = false;
     isConnecting.value = false;
     currentDocumentName = null;
+    docLineage = null;
   }
 
   // Auto-connect when enabled or documentName changes
@@ -329,7 +347,20 @@ export function useCollaboration(options: UseCollaborationOptions) {
     { immediate: true }
   );
 
-  watch(() => toValue(options.syncLineage) ?? null, syncProvider);
+  watch(
+    () => [toValue(options.syncLineage) ?? null, copyLineage()] as const,
+    ([, lineage]) => {
+      // A new history needs a document of its own. A lineage that goes away keeps the
+      // document: the page is fetched again, and the same history comes back
+      if (lineage && lineage !== docLineage && ydoc.value && currentDocumentName) {
+        const wasEnabled = toValue(options.enabled) ?? true;
+        disconnect();
+        if (wasEnabled) void connect();
+        return;
+      }
+      syncProvider();
+    }
+  );
 
   // Cleanup on unmount
   onUnmounted(() => {

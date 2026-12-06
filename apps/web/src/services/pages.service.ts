@@ -21,6 +21,32 @@ interface UpdatePageAnswer {
   message?: string;
 }
 
+/** The copies of a page that is not live, as the server stores them. */
+export interface ContentState {
+  syncState: 'LEGACY' | 'NEEDS_CHOICE';
+  contentRevision: number;
+  yjsLineage: null;
+  /** Base64, without the encryption at rest; null when the page has no state. */
+  yjsState: string | null;
+  stateDigest: string;
+  htmlDigest: string;
+}
+
+export interface AdoptionRequest {
+  expectedRevision: number;
+  outcome: 'BOTH_EMPTY' | 'ONLY_HTML' | 'ONLY_YJS' | 'EQUAL';
+  stateDigest: string;
+  htmlDigest: string;
+  /** Base64; for ONLY_HTML only. */
+  yjsState?: string;
+}
+
+export interface AdoptionAnswer {
+  syncState: 'SYNCED';
+  yjsLineage: string;
+  contentRevision: number;
+}
+
 export interface MovePageInput {
   parentId?: string | null;
   position?: number;
@@ -120,6 +146,32 @@ export const pagesService = {
     return api.get<{ state: string; contentRevision: number }>(
       `/organizations/${orgId}/pages/${pageId}/yjs-state`
     );
+  },
+
+  /** The copies of a page that is not live, for the adoption. Never cached. */
+  async getContentState(orgId: string, pageId: string): Promise<ContentState> {
+    return api.get<ContentState>(`/organizations/${orgId}/pages/${pageId}/content-state`);
+  },
+
+  /** Make a page live. The same key repeats the same request. */
+  async adoptPage(
+    orgId: string,
+    pageId: string,
+    input: AdoptionRequest,
+    idempotencyKey: string
+  ): Promise<AdoptionAnswer> {
+    return api.post<AdoptionAnswer>(`/organizations/${orgId}/pages/${pageId}/adoption`, input, {
+      'Idempotency-Key': idempotencyKey,
+    });
+  },
+
+  /** The copies differ: the page waits for a member to choose. No content changes. */
+  async markNeedsChoice(
+    orgId: string,
+    pageId: string,
+    expectedRevision: number
+  ): Promise<{ syncState: 'NEEDS_CHOICE'; contentRevision: number }> {
+    return api.post(`/organizations/${orgId}/pages/${pageId}/needs-choice`, { expectedRevision });
   },
 
   /**
