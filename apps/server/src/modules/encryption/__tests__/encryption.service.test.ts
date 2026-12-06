@@ -53,7 +53,10 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
     updateMany: vi.fn(),
   };
 
+  const mockPageVersion = { findMany: vi.fn(async () => []), updateMany: vi.fn() };
+
   const mockPrisma = {
+    pageVersion: mockPageVersion,
     template: mockTemplate,
     userEncryption: mockUserEncryption,
     workspaceKeyShare: mockWorkspaceKeyShare,
@@ -878,6 +881,20 @@ describe('Encryption Service', () => {
       });
       expect(mockPrisma.template.updateMany).toHaveBeenCalledWith({
         where: { organizationId: 'org-123', id: { in: ['sealed'] } },
+        data: { htmlContent: null },
+      });
+    });
+
+    it('should null the ciphertext of versions, and keep readable text', async () => {
+      mockPrisma.pageVersion.findMany.mockResolvedValueOnce([
+        { id: 'sealed', htmlContent: 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0' },
+        { id: 'readable', htmlContent: '<p>Readable</p>' },
+      ] as never);
+
+      await encryptionService.purgeEncryptedData('org-123');
+
+      expect(mockPrisma.pageVersion.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['sealed'] } },
         data: { htmlContent: null },
       });
     });

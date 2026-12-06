@@ -6,6 +6,12 @@ export interface PageVersion {
   version: number;
   title: string;
   createdAt: string;
+  /** False: only the browser can make the text of this version. */
+  hasSavedText: boolean;
+  /** The saved text. Only a single version carries it. */
+  htmlContent?: string | null;
+  /** Set on the copy a restore made of the text it replaced. */
+  beforeRestoreOf?: number | null;
   createdBy: {
     id: string;
     name: string | null;
@@ -56,16 +62,31 @@ export const versionsService = {
   },
 
   /**
-   * Restore a page to a specific version
+   * The state of a version that has no saved text
+   */
+  async getVersionState(
+    orgId: string,
+    pageId: string,
+    versionId: string
+  ): Promise<{ state: string }> {
+    return api.get<{ state: string }>(
+      `/organizations/${orgId}/pages/${pageId}/versions/${versionId}/yjs-state`
+    );
+  },
+
+  /**
+   * Restore a page to a specific version. `htmlContent` only for a version
+   * whose text the server cannot use.
    */
   async restoreVersion(
     orgId: string,
     pageId: string,
-    versionId: string
+    versionId: string,
+    input: { expectedRevision: number; htmlContent?: string }
   ): Promise<{ id: string; title: string }> {
     const response = await api.post<{ id: string; title: string }>(
       `/organizations/${orgId}/pages/${pageId}/versions/${versionId}/restore`,
-      {}
+      input
     );
     return response;
   },

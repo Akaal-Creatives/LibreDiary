@@ -55,6 +55,13 @@ export function keepsSavedContent(saved: string, rendered: string): boolean {
   });
 }
 
+/**
+ * The stored form of htmlContent in an encrypted workspace: one base64
+ * envelope. Editor HTML never has this form (it holds "<"). The server has the
+ * same rule.
+ */
+export const isSealedContent = (content: string) => /^[A-Za-z0-9+/]{32,}={0,2}$/.test(content);
+
 /** Length of a Yjs update that holds nothing. */
 const EMPTY_STATE_BYTES = 2;
 

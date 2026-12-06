@@ -73,7 +73,14 @@ export const WRITE_CASES: WriteCase[] = [
   },
   { name: 'permanent delete', method: 'DELETE', url: `${base}/trash/${TRASHED}`, ok: 200 },
   { name: 'create version', method: 'POST', url: `${page}/versions`, ok: 201 },
-  { name: 'restore version', method: 'POST', url: `${page}/versions/${VERSION}/restore`, ok: 200 },
+  {
+    name: 'restore version',
+    method: 'POST',
+    url: `${page}/versions/${VERSION}/restore`,
+    // A restore names the revision of the page it replaces
+    body: { expectedRevision: 0 },
+    ok: 200,
+  },
   {
     name: 'upload a file to the page',
     method: 'POST',

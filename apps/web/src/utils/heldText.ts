@@ -25,6 +25,9 @@ function blocksOf(node: Y.XmlFragment | Y.XmlElement): string[] {
   return blocks.filter((block) => block.trim());
 }
 
+/** The words of the body in a Yjs document, one block on each line. */
+export const docText = (doc: Y.Doc) => blocksOf(doc.getXmlFragment(YJS_FIELD)).join('\n');
+
 export function htmlText(html: string): string {
   const { body } = new DOMParser().parseFromString(
     // Keep the blocks apart in the text

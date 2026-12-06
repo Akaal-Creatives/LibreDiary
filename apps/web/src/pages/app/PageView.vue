@@ -352,6 +352,33 @@ watch(
     await loadPage();
   }
 );
+/** Whether a version can be restored over the page as it is shown now. */
+const restoreAccess = computed(() => {
+  if (!canEdit.value) return 'read-only';
+  const loaded = ['edit', 'unsupported', 'unconverted'].includes(bodyMode.value ?? '');
+  return loaded ? 'ready' : 'unavailable';
+});
+
+/**
+ * Before a restore: the server must have the pending title and text, so that it
+ * can keep them in a version. Null: it does not, and nothing may be restored.
+ */
+async function revisionForRestore(): Promise<number | null> {
+  const pageId = props.pageId;
+  blurIfFocused(titleHeading.value);
+  await flushTitle();
+  await savePending();
+  await bodySavesSettled(pageId);
+  if (props.pageId !== pageId || pending || bodyBase.stale) return null;
+  return bodyBase.revision;
+}
+
+async function showRestored() {
+  await loadPage();
+  // A restored empty page is still not one to clean up
+  hasBeenModified.value = true;
+}
+
 // No notice while the text is on its way
 const noticeMode = computed(() => (converting.value ? null : bodyMode.value));
 
@@ -749,8 +776,12 @@ async function selectIcon(icon: string | null) {
       :page-id="props.pageId"
       :page-title="pageTitle"
       :is-open="showVersionHistory"
+      :access="restoreAccess"
+      :schema="editorRef?.editor?.schema ?? null"
+      :prepare="revisionForRestore"
       @close="closeVersionHistory"
-      @restored="loadPage"
+      @restored="showRestored"
+      @changed="loadPage"
     />
 
     <!-- Comments Panel -->

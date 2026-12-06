@@ -135,7 +135,14 @@ describe.skipIf(!databaseUrl)('view-only writes on PostgreSQL', () => {
       },
     });
     await db.pageVersion.create({
-      data: { id: VERSION, pageId: PAGE, version: 1, title: 'Old', createdById: USERS.creator },
+      data: {
+        id: VERSION,
+        pageId: PAGE,
+        version: 1,
+        title: 'Old',
+        htmlContent: '<p>Old</p>',
+        createdById: USERS.creator,
+      },
     });
     await db.file.create({
       data: {

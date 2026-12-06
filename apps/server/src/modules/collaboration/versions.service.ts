@@ -3,6 +3,18 @@ import { diffLines } from 'diff';
 import { assertCanChange } from '../permissions/permissions.service.js';
 import { yjsStateToText } from '../../utils/yjs-to-text.js';
 import { isEncryptedYjsState, decryptYjsState } from './yjs-encrypt.js';
+import {
+  announcePageUpdate,
+  invalidatePageTreeCache,
+  isOrgEncrypted,
+  openState,
+} from '../pages/pages.service.js';
+import { logAudit } from '../audit/audit.service.js';
+import { PageContentChangedError } from '../../utils/errors.js';
+import { isSealedContent } from '../../utils/content-form.js';
+import { htmlToText } from '../../utils/html-to-text.js';
+import { logger } from '../../lib/logger.js';
+import type { Page, PageVersion } from '../../generated/prisma/client.js';
 
 // ===========================================
 // TYPES
@@ -71,12 +83,18 @@ export async function createVersion(organizationId: string, pageId: string, user
       pageId,
       version: nextVersion,
       title: page.title,
+      htmlContent: page.htmlContent,
       yjsState: page.yjsState,
       createdById: userId,
     },
   });
 
-  return version;
+  return withSavedTextFlag(version);
+}
+
+/** `hasSavedText` false: only the browser can make the text of the version. */
+function withSavedTextFlag<T extends { htmlContent: string | null }>(version: T) {
+  return { ...version, hasSavedText: version.htmlContent !== null };
 }
 
 /**
@@ -109,7 +127,11 @@ export async function getVersions(organizationId: string, pageId: string) {
     },
   });
 
-  return versions;
+  // The list says whether there is a text; one version carries it
+  return versions.map((version) => {
+    const { htmlContent: _text, ...listed } = withSavedTextFlag(version);
+    return listed;
+  });
 }
 
 /**
@@ -135,43 +157,175 @@ export async function getVersion(organizationId: string, pageId: string, version
     },
   });
 
-  return version;
+  return version && withSavedTextFlag(version);
 }
 
 /**
- * Restore a page to a specific version
+ * The state of a version that has no saved text, for a member who can edit: the
+ * browser makes the text from it. The encryption at rest is removed.
  */
-export async function restoreVersion(
+export async function getVersionState(
   organizationId: string,
   pageId: string,
   versionId: string,
   userId: string
-) {
+): Promise<{ state: string }> {
   await findWritablePage(organizationId, pageId, userId);
+  const version = await findVersion(pageId, versionId);
 
-  // Get the version to restore
+  if (version.htmlContent !== null) {
+    throw new Error('VERSION_HAS_SAVED_TEXT');
+  }
+  if (!version.yjsState) {
+    throw new Error('VERSION_STATE_NOT_FOUND');
+  }
+
+  try {
+    return { state: openState(version.yjsState, organizationId).toString('base64') };
+  } catch (error) {
+    logger.warn(error, '[versions] cannot read the state of version %s', versionId);
+    throw new Error('VERSION_STATE_UNREADABLE', { cause: error });
+  }
+}
+
+async function findVersion(pageId: string, versionId: string): Promise<PageVersion> {
   const version = await prisma.pageVersion.findFirst({
-    where: {
-      id: versionId,
-      pageId,
-    },
+    where: { id: versionId, pageId },
   });
 
   if (!version) {
     throw new Error('VERSION_NOT_FOUND');
   }
 
-  // Update the page with the version's state
-  const updatedPage = await prisma.page.update({
-    where: { id: pageId },
-    data: {
-      title: version.title,
-      yjsState: version.yjsState,
-      updatedById: userId,
-    },
+  return version;
+}
+
+/** Whether text of this form can be stored in the workspace. */
+const fitsWorkspace = (text: string, encrypted: boolean) =>
+  text === '' || isSealedContent(text) === encrypted;
+
+/**
+ * The text a restore writes: the version's own, or the one the browser made
+ * for a version the server has no usable text of.
+ */
+function textToRestore(
+  version: PageVersion,
+  encrypted: boolean,
+  fromBrowser: string | undefined
+): string {
+  const own = version.htmlContent;
+  if (own !== null && fitsWorkspace(own, encrypted)) {
+    if (fromBrowser !== undefined) throw new Error('RESTORE_BODY_NOT_ALLOWED');
+    return own;
+  }
+  // Ciphertext left from a time of encryption: nobody can read it any more
+  if (own !== null && !encrypted) throw new Error('VERSION_UNREADABLE');
+  if (fromBrowser === undefined) throw new Error('RESTORE_IN_BROWSER');
+  if (!fitsWorkspace(fromBrowser, encrypted)) throw new Error('CONTENT_FORM_MISMATCH');
+  return fromBrowser;
+}
+
+export interface RestoreInput {
+  /** The contentRevision of the page the user was looking at. */
+  expectedRevision?: number;
+  /** Made by the browser, for a version without saved text. */
+  htmlContent?: string;
+}
+
+/**
+ * Restore a page to a specific version. In one transaction: only if the body is
+ * still the one the user saw, keep the present page as a new version, then
+ * write the text and title. yjsState is not written: it holds the annotations,
+ * and the body in it is not the one the page shows.
+ * @throws PageContentChangedError
+ */
+export async function restoreVersion(
+  organizationId: string,
+  pageId: string,
+  versionId: string,
+  userId: string,
+  { expectedRevision, htmlContent }: RestoreInput
+): Promise<Page> {
+  const page = await findWritablePage(organizationId, pageId, userId);
+  const version = await findVersion(pageId, versionId);
+
+  // A canvas has no saved text: its elements exist only in yjsState
+  if (page.type === 'canvas') {
+    throw new Error('CANVAS_RESTORE_NOT_SUPPORTED');
+  }
+  if (expectedRevision === undefined) {
+    throw new Error('REVISION_REQUIRED');
+  }
+
+  const encrypted = await isOrgEncrypted(organizationId);
+  const text = textToRestore(version, encrypted, htmlContent);
+  const plainContent = encrypted ? undefined : htmlToText(text);
+  const target = { id: pageId, organizationId };
+
+  const restored = await prisma.$transaction(async (tx) => {
+    // First, and conditional: it locks the row, so that no save comes between
+    const [present] = await tx.page.updateManyAndReturn({
+      where: { ...target, trashedAt: null, contentRevision: expectedRevision },
+      data: { contentRevision: { increment: 1 } },
+    });
+    if (!present) {
+      const current = await tx.page.findFirst({ where: target });
+      if (!current) throw new Error('PAGE_NOT_FOUND');
+      if (current.trashedAt) throw new Error('PAGE_IN_TRASH');
+      throw new PageContentChangedError(current.contentRevision);
+    }
+
+    await tx.pageVersion.create({
+      data: {
+        pageId,
+        version: (await tx.pageVersion.count({ where: { pageId } })) + 1,
+        title: present.title,
+        htmlContent: present.htmlContent,
+        yjsState: present.yjsState,
+        beforeRestoreOf: version.version,
+        createdById: userId,
+      },
+    });
+
+    return tx.page.update({
+      where: { id: pageId },
+      data: {
+        title: version.title,
+        htmlContent: text,
+        ...(plainContent !== undefined && { plainContent }),
+        // The text no longer comes from the conversion of the page's state
+        htmlFromYjs: false,
+        updatedById: userId,
+      },
+    });
   });
 
-  return updatedPage;
+  invalidatePageTreeCache(organizationId);
+  announcePageUpdate(restored, encrypted, plainContent);
+  logAudit({
+    action: 'PAGE_UPDATED',
+    userId,
+    organizationId,
+    resourceType: 'page',
+    resourceId: pageId,
+  });
+
+  return restored;
+}
+
+interface DiffSide {
+  htmlContent: string | null;
+  yjsState: Uint8Array | null;
+}
+
+/** The saved text where the server can read it, else the text of the state. */
+function diffText({ htmlContent, yjsState }: DiffSide, organizationId: string): string {
+  if (htmlContent != null && !isSealedContent(htmlContent)) return htmlToText(htmlContent);
+  if (!yjsState) return '';
+  const state = isEncryptedYjsState(yjsState)
+    ? decryptYjsState(yjsState, organizationId)
+    : yjsState;
+  return yjsStateToText(state);
 }
 
 /**
@@ -192,56 +346,30 @@ export async function diffVersions(
     throw new Error('PAGE_NOT_FOUND');
   }
 
-  // Fetch the "from" version
-  const fromVersion = await prisma.pageVersion.findFirst({
-    where: { id: fromVersionId, pageId },
-  });
-
-  if (!fromVersion) {
-    throw new Error('VERSION_NOT_FOUND');
-  }
+  const fromVersion = await findVersion(pageId, fromVersionId);
 
   // Determine "to" side: either a specific version or the current page state
-  let toTitle: string;
-  let toYjsState: Uint8Array | Buffer | null;
+  let to: DiffSide & { title: string };
   let toVersionNumber: number | null;
   let toCreatedAt: Date;
   let toId: string;
 
   if (toVersionId === 'current') {
-    toTitle = page.title;
-    toYjsState = page.yjsState;
+    to = page;
     toVersionNumber = null;
     toCreatedAt = page.updatedAt;
     toId = 'current';
   } else {
-    const toVersion = await prisma.pageVersion.findFirst({
-      where: { id: toVersionId, pageId },
-    });
-
-    if (!toVersion) {
-      throw new Error('VERSION_NOT_FOUND');
-    }
-
-    toTitle = toVersion.title;
-    toYjsState = toVersion.yjsState;
+    const toVersion = await findVersion(pageId, toVersionId);
+    to = toVersion;
     toVersionNumber = toVersion.version;
     toCreatedAt = toVersion.createdAt;
     toId = toVersion.id;
   }
 
-  // Decrypt yjsState if stored encrypted (encrypted workspaces)
-  let fromYjsState: Uint8Array | Buffer | null = fromVersion.yjsState;
-  if (fromYjsState && isEncryptedYjsState(fromYjsState)) {
-    fromYjsState = decryptYjsState(fromYjsState, organizationId);
-  }
-  if (toYjsState && isEncryptedYjsState(toYjsState)) {
-    toYjsState = decryptYjsState(toYjsState, organizationId);
-  }
-
-  // Extract plain text from Yjs states
-  const fromText = fromYjsState ? yjsStateToText(fromYjsState as Uint8Array) : '';
-  const toText = toYjsState ? yjsStateToText(toYjsState as Uint8Array) : '';
+  const toTitle = to.title;
+  const fromText = diffText(fromVersion, organizationId);
+  const toText = diffText(to, organizationId);
 
   // Compute line-level diff
   const diffs = diffLines(fromText, toText);

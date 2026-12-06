@@ -637,6 +637,19 @@ export async function purgeEncryptedData(organizationId: string) {
       });
     }
 
+    // So do versions of encrypted pages
+    const versions = await tx.pageVersion.findMany({
+      where: { page: { organizationId }, htmlContent: { not: null } },
+      select: { id: true, htmlContent: true },
+    });
+    const sealedVersions = versions.filter((v) => isSealedContent(v.htmlContent ?? ''));
+    if (sealedVersions.length > 0) {
+      await tx.pageVersion.updateMany({
+        where: { id: { in: sealedVersions.map((v) => v.id) } },
+        data: { htmlContent: null },
+      });
+    }
+
     await tx.organization.update({
       where: { id: organizationId },
       data: { encryptionDisabledAt: null },

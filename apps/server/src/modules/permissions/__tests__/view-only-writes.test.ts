@@ -163,7 +163,13 @@ describe('view-only writes', () => {
       args.where.level === undefined && args.where.id === undefined ? null : findGrant(args)
     );
     prisma.pagePermission.findUnique.mockResolvedValue({ pageId: PAGE, shareToken: SHARE });
-    prisma.pageVersion.findFirst.mockResolvedValue({ id: VERSION, title: 'Old', yjsState: null });
+    prisma.pageVersion.findFirst.mockResolvedValue({
+      id: VERSION,
+      version: 1,
+      title: 'Old',
+      htmlContent: '<p>Old</p>',
+      yjsState: null,
+    });
     prisma.file.findFirst.mockResolvedValue({ id: FILE, pageId: PAGE, storagePath: 'a' });
     prisma.idempotencyKey.updateMany.mockResolvedValue({ count: 1 });
   });

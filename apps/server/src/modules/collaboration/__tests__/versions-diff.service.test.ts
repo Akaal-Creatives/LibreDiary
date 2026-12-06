@@ -222,6 +222,33 @@ describe('Version Diff Service', () => {
       expect(mockYjsStateToText).toHaveBeenCalledTimes(2);
     });
 
+    it('should compare the saved text where a version and the page have one', async () => {
+      mockPrismaPage.findFirst.mockResolvedValue({ ...mockPage, htmlContent: '<p>Now</p>' });
+      mockPrismaPageVersion.findFirst.mockResolvedValue({
+        ...mockVersionA,
+        htmlContent: '<p>Then</p>',
+      });
+
+      const result = await diffVersions('org-123', 'page-123', 'version-1', 'current');
+
+      expect(result.changes.map((c) => [c.type, c.value])).toEqual([
+        ['removed', 'Then'],
+        ['added', 'Now'],
+      ]);
+      expect(mockYjsStateToText).not.toHaveBeenCalled();
+    });
+
+    it('should not read ciphertext as text', async () => {
+      const sealed = 'c2VhbGVkLWJvZHktb2YtdGhlLXBhZ2UtaW4tYmFzZTY0';
+      mockPrismaPage.findFirst.mockResolvedValue({ ...mockPage, htmlContent: sealed });
+      mockPrismaPageVersion.findFirst.mockResolvedValue({ ...mockVersionA, htmlContent: sealed });
+      mockYjsStateToText.mockReturnValue('from the state');
+
+      await diffVersions('org-123', 'page-123', 'version-1', 'current');
+
+      expect(mockYjsStateToText).toHaveBeenCalledTimes(2);
+    });
+
     it('should handle null yjsState gracefully', async () => {
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
       const versionNoYjs = { ...mockVersionA, yjsState: null };
