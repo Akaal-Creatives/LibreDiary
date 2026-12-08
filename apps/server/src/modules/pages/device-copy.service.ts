@@ -3,7 +3,7 @@ import * as Y from 'yjs';
 import { prisma } from '../../lib/prisma.js';
 import { env } from '../../config/index.js';
 import { assertFitsWorkspace } from '../../utils/content-form.js';
-import { checkPageAccess } from '../permissions/permissions.service.js';
+import { assertCanChange, checkPageAccess } from '../permissions/permissions.service.js';
 
 /**
  * A copy that a browser held for a page before the page was live, stored on the server before
@@ -20,6 +20,10 @@ export const DEVICE_COPY_FORMATS = [
 ] as const;
 export type DeviceCopyFormat = (typeof DEVICE_COPY_FORMATS)[number];
 
+/** Why a browser keeps a copy: a held copy, offline edits, or the page before a restore. */
+export const DEVICE_COPY_REASONS = ['DEVICE_MERGE', 'OFFLINE_MERGE', 'RESTORE'] as const;
+export type DeviceCopyReason = (typeof DEVICE_COPY_REASONS)[number];
+
 export interface DeviceCopyInput {
   orgId: string;
   pageId: string;
@@ -30,6 +34,8 @@ export interface DeviceCopyInput {
   /** Plain workspace: optional, and checked. Encrypted workspace: the keyed hash, required. */
   contentHash?: string;
   deviceLabel: string;
+  /** Absent: DEVICE_MERGE. */
+  reason?: DeviceCopyReason;
 }
 
 export interface DeviceCopyResult {
@@ -116,6 +122,9 @@ async function checkPage(input: DeviceCopyInput): Promise<boolean> {
   const access = await checkPageAccess(userId, pageId, 'VIEW');
   if (!access.hasAccess) throw new Error('PAGE_NO_ACCESS');
   if (page.trashedAt || page.syncState !== 'SYNCED') throw new Error('PAGE_NOT_SYNCED');
+  // A copy before a restore is shown to every reader as the page that was replaced: only a
+  // member who can change the page may make one
+  if (input.reason === 'RESTORE') await assertCanChange(orgId, [pageId], userId);
   return page.organization.isEncrypted;
 }
 
@@ -142,7 +151,7 @@ function hashOf(input: DeviceCopyInput, bytes: Buffer, yjs: boolean, encrypted: 
 
 /**
  * Store a device copy once per content. A repeat is answered as stored.
- * @throws PAGE_NOT_FOUND, PAGE_NO_ACCESS, PAGE_NOT_SYNCED, INVALID_COPY, CONTENT_HASH_MISMATCH,
+ * @throws PAGE_NOT_FOUND, PAGE_NO_ACCESS, PAGE_NOT_SYNCED, PAGE_READ_ONLY (reason RESTORE), INVALID_COPY, CONTENT_HASH_MISMATCH,
  *   CONTENT_HASH_REQUIRED, CONTENT_NOT_ENCRYPTED, CONTENT_FORM_MISMATCH, DEVICE_COPY_TOO_LARGE,
  *   TOO_MANY_DEVICE_COPIES, DEVICE_COPY_STORAGE_FULL
  */
@@ -195,7 +204,7 @@ export async function storeDeviceCopy(input: DeviceCopyInput): Promise<DeviceCop
         organizationId: orgId,
         pageId,
         kind: 'DEVICE_COPY',
-        reason: 'DEVICE_MERGE',
+        reason: input.reason ?? 'DEVICE_MERGE',
         payloadFormat: format,
         payload: Buffer.from(bytes),
         contentHash,

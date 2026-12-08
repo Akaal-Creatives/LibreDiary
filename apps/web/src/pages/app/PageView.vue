@@ -34,6 +34,7 @@ import { formatEditedAt } from '@/utils/editedAt';
 import PageBodyNotices from '@/components/PageBodyNotices.vue';
 import PageChoice from '@/components/PageChoice.vue';
 import HeldCopyPrompts from '@/components/HeldCopyPrompts.vue';
+import type { LivePage } from '@/services/saved-copy';
 import { useHeldCopies } from '@/composables/useHeldCopies';
 import { blockEntriesOfDocument } from '@/services/content-merge';
 import { useIncomingCopies } from '@/composables/useIncomingCopies';
@@ -315,6 +316,17 @@ function onServerMessage(payload: string) {
       })
       .catch((error: unknown) => console.warn('Failed to read the new access to the page:', error));
   }
+}
+
+/** The live page, when a saved copy can be brought back into it: synced and editable. */
+function liveForRestore(): LivePage | null {
+  const editor = editorRef.value?.editor;
+  const doc = ydoc.value;
+  const orgId = authStore.currentOrganizationId;
+  if (!editor || !doc || !orgId || !collaborative.value || !canEdit.value || !bodySynced.value) {
+    return null;
+  }
+  return { orgId, pageId: props.pageId, editor, doc };
 }
 
 /** The text of the page as it is now, as blocks. */
@@ -1221,6 +1233,7 @@ async function selectIcon(icon: string | null) {
       :access="restoreAccess"
       :schema="choiceSchema"
       :prepare="revisionForRestore"
+      :live="liveForRestore"
       @close="closeVersionHistory"
       @restored="showRestored"
       @changed="loadPage"

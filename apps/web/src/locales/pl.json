@@ -645,6 +645,38 @@
     "editorsOnly": "Tę starszą wersję może zobaczyć tylko osoba, która może edytować stronę.",
     "liveRestore": "Ta strona jest otwarta do edycji na żywo, więc nie można tu przywrócić wersji. Nic nie zostało zmienione."
   },
+  "savedCopies": {
+    "title": "Zapisane kopie",
+    "intro": "Tekst, który zastąpiła zmiana. Nic tutaj nie jest usuwane automatycznie.",
+    "failedToLoad": "Nie udało się wczytać zapisanych kopii.",
+    "unnamedMember": "Członek",
+    "name": {
+      "adoption": "Tekst zastąpiony po rozpoczęciu edycji na żywo",
+      "choice": "Tekst zastąpiony wyborem między dwiema kopiami",
+      "device": "Kopia z urządzenia {device}",
+      "offline": "Zmiany offline z urządzenia {device}",
+      "restore": "Strona przed przywróceniem kopii",
+      "external": "Tekst wysłany przez zewnętrzną aplikację",
+      "quickCapture": "Tekst wysłany przez szybkie przechwytywanie"
+    },
+    "failedToRead": "Nie udało się wczytać tej zapisanej kopii. Spróbuj ponownie.",
+    "locked": "Odblokuj obszar roboczy, aby przeczytać tę zapisaną kopię.",
+    "editorsOnly": "Tę zapisaną kopię może zobaczyć tylko osoba, która może edytować stronę.",
+    "unreadable": "Tej zapisanej kopii nie można odczytać.",
+    "readOnly": "Kopię może przywrócić tylko osoba, która może edytować stronę.",
+    "notLive": "Kopię można przywrócić tylko wtedy, gdy strona jest otwarta do edycji na żywo i połączona.",
+    "restoreNote": "Strona w obecnym stanie jest najpierw zachowywana tutaj, żebyś mógł do niej wrócić. Wszyscy, którzy mają stronę otwartą, zobaczą zmianę.",
+    "cannotRestore": "Edytor nie pomieści całej tej kopii. Możesz ją przeczytać i skopiować, ale nie możesz jej przywrócić.",
+    "previewLabel": "Tekst tej zapisanej kopii",
+    "previewEmpty": "Ta kopia nie ma tekstu do pokazania. Może zawierać obrazy lub inne bloki.",
+    "compare": "Porównaj ze stroną",
+    "replace": "Zastąp stronę tą kopią",
+    "compareIntro": "Wybierz, co strona zachowa przy każdej różnicy. Obecna strona jest najpierw zachowywana jako zapisana kopia.",
+    "restored": "Kopia została przywrócona. Strona sprzed zmiany jest w Zapisanych kopiach.",
+    "partly": "W międzyczasie część strony się zmieniła, więc część kopii nie weszła. Strona sprzed zmiany jest w Zapisanych kopiach.",
+    "storageFull": "Miejsce na zapisane kopie jest pełne, więc nic nie zostało zmienione.",
+    "failedToRestore": "Nie udało się przywrócić kopii. Nic nie zostało zmienione."
+  },
   "mentions": {
     "placeholder": "Wpisz {'@'} aby wspomnieć kogoś...",
     "mentionSomeone": "Wspomnij kogoś",

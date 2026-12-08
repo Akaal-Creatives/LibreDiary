@@ -658,6 +658,38 @@
     "editorsOnly": "Only a member who can edit the page can look at this older version.",
     "liveRestore": "This page is open for live editing, so a version cannot be brought back here. Nothing was changed."
   },
+  "savedCopies": {
+    "title": "Saved copies",
+    "intro": "Text that a change replaced. Nothing here is deleted automatically.",
+    "failedToLoad": "The saved copies could not be loaded.",
+    "unnamedMember": "A member",
+    "name": {
+      "adoption": "Text replaced when live editing started",
+      "choice": "Text replaced by a choice between two copies",
+      "device": "Copy from {device}",
+      "offline": "Offline changes from {device}",
+      "restore": "The page before a copy was brought back",
+      "external": "Text sent by an outside app",
+      "quickCapture": "Text sent by quick capture"
+    },
+    "failedToRead": "This saved copy could not be loaded. Try again.",
+    "locked": "Unlock the workspace to read this saved copy.",
+    "editorsOnly": "Only a member who can edit the page can look at this saved copy.",
+    "unreadable": "This saved copy cannot be read.",
+    "readOnly": "Only a member who can edit the page can bring a copy back.",
+    "notLive": "A copy can be brought back only while the page is open for live editing and connected.",
+    "restoreNote": "The page as it is now is kept here first, so you can go back. Everyone who has the page open sees the change.",
+    "cannotRestore": "The editor cannot hold all of this copy. You can read and copy it, but you cannot bring it back.",
+    "previewLabel": "Text of this saved copy",
+    "previewEmpty": "This copy has no text to show. It can hold images or other blocks.",
+    "compare": "Compare with the page",
+    "replace": "Replace the page with this copy",
+    "compareIntro": "Choose what the page keeps for each difference. The page as it is now is kept as a saved copy first.",
+    "restored": "The copy is back. The page as it was is in Saved copies.",
+    "partly": "Part of the page changed meanwhile, so some of the copy did not go in. The page as it was is in Saved copies.",
+    "storageFull": "Your space for saved copies is full, so nothing was changed.",
+    "failedToRestore": "The copy could not be brought back. Nothing was changed."
+  },
   "mentions": {
     "placeholder": "Type {'@'} to mention someone...",
     "mentionSomeone": "Mention someone",

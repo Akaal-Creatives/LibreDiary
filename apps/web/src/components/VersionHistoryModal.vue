@@ -3,8 +3,23 @@ import { ref, watch, computed, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Schema } from '@tiptap/pm/model';
 import VersionList from '@/components/VersionList.vue';
+import VersionHistoryState from '@/components/VersionHistoryState.vue';
 import VersionPreview from '@/components/VersionPreview.vue';
+import SavedCopyPreview from '@/components/SavedCopyPreview.vue';
+import ComparePages from '@/components/ComparePages.vue';
 import { versionsService, type PageVersion } from '@/services';
+import { pagesService, type SavedCopySummary } from '@/services/pages.service';
+import {
+  readSavedCopy,
+  restoreIntoLivePage,
+  type LivePage,
+  type SavedCopyContent,
+} from '@/services/saved-copy';
+import { blockEntriesOfDocument, type BlockEntry } from '@/services/content-merge';
+import type { Choice } from '@/services/compare-blocks';
+import { ApiError } from '@/services/api';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import { savedCopyName } from '@/utils/savedCopyName';
 import { useOrganizationsStore } from '@/stores';
 import { readVersionContent, type VersionContent } from '@/services/version-content';
 import { isLiveRestoreRefusal, isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
@@ -23,6 +38,8 @@ const props = defineProps<{
   schema: Schema | null;
   /** Save what is pending; the revision of the page, or null when that failed. */
   prepare: () => Promise<number | null>;
+  /** The live page that can take a saved copy back, or null (not live, or not editable). */
+  live: () => LivePage | null;
 }>();
 
 const emit = defineEmits<{
@@ -37,6 +54,15 @@ const orgStore = useOrganizationsStore();
 // State
 const loading = ref(true);
 const versions = ref<PageVersion[]>([]);
+// Null: the saved copies could not be loaded
+const copies = ref<SavedCopySummary[] | null>([]);
+const selectedCopy = ref<SavedCopySummary | null>(null);
+const copyContent = ref<SavedCopyContent | null>(null);
+const copyFailed = ref(false);
+// The compare screen of the selected copy: the page as it was when the screen opened
+const comparing = ref(false);
+const compareSnapshot = ref<BlockEntry[]>([]);
+const remembered = ref<ReadonlyMap<string, Choice>>(new Map());
 const restoring = ref(false);
 const selectedVersion = ref<PageVersion | null>(null);
 const content = ref<VersionContent | null>(null);
@@ -51,6 +77,14 @@ const returnTo = ref<string | null>(null);
 let opener: HTMLElement | null = null;
 
 const orgId = computed(() => orgStore.currentOrganization?.id);
+
+/** What the list area shows instead of the list, or null for the list. */
+const listState = computed<'loading' | 'error' | 'empty' | null>(() => {
+  if (loading.value) return 'loading';
+  if (error.value) return 'error';
+  // Copies that failed to load still get the list, with its note
+  return versions.value.length === 0 && copies.value?.length === 0 ? 'empty' : null;
+});
 
 watch(
   () => [props.isOpen, props.pageId] as const,
@@ -80,8 +114,19 @@ async function loadVersions() {
   loading.value = true;
   error.value = null;
 
+  const org = orgId.value;
+  const pageId = props.pageId;
+  // A failure of the saved copies leaves the versions usable
+  const loadingCopies = pagesService.listSavedCopies(org, pageId).then(
+    (answer) => answer.copies,
+    (e: unknown) => {
+      console.error('Failed to load saved copies:', e);
+      return null;
+    }
+  );
   try {
-    versions.value = await versionsService.getVersions(orgId.value, props.pageId);
+    versions.value = await versionsService.getVersions(org, pageId);
+    copies.value = await loadingCopies;
   } catch (e) {
     console.error('Failed to load versions:', e);
     error.value = t('versionHistory.failedToLoad');
@@ -91,10 +136,124 @@ async function loadVersions() {
 }
 
 function showList() {
-  returnTo.value = selectedVersion.value?.id ?? null;
+  returnTo.value = selectedVersion.value?.id ?? selectedCopy.value?.id ?? null;
   selectedVersion.value = null;
   content.value = null;
   previewFailed.value = false;
+  selectedCopy.value = null;
+  copyContent.value = null;
+  copyFailed.value = false;
+  comparing.value = false;
+  remembered.value = new Map();
+}
+
+async function selectCopy(copy: SavedCopySummary) {
+  if (!orgId.value) return;
+  showList();
+  status.value = '';
+  selectedCopy.value = copy;
+  const shown = () => selectedCopy.value?.id === copy.id;
+  try {
+    const read = await readSavedCopy(orgId.value, props.pageId, copy, props.schema);
+    if (shown()) copyContent.value = read;
+  } catch (e) {
+    console.error('Failed to read the saved copy:', e);
+    if (shown()) copyFailed.value = true;
+  }
+}
+
+/** Whether the live page can take the selected copy back. */
+const copyAccess = computed<'ready' | 'read-only' | 'not-live'>(() => {
+  if (props.access === 'read-only') return 'read-only';
+  return props.live() ? 'ready' : 'not-live';
+});
+
+const pageNow = (page: LivePage) => blockEntriesOfDocument(page.editor.state.doc);
+const keysOf = (entries: BlockEntry[]) => entries.map((entry) => entry.key);
+
+const compareFirst = computed(() => ({
+  label: t('heldCopy.pageNow'),
+  blocks: keysOf(compareSnapshot.value),
+}));
+const compareSecond = computed(() => ({
+  label: selectedCopy.value ? savedCopyName(selectedCopy.value, t) : '',
+  blocks: keysOf(copyBlocks() ?? []),
+}));
+
+function copyBlocks(): BlockEntry[] | null {
+  const read = copyContent.value;
+  return read?.kind === 'text' ? read.blocks : null;
+}
+
+function openCompare() {
+  const page = props.live();
+  if (!page || !copyBlocks()) return;
+  compareSnapshot.value = pageNow(page);
+  status.value = '';
+  comparing.value = true;
+}
+
+async function closeCompare() {
+  comparing.value = false;
+  // Back to the button that opened the screen, inside this dialog
+  await nextTick();
+  dialog.value?.querySelector<HTMLElement>('[data-test="compare"]')?.focus();
+}
+
+function restoreRefusal(e: unknown): string {
+  if (e instanceof WorkspaceLockedError) return t('savedCopies.locked');
+  if (
+    e instanceof ApiError &&
+    ['TOO_MANY_DEVICE_COPIES', 'DEVICE_COPY_STORAGE_FULL'].includes(e.code)
+  ) {
+    return t('savedCopies.storageFull');
+  }
+  return t('savedCopies.failedToRestore');
+}
+
+/** What a restore of the selected copy needs, or null when none may start now. */
+function copyRestoreTarget() {
+  const page = props.live();
+  const read = copyContent.value;
+  if (!page || read?.kind !== 'text' || !read.blocks || restoring.value) return null;
+  return { page, blocks: read.blocks, copyDoc: read.doc };
+}
+
+/** The compare screen closes: the status says why the copy is not (all) in the page. */
+function refuseCopy(message: string) {
+  comparing.value = false;
+  refuse(message);
+}
+
+/**
+ * Bring the selected copy back. `chosen` absent: replace the page with the whole copy.
+ * The page as it is now is kept as a saved copy first; if that fails, nothing changes.
+ */
+async function restoreCopy(chosen?: string[]) {
+  const target = copyRestoreTarget();
+  if (!target) return;
+  const { page, blocks, copyDoc } = target;
+  const snapshot = chosen ? compareSnapshot.value : pageNow(page);
+  const originals = new Map([...blocks, ...snapshot].map((entry) => [entry.key, entry.json]));
+
+  restoring.value = true;
+  status.value = '';
+  try {
+    const skipped = await restoreIntoLivePage(page, {
+      compared: keysOf(snapshot),
+      chosen: chosen ?? keysOf(blocks),
+      originals,
+      copyDoc,
+    });
+    if (skipped > 0) return refuseCopy(t('savedCopies.partly'));
+    useToast().success(t('savedCopies.restored'), 8000);
+    close();
+  } catch (e) {
+    console.error('Failed to bring the saved copy back:', e);
+    refuseCopy(restoreRefusal(e));
+  } finally {
+    restoring.value = false;
+  }
 }
 
 async function selectVersion(version: PageVersion) {
@@ -173,6 +332,8 @@ async function restoreVersion() {
 
 /** Escape closes; Tab stays inside the dialog. */
 function onKeydown(event: KeyboardEvent) {
+  // The compare screen handles its own keys
+  if (comparing.value) return;
   if (event.key === 'Escape') close();
   trapFocus(event, dialog.value ?? undefined);
 }
@@ -248,64 +409,49 @@ function close() {
             @restore="restoreVersion"
           />
 
-          <!-- Loading Skeleton -->
-          <div v-else-if="loading" class="modal-loading">
-            <div class="skeleton-list">
-              <div v-for="i in 4" :key="i" class="skeleton-item">
-                <div class="skeleton-badge"></div>
-                <div class="skeleton-content">
-                  <div class="skeleton-title"></div>
-                  <div class="skeleton-meta"></div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <!-- Preview of one saved copy -->
+          <SavedCopyPreview
+            v-else-if="selectedCopy"
+            :key="selectedCopy.id"
+            :copy="selectedCopy"
+            :content="copyContent"
+            :failed="copyFailed"
+            :access="copyAccess"
+            :restoring="restoring"
+            @back="showList"
+            @compare="openCompare"
+            @replace="restoreCopy()"
+          />
 
-          <!-- Error State -->
-          <div v-else-if="error" class="modal-error">
-            <div class="error-icon">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5" />
-                <path
-                  d="M12 8V12"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                />
-                <circle cx="12" cy="16" r="1" fill="currentColor" />
-              </svg>
-            </div>
-            <p>{{ error }}</p>
-            <button class="retry-btn" @click="loadVersions">{{ $t('common.tryAgain') }}</button>
-          </div>
-
-          <!-- Empty State -->
-          <div v-else-if="versions.length === 0" class="modal-empty">
-            <div class="empty-icon">
-              <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-                <circle
-                  cx="24"
-                  cy="24"
-                  r="18"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-dasharray="4 4"
-                />
-                <path
-                  d="M24 14V24L30 28"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </div>
-            <h3>{{ $t('versionHistory.noVersions') }}</h3>
-            <p>{{ $t('versionHistory.noVersionsDescription') }}</p>
-          </div>
+          <VersionHistoryState
+            v-else-if="listState"
+            :state="listState"
+            :error="error"
+            @retry="loadVersions"
+          />
 
           <!-- Version List -->
-          <VersionList v-else :versions="versions" :focus-id="returnTo" @select="selectVersion" />
+          <VersionList
+            v-else
+            :versions="versions"
+            :copies="copies"
+            :focus-id="returnTo"
+            @select="selectVersion"
+            @select-copy="selectCopy"
+          />
+
+          <Teleport v-if="comparing" to="body">
+            <ComparePages
+              :first="compareFirst"
+              :second="compareSecond"
+              :remembered="remembered"
+              :busy="restoring"
+              :intro="t('savedCopies.compareIntro')"
+              @choices-change="remembered = $event"
+              @apply="restoreCopy"
+              @cancel="closeCompare"
+            />
+          </Teleport>
         </div>
       </div>
     </Transition>
@@ -412,150 +558,6 @@ function close() {
 .close-btn:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
-}
-
-/* Loading Skeleton */
-.modal-loading {
-  padding: var(--space-5) var(--space-6);
-}
-
-.skeleton-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.skeleton-item {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-surface-sunken);
-  border-radius: var(--radius-md);
-}
-
-.skeleton-badge {
-  width: 56px;
-  height: 24px;
-  background: var(--color-border-subtle);
-  border-radius: var(--radius-sm);
-  animation: skeleton-pulse 1.8s ease-in-out infinite;
-}
-
-.skeleton-content {
-  flex: 1;
-}
-
-.skeleton-title {
-  width: 60%;
-  height: 14px;
-  margin-bottom: var(--space-2);
-  background: var(--color-border-subtle);
-  border-radius: var(--radius-sm);
-  animation: skeleton-pulse 1.8s ease-in-out infinite;
-  animation-delay: 0.15s;
-}
-
-.skeleton-meta {
-  width: 40%;
-  height: 10px;
-  background: var(--color-border-subtle);
-  border-radius: var(--radius-sm);
-  animation: skeleton-pulse 1.8s ease-in-out infinite;
-  animation-delay: 0.3s;
-}
-
-@keyframes skeleton-pulse {
-  0%,
-  100% {
-    opacity: 0.4;
-  }
-  50% {
-    opacity: 0.8;
-  }
-}
-
-/* Error State — grounded, clear, actionable */
-.modal-error {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  align-items: center;
-  padding: var(--space-12) var(--space-8);
-  text-align: center;
-}
-
-.error-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  color: var(--color-error);
-  background: var(--color-error-subtle);
-  border-radius: var(--radius-full);
-}
-
-.modal-error p {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-  color: var(--color-text-secondary);
-}
-
-.retry-btn {
-  padding: var(--space-2) var(--space-5);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--color-accent);
-  cursor: pointer;
-  background: var(--color-accent-subtle);
-  border: 1px solid var(--color-accent-muted);
-  border-radius: var(--radius-md);
-  transition:
-    background var(--transition-fast),
-    border-color var(--transition-fast);
-}
-
-.retry-btn:hover {
-  background: var(--color-accent-muted);
-  border-color: var(--color-accent);
-}
-
-.retry-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-/* Empty State */
-.modal-empty {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-12) var(--space-8);
-  text-align: center;
-}
-
-.empty-icon {
-  margin-bottom: var(--space-2);
-  color: var(--color-text-tertiary);
-  opacity: 0.4;
-}
-
-.modal-empty h3 {
-  margin: 0;
-  font-size: var(--text-base);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.modal-empty p {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-  color: var(--color-text-tertiary);
 }
 
 .restore-status {

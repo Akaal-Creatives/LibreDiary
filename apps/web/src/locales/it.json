@@ -645,6 +645,38 @@
     "editorsOnly": "Solo chi può modificare la pagina può vedere questa versione precedente.",
     "liveRestore": "Questa pagina è aperta alla modifica in tempo reale, quindi qui non si può ripristinare una versione. Non è stato modificato nulla."
   },
+  "savedCopies": {
+    "title": "Copie salvate",
+    "intro": "Testo che una modifica ha sostituito. Qui non viene eliminato nulla in automatico.",
+    "failedToLoad": "Non è stato possibile caricare le copie salvate.",
+    "unnamedMember": "Un membro",
+    "name": {
+      "adoption": "Testo sostituito all’avvio della modifica in tempo reale",
+      "choice": "Testo sostituito da una scelta tra due copie",
+      "device": "Copia da {device}",
+      "offline": "Modifiche offline da {device}",
+      "restore": "La pagina prima del ripristino di una copia",
+      "external": "Testo inviato da un’app esterna",
+      "quickCapture": "Testo inviato dall’acquisizione rapida"
+    },
+    "failedToRead": "Non è stato possibile caricare questa copia salvata. Riprova.",
+    "locked": "Sblocca l’area di lavoro per leggere questa copia salvata.",
+    "editorsOnly": "Solo chi può modificare la pagina può vedere questa copia salvata.",
+    "unreadable": "Questa copia salvata non può essere letta.",
+    "readOnly": "Solo chi può modificare la pagina può ripristinare una copia.",
+    "notLive": "Una copia può essere ripristinata solo mentre la pagina è aperta alla modifica in tempo reale e connessa.",
+    "restoreNote": "La pagina com’è ora viene prima conservata qui, così puoi tornare indietro. Chiunque abbia la pagina aperta vede la modifica.",
+    "cannotRestore": "L’editor non può contenere tutta questa copia. Puoi leggerla e copiarla, ma non ripristinarla.",
+    "previewLabel": "Testo di questa copia salvata",
+    "previewEmpty": "Questa copia non ha testo da mostrare. Può contenere immagini o altri blocchi.",
+    "compare": "Confronta con la pagina",
+    "replace": "Sostituisci la pagina con questa copia",
+    "compareIntro": "Scegli cosa tiene la pagina per ogni differenza. La pagina attuale viene prima conservata come copia salvata.",
+    "restored": "La copia è stata ripristinata. La pagina com’era si trova in Copie salvate.",
+    "partly": "Nel frattempo una parte della pagina è cambiata, quindi una parte della copia non è stata inserita. La pagina com’era si trova in Copie salvate.",
+    "storageFull": "Lo spazio per le copie salvate è pieno, quindi non è stato modificato nulla.",
+    "failedToRestore": "Non è stato possibile ripristinare la copia. Non è stato modificato nulla."
+  },
   "mentions": {
     "placeholder": "Digiti {'@'} per menzionare qualcuno...",
     "mentionSomeone": "Menziona qualcuno",

@@ -645,6 +645,38 @@
     "editorsOnly": "Solo un miembro que pueda editar la página puede ver esta versión antigua.",
     "liveRestore": "Esta página está abierta para edición en vivo, así que aquí no se puede restaurar una versión. No se cambió nada."
   },
+  "savedCopies": {
+    "title": "Copias guardadas",
+    "intro": "Texto que un cambio ha reemplazado. Aquí no se elimina nada automáticamente.",
+    "failedToLoad": "No se pudieron cargar las copias guardadas.",
+    "unnamedMember": "Un miembro",
+    "name": {
+      "adoption": "Texto reemplazado al empezar la edición en vivo",
+      "choice": "Texto reemplazado por elegir entre dos copias",
+      "device": "Copia de {device}",
+      "offline": "Cambios sin conexión de {device}",
+      "restore": "La página antes de recuperar una copia",
+      "external": "Texto enviado desde una aplicación externa",
+      "quickCapture": "Texto enviado desde la captura rápida"
+    },
+    "failedToRead": "No se pudo cargar esta copia guardada. Inténtalo de nuevo.",
+    "locked": "Desbloquea el espacio de trabajo para leer esta copia guardada.",
+    "editorsOnly": "Solo un miembro que pueda editar la página puede ver esta copia guardada.",
+    "unreadable": "No se puede leer esta copia guardada.",
+    "readOnly": "Solo un miembro que pueda editar la página puede recuperar una copia.",
+    "notLive": "Una copia solo se puede recuperar mientras la página está abierta para edición en vivo y conectada.",
+    "restoreNote": "Primero se guarda aquí la página tal como está ahora, para que puedas volver atrás. Todos los que tengan la página abierta verán el cambio.",
+    "cannotRestore": "El editor no puede contener toda esta copia. Puedes leerla y copiarla, pero no recuperarla.",
+    "previewLabel": "Texto de esta copia guardada",
+    "previewEmpty": "Esta copia no tiene texto que mostrar. Puede contener imágenes u otros bloques.",
+    "compare": "Comparar con la página",
+    "replace": "Reemplazar la página con esta copia",
+    "compareIntro": "Elige qué conserva la página en cada diferencia. Primero se guarda la página actual como copia guardada.",
+    "restored": "La copia se ha recuperado. La página tal como estaba está en Copias guardadas.",
+    "partly": "Una parte de la página cambió mientras tanto, así que no entró toda la copia. La página tal como estaba está en Copias guardadas.",
+    "storageFull": "Tu espacio para copias guardadas está lleno, así que no se cambió nada.",
+    "failedToRestore": "No se pudo recuperar la copia. No se cambió nada."
+  },
   "mentions": {
     "placeholder": "Escriba {'@'} para mencionar a alguien...",
     "mentionSomeone": "Mencionar a alguien",

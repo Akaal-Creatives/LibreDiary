@@ -5,6 +5,7 @@ import * as pagesService from './pages.service.js';
 import * as adoption from './adoption.service.js';
 import * as deviceCopies from './device-copy.service.js';
 import * as incomingCopies from './incoming-copy.service.js';
+import * as savedCopies from './saved-copy.service.js';
 import { env } from '../../config/index.js';
 import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/idempotency.js';
 import type { Page } from '../../generated/prisma/client.js';
@@ -103,6 +104,7 @@ const deviceCopySchema = z
       .regex(/^[0-9a-f]{64}$/)
       .optional(),
     deviceLabel: z.string().min(1).max(80),
+    reason: z.enum(deviceCopies.DEVICE_COPY_REASONS).optional(),
   })
   .strict();
 
@@ -213,6 +215,16 @@ const errorMap: ErrorMap = {
     code: 'TOO_MANY_INCOMING_COPIES',
     message: 'Nothing was saved. Too many texts wait for this page. A member must settle them.',
   },
+  SAVED_COPY_NOT_FOUND: {
+    status: 404,
+    code: 'SAVED_COPY_NOT_FOUND',
+    message: 'Saved copy not found',
+  },
+  SAVED_COPY_UNREADABLE: {
+    status: 422,
+    code: 'SAVED_COPY_UNREADABLE',
+    message: 'The saved copy cannot be read',
+  },
   PAGE_NO_ACCESS: {
     status: 403,
     code: 'PAGE_NO_ACCESS',
@@ -309,6 +321,22 @@ const errorMap: ErrorMap = {
     message: 'Favorite not found',
   },
 };
+
+/**
+ * A page-copy route for the signed-in member: the answer carries page text,
+ * so it is sent with no-store, and service errors map through errorMap.
+ */
+function copyHandler<P extends PageParams>(read: (params: P, userId: string) => Promise<unknown>) {
+  return async (request: FastifyRequest & { params: P }, reply: FastifyReply) => {
+    try {
+      return sent(reply, await read(request.params, getAuthUser(request).id));
+    } catch (error) {
+      return mapServiceError(error, reply, errorMap);
+    }
+  };
+}
+
+type CopyParams = PageParams & { copyId: string };
 
 /** A conflict names the page as it is now, so that the browser fetches it again. */
 function sendAdoptionError(error: unknown, reply: FastifyReply): FastifyReply {
@@ -716,59 +744,56 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   /**
+   * GET /organizations/:orgId/pages/:pageId/saved-copies
+   * The copies that replaced text of the page, for the version history. No payloads.
+   */
+  fastify.get<{ Params: PageParams }>(
+    '/:pageId/saved-copies',
+    copyHandler<PageParams>(async ({ orgId, pageId }, userId) => ({
+      copies: await savedCopies.listSavedCopies(orgId, pageId, userId),
+    }))
+  );
+
+  /**
+   * GET /organizations/:orgId/pages/:pageId/saved-copies/:copyId
+   * The content of one saved copy, for the browser to show or restore.
+   */
+  fastify.get<{ Params: CopyParams }>(
+    '/:pageId/saved-copies/:copyId',
+    copyHandler<CopyParams>(({ orgId, pageId, copyId }, userId) =>
+      savedCopies.readSavedCopy(orgId, pageId, copyId, userId)
+    )
+  );
+
+  /**
    * GET /organizations/:orgId/pages/:pageId/incoming-copies
    * The texts that outside clients sent to a live page and that wait for a member.
    */
   fastify.get<{ Params: PageParams }>(
     '/:pageId/incoming-copies',
-    async (request: FastifyRequest<{ Params: PageParams }>, reply: FastifyReply) => {
-      try {
-        const copies = await incomingCopies.listIncomingCopies(
-          request.params.orgId,
-          request.params.pageId,
-          getAuthUser(request).id
-        );
-        return sent(reply, { copies });
-      } catch (error) {
-        return mapServiceError(error, reply, errorMap);
-      }
-    }
+    copyHandler<PageParams>(async ({ orgId, pageId }, userId) => ({
+      copies: await incomingCopies.listIncomingCopies(orgId, pageId, userId),
+    }))
   );
 
   /**
    * POST /organizations/:orgId/pages/:pageId/incoming-copies/:copyId/claim
    * Take one waiting text to apply it. One member wins; the others get 409.
    */
-  fastify.post<{ Params: PageParams & { copyId: string } }>(
+  fastify.post<{ Params: CopyParams }>(
     '/:pageId/incoming-copies/:copyId/claim',
-    async (
-      request: FastifyRequest<{ Params: PageParams & { copyId: string } }>,
-      reply: FastifyReply
-    ) => {
-      try {
-        const data = await incomingCopies.claimIncomingCopy(
-          request.params.orgId,
-          request.params.pageId,
-          request.params.copyId,
-          getAuthUser(request).id
-        );
-        return sent(reply, data);
-      } catch (error) {
-        return mapServiceError(error, reply, errorMap);
-      }
-    }
+    copyHandler<CopyParams>(({ orgId, pageId, copyId }, userId) =>
+      incomingCopies.claimIncomingCopy(orgId, pageId, copyId, userId)
+    )
   );
 
   /**
    * POST /organizations/:orgId/pages/:pageId/incoming-copies/:copyId/settle
    * End a claim: the text is in the page (applied), or the member gave it back (released).
    */
-  fastify.post<{ Params: PageParams & { copyId: string } }>(
+  fastify.post<{ Params: CopyParams }>(
     '/:pageId/incoming-copies/:copyId/settle',
-    async (
-      request: FastifyRequest<{ Params: PageParams & { copyId: string } }>,
-      reply: FastifyReply
-    ) => {
+    async (request: FastifyRequest<{ Params: CopyParams }>, reply: FastifyReply) => {
       const body = settleSchema.safeParse(request.body);
       if (!body.success) return sendValidationError(reply, body.error);
       try {

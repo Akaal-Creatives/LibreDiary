@@ -7,6 +7,9 @@ import StarterKit from '@tiptap/starter-kit';
 import { ApiError } from '@/services/api';
 import { useToast } from '@/composables/useToast';
 import type { PageVersion } from '@/services';
+import type { SavedCopySummary } from '@/services/pages.service';
+import type { LivePage } from '@/services/saved-copy';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 
 // Hoist mock declarations so they are available before module imports
 const { mockVersionsService } = vi.hoisted(() => ({
@@ -19,7 +22,8 @@ const { mockVersionsService } = vi.hoisted(() => ({
   },
 }));
 const workspace = vi.hoisted(() => ({ state: { kind: 'plain' } as Record<string, unknown> }));
-vi.mock('@/composables/useWorkspaceCipher', () => ({
+vi.mock('@/composables/useWorkspaceCipher', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   currentWorkspaceKey: async () => workspace.state,
 }));
 vi.mock('@/composables/useEncryption', () => ({
@@ -32,6 +36,10 @@ vi.mock('@/composables/useEncryption', () => ({
 vi.mock('@/services', () => ({
   versionsService: mockVersionsService,
 }));
+const copiesService = vi.hoisted(() => ({ listSavedCopies: vi.fn() }));
+vi.mock('@/services/pages.service', () => ({ pagesService: copiesService }));
+const savedCopy = vi.hoisted(() => ({ readSavedCopy: vi.fn(), restoreIntoLivePage: vi.fn() }));
+vi.mock('@/services/saved-copy', () => savedCopy);
 
 vi.mock('@/stores', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
@@ -96,6 +104,7 @@ const defaultProps = {
   access: 'ready' as 'ready' | 'read-only' | 'unavailable',
   schema,
   prepare,
+  live: (() => null) as () => LivePage | null,
 };
 
 function mountModal(props: Partial<typeof defaultProps> = {}) {
@@ -134,6 +143,7 @@ describe('VersionHistoryModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setActivePinia(createPinia());
+    copiesService.listSavedCopies.mockResolvedValue({ copies: [] });
   });
 
   // =========================================================================
@@ -610,6 +620,215 @@ describe('VersionHistoryModal', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Saved copies (LD-37.1)
+// ---------------------------------------------------------------------------
+
+function makeCopy(fields: Partial<SavedCopySummary> = {}): SavedCopySummary {
+  return {
+    id: 'copy-1',
+    kind: 'DEVICE_COPY',
+    reason: 'DEVICE_MERGE',
+    payloadFormat: 'YJS_PLAIN',
+    deviceLabel: 'Firefox, 06/12/2026',
+    createdAt: '2026-12-06T10:00:00.000Z',
+    createdBy: { id: 'user-2', name: 'Asha' },
+    size: 120,
+    ...fields,
+  };
+}
+
+const textCopy = (blocks = [{ key: 'k-old', json: '{}' }]) => ({
+  kind: 'text',
+  text: 'Old words',
+  blocks,
+  doc: null,
+});
+
+describe('VersionHistoryModal saved copies', () => {
+  const editorDoc = { forEach: () => undefined, content: { size: 0 } };
+  const livePage = {
+    orgId: 'org-1',
+    pageId: 'page-1',
+    editor: { state: { doc: editorDoc } },
+    doc: new Y.Doc(),
+  } as unknown as LivePage;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setActivePinia(createPinia());
+    workspace.state = { kind: 'plain' };
+    copiesService.listSavedCopies.mockResolvedValue({ copies: [makeCopy()] });
+    savedCopy.readSavedCopy.mockResolvedValue(textCopy());
+    savedCopy.restoreIntoLivePage.mockResolvedValue(0);
+  });
+
+  async function openCopy(props: Partial<typeof defaultProps> = {}) {
+    const wrapper = await mountAndOpen(props);
+    await wrapper.find('[data-test="saved-copy"]').trigger('click');
+    await flushPromises();
+    return wrapper;
+  }
+
+  it('lists the saved copies under the versions, by what they are', async () => {
+    copiesService.listSavedCopies.mockResolvedValue({
+      copies: [makeCopy(), makeCopy({ id: 'copy-2', reason: 'RESTORE', createdBy: null })],
+    });
+    const wrapper = await mountAndOpen();
+
+    const rows = wrapper.findAll('[data-test="saved-copy"]');
+    expect(wrapper.text()).toContain('Saved copies');
+    expect(rows.map((row) => row.find('.version-title').text())).toEqual([
+      'Copy from Firefox, 06/12/2026',
+      'The page before a copy was brought back',
+    ]);
+    expect(rows[0]!.text()).toContain('Asha');
+    expect(copiesService.listSavedCopies).toHaveBeenCalledWith('org-1', 'page-1');
+  });
+
+  it('keeps the versions usable when the saved copies cannot be loaded', async () => {
+    copiesService.listSavedCopies.mockRejectedValue(new Error('down'));
+    const wrapper = await mountAndOpen();
+
+    expect(wrapper.findAll('.version-item')).toHaveLength(3);
+    expect(wrapper.find('[data-test="copies-failed"]').exists()).toBe(true);
+  });
+
+  it('shows the empty state only when there is neither a version nor a copy', async () => {
+    copiesService.listSavedCopies.mockResolvedValue({ copies: [makeCopy()] });
+    const wrapper = await mountAndOpen({}, []);
+
+    expect(wrapper.find('.modal-empty').exists()).toBe(false);
+    expect(wrapper.findAll('[data-test="saved-copy"]')).toHaveLength(1);
+  });
+
+  it('previews a copy and offers both ways back on a live page', async () => {
+    const wrapper = await openCopy({ live: () => livePage });
+
+    expect(wrapper.find('.preview-text').text()).toBe('Old words');
+    expect(wrapper.find('[data-test="compare"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="replace"]').exists()).toBe(true);
+  });
+
+  it('lets a view-only member read a copy but not bring it back', async () => {
+    const wrapper = await openCopy({ access: 'read-only', live: () => livePage });
+
+    expect(wrapper.find('.preview-text').text()).toBe('Old words');
+    expect(wrapper.find('[data-test="replace"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="advice"]').text()).toContain('Only a member who can edit');
+  });
+
+  it('offers no restore when the page is not live', async () => {
+    const wrapper = await openCopy();
+
+    expect(wrapper.find('[data-test="replace"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="advice"]').text()).toContain('live editing');
+  });
+
+  it('shows names and dates only in a locked workspace', async () => {
+    savedCopy.readSavedCopy.mockResolvedValue({ kind: 'locked' });
+    const wrapper = await openCopy({ live: () => livePage });
+
+    expect(wrapper.text()).toContain('Unlock the workspace to read this saved copy.');
+    expect(wrapper.find('.preview-text').exists()).toBe(false);
+    expect(wrapper.find('[data-test="replace"]').exists()).toBe(false);
+  });
+
+  it('offers no restore for a copy this editor cannot hold', async () => {
+    savedCopy.readSavedCopy.mockResolvedValue({ ...textCopy(), blocks: null });
+    const wrapper = await openCopy({ live: () => livePage });
+
+    expect(wrapper.find('[data-test="replace"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="advice"]').text()).toContain('cannot bring it back');
+  });
+
+  it('replaces the page with the whole copy, then closes', async () => {
+    const wrapper = await openCopy({ live: () => livePage });
+
+    await wrapper.find('[data-test="replace"]').trigger('click');
+    await flushPromises();
+
+    expect(savedCopy.restoreIntoLivePage).toHaveBeenCalledWith(
+      livePage,
+      expect.objectContaining({ compared: [], chosen: ['k-old'], copyDoc: null })
+    );
+    expect(wrapper.emitted('close')).toBeTruthy();
+  });
+
+  it('says why nothing changed when the page could not be kept first', async () => {
+    savedCopy.restoreIntoLivePage.mockRejectedValue(new ApiError('DEVICE_COPY_STORAGE_FULL', 'x'));
+    const wrapper = await openCopy({ live: () => livePage });
+
+    await wrapper.find('[data-test="replace"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('.restore-status').text()).toContain('nothing was changed');
+    expect(wrapper.emitted('close')).toBeFalsy();
+  });
+
+  it('names a locked workspace as the reason', async () => {
+    savedCopy.restoreIntoLivePage.mockRejectedValue(new WorkspaceLockedError());
+    const wrapper = await openCopy({ live: () => livePage });
+
+    await wrapper.find('[data-test="replace"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('.restore-status').text()).toContain('Unlock the workspace');
+  });
+
+  it('says so when part of the page changed meanwhile', async () => {
+    savedCopy.restoreIntoLivePage.mockResolvedValue(1);
+    const wrapper = await openCopy({ live: () => livePage });
+
+    await wrapper.find('[data-test="replace"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('.restore-status').text()).toContain('Part of the page changed');
+    expect(wrapper.emitted('close')).toBeFalsy();
+  });
+
+  it('opens the compare screen and applies the choices', async () => {
+    const wrapper = await openCopy({ live: () => livePage });
+
+    await wrapper.find('[data-test="compare"]').trigger('click');
+    await flushPromises();
+    const compare = wrapper.findComponent({ name: 'ComparePages' });
+    expect(compare.exists()).toBe(true);
+    compare.vm.$emit('apply', ['k-old']);
+    await flushPromises();
+
+    expect(savedCopy.restoreIntoLivePage).toHaveBeenCalledWith(
+      livePage,
+      expect.objectContaining({ compared: [], chosen: ['k-old'] })
+    );
+  });
+
+  it('leaves the history open when the compare screen is cancelled with Escape', async () => {
+    mockVersionsService.getVersions.mockResolvedValue(makeVersions());
+    const wrapper = mount(VersionHistoryModal, {
+      attachTo: document.body,
+      props: { ...defaultProps, live: () => livePage },
+      global: { stubs: { Teleport: true, Transition: true } },
+    });
+    await wrapper.setProps({ isOpen: true });
+    await flushPromises();
+    await wrapper.find('[data-test="saved-copy"]').trigger('click');
+    await flushPromises();
+    await wrapper.find('[data-test="compare"]').trigger('click');
+    await flushPromises();
+
+    await wrapper.find('.compare').trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+
+    expect(wrapper.emitted('close')).toBeFalsy();
+    expect(wrapper.findComponent({ name: 'ComparePages' }).exists()).toBe(false);
+    expect(savedCopy.restoreIntoLivePage).not.toHaveBeenCalled();
+    // The focus goes back to the button that opened the screen
+    expect(document.activeElement?.getAttribute('data-test')).toBe('compare');
+    wrapper.unmount();
+  });
+});
+
 describe('VersionHistoryModal keyboard', () => {
   let opener: HTMLButtonElement;
   let wrapper: ReturnType<typeof mountModal>;
@@ -618,6 +837,7 @@ describe('VersionHistoryModal keyboard', () => {
     vi.clearAllMocks();
     setActivePinia(createPinia());
     workspace.state = { kind: 'plain' };
+    copiesService.listSavedCopies.mockResolvedValue({ copies: [] });
     mockVersionsService.getVersions.mockResolvedValue(makeVersions());
     mockVersionsService.getVersion.mockResolvedValue({ htmlContent: '<p>Saved words</p>' });
     opener = document.body.appendChild(document.createElement('button'));
