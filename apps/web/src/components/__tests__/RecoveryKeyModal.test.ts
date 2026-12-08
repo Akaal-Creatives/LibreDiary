@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import RecoveryKeyModal from '../RecoveryKeyModal.vue';
+import { i18n } from '@/i18n';
+import type enGB from '@/locales/en-GB.json';
+import fr from '@/locales/fr.json';
 
 // Mock clipboard API
 const mockWriteText = vi.fn().mockResolvedValue(undefined);
@@ -102,5 +105,63 @@ describe('RecoveryKeyModal', () => {
     const wrapper = mountModal();
     // The modal should not close on backdrop or escape — user must confirm
     expect(wrapper.find('.recovery-modal').exists()).toBe(true);
+  });
+
+  describe('in another language', () => {
+    const english = [
+      'Save Your Recovery Key',
+      'Save your recovery key',
+      'It will not be shown again',
+      'Never share it with anyone',
+      'I have saved my recovery key',
+      'Download',
+    ];
+
+    async function inFrench<T>(run: () => Promise<T>): Promise<T> {
+      // Static import: this file replaces the global URL, which a lazy locale import needs
+      i18n.global.setLocaleMessage('fr', fr as typeof enGB);
+      i18n.global.locale.value = 'fr';
+      try {
+        return await run();
+      } finally {
+        i18n.global.locale.value = 'en-GB';
+      }
+    }
+
+    it('shows no English text', async () => {
+      await inFrench(async () => {
+        const wrapper = mountModal();
+        const text = wrapper.text();
+        for (const phrase of english) expect(text).not.toContain(phrase);
+        expect(wrapper.find('[data-testid="confirm-recovery-key"]').text()).toBe('Continuer');
+        expect(wrapper.find('h2').text()).toBe(i18n.global.t('recoveryKey.title'));
+        expect(wrapper.find('[role="dialog"]').attributes('aria-label')).toBe(
+          i18n.global.t('recoveryKey.title')
+        );
+      });
+    });
+
+    it('writes the downloaded file in the language of the user', async () => {
+      // The download link is not followed: this file replaces the global URL
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(() => undefined);
+      const blobs: Blob[] = [];
+      vi.mocked(URL.createObjectURL).mockImplementation((blob) => {
+        blobs.push(blob as Blob);
+        return 'blob:mock-url';
+      });
+
+      const content = await inFrench(async () => {
+        const wrapper = mountModal();
+        await wrapper.find('[data-testid="download-recovery-key"]').trigger('click');
+        return blobs[0]!.text();
+      }).finally(() => click.mockRestore());
+
+      expect(content).toContain(testRecoveryKey);
+      expect(content).not.toContain('WARNING');
+      expect(content).not.toContain('Save this key');
+      expect(content).toContain(i18n.global.t('recoveryKey.fileWarning', {}, { locale: 'fr' }));
+    });
   });
 });

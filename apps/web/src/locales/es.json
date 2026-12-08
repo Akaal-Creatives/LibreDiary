@@ -1219,5 +1219,19 @@
     "unnamedPage": "Una página",
     "listOpen": "Abrir la página",
     "closeNotice": "Cerrar este mensaje"
+  },
+  "recoveryKey": {
+    "title": "Guarde su clave de recuperación",
+    "subtitle": "Esta clave es la única forma de recuperar sus datos si olvida su frase de contraseña de cifrado. No se volverá a mostrar.",
+    "copy": "Copiar",
+    "copied": "Copiada",
+    "download": "Descargar",
+    "warning": "Guarde esta clave en un lugar seguro: un gestor de contraseñas, una nota cifrada o impresa y guardada en un sitio seguro. No la comparta nunca con nadie.",
+    "confirm": "He guardado mi clave de recuperación en un lugar seguro",
+    "continue": "Continuar",
+    "fileTitle": "LibreDiary — Clave de recuperación",
+    "fileIntro": "Guarde esta clave en un lugar seguro. La necesitará si olvida su frase de contraseña de cifrado.",
+    "fileGenerated": "Generada: {date}",
+    "fileWarning": "ADVERTENCIA: esta clave no se puede volver a generar. Si pierde tanto su frase de contraseña como esta clave, sus datos cifrados serán inaccesibles para siempre."
   }
 }

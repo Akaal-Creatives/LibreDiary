@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { trapFocus } from '@/utils/trapFocus';
 
 const props = defineProps<{
@@ -10,6 +11,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   confirmed: [];
 }>();
+
+const { t } = useI18n();
 
 const confirmed = ref(false);
 const copied = ref(false);
@@ -43,20 +46,17 @@ async function copyToClipboard() {
 
 function downloadKey() {
   const content = [
-    'LibreDiary — Recovery Key',
+    t('recoveryKey.fileTitle'),
     '═'.repeat(40),
     '',
-    'Save this key in a secure location.',
-    'You will need it if you forget your encryption passphrase.',
+    t('recoveryKey.fileIntro'),
     '',
     props.recoveryKey,
     '',
     '═'.repeat(40),
-    `Generated: ${new Date().toISOString()}`,
+    t('recoveryKey.fileGenerated', { date: new Date().toISOString() }),
     '',
-    'WARNING: This key cannot be regenerated.',
-    'If you lose both your passphrase and this key,',
-    'your encrypted data will be permanently inaccessible.',
+    t('recoveryKey.fileWarning'),
   ].join('\n');
 
   const blob = new Blob([content], { type: 'text/plain' });
@@ -85,7 +85,7 @@ function handleConfirm() {
         class="recovery-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Save your recovery key"
+        :aria-label="t('recoveryKey.title')"
         @keydown="trapFocus($event, container)"
       >
         <div ref="container" class="recovery-modal__container">
@@ -110,11 +110,8 @@ function handleConfirm() {
                   />
                 </svg>
               </div>
-              <h2 class="recovery-modal__title">Save Your Recovery Key</h2>
-              <p class="recovery-modal__subtitle">
-                This key is the only way to recover your data if you forget your encryption
-                passphrase. It will not be shown again.
-              </p>
+              <h2 class="recovery-modal__title">{{ t('recoveryKey.title') }}</h2>
+              <p class="recovery-modal__subtitle">{{ t('recoveryKey.subtitle') }}</p>
             </div>
 
             <!-- Recovery key display -->
@@ -158,7 +155,7 @@ function handleConfirm() {
                     stroke-linejoin="round"
                   />
                 </svg>
-                {{ copied ? 'Copied' : 'Copy' }}
+                {{ copied ? t('recoveryKey.copied') : t('recoveryKey.copy') }}
               </button>
 
               <button
@@ -183,7 +180,7 @@ function handleConfirm() {
                     stroke-linejoin="round"
                   />
                 </svg>
-                Download
+                {{ t('recoveryKey.download') }}
               </button>
             </div>
 
@@ -211,19 +208,14 @@ function handleConfirm() {
                 />
                 <circle cx="8" cy="11.5" r="0.5" fill="currentColor" />
               </svg>
-              <span>
-                Store this key somewhere safe — a password manager, encrypted note, or printed in a
-                secure location. Never share it with anyone.
-              </span>
+              <span>{{ t('recoveryKey.warning') }}</span>
             </div>
 
             <!-- Confirmation checkbox -->
             <label class="recovery-modal__confirm-label">
               <input v-model="confirmed" type="checkbox" class="recovery-modal__checkbox" />
               <span class="recovery-modal__checkbox-mark" />
-              <span class="recovery-modal__confirm-text">
-                I have saved my recovery key in a safe place
-              </span>
+              <span class="recovery-modal__confirm-text">{{ t('recoveryKey.confirm') }}</span>
             </label>
 
             <!-- Confirm button -->
@@ -234,7 +226,7 @@ function handleConfirm() {
               :disabled="!confirmed"
               @click="handleConfirm"
             >
-              Continue
+              {{ t('recoveryKey.continue') }}
             </button>
           </div>
         </div>
@@ -428,7 +420,7 @@ function handleConfirm() {
   height: 18px;
   margin-top: 1px;
   background: var(--color-surface);
-  border: 1.5px solid var(--color-border-strong);
+  border: 1.5px solid var(--input-border);
   border-radius: var(--radius-sm);
   transition: all var(--transition-fast);
 }
