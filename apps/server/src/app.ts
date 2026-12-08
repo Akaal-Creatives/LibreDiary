@@ -1,6 +1,4 @@
-import * as path from 'node:path';
 import Fastify from 'fastify';
-import fastifyStatic from '@fastify/static';
 import multipart from '@fastify/multipart';
 import { env } from './config/index.js';
 import { logger } from './lib/logger.js';
@@ -29,7 +27,7 @@ import { adminRoutes } from './modules/admin/index.js';
 import { searchRoutes, searchAdminRoutes } from './modules/search/index.js';
 import { databasesRoutes, automationsRoutes } from './modules/databases/index.js';
 import { templatesRoutes } from './modules/templates/index.js';
-import { filesRoutes } from './modules/files/index.js';
+import { filesRoutes, uploadsRoutes } from './modules/files/index.js';
 import { adminBackupRoutes, orgBackupRoutes } from './modules/backups/index.js';
 import { apiTokenRoutes } from './modules/api-tokens/index.js';
 import { webhookRoutes } from './modules/webhooks/index.js';
@@ -89,13 +87,9 @@ export async function buildApp() {
     },
   });
 
-  // Serve uploaded files when using local storage
+  // Serve uploaded files when using local storage: to members, or with a signed URL
   if (env.STORAGE_TYPE === 'LOCAL') {
-    await fastify.register(fastifyStatic, {
-      root: path.resolve(env.STORAGE_LOCAL_PATH),
-      prefix: '/uploads/',
-      decorateReply: false,
-    });
+    await fastify.register(uploadsRoutes);
   }
 
   // Register routes

@@ -92,6 +92,14 @@ describe('buildRuntimeCaching', () => {
       const route = routeFor(undefined, 'uploads-cache');
       expect(matches(route, `${APP_ORIGIN}/uploads/org1/file.png`)).toBe(true);
     });
+
+    it('caches same-origin uploads with status 200 only', () => {
+      const entry = buildRuntimeCaching(undefined).find(
+        (e) => e.options?.cacheName === 'uploads-cache'
+      );
+      expect(entry?.handler).toBe('CacheFirst');
+      expect(entry?.options?.cacheableResponse?.statuses).toEqual([200]);
+    });
   });
 
   describe('cross-origin API (VITE_API_URL set)', () => {
@@ -112,9 +120,14 @@ describe('buildRuntimeCaching', () => {
       ).toBe(true);
     });
 
-    it('keeps the opaque responses of cross-origin images, so viewed images work offline', () => {
+    it('never stores an opaque response (status 0): it could be a refusal that looks like an image', () => {
       const entry = buildRuntimeCaching(API).find((e) => e.options?.cacheName === 'uploads-cache');
-      expect(entry?.options?.cacheableResponse?.statuses).toEqual([0, 200]);
+      expect(entry?.options?.cacheableResponse?.statuses).toEqual([200]);
+    });
+
+    it('revalidates cross-origin uploads, so a lost membership is seen on the next read', () => {
+      const entry = buildRuntimeCaching(API).find((e) => e.options?.cacheName === 'uploads-cache');
+      expect(entry?.handler).toBe('StaleWhileRevalidate');
     });
 
     it('does not match the same path on another origin', () => {
@@ -282,5 +295,84 @@ describe('api-cache route when the network is down', () => {
       event: event(new Request(href)),
     });
     expect(await (await offline!).text()).toBe(body);
+  });
+});
+
+describe('uploads-cache key', () => {
+  const FILE = `${APP_ORIGIN}/uploads/org1/file.png`;
+
+  function cacheKey(apiUrl: string | undefined, href: string): Promise<string> {
+    const entry = buildRuntimeCaching(apiUrl).find((e) => e.options?.cacheName === 'uploads-cache');
+    const plugin = entry?.options?.plugins?.find((p) => p.cacheKeyWillBeUsed);
+    if (!plugin?.cacheKeyWillBeUsed) throw new Error('uploads-cache has no cache key plugin');
+    return plugin.cacheKeyWillBeUsed({
+      request: new Request(href),
+      mode: 'read',
+    } as Parameters<NonNullable<typeof plugin.cacheKeyWillBeUsed>>[0]) as Promise<string>;
+  }
+
+  it.each([undefined, 'https://api.example.com/api/v1'])(
+    'never holds the signature of a signed URL (API %s)',
+    async (apiUrl) => {
+      expect(await cacheKey(apiUrl, `${FILE}?exp=1796700000&sig=abc_DEF-123`)).toBe(FILE);
+      expect(await cacheKey(apiUrl, `${FILE}?sig=abc&exp=1&v=2`)).toBe(`${FILE}?v=2`);
+      expect(await cacheKey(apiUrl, FILE)).toBe(FILE);
+    }
+  );
+
+  describe('through the generated route', () => {
+    let body = 'image';
+    let online = true;
+    let router: Router;
+
+    beforeEach(() => {
+      vi.stubGlobal('location', new URL(`${APP_ORIGIN}/`));
+      vi.stubGlobal('caches', createCacheStorage());
+      vi.stubGlobal(
+        'ExtendableEvent',
+        class extends Event {
+          waitUntil(): void {}
+        }
+      );
+      body = 'image';
+      online = true;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          if (!online) throw new TypeError('Failed to fetch');
+          return new Response(body);
+        })
+      );
+      const entry = buildRuntimeCaching(undefined).find(
+        (e) => e.options?.cacheName === 'uploads-cache'
+      );
+      router = new Router();
+      router.registerRoute(
+        new RegExpRoute(
+          entry!.urlPattern as RegExp,
+          new CacheFirst({ cacheName: 'uploads-cache', plugins: entry!.options!.plugins ?? [] })
+        )
+      );
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    async function read(href: string): Promise<string> {
+      const request = new Request(href);
+      const event = Object.assign(new ExtendableEvent('fetch'), { request }) as FetchEvent;
+      const text = await (await router.handleRequest({ request, event })!).text();
+      await new Promise((r) => setTimeout(r, 0));
+      return text;
+    }
+
+    it('opens an image offline that was read with another signature', async () => {
+      await read(`${FILE}?exp=1&sig=first`);
+      online = false;
+
+      expect(await read(`${FILE}?exp=2&sig=second`)).toBe('image');
+      expect(await read(FILE)).toBe('image');
+    });
   });
 });

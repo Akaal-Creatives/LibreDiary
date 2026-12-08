@@ -2,6 +2,7 @@ import { prisma } from '../../lib/prisma.js';
 import type { PermissionLevel } from '../../generated/prisma/client.js';
 import crypto from 'crypto';
 import { logger } from '../../lib/logger.js';
+import { signUploadPath } from '../../lib/upload-signing.js';
 
 // ===========================================
 // TYPES
@@ -39,6 +40,38 @@ export interface SharedPage {
 }
 
 // ===========================================
+// SIGNED UPLOAD URLS
+// ===========================================
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * A reader of a public or shared page has no session, so the page's own uploads get a
+ * signed URL that works for a limited time. Only `src`/`href` values that are exactly an
+ * upload of the page's organisation are signed: the server is never a signing oracle for
+ * another organisation's files. Signed URLs are never stored.
+ */
+function signUploadUrls(html: string | null, organizationId: string): string | null {
+  if (html === null) return null;
+  const pattern = new RegExp(
+    `(\\b(?:src|href)\\s*=\\s*)(["'])((?:https?://[^/"'\\s]+)?/uploads/${escapeRegExp(
+      organizationId
+    )}/([A-Za-z0-9_-]+(?:\\.[A-Za-z0-9]+)?))\\2`,
+    'g'
+  );
+  const now = Date.now();
+  return html.replace(
+    pattern,
+    (_match, attribute: string, quote: string, url: string, file: string) => {
+      const { exp, sig } = signUploadPath(`${organizationId}/${file}`, now);
+      return `${attribute}${quote}${url}?exp=${exp}&amp;sig=${sig}${quote}`;
+    }
+  );
+}
+
+// ===========================================
 // PUBLIC PAGE ACCESS
 // ===========================================
 
@@ -53,6 +86,7 @@ export async function getPublicPage(slug: string): Promise<PublicPage> {
     },
     select: {
       id: true,
+      organizationId: true,
       title: true,
       htmlContent: true,
       isPublic: true,
@@ -76,7 +110,8 @@ export async function getPublicPage(slug: string): Promise<PublicPage> {
     throw new Error('PAGE_NOT_PUBLIC');
   }
 
-  return page;
+  const { organizationId, ...publicPage } = page;
+  return { ...publicPage, htmlContent: signUploadUrls(page.htmlContent, organizationId) };
 }
 
 /**
@@ -179,6 +214,7 @@ export async function getPageByShareToken(token: string): Promise<SharedPage> {
       page: {
         select: {
           id: true,
+          organizationId: true,
           title: true,
           htmlContent: true,
           icon: true,
@@ -223,7 +259,7 @@ export async function getPageByShareToken(token: string): Promise<SharedPage> {
   return {
     id: permission.page.id,
     title: permission.page.title,
-    htmlContent: permission.page.htmlContent,
+    htmlContent: signUploadUrls(permission.page.htmlContent, permission.page.organizationId),
     icon: permission.page.icon,
     createdAt: permission.page.createdAt,
     updatedAt: permission.page.updatedAt,
