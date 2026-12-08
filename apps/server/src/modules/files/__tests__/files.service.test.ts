@@ -12,6 +12,7 @@ const { mockPrisma, mockStorageProvider, mockIdempotency, resetMocks } = vi.hois
 
   const mockPrisma = {
     file: mockPrismaFile,
+    page: { findFirst: vi.fn(async (): Promise<{ id: string } | null> => ({ id: 'page-1' })) },
     pagePermission: { findFirst: vi.fn(async () => null) },
     organizationMember: { findUnique: vi.fn(async () => ({ role: 'MEMBER' })) },
     $transaction: vi.fn(),
@@ -38,6 +39,8 @@ const { mockPrisma, mockStorageProvider, mockIdempotency, resetMocks } = vi.hois
     Object.values(mockStorageProvider).forEach((m) => m.mockReset());
     Object.values(mockIdempotency).forEach((m) => m.mockReset());
     mockPrisma.$transaction.mockReset();
+    mockPrisma.page.findFirst.mockReset();
+    mockPrisma.page.findFirst.mockResolvedValue({ id: 'page-1' });
   }
 
   return { mockPrisma, mockStorageProvider, mockIdempotency, resetMocks };
@@ -154,6 +157,21 @@ describe('Files Service', () => {
         'db down'
       );
       expect(mockIdempotency.releaseIdempotencyKey).toHaveBeenCalledWith(target);
+    });
+
+    it('refuses a page that no longer exists with PAGE_NOT_FOUND and claims no key', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(null);
+
+      await expect(
+        uploadFileOnce('org-1', 'user-1', png, 'upload-key-0001', { pageId: 'page-gone' })
+      ).rejects.toThrow('PAGE_NOT_FOUND');
+      expect(mockPrisma.page.findFirst).toHaveBeenCalledWith({
+        where: { id: 'page-gone', organizationId: 'org-1' },
+        select: { id: true },
+      });
+      expect(mockIdempotency.claimIdempotencyKey).not.toHaveBeenCalled();
+      expect(mockStorageProvider.upload).not.toHaveBeenCalled();
+      expect(mockPrisma.file.create).not.toHaveBeenCalled();
     });
 
     it('checks the file before it claims the key', async () => {
@@ -279,6 +297,26 @@ describe('Files Service', () => {
           size: 100,
         })
       ).rejects.toThrow('FILE_TYPE_NOT_ALLOWED');
+    });
+
+    it('refuses a page that no longer exists with PAGE_NOT_FOUND and stores nothing', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(null);
+
+      await expect(
+        uploadFile(
+          'org-1',
+          'user-1',
+          {
+            buffer: Buffer.from('notes'),
+            originalName: 'notes.txt',
+            mimeType: 'text/plain',
+            size: 5,
+          },
+          { pageId: 'page-gone' }
+        )
+      ).rejects.toThrow('PAGE_NOT_FOUND');
+      expect(mockStorageProvider.upload).not.toHaveBeenCalled();
+      expect(mockPrisma.file.create).not.toHaveBeenCalled();
     });
 
     it('should optionally associate file with a page', async () => {

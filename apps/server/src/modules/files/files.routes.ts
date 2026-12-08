@@ -32,6 +32,11 @@ interface ListQuery {
 
 const errorMap: ErrorMap = {
   PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR,
+  PAGE_NOT_FOUND: {
+    status: 404,
+    code: 'PAGE_NOT_FOUND',
+    message: 'Page not found',
+  },
   FILE_NOT_FOUND: {
     status: 404,
     code: 'FILE_NOT_FOUND',
