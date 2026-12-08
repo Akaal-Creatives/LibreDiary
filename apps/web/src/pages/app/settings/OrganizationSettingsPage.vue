@@ -1670,7 +1670,7 @@ async function handleDelete() {
 }
 
 .field-input:hover:not(:disabled) {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-border-input-hover);
 }
 
 .field-input:focus {
@@ -1694,7 +1694,7 @@ async function handleDelete() {
 }
 
 .field-input-group:hover {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-border-input-hover);
 }
 
 .field-input-group:focus-within {
