@@ -89,7 +89,7 @@ Edit `.env` in the project root. The server container reads this file and applie
 | `HTTP_PORT`           | `80`          | Host port for HTTP                       |
 | `HTTPS_PORT`          | `443`         | Host port for HTTPS                      |
 | `SSL_CERT_PATH`       | `./nginx/ssl` | Path to TLS certificates directory       |
-| `STORAGE_TYPE`        | `local`       | Storage provider: `local`, `minio`, `s3` |
+| `STORAGE_TYPE`        | `LOCAL`       | Storage provider: `LOCAL`, `MINIO`, `S3` |
 | `BACKUP_ENABLED`      | `false`       | Enable scheduled backups                 |
 | `BACKUP_SCHEDULE`     | `0 2 * * *`   | Backup cron schedule                     |
 | `AI_ENABLED`          | `true`        | Enable AI features                       |
@@ -293,7 +293,7 @@ Enable MinIO for S3-compatible file storage instead of local disk:
 docker compose -f tooling/docker/docker-compose.production.yml --profile storage up -d
 
 # Set in .env
-STORAGE_TYPE=minio
+STORAGE_TYPE=MINIO
 STORAGE_S3_ENDPOINT=http://minio:9000
 STORAGE_S3_BUCKET=librediary
 STORAGE_S3_ACCESS_KEY=minioadmin
