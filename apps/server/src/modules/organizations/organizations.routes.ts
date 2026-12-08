@@ -4,6 +4,7 @@ import * as orgService from './organizations.service.js';
 import { requireOrgAccess, requireOrgRole } from './organizations.middleware.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import type { OrgRole } from '../../generated/prisma/client.js';
+import { apiTokenRoute } from '../auth/api-token-access.js';
 import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
 
 // ===========================================
@@ -199,7 +200,7 @@ export async function organizationRoutes(fastify: FastifyInstance): Promise<void
    * GET /organizations
    * List user's organizations
    */
-  fastify.get('/', async (request: FastifyRequest, _reply: FastifyReply) => {
+  fastify.get('/', apiTokenRoute, async (request: FastifyRequest, _reply: FastifyReply) => {
     const organizations = await orgService.getUserOrganizations(getAuthUser(request).id);
 
     return {
@@ -214,7 +215,7 @@ export async function organizationRoutes(fastify: FastifyInstance): Promise<void
    */
   fastify.get<{ Params: OrgParams }>(
     '/:orgId',
-    { preHandler: [requireOrgAccess] },
+    { preHandler: [requireOrgAccess], ...apiTokenRoute },
     async (request: FastifyRequest<{ Params: OrgParams }>, _reply: FastifyReply) => {
       return {
         success: true,
@@ -301,7 +302,7 @@ export async function organizationRoutes(fastify: FastifyInstance): Promise<void
    */
   fastify.get<{ Params: OrgParams }>(
     '/:orgId/members',
-    { preHandler: [requireOrgAccess] },
+    { preHandler: [requireOrgAccess], ...apiTokenRoute },
     async (request: FastifyRequest<{ Params: OrgParams }>, _reply: FastifyReply) => {
       const members = await orgService.getMembers(request.params.orgId);
 
@@ -444,7 +445,7 @@ export async function organizationRoutes(fastify: FastifyInstance): Promise<void
    */
   fastify.post<{ Params: OrgParams }>(
     '/:orgId/invites',
-    { preHandler: [requireOrgAccess, requireOrgRole('ADMIN')] },
+    { preHandler: [requireOrgAccess, requireOrgRole('ADMIN')], ...apiTokenRoute },
     async (request: FastifyRequest<{ Params: OrgParams }>, reply: FastifyReply) => {
       const body = createInviteSchema.safeParse(request.body);
       if (!body.success) {
@@ -458,10 +459,21 @@ export async function organizationRoutes(fastify: FastifyInstance): Promise<void
         });
       }
 
+      // An API token may invite members only: a higher role needs a signed-in session
+      if (request.apiTokenId !== undefined && body.data.role !== 'MEMBER') {
+        return reply.status(403).send({
+          success: false,
+          error: {
+            code: 'SESSION_REQUIRED',
+            message: 'Inviting with a role above MEMBER needs a signed-in session',
+          },
+        });
+      }
+
       try {
         const invite = await orgService.createInvite(
           request.params.orgId,
-          body.data as { email: string; role: OrgRole },
+          { email: body.data.email, role: body.data.role },
           getAuthUser(request).id,
           request.membership!.role
         );

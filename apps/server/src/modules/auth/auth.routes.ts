@@ -7,6 +7,7 @@ import {
   clearSessionCookie,
   getClientIp,
 } from './auth.middleware.js';
+import { apiTokenRoute } from './api-token-access.js';
 import { EXPIRATION, generateWsToken } from '../../utils/tokens.js';
 import { env } from '../../config/index.js';
 import { getAuthUser } from '../../utils/errors.js';
@@ -208,7 +209,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
    */
   fastify.get(
     '/me',
-    { preHandler: [requireAuth] },
+    { preHandler: [requireAuth], ...apiTokenRoute },
     async (request: FastifyRequest, reply: FastifyReply) => {
       try {
         const result = await authService.getCurrentUser(getAuthUser(request).id);
@@ -239,7 +240,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
    */
   fastify.patch(
     '/profile',
-    { preHandler: [requireAuth] },
+    { preHandler: [requireAuth], ...apiTokenRoute },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const body = updateProfileSchema.safeParse(request.body);
       if (!body.success) {

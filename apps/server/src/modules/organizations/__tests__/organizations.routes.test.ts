@@ -106,6 +106,15 @@ vi.mock('../organizations.middleware.js', () => ({
 // Import Fastify and routes after mocking
 import Fastify from 'fastify';
 import { organizationRoutes } from '../organizations.routes.js';
+import { requireAuth } from '../../auth/auth.middleware.js';
+
+/** The next request is made with an API token, not a browser session */
+function nextRequestUsesApiToken() {
+  vi.mocked(requireAuth).mockImplementationOnce(async (request) => {
+    request.user = { id: 'user-123', email: 'owner@example.com', name: 'Owner User' } as never;
+    request.apiTokenId = 'tok-1';
+  });
+}
 
 describe('Organization Routes', () => {
   let app: FastifyInstance;
@@ -558,6 +567,56 @@ describe('Organization Routes', () => {
       expect(response.statusCode).toBe(201);
       const body = JSON.parse(response.body);
       expect(body.data.invite.email).toBe('invited@example.com');
+    });
+
+    it('refuses an API token that asks for the ADMIN role', async () => {
+      nextRequestUsesApiToken();
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/invites',
+        payload: { email: 'invited@example.com', role: 'ADMIN' },
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.code).toBe('SESSION_REQUIRED');
+      expect(mockOrgService.createInvite).not.toHaveBeenCalled();
+    });
+
+    it('lets an API token invite a MEMBER', async () => {
+      mockOrgService.createInvite.mockResolvedValue(mockInvite);
+      nextRequestUsesApiToken();
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/invites',
+        payload: { email: 'invited@example.com', role: 'MEMBER' },
+      });
+
+      expect(response.statusCode).toBe(201);
+      expect(mockOrgService.createInvite).toHaveBeenCalledWith(
+        'org-123',
+        { email: 'invited@example.com', role: 'MEMBER' },
+        'user-123',
+        'OWNER'
+      );
+    });
+
+    it('keeps the requested role for a browser session', async () => {
+      mockOrgService.createInvite.mockResolvedValue(mockInvite);
+
+      await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/invites',
+        payload: { email: 'invited@example.com', role: 'ADMIN' },
+      });
+
+      expect(mockOrgService.createInvite).toHaveBeenCalledWith(
+        'org-123',
+        { email: 'invited@example.com', role: 'ADMIN' },
+        'user-123',
+        'OWNER'
+      );
     });
 
     it('should create invite with default role', async () => {

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { prisma } from '../../lib/prisma.js';
 import { logAudit } from '../audit/audit.service.js';
 import { logger } from '../../lib/logger.js';
+import { SAFE_USER_INCLUDE } from '../../services/session.service.js';
 
 const TOKEN_PREFIX_LENGTH = 8;
 
@@ -80,7 +81,7 @@ export async function validateToken(rawToken: string) {
 
   const apiToken = await prisma.apiToken.findUnique({
     where: { tokenHash },
-    include: { user: true },
+    include: SAFE_USER_INCLUDE,
   });
 
   if (!apiToken) return null;

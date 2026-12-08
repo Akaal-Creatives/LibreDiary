@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import fp from 'fastify-plugin';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { env } from '../config/index.js';
+import { readBearerToken } from '../modules/auth/api-token-access.js';
 
 const CSRF_COOKIE_NAME = 'csrf_token';
 const CSRF_HEADER_NAME = 'x-csrf-token';
@@ -62,9 +63,9 @@ async function csrfPluginImpl(fastify: FastifyInstance) {
     const url = request.url;
     if (EXEMPT_PREFIXES.some((prefix) => url.startsWith(prefix))) return;
 
-    // Skip CSRF check for API-token-authenticated requests (Bearer token)
-    const authHeader = request.headers.authorization;
-    if (authHeader?.startsWith('Bearer ')) return;
+    // Skip CSRF check for API-token-authenticated requests (Bearer token).
+    // Safe only because requireAuth never lets a Bearer request use the session cookie.
+    if (readBearerToken(request) !== undefined) return;
 
     // Get the token from cookie (existing or just-set)
     const cookieToken =

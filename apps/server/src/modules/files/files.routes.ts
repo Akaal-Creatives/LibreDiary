@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import * as filesService from './files.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
+import { allowApiTokens } from '../auth/api-token-access.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import {
   getAuthUser,
@@ -65,6 +66,8 @@ const errorMap: ErrorMap = {
 
 export async function filesRoutes(fastify: FastifyInstance): Promise<void> {
   // All routes require authentication and org access
+  // The MCP server calls these routes with an API token
+  allowApiTokens(fastify);
   fastify.addHook('preHandler', requireAuth);
   fastify.addHook('preHandler', requireOrgAccess);
 

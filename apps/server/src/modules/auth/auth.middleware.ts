@@ -1,8 +1,9 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
-import { getSessionByToken, touchSession } from '../../services/session.service.js';
+import { getSessionByToken, touchSession, type SafeUser } from '../../services/session.service.js';
+import { validateToken } from '../api-tokens/api-token.service.js';
+import { readBearerToken } from './api-token-access.js';
 import { env } from '../../config/index.js';
 import { logger } from '../../lib/logger.js';
-import type { User } from '../../generated/prisma/client.js';
 
 // Helper to add CORS headers to error responses
 function addCorsHeaders(request: FastifyRequest, reply: FastifyReply): void {
@@ -20,19 +21,68 @@ function addCorsHeaders(request: FastifyRequest, reply: FastifyReply): void {
 // Extend FastifyRequest type
 declare module 'fastify' {
   interface FastifyRequest {
-    user?: User;
+    user?: SafeUser;
+    /** Set for a browser session only */
     sessionId?: string;
     sessionToken?: string;
+    /** Set when the caller used an API token (Authorization: Bearer) */
+    apiTokenId?: string;
   }
 }
 
 const SESSION_COOKIE_NAME = 'session_token';
 
 /**
+ * Authenticates an API token. Only a route with `config.apiToken` accepts one; on any
+ * other route a Bearer request is refused, even when it also carries a valid session
+ * cookie, because the CSRF check skips every Bearer request. A bad token never falls
+ * back to the cookie.
+ */
+async function requireApiToken(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  rawToken: string
+): Promise<void> {
+  if (request.routeOptions.config.apiToken !== true) {
+    addCorsHeaders(request, reply);
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'SESSION_REQUIRED',
+        message: 'This action needs a signed-in session, not an API token',
+      },
+    });
+  }
+
+  // Null for an unknown or expired token and for a deleted user
+  const result = await validateToken(rawToken);
+  if (!result) {
+    addCorsHeaders(request, reply);
+    return reply.status(401).send({
+      success: false,
+      error: {
+        code: 'INVALID_TOKEN',
+        message: 'Invalid or expired API token',
+      },
+    });
+  }
+
+  request.user = result.user;
+  request.apiTokenId = result.apiTokenId;
+  request.sessionId = undefined;
+  request.sessionToken = undefined;
+}
+
+/**
  * Middleware that requires authentication
- * Validates session and attaches user to request
+ * Validates the session (or, on routes that allow it, an API token) and attaches user to request
  */
 export async function requireAuth(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  const bearerToken = readBearerToken(request);
+  if (bearerToken !== undefined) {
+    return requireApiToken(request, reply, bearerToken);
+  }
+
   const token = request.cookies?.[SESSION_COOKIE_NAME];
 
   if (!token) {

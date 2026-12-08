@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockGetSessionByToken, mockTouchSession } = vi.hoisted(() => ({
+const { mockGetSessionByToken, mockTouchSession, mockValidateToken } = vi.hoisted(() => ({
   mockGetSessionByToken: vi.fn(),
   mockTouchSession: vi.fn().mockResolvedValue(undefined),
+  mockValidateToken: vi.fn(),
+}));
+
+vi.mock('../../api-tokens/api-token.service.js', () => ({
+  validateToken: mockValidateToken,
 }));
 
 vi.mock('../../../services/session.service.js', () => ({
@@ -159,6 +164,98 @@ describe('Auth Middleware', () => {
         'http://localhost:5173'
       );
       expect(reply.header).toHaveBeenCalledWith('access-control-allow-credentials', 'true');
+    });
+  });
+
+  describe('requireAuth with a Bearer token', () => {
+    const tokenRoute = { config: { apiToken: true } };
+    const sessionRoute = { config: {} };
+    const tokenUser = { id: 'u2', email: 'token@test.com', deletedAt: null };
+
+    it('authenticates an API token on a route that accepts tokens', async () => {
+      const request = createMockRequest({
+        headers: { authorization: 'Bearer ld_good' },
+        routeOptions: tokenRoute,
+      });
+      const reply = createMockReply();
+      mockValidateToken.mockResolvedValue({ user: tokenUser, apiTokenId: 'tok-1' });
+
+      await requireAuth(request, reply);
+
+      expect(mockValidateToken).toHaveBeenCalledWith('ld_good');
+      expect(request.user).toEqual(tokenUser);
+      expect(request.apiTokenId).toBe('tok-1');
+      expect(request.sessionId).toBeUndefined();
+      expect(request.sessionToken).toBeUndefined();
+      expect(mockTouchSession).not.toHaveBeenCalled();
+      expect(reply.status).not.toHaveBeenCalled();
+    });
+
+    it('refuses a Bearer token on a session-only route with 403, even with a valid cookie', async () => {
+      const request = createMockRequest({
+        headers: { authorization: 'Bearer ld_good' },
+        cookies: { session_token: 'valid-token' },
+        routeOptions: sessionRoute,
+      });
+      const reply = createMockReply();
+      mockValidateToken.mockResolvedValue({ user: tokenUser, apiTokenId: 'tok-1' });
+      mockGetSessionByToken.mockResolvedValue({
+        id: 'session-1',
+        user: { id: 'u1', deletedAt: null },
+      });
+
+      await requireAuth(request, reply);
+
+      expect(reply.status).toHaveBeenCalledWith(403);
+      expect(reply.send).toHaveBeenCalledWith(
+        expect.objectContaining({ error: expect.objectContaining({ code: 'SESSION_REQUIRED' }) })
+      );
+      expect(mockValidateToken).not.toHaveBeenCalled();
+      expect(mockGetSessionByToken).not.toHaveBeenCalled();
+      expect(request.user).toBeUndefined();
+    });
+
+    it('refuses an invalid or expired token with 401 and never falls back to the cookie', async () => {
+      const request = createMockRequest({
+        headers: { authorization: 'Bearer ld_bad' },
+        cookies: { session_token: 'valid-token' },
+        routeOptions: tokenRoute,
+      });
+      const reply = createMockReply();
+      // validateToken answers null for unknown, expired and deleted-user tokens
+      mockValidateToken.mockResolvedValue(null);
+      mockGetSessionByToken.mockResolvedValue({
+        id: 'session-1',
+        user: { id: 'u1', deletedAt: null },
+      });
+
+      await requireAuth(request, reply);
+
+      expect(reply.status).toHaveBeenCalledWith(401);
+      expect(reply.send).toHaveBeenCalledWith(
+        expect.objectContaining({ error: expect.objectContaining({ code: 'INVALID_TOKEN' }) })
+      );
+      expect(mockGetSessionByToken).not.toHaveBeenCalled();
+      expect(reply.clearCookie).not.toHaveBeenCalled();
+      expect(request.user).toBeUndefined();
+    });
+
+    it('uses the session cookie when the Authorization header is not Bearer', async () => {
+      const request = createMockRequest({
+        headers: { authorization: 'Basic dXNlcjpwYXNz' },
+        cookies: { session_token: 'valid-token' },
+        routeOptions: sessionRoute,
+      });
+      const reply = createMockReply();
+      mockGetSessionByToken.mockResolvedValue({
+        id: 'session-1',
+        user: { id: 'u1', deletedAt: null },
+      });
+
+      await requireAuth(request, reply);
+
+      expect(mockValidateToken).not.toHaveBeenCalled();
+      expect(request.sessionId).toBe('session-1');
     });
   });
 
