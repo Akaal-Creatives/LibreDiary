@@ -14,8 +14,27 @@ const authState = reactive({
   currentOrganizationId: 'org-1' as string | null,
   currentOrganization: { id: 'org-1', isEncrypted: false },
   user: { id: 'user-1' },
+  // The current org, plus a plain org-2 for the cross-org tests
+  get organizations() {
+    const current = this.currentOrganization;
+    return current.id === 'org-2' ? [current] : [current, { id: 'org-2', isEncrypted: false }];
+  },
 });
-const encryptionState = { isUnlocked: ref(false), getWorkspaceKey: vi.fn() };
+// A reversible stand-in for sealing, so stored text can be checked for plaintext
+const fakeSeal = (text: string) => ({
+  ciphertext: btoa(text.split('').reverse().join('')),
+  nonce: 'n',
+  senderPublicKey: 'eph',
+});
+const encryptionState = {
+  isUnlocked: ref(false),
+  getWorkspaceKey: vi.fn(),
+  sealForSelf: vi.fn(async (text: string) => fakeSeal(text)),
+  openSealed: vi.fn(async (sealed: { ciphertext: string }) =>
+    atob(sealed.ciphertext).split('').reverse().join('')
+  ),
+  prefetchOwnPublicKey: vi.fn(async () => {}),
+};
 
 vi.mock('@/stores/auth', () => ({
   useAuthStore: vi.fn(() => authState),
@@ -55,6 +74,10 @@ describe('useOfflineQueue', () => {
     authState.currentOrganization = { id: 'org-1', isEncrypted: false };
     encryptionState.isUnlocked.value = false;
     encryptionState.getWorkspaceKey.mockResolvedValue(new Uint8Array(32));
+    encryptionState.sealForSelf.mockImplementation(async (text: string) => fakeSeal(text));
+    encryptionState.openSealed.mockImplementation(async (sealed: { ciphertext: string }) =>
+      atob(sealed.ciphertext).split('').reverse().join('')
+    );
 
     // Default: online
     Object.defineProperty(navigator, 'onLine', {
@@ -81,10 +104,10 @@ describe('useOfflineQueue', () => {
     unmount();
   });
 
-  it('should enqueue a capture and persist to localStorage', () => {
+  it('should enqueue a capture and persist to localStorage', async () => {
     const { result, unmount } = withSetup(() => useOfflineQueue());
 
-    const id = result.enqueue({
+    const id = await result.enqueue({
       title: 'Test note',
       body: 'Some body text',
       parentId: null,
@@ -150,10 +173,10 @@ describe('useOfflineQueue', () => {
     unmount();
   });
 
-  it('should remove a specific capture by id', () => {
+  it('should remove a specific capture by id', async () => {
     const { result, unmount } = withSetup(() => useOfflineQueue());
 
-    const id1 = result.enqueue({ title: 'First', body: '', parentId: null, orgId: 'org-1' });
+    const id1 = await result.enqueue({ title: 'First', body: '', parentId: null, orgId: 'org-1' });
     result.enqueue({ title: 'Second', body: '', parentId: null, orgId: 'org-1' });
 
     result.remove(id1);
@@ -299,6 +322,95 @@ describe('useOfflineQueue', () => {
       unmount();
     });
 
+    it('never stores the body of an encrypted-org capture as plaintext (#417)', async () => {
+      authState.currentOrganization = { id: 'org-1', isEncrypted: true };
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+
+      await result.enqueue({
+        title: 'Secret',
+        body: 'my secret text',
+        parentId: null,
+        orgId: 'org-1',
+      });
+
+      const raw = localStorage.getItem('librediary:offline-queue') ?? '';
+      expect(raw).not.toContain('my secret text');
+      expect(encryptionState.sealForSelf).toHaveBeenCalledWith('my secret text', 'user-1');
+      const stored = JSON.parse(raw);
+      expect(stored[0].body).toBe('');
+      expect(stored[0].sealedBody).toEqual(fakeSeal('my secret text'));
+      unmount();
+    });
+
+    it('keeps the body of a plain-org capture readable', async () => {
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+
+      await result.enqueue({ title: 'Plain', body: 'plain text', parentId: null, orgId: 'org-1' });
+
+      expect(encryptionState.sealForSelf).not.toHaveBeenCalled();
+      expect(localStorage.getItem('librediary:offline-queue')).toContain('plain text');
+      unmount();
+    });
+
+    it('stores nothing and throws when the body cannot be sealed', async () => {
+      authState.currentOrganization = { id: 'org-1', isEncrypted: true };
+      encryptionState.sealForSelf.mockRejectedValue(new Error('No public key'));
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+
+      await expect(
+        result.enqueue({ title: 'Secret', body: 'my secret text', parentId: null, orgId: 'org-1' })
+      ).rejects.toThrow('No public key');
+
+      expect(result.pending.value).toHaveLength(0);
+      expect(localStorage.getItem('librediary:offline-queue') ?? '').not.toContain('my secret');
+      unmount();
+    });
+
+    it('seals plaintext bodies left in storage by an older version', async () => {
+      authState.currentOrganization = { id: 'org-1', isEncrypted: true };
+      Object.defineProperty(navigator, 'onLine', { writable: true, value: false });
+      localStorage.setItem(
+        'librediary:offline-queue',
+        JSON.stringify([
+          {
+            id: 'old',
+            title: 'Old',
+            body: 'old secret',
+            parentId: null,
+            orgId: 'org-1',
+            createdAt: '2026-12-01T00:00:00.000Z',
+          },
+        ])
+      );
+      const { unmount } = withSetup(() => useOfflineQueue());
+      await flushPromises();
+
+      const raw = localStorage.getItem('librediary:offline-queue') ?? '';
+      expect(raw).not.toContain('old secret');
+      expect(JSON.parse(raw)[0].sealedBody).toEqual(fakeSeal('old secret'));
+      unmount();
+    });
+
+    it('keeps a capture whose sealed body cannot be opened, and sends the next one', async () => {
+      authState.currentOrganization = { id: 'org-1', isEncrypted: true };
+      encryptionState.isUnlocked.value = true;
+      Object.defineProperty(navigator, 'onLine', { writable: true, value: false });
+      const { result, unmount } = withSetup(() => useOfflineQueue());
+      const pagesStore = usePagesStore();
+      const create = vi.spyOn(pagesStore, 'createPage').mockResolvedValue({ id: 'p' } as never);
+      vi.spyOn(pagesStore, 'updatePageData').mockResolvedValue({} as never);
+      await result.enqueue({ title: 'Broken', body: 'a', parentId: null, orgId: 'org-1' });
+      await result.enqueue({ title: 'Fine', body: 'b', parentId: null, orgId: 'org-1' });
+      encryptionState.openSealed.mockRejectedValueOnce(new Error('wrong key'));
+      Object.defineProperty(navigator, 'onLine', { writable: true, value: true });
+
+      expect(await result.processQueue()).toBe(1);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ title: 'Fine' }));
+      expect(result.pending.value.map((q) => q.title)).toEqual(['Broken']);
+      unmount();
+    });
+
     it('keeps a capture with a body queued while an encrypted org is locked', async () => {
       authState.currentOrganization = { id: 'org-1', isEncrypted: true };
       const { result, unmount } = withSetup(() => useOfflineQueue());
@@ -306,7 +418,12 @@ describe('useOfflineQueue', () => {
       const create = vi.spyOn(pagesStore, 'createPage');
       const update = vi.spyOn(pagesStore, 'updatePageData');
 
-      result.enqueue({ title: 'Secret', body: 'secret text', parentId: null, orgId: 'org-1' });
+      await result.enqueue({
+        title: 'Secret',
+        body: 'secret text',
+        parentId: null,
+        orgId: 'org-1',
+      });
 
       expect(await result.processQueue()).toBe(0);
       expect(create).not.toHaveBeenCalled();
@@ -323,7 +440,12 @@ describe('useOfflineQueue', () => {
       vi.spyOn(pagesStore, 'createPage').mockResolvedValue({ id: 'p' } as never);
       const update = vi.spyOn(pagesStore, 'updatePageData').mockResolvedValue({} as never);
 
-      result.enqueue({ title: 'Secret', body: 'secret text', parentId: null, orgId: 'org-1' });
+      await result.enqueue({
+        title: 'Secret',
+        body: 'secret text',
+        parentId: null,
+        orgId: 'org-1',
+      });
 
       expect(await result.processQueue()).toBe(1);
       expect(update).toHaveBeenCalledWith('p', {
@@ -373,10 +495,10 @@ describe('useOfflineQueue', () => {
       return { ...view, create };
     }
 
-    function lockedWithOneCapture() {
+    async function lockedWithOneCapture() {
       authState.currentOrganization = { id: 'org-1', isEncrypted: true };
       const view = setup();
-      view.result.enqueue({ title: 'Secret', body: 'text', parentId: null, orgId: 'org-1' });
+      await view.result.enqueue({ title: 'Secret', body: 'text', parentId: null, orgId: 'org-1' });
       return view;
     }
 
@@ -384,7 +506,7 @@ describe('useOfflineQueue', () => {
       Object.defineProperty(navigator, 'onLine', { writable: true, value });
 
     it('sends a held capture when the workspace unlocks', async () => {
-      const { result, create, unmount } = lockedWithOneCapture();
+      const { result, create, unmount } = await lockedWithOneCapture();
 
       encryptionState.isUnlocked.value = true;
       await flushPromises();
@@ -424,8 +546,8 @@ describe('useOfflineQueue', () => {
       encryptionState.isUnlocked.value = true;
       encryptionState.getWorkspaceKey.mockResolvedValue(null);
       const { result, create, unmount } = setup();
-      result.enqueue({ title: 'Secret', body: 'text', parentId: null, orgId: 'org-1' });
-      result.enqueue({ title: 'Title only', body: '', parentId: null, orgId: 'org-1' });
+      await result.enqueue({ title: 'Secret', body: 'text', parentId: null, orgId: 'org-1' });
+      await result.enqueue({ title: 'Title only', body: '', parentId: null, orgId: 'org-1' });
 
       expect(await result.processQueue()).toBe(1);
       expect(create).toHaveBeenCalledTimes(1);
@@ -440,7 +562,7 @@ describe('useOfflineQueue', () => {
 
     it('does not run while offline', async () => {
       setOnline(false);
-      const { create, unmount } = lockedWithOneCapture();
+      const { create, unmount } = await lockedWithOneCapture();
 
       encryptionState.isUnlocked.value = true;
       await flushPromises();
@@ -450,7 +572,7 @@ describe('useOfflineQueue', () => {
     });
 
     it('sends a capture once when two triggers arrive at once', async () => {
-      const { create, unmount } = lockedWithOneCapture();
+      const { create, unmount } = await lockedWithOneCapture();
 
       encryptionState.isUnlocked.value = true;
       await nextTick();

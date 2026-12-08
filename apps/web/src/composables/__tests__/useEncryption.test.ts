@@ -27,6 +27,7 @@ const mockEncryptionService = vi.hoisted(() => ({
     getStatus: vi.fn(),
     getData: vi.fn(),
     updateRecovery: vi.fn(),
+    recover: vi.fn(),
     enableWorkspaceEncryption: vi.fn(),
     getWorkspaceKeyShare: vi.fn(),
     shareWorkspaceKey: vi.fn(),
@@ -240,65 +241,171 @@ describe('useEncryption', () => {
     });
   });
 
+  describe('sealForSelf', () => {
+    const ephemeral = {
+      publicKey: new Uint8Array(32).fill(1),
+      privateKey: new Uint8Array(32).fill(2),
+    };
+
+    beforeEach(() => {
+      localStorage.clear();
+      mockCrypto.generateKeyPair.mockResolvedValue({
+        publicKey: ephemeral.publicKey,
+        privateKey: new Uint8Array(ephemeral.privateKey),
+      });
+      mockCrypto.encryptForRecipient.mockResolvedValue({
+        encryptedKey: new Uint8Array([9, 9]),
+        nonce: new Uint8Array([7]),
+      });
+    });
+
+    it('seals to the public key from the server and keeps a device copy', async () => {
+      const ownPk = toBase64(new Uint8Array(32).fill(4));
+      mockEncryptionService.encryptionService.getStatus.mockResolvedValue({
+        isSetUp: true,
+        publicKey: ownPk,
+      });
+
+      const { sealForSelf } = useEncryption();
+      const sealed = await sealForSelf('secret', 'user-1');
+
+      const [plaintext, , recipient] = mockCrypto.encryptForRecipient.mock.calls[0];
+      expect(new TextDecoder().decode(plaintext)).toBe('secret');
+      expect(toBase64(recipient)).toBe(ownPk);
+      expect(sealed).toEqual({
+        ciphertext: toBase64(new Uint8Array([9, 9])),
+        nonce: toBase64(new Uint8Array([7])),
+        senderPublicKey: toBase64(ephemeral.publicKey),
+      });
+      expect(localStorage.getItem('librediary:e2ee-public-key')).toContain(ownPk);
+    });
+
+    it('uses the device copy when the server cannot be reached', async () => {
+      const ownPk = toBase64(new Uint8Array(32).fill(4));
+      localStorage.setItem(
+        'librediary:e2ee-public-key',
+        JSON.stringify({ userId: 'user-1', publicKey: ownPk })
+      );
+      const { ApiError } = await import('../../services/api');
+      mockEncryptionService.encryptionService.getStatus.mockRejectedValue(
+        new ApiError('NETWORK_ERROR', 'offline')
+      );
+
+      const { sealForSelf } = useEncryption();
+      await sealForSelf('secret', 'user-1');
+
+      expect(toBase64(mockCrypto.encryptForRecipient.mock.calls[0][2])).toBe(ownPk);
+    });
+
+    it("never seals to another user's device copy", async () => {
+      localStorage.setItem(
+        'librediary:e2ee-public-key',
+        JSON.stringify({ userId: 'someone-else', publicKey: 'AAAA' })
+      );
+      const { ApiError } = await import('../../services/api');
+      mockEncryptionService.encryptionService.getStatus.mockRejectedValue(
+        new ApiError('NETWORK_ERROR', 'offline')
+      );
+
+      const { sealForSelf } = useEncryption();
+      await expect(sealForSelf('secret', 'user-1')).rejects.toThrow('No public key');
+      expect(mockCrypto.encryptForRecipient).not.toHaveBeenCalled();
+    });
+
+    it('opens sealed text only while unlocked', async () => {
+      const { openSealed, clearKeys } = useEncryption();
+      clearKeys();
+      await expect(
+        openSealed({ ciphertext: 'AA==', nonce: 'AA==', senderPublicKey: 'AA==' })
+      ).rejects.toThrow('locked');
+    });
+  });
+
   describe('recoverWithRecoveryKey', () => {
-    it('should recover master key and re-wrap with new passphrase', async () => {
-      const mockMasterKey = new Uint8Array(32).fill(5);
-      const mockNewSalt = new Uint8Array(16).fill(6);
-      const mockNewKey = new Uint8Array(32).fill(7);
-      const mockKeyPair = {
-        publicKey: new Uint8Array(32).fill(8),
-        privateKey: new Uint8Array(32).fill(9),
-      };
-      const mockWrappedPk = new Uint8Array(48).fill(10);
-      const mockRecovery = {
+    it('rewraps the existing private key under the new passphrase and keeps the key pair', async () => {
+      const recoveredMk = new Uint8Array(32).fill(5);
+      const newSalt = new Uint8Array(16).fill(6);
+      const newKey = new Uint8Array(32).fill(7);
+      const existingPrivateKey = new Uint8Array(32).fill(9);
+      const oldWrappedPk = new Uint8Array(48).fill(10);
+      const newWrappedPk = new Uint8Array(48).fill(14);
+      const recovery = {
         recoveryKey: 'NEW-RECO-VERY-KEY1',
         encryptedMasterKey: { version: 1, iv: new Uint8Array(12), ciphertext: new Uint8Array(32) },
         salt: new Uint8Array(16).fill(11),
       };
 
-      // Server returns existing encryption data
       mockEncryptionService.encryptionService.getData.mockResolvedValue({
-        publicKey: toBase64(mockKeyPair.publicKey),
-        encryptedPrivateKey: toBase64(mockWrappedPk),
-        keySalt: toBase64(mockNewSalt),
+        publicKey: toBase64(new Uint8Array(32).fill(8)),
+        encryptedPrivateKey: toBase64(oldWrappedPk),
+        keySalt: toBase64(new Uint8Array(16).fill(1)),
         keyParams: { memoryLimit: 65536, opsLimit: 3 },
         recoveryEncryptedMasterKey: { version: 1, iv: 'aWl2', ciphertext: 'Y3Q=' },
         recoverySalt: toBase64(new Uint8Array(16).fill(12)),
         recoveryKeyHash: toBase64(new Uint8Array(32).fill(13)),
       });
+      mockCrypto.recoverMasterKey.mockResolvedValue(recoveredMk);
+      mockCrypto.unwrapKey.mockResolvedValue(existingPrivateKey);
+      mockCrypto.deriveKeyFromPassphrase.mockResolvedValue({ key: newKey, salt: newSalt });
+      mockCrypto.wrapKey.mockResolvedValue(newWrappedPk);
+      mockCrypto.generateRecoveryKey.mockResolvedValue(recovery);
+      mockEncryptionService.encryptionService.recover.mockResolvedValue({});
 
-      // Recover master key from recovery key
-      mockCrypto.recoverMasterKey.mockResolvedValue(mockMasterKey);
-
-      // Derive new key from new passphrase
-      mockCrypto.deriveKeyFromPassphrase.mockResolvedValue({
-        key: mockNewKey,
-        salt: mockNewSalt,
-      });
-
-      // Generate new keypair
-      mockCrypto.generateKeyPair.mockResolvedValue(mockKeyPair);
-
-      // Wrap private key with new master key
-      mockCrypto.wrapKey.mockResolvedValue(mockWrappedPk);
-
-      // Generate new recovery key
-      mockCrypto.generateRecoveryKey.mockResolvedValue(mockRecovery);
-
-      // Setup call succeeds
-      mockEncryptionService.encryptionService.setup.mockResolvedValue({});
-
-      const { recoverWithRecoveryKey } = useEncryption();
+      const { recoverWithRecoveryKey, privateKey, isUnlocked } = useEncryption();
       const result = await recoverWithRecoveryKey('OLD-RECO-VERY-KEY1', 'newPassphrase123');
 
-      expect(mockEncryptionService.encryptionService.getData).toHaveBeenCalled();
-      expect(mockCrypto.recoverMasterKey).toHaveBeenCalled();
-      expect(mockCrypto.deriveKeyFromPassphrase).toHaveBeenCalledWith('newPassphrase123');
-      expect(mockCrypto.generateKeyPair).toHaveBeenCalled();
-      expect(mockCrypto.wrapKey).toHaveBeenCalledWith(mockKeyPair.privateKey, mockNewKey);
-      expect(mockCrypto.generateRecoveryKey).toHaveBeenCalledWith(mockNewKey);
-      expect(mockEncryptionService.encryptionService.setup).toHaveBeenCalled();
+      // The private key comes from the server copy, opened with the recovered master key
+      expect(mockCrypto.unwrapKey).toHaveBeenCalledWith(oldWrappedPk, recoveredMk);
+      expect(mockCrypto.generateKeyPair).not.toHaveBeenCalled();
+      expect(mockCrypto.wrapKey).toHaveBeenCalledWith(existingPrivateKey, newKey);
+      expect(mockCrypto.generateRecoveryKey).toHaveBeenCalledWith(newKey);
+      expect(mockEncryptionService.encryptionService.setup).not.toHaveBeenCalled();
+
+      const expectedOldHash = toBase64(
+        new Uint8Array(
+          await crypto.subtle.digest('SHA-256', new TextEncoder().encode('OLD-RECO-VERY-KEY1'))
+        )
+      );
+      const body = mockEncryptionService.encryptionService.recover.mock.calls[0][0];
+      expect(body.currentRecoveryKeyHash).toBe(expectedOldHash);
+      expect(body.encryptedPrivateKey).toBe(toBase64(newWrappedPk));
+      expect(body.keySalt).toBe(toBase64(newSalt));
+      expect(body).not.toHaveProperty('publicKey');
+
+      expect(privateKey.value).toBe(existingPrivateKey);
+      expect(isUnlocked.value).toBe(true);
+      expect(recoveredMk.every((b) => b === 0)).toBe(true);
       expect(result.recoveryKey).toBe('NEW-RECO-VERY-KEY1');
+    });
+
+    it('stores nothing when the server refuses the recovery', async () => {
+      mockEncryptionService.encryptionService.getData.mockResolvedValue({
+        publicKey: toBase64(new Uint8Array(32)),
+        encryptedPrivateKey: toBase64(new Uint8Array(48)),
+        keySalt: toBase64(new Uint8Array(16)),
+        keyParams: { memoryLimit: 65536, opsLimit: 3 },
+        recoveryEncryptedMasterKey: { version: 1, iv: 'aWl2', ciphertext: 'Y3Q=' },
+        recoverySalt: toBase64(new Uint8Array(16)),
+        recoveryKeyHash: toBase64(new Uint8Array(32)),
+      });
+      mockCrypto.recoverMasterKey.mockResolvedValue(new Uint8Array(32).fill(5));
+      mockCrypto.unwrapKey.mockResolvedValue(new Uint8Array(32).fill(9));
+      mockCrypto.deriveKeyFromPassphrase.mockResolvedValue({
+        key: new Uint8Array(32).fill(7),
+        salt: new Uint8Array(16),
+      });
+      mockCrypto.wrapKey.mockResolvedValue(new Uint8Array(48));
+      mockCrypto.generateRecoveryKey.mockResolvedValue({
+        recoveryKey: 'X',
+        encryptedMasterKey: { version: 1, iv: new Uint8Array(12), ciphertext: new Uint8Array(32) },
+        salt: new Uint8Array(16),
+      });
+      mockEncryptionService.encryptionService.recover.mockRejectedValue(new Error('403'));
+
+      const { recoverWithRecoveryKey, clearKeys, isUnlocked } = useEncryption();
+      clearKeys();
+      await expect(recoverWithRecoveryKey('OLD', 'newPass')).rejects.toThrow('403');
+      expect(isUnlocked.value).toBe(false);
     });
 
     it('should throw if recovery key is invalid', async () => {

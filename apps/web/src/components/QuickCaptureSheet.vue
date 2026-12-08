@@ -93,8 +93,9 @@ function queueReason(error: unknown): QueueReason | null {
   return error instanceof ApiError && error.code === 'NETWORK_ERROR' ? 'queuedOffline' : null;
 }
 
-function queueCapture(capture: Capture, reason: QueueReason) {
-  offlineQueue.enqueue(capture);
+/** @throws when the capture cannot be stored safely; the sheet then stays open */
+async function queueCapture(capture: Capture, reason: QueueReason) {
+  await offlineQueue.enqueue(capture);
   const show = reason === 'queuedOffline' || reason === 'queuedLocked' ? toast.info : toast.error;
   show(t(`quickCapture.${reason}`));
 }
@@ -120,7 +121,7 @@ async function saveOnline(capture: Capture) {
     }
     const reason = queueReason(error);
     if (!reason) throw error;
-    queueCapture({ ...capture, pageId }, reason);
+    await queueCapture({ ...capture, pageId }, reason);
   }
 }
 
@@ -144,11 +145,11 @@ async function handleSave() {
     if (createdPage.value?.orgId === orgId) capture.pageId = createdPage.value.id;
 
     if (await mustWaitForUnlock(capture.body)) {
-      queueCapture(capture, 'queuedLocked');
+      await queueCapture(capture, 'queuedLocked');
     } else if (navigator.onLine) {
       await saveOnline(capture);
     } else {
-      queueCapture(capture, 'queuedOffline');
+      await queueCapture(capture, 'queuedOffline');
     }
 
     emit('close');

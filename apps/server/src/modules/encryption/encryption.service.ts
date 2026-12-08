@@ -8,6 +8,7 @@
  * https://www.akaalcreatives.com
  */
 
+import { timingSafeEqual } from 'node:crypto';
 import { prisma } from '../../lib/prisma.js';
 import { isSealedContent } from '@librediary/shared/utils';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -50,6 +51,17 @@ interface ShareWorkspaceKeyInput {
 }
 
 interface UpdateRecoveryKeyInput {
+  recoveryEncryptedMasterKey: Record<string, unknown>;
+  recoverySalt: string;
+  recoveryKeyHash: string;
+}
+
+interface RecoverKeysInput {
+  /** SHA-256 of the recovery key the user typed; proves they hold it */
+  currentRecoveryKeyHash: string;
+  encryptedPrivateKey: string;
+  keySalt: string;
+  keyParams: Record<string, unknown>;
   recoveryEncryptedMasterKey: Record<string, unknown>;
   recoverySalt: string;
   recoveryKeyHash: string;
@@ -162,6 +174,47 @@ export async function updateRecoveryKey(userId: string, input: UpdateRecoveryKey
       recoveryKeyHash: input.recoveryKeyHash,
     },
   });
+}
+
+/**
+ * Replace a user's passphrase-wrapped key material after recovery.
+ * The client rewraps the SAME private key under a new passphrase, so the
+ * public key, and every workspace key share sealed to it, stays valid.
+ * The public key is never written here.
+ */
+export async function recoverKeys(userId: string, input: RecoverKeysInput): Promise<void> {
+  const existing = await prisma.userEncryption.findUnique({ where: { userId } });
+  if (!existing) {
+    throw new Error('Encryption is not set up for this user');
+  }
+  if (
+    !existing.recoveryKeyHash ||
+    !hashesMatch(existing.recoveryKeyHash, input.currentRecoveryKeyHash)
+  ) {
+    throw new Error('Recovery key does not match');
+  }
+
+  // Matching on the old hash makes the swap atomic: a racing recovery finds no row
+  const result = await prisma.userEncryption.updateMany({
+    where: { userId, recoveryKeyHash: existing.recoveryKeyHash },
+    data: {
+      encryptedPrivateKey: input.encryptedPrivateKey,
+      keySalt: input.keySalt,
+      keyParams: input.keyParams as Prisma.InputJsonValue,
+      recoveryEncryptedMasterKey: input.recoveryEncryptedMasterKey as Prisma.InputJsonValue,
+      recoverySalt: input.recoverySalt,
+      recoveryKeyHash: input.recoveryKeyHash,
+    },
+  });
+  if (result.count !== 1) {
+    throw new Error('Recovery key does not match');
+  }
+}
+
+function hashesMatch(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 // =============================================

@@ -41,6 +41,22 @@ const updateRecoverySchema = z.object({
   recoveryKeyHash: z.string().min(1),
 });
 
+// Strict: the public key must never change, or every key share is orphaned
+const recoverKeysSchema = z
+  .object({
+    currentRecoveryKeyHash: z.string().min(1),
+    encryptedPrivateKey: z.string().min(1),
+    keySalt: z.string().min(1),
+    keyParams: z.object({
+      memoryLimit: z.number(),
+      opsLimit: z.number(),
+    }),
+    recoveryEncryptedMasterKey: z.record(z.string(), z.unknown()),
+    recoverySalt: z.string().min(1),
+    recoveryKeyHash: z.string().min(1),
+  })
+  .strict();
+
 const enableWorkspaceSchema = z.object({
   encryptedKey: z.string().min(1),
   nonce: z.string().min(1),
@@ -79,6 +95,15 @@ const recoveryErrorMap: ErrorMap = {
     status: 400,
     code: 'ENCRYPTION_NOT_SET_UP',
     message: 'Encryption is not set up for this user',
+  },
+};
+
+const recoverErrorMap: ErrorMap = {
+  ...recoveryErrorMap,
+  'Recovery key does not match': {
+    status: 403,
+    code: 'RECOVERY_KEY_MISMATCH',
+    message: 'Recovery key does not match',
   },
 };
 
@@ -294,6 +319,30 @@ export async function encryptionRoutes(app: FastifyInstance) {
       return reply.send({ success: true });
     } catch (error) {
       return mapServiceError(error, reply, recoveryErrorMap);
+    }
+  });
+
+  // POST /encryption/recover — new passphrase after recovery, same key pair
+  app.post('/recover', async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsed = recoverKeysSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid request body',
+          details: parsed.error.flatten(),
+        },
+      });
+    }
+
+    try {
+      const user = getAuthUser(request);
+      await encryptionService.recoverKeys(user.id, parsed.data);
+      logAudit({ action: 'E2EE_RECOVERY_USED', userId: user.id });
+      return reply.send({ success: true });
+    } catch (error) {
+      return mapServiceError(error, reply, recoverErrorMap);
     }
   });
 

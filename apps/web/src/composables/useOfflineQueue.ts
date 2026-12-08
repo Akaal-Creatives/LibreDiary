@@ -1,7 +1,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { usePagesStore } from '@/stores/pages';
 import { useAuthStore } from '@/stores/auth';
-import { useEncryption } from '@/composables/useEncryption';
+import { useEncryption, type SealedText } from '@/composables/useEncryption';
 import { viewEpoch } from '@/composables/viewEpoch';
 import { OFFLINE_QUEUE_STORAGE_KEY } from '@/services/local-db';
 import { WorkspaceLockedError, currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
@@ -14,7 +14,10 @@ const STORAGE_KEY = OFFLINE_QUEUE_STORAGE_KEY;
 export interface QueuedCapture {
   id: string;
   title: string;
+  /** Empty when the body is sealed: an encrypted org's text never sits here */
   body: string;
+  /** The body of an encrypted org's capture, sealed to the user's own public key */
+  sealedBody?: SealedText;
   parentId: string | null;
   orgId: string;
   createdAt: string;
@@ -127,7 +130,8 @@ function saveQueue(queue: QueuedCapture[]): void {
 export function useOfflineQueue() {
   const pagesStore = usePagesStore();
   const authStore = useAuthStore();
-  const { isUnlocked } = useEncryption();
+  const encryption = useEncryption();
+  const { isUnlocked } = encryption;
 
   const queue = ref<QueuedCapture[]>(loadQueue());
   const processing = ref(false);
@@ -136,16 +140,58 @@ export function useOfflineQueue() {
 
   const pending = computed(() => queue.value);
 
-  function enqueue(capture: Omit<QueuedCapture, 'id' | 'createdAt'>): string {
-    const item: QueuedCapture = {
-      ...capture,
-      id: generateId(),
-      createdAt: new Date().toISOString(),
-    };
+  /** Only an org known to be plain may keep a body as readable text. */
+  function mustSeal(orgId: string): boolean {
+    const org = authStore.organizations.find((o) => o.id === orgId);
+    return org?.isEncrypted !== false;
+  }
 
-    queue.value = [...queue.value, item];
+  function hasBody(item: QueuedCapture): boolean {
+    return !!item.body || !!item.sealedBody;
+  }
+
+  /** The capture as it may be stored: an encrypted org's body sealed. */
+  async function storable<T extends Pick<QueuedCapture, 'body' | 'orgId'>>(capture: T): Promise<T> {
+    if (!capture.body || !mustSeal(capture.orgId)) return capture;
+    const userId = authStore.user?.id;
+    if (!userId) throw new Error('No signed-in user to seal the capture for');
+    const sealedBody = await encryption.sealForSelf(capture.body, userId);
+    return { ...capture, body: '', sealedBody };
+  }
+
+  /**
+   * @throws when an encrypted org's body cannot be sealed; nothing is stored then
+   */
+  function enqueue(capture: Omit<QueuedCapture, 'id' | 'createdAt'>): Promise<string> {
+    const add = (stored: Omit<QueuedCapture, 'id' | 'createdAt'>): string => {
+      const item: QueuedCapture = {
+        ...stored,
+        id: generateId(),
+        createdAt: new Date().toISOString(),
+      };
+      queue.value = [...queue.value, item];
+      saveQueue(queue.value);
+      return item.id;
+    };
+    // A capture with nothing to seal is queued at once, before any await
+    if (!capture.body || !mustSeal(capture.orgId)) return Promise.resolve(add(capture));
+    return storable(capture).then(add);
+  }
+
+  /** Seal the readable bodies an older version stored for encrypted orgs. */
+  async function sealStoredBodies(): Promise<void> {
+    const legacy = queue.value.filter((q) => q.body && mustSeal(q.orgId));
+    const sealed = new Map<string, QueuedCapture>();
+    for (const item of legacy) {
+      try {
+        sealed.set(item.id, await storable(item));
+      } catch (error) {
+        // No public key on this device yet: the body stays until it is sent
+        console.warn('Could not seal a stored capture:', item.id, error);
+      }
+    }
+    queue.value = queue.value.map((q) => sealed.get(q.id) ?? q);
     saveQueue(queue.value);
-    return item.id;
   }
 
   /**
@@ -168,12 +214,23 @@ export function useOfflineQueue() {
    * `changed` is about one page.
    */
   async function replay(item: QueuedCapture): Promise<'sent' | 'changed' | 'failed'> {
+    let body = item.body;
+    if (item.sealedBody) {
+      try {
+        body = await encryption.openSealed(item.sealedBody);
+      } catch (error) {
+        // Sealed to another key: keep it, and do not hold back the others
+        console.warn('Could not open a queued capture:', item.id, error);
+        useToast().error(i18n.global.t('quickCapture.failedToSave'));
+        return 'changed';
+      }
+    }
     try {
-      await writeCapturePage(pagesStore, item, (pageId) => {
+      await writeCapturePage(pagesStore, { ...item, body }, (pageId) => {
         item.pageId = pageId;
         persistItem(item);
         // The pages store would now send the body to another workspace
-        if (item.body && !isReplayable(item)) {
+        if (body && !isReplayable(item)) {
           throw new Error('The workspace changed before the body write');
         }
       });
@@ -201,7 +258,7 @@ export function useOfflineQueue() {
   /** A member who unlocked may still have no key: create no page for that body yet. */
   async function canSend(item: QueuedCapture): Promise<boolean> {
     if (!isReplayable(item)) return false;
-    if (item.body && (await currentWorkspaceKey()).kind === 'locked') return false;
+    if (hasBody(item) && (await currentWorkspaceKey()).kind === 'locked') return false;
     // The workspace may have changed while the key was read
     return isReplayable(item);
   }
@@ -213,7 +270,7 @@ export function useOfflineQueue() {
     for (const item of items) {
       // A workspace switch or a lock during the run holds the rest back.
       // No await for a title-only capture, so a run starts sending at once.
-      if (!isReplayable(item) || (item.body && !(await canSend(item)))) continue;
+      if (!isReplayable(item) || (hasBody(item) && !(await canSend(item)))) continue;
       const outcome = await replay(item);
       if (outcome === 'failed') break;
       if (outcome === 'sent') processed++;
@@ -264,9 +321,24 @@ export function useOfflineQueue() {
 
   onMounted(() => {
     window.addEventListener('online', handleOnline);
-    // Process any pending items if we're already online
-    if (navigator.onLine && queue.value.length > 0) {
-      processQueue();
+    const userId = authStore.user?.id;
+    if (userId && authStore.organizations.some((o) => o.isEncrypted !== false)) {
+      // A device copy of the public key lets a capture be sealed offline later
+      void encryption
+        .prefetchOwnPublicKey(userId)
+        .catch((error: unknown) => console.warn('Could not read the public key:', error));
+    }
+    // Any pending items go once the stored bodies are sealed, so a send
+    // cannot write a readable body back over a sealed one
+    const startQueue = () => {
+      if (navigator.onLine && queue.value.length > 0) processQueue();
+    };
+    if (queue.value.some((q) => q.body && mustSeal(q.orgId))) {
+      sealStoredBodies()
+        .catch((error: unknown) => console.warn('Could not seal stored captures:', error))
+        .finally(startQueue);
+    } else {
+      startQueue();
     }
   });
 
