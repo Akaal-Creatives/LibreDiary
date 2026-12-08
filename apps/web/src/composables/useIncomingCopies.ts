@@ -13,7 +13,7 @@ import {
   blockEntriesOfHtml,
   type BlockEntry,
 } from '@/services/content-merge';
-import { applyBlockEdits, planBlockEdits } from '@/services/apply-blocks';
+import { putIntoPage } from '@/services/apply-blocks';
 import { useEncryption } from './useEncryption';
 import { currentWorkspaceKey } from './useWorkspaceCipher';
 import type { HeldPromptModel } from './useHeldCopies';
@@ -68,24 +68,6 @@ class PageLeftError extends Error {
   constructor() {
     super('The page was left: the copy stays waiting');
   }
-}
-
-/**
- * Put the chosen blocks into the page, and say how many places did not take them: places that
- * changed meanwhile, and a block that is not in the page afterwards. Zero means all is in.
- */
-function putIntoPage(
-  editor: Editor,
-  compared: string[],
-  chosen: string[],
-  originals: ReadonlyMap<string, string>
-): number {
-  const plan = planBlockEdits(editor.state.doc, compared, chosen, originals, editor.schema);
-  if (plan.ops.length > 0) editor.view.dispatch(applyBlockEdits(editor.state.tr, plan));
-  if (plan.skipped > 0) return plan.skipped;
-  const inPage = new Set(blockEntriesOfDocument(editor.state.doc).map((e) => e.key));
-  const missing = chosen.filter((key) => !compared.includes(key) && !inPage.has(key));
-  return missing.length > 0 ? 1 : 0;
 }
 
 const isTaken = (error: unknown) =>

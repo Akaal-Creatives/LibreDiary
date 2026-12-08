@@ -1233,5 +1233,14 @@
     "fileIntro": "Conserva questa chiave in un luogo sicuro. Ti servirà se dimentichi la passphrase di crittografia.",
     "fileGenerated": "Generata il: {date}",
     "fileWarning": "ATTENZIONE: questa chiave non può essere generata di nuovo. Se perdi sia la passphrase sia questa chiave, i tuoi dati cifrati saranno inaccessibili per sempre."
+  },
+  "offlineMerge": {
+    "banner": "Hai modificato questa pagina offline e qualcun altro ha modificato alcune delle stesse parti. Scegli cosa tenere per ogni parte. Le modifiche che non si scontrano sono incluse per te.",
+    "mine": "Le tue modifiche offline",
+    "others": "Modifiche degli altri",
+    "note": "Vengono mostrate solo le parti che si scontrano. Una copia delle tue modifiche offline è conservata anche al sicuro.",
+    "added": "Le tue modifiche offline sono ora sulla pagina.",
+    "unreadable": "Non è stato possibile confrontare con la pagina le modifiche di questo dispositivo. Sono al sicuro su questo dispositivo.",
+    "otherWindow": "Questa pagina è aperta in un'altra finestra. Chiudi quella finestra, poi le tue modifiche offline potranno essere controllate."
   }
 }

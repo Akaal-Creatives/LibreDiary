@@ -1233,5 +1233,14 @@
     "fileIntro": "Przechowuj ten klucz w bezpiecznym miejscu. Będzie potrzebny, jeśli zapomnisz hasła szyfrowania.",
     "fileGenerated": "Utworzono: {date}",
     "fileWarning": "UWAGA: tego klucza nie można wygenerować ponownie. Jeśli utracisz zarówno hasło, jak i ten klucz, Twoje zaszyfrowane dane staną się trwale niedostępne."
+  },
+  "offlineMerge": {
+    "banner": "Zmieniono tę stronę bez połączenia, a ktoś inny zmienił niektóre z tych samych części. Wybierz, co zostawić w każdej części. Zmiany, które sobie nie przeszkadzają, są dodawane za Ciebie.",
+    "mine": "Twoje zmiany bez połączenia",
+    "others": "Zmiany innych osób",
+    "note": "Widać tylko części, w których zmiany sobie przeszkadzają. Kopia Twoich zmian bez połączenia jest też bezpiecznie zachowana.",
+    "added": "Twoje zmiany bez połączenia są teraz na stronie.",
+    "unreadable": "Nie udało się porównać zmian z tego urządzenia ze stroną. Są bezpiecznie zachowane na tym urządzeniu.",
+    "otherWindow": "Ta strona jest otwarta w innym oknie. Zamknij to okno, a wtedy Twoje zmiany bez połączenia będzie można sprawdzić."
   }
 }

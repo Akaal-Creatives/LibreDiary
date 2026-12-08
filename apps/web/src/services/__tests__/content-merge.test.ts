@@ -15,6 +15,7 @@ import {
   buildStateFromHtml,
   classifyServerCopies,
   diff3Blocks,
+  twoWayChunks,
   docFromState,
   twoWayDifferences,
 } from '../content-merge';
@@ -231,5 +232,67 @@ describe('the three-way merge', () => {
     expect(twoWayDifferences(s('abc'), s('abc'))).toEqual([]);
     expect(twoWayDifferences(s('abcd'), s('aXcd'))).toEqual([{ a: ['b'], b: ['X'] }]);
     expect(twoWayDifferences(s('ab'), s('abc'))).toEqual([{ a: [], b: ['c'] }]);
+  });
+});
+
+describe('block comparison (Myers)', () => {
+  function lcsLength(a: readonly string[], b: readonly string[]): number {
+    const row = new Array<number>(b.length + 1).fill(0);
+    for (let i = 1; i <= a.length; i++) {
+      let diagonal = 0;
+      for (let j = 1; j <= b.length; j++) {
+        const above = row[j]!;
+        row[j] = a[i - 1] === b[j - 1] ? diagonal + 1 : Math.max(row[j]!, row[j - 1]!);
+        diagonal = above;
+      }
+    }
+    return row[b.length]!;
+  }
+  function seeded(seed: number) {
+    let state = seed;
+    return () => (state = (state * 1103515245 + 12345) % 2147483648) / 2147483648;
+  }
+
+  it('pairs as many blocks as a longest common subsequence, in order', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const next = seeded(seed);
+      const list = () =>
+        Array.from({ length: Math.floor(next() * 25) }, () => 'abcde'[Math.floor(next() * 5)]!);
+      const a = list();
+      const b = list();
+      const chunks = twoWayChunks(a, b);
+      const same = chunks.flatMap((chunk) => (chunk.kind === 'same' ? chunk.items : []));
+      expect(same.length, `seed ${seed}`).toBe(lcsLength(a, b));
+      expect(
+        chunks.flatMap((c) => (c.kind === 'same' ? c.items : c.a)),
+        `seed ${seed}`
+      ).toEqual(a);
+      expect(
+        chunks.flatMap((c) => (c.kind === 'same' ? c.items : c.b)),
+        `seed ${seed}`
+      ).toEqual(b);
+    }
+  });
+
+  it('gives one coarse difference, not a wrong merge, when the lists differ too much', () => {
+    const base = Array.from({ length: 3000 }, (_, i) => `b${i}`);
+    const mine = ['start', ...base.map((block) => `${block}-mine`), 'end'];
+    const other = ['start', ...base.map((block) => `${block}-other`), 'end'];
+    const result = diff3Blocks(base, mine, other);
+    expect(result.kind).toBe('differences');
+    if (result.kind !== 'differences') throw new Error('expected differences');
+    expect(result.differences).toHaveLength(1);
+    expect(result.differences[0]!.mine).toEqual(mine);
+  });
+
+  it('still merges a small edit at each end of a long page', () => {
+    const base = Array.from({ length: 10_000 }, (_, i) => `b${i}`);
+    const mine = ['new-start', ...base.slice(1)];
+    const other = [...base.slice(0, -1), 'new-end'];
+    const result = diff3Blocks(base, mine, other);
+    expect(result).toEqual({
+      kind: 'merged',
+      blocks: ['new-start', ...base.slice(1, -1), 'new-end'],
+    });
   });
 });

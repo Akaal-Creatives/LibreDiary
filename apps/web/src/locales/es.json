@@ -1233,5 +1233,14 @@
     "fileIntro": "Guarde esta clave en un lugar seguro. La necesitará si olvida su frase de contraseña de cifrado.",
     "fileGenerated": "Generada: {date}",
     "fileWarning": "ADVERTENCIA: esta clave no se puede volver a generar. Si pierde tanto su frase de contraseña como esta clave, sus datos cifrados serán inaccesibles para siempre."
+  },
+  "offlineMerge": {
+    "banner": "Cambiaste esta página sin conexión, y otra persona cambió algunas de las mismas partes. Elige qué conservar en cada parte. Los cambios que no chocan se incluyen por ti.",
+    "mine": "Tus cambios sin conexión",
+    "others": "Cambios de otras personas",
+    "note": "Solo se muestran las partes que chocan. También se guarda a salvo una copia de tus cambios sin conexión.",
+    "added": "Tus cambios sin conexión ya están en la página.",
+    "unreadable": "No se pudieron comparar con la página los cambios de este dispositivo. Están a salvo en este dispositivo.",
+    "otherWindow": "Esta página está abierta en otra ventana. Cierra esa ventana y entonces se podrán revisar tus cambios sin conexión."
   }
 }

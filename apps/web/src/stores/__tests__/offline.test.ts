@@ -10,6 +10,7 @@ import { closeLocalDb } from '@/services/local-db';
 import { openLocalDoc } from '@/services/local-ydoc';
 import { i18n } from '@/i18n';
 import { OFFLINE_SETTINGS_STORAGE_KEY, OfflineCacheFullError } from '@/services/offline-cache';
+import { baseAllowsEditing, readBase } from '@/services/offline-base';
 
 // The provider "syncs" by writing the server's content into the doc.
 const providerSpy = vi.hoisted(() => ({
@@ -161,6 +162,68 @@ describe('offline store', () => {
     expect(providerSpy.destroyed).toBe(1);
     expect(store.keptPageIds.has('page-1')).toBe(true);
     expect(await localText('page-1')).toBe('from the server');
+  });
+
+  it('keeps the state that it synced as the base of the next offline edits', async () => {
+    signIn();
+    await useOfflineStore().toggleKeep('page-1');
+
+    const base = await readBase({
+      userId: 'user-1',
+      orgId: 'org-1',
+      pageId: 'page-1',
+      lineage: 'L1',
+      cipher: null,
+    });
+    expect(base).not.toBeNull();
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, base!);
+    expect(doc.getText('t').toString()).toBe('from the server');
+    expect(
+      await baseAllowsEditing({ userId: 'user-1', orgId: 'org-1', pageId: 'page-1', lineage: 'L1' })
+    ).toBe(true);
+  });
+
+  it('never sends the offline edits of a kept page that the server changed too', async () => {
+    signIn();
+    const store = useOfflineStore();
+    await store.toggleKeep('page-1');
+    // The device edits the copy offline, and the server moves on
+    const doc = new Y.Doc();
+    const copy = await openLocalDoc(doc, {
+      userId: 'user-1',
+      orgId: 'org-1',
+      pageId: 'page-1',
+      cipher: null,
+      lineage: 'L1',
+    });
+    doc.getText('t').insert(0, 'offline edit ');
+    await copy.destroy();
+    providerSpy.serverText = 'newer ';
+    providerSpy.created = [];
+
+    await store.syncKeptPages();
+
+    // One provider read the server on a document of its own; none carried the copy
+    expect(providerSpy.created).toHaveLength(1);
+    const text = await localText('page-1');
+    expect(text).toContain('offline edit');
+    expect(text).not.toContain('newer');
+    providerSpy.serverText = 'from the server';
+  });
+
+  it('refreshes a kept page with no offline edits with no extra read of the server', async () => {
+    signIn();
+    const store = useOfflineStore();
+    await store.toggleKeep('page-1');
+    providerSpy.serverText = 'newer ';
+    providerSpy.created = [];
+
+    await store.syncKeptPages();
+
+    expect(providerSpy.created).toHaveLength(1);
+    expect(await localText('page-1')).toContain('newer');
+    providerSpy.serverText = 'from the server';
   });
 
   it('stops keeping a kept page without a download', async () => {

@@ -30,6 +30,8 @@ const props = defineProps<{
   /** Lines to read before choosing. */
   notes?: string[];
   omitShortcut?: Shortcut;
+  /** What the member sees as the name of the page. Absent: "The page now". */
+  pageLabel?: string;
   /** Takes the chosen blocks, the blocks that the page had when the screen opened, and the node of each block. */
   apply: (
     chosen: string[],
@@ -49,7 +51,7 @@ const snapshot = ref<BlockEntry[]>([]);
 let opener: HTMLElement | null = null;
 
 const first = computed(() => ({
-  label: t('heldCopy.pageNow'),
+  label: props.pageLabel ?? t('heldCopy.pageNow'),
   blocks: snapshot.value.map((entry) => entry.key),
 }));
 const second = computed(() => ({

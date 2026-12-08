@@ -685,6 +685,139 @@ describe('useCollaboration', () => {
       return { ...setup, lineage, openLocal };
     }
 
+    describe('the gate before the provider', () => {
+      function pending() {
+        let answer!: (open: boolean) => void;
+        const gate = vi.fn(
+          () =>
+            new Promise<boolean>((resolve) => {
+              answer = resolve;
+            })
+        );
+        return { gate, answer: (open: boolean) => answer(open) };
+      }
+
+      it('attaches no provider until the gate says so, and asks with the document and the history', async () => {
+        const { gate, answer } = pending();
+        const { result, unmount } = open({ gate }, ref('L1'));
+        await flushPromises();
+
+        expect(gate).toHaveBeenCalledWith({
+          doc: result.ydoc.value,
+          docName: 'org-1/page-1',
+          lineage: 'L1',
+        });
+        expect(HocuspocusProvider).not.toHaveBeenCalled();
+        answer(true);
+        await flushPromises();
+        expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
+        unmount();
+      });
+
+      it('holds the provider back when the gate says no, and when it throws, until it is asked again', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const gate = vi
+          .fn<() => Promise<boolean>>()
+          .mockResolvedValueOnce(false)
+          .mockRejectedValueOnce(new Error('offline'))
+          .mockResolvedValue(true);
+        const { result, unmount } = open({ gate }, ref('L1'));
+        await flushPromises();
+        expect(HocuspocusProvider).not.toHaveBeenCalled();
+
+        result.retryGate();
+        await flushPromises();
+        expect(HocuspocusProvider).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalled();
+
+        result.retryGate();
+        await flushPromises();
+        expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
+        unmount();
+      });
+
+      it('asks the gate again for every attach, also after the provider was put on hold', async () => {
+        const gate = vi.fn().mockResolvedValue(true);
+        const { result, unmount } = open({ gate }, ref('L1'));
+        await flushPromises();
+        expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
+
+        result.holdProvider();
+        expect(mockProviderDestroy).toHaveBeenCalledOnce();
+        expect(result.provider.value).toBeNull();
+        result.retryGate();
+        await flushPromises();
+        expect(gate).toHaveBeenCalledTimes(2);
+        expect(HocuspocusProvider).toHaveBeenCalledTimes(2);
+        unmount();
+      });
+
+      it('does not ask again while the provider is attached', async () => {
+        const gate = vi.fn().mockResolvedValue(true);
+        const { result, unmount } = open({ gate }, ref('L1'));
+        await flushPromises();
+        result.retryGate();
+        await flushPromises();
+        expect(gate).toHaveBeenCalledTimes(1);
+        unmount();
+      });
+
+      it('drops an answer for a document that was closed, or a history that changed, while it waited', async () => {
+        const first = pending();
+        const { result, lineage, unmount } = open({ gate: first.gate }, ref('L1'));
+        await flushPromises();
+        result.disconnect();
+        first.answer(true);
+        await flushPromises();
+        expect(HocuspocusProvider).not.toHaveBeenCalled();
+        unmount();
+
+        const second = pending();
+        const other = open({ gate: second.gate }, ref<string | null>('L1'));
+        await flushPromises();
+        other.lineage.value = null;
+        await flushPromises();
+        second.answer(true);
+        await flushPromises();
+        expect(HocuspocusProvider).not.toHaveBeenCalled();
+        other.unmount();
+        expect(lineage.value).toBe('L1');
+      });
+
+      it('drops the older of two answers', async () => {
+        const answers: ((open: boolean) => void)[] = [];
+        const gate = vi.fn(
+          () =>
+            new Promise<boolean>((resolve) => {
+              answers.push(resolve);
+            })
+        );
+        const { result, unmount } = open({ gate }, ref('L1'));
+        await flushPromises();
+        result.retryGate();
+        await flushPromises();
+        expect(answers).toHaveLength(2);
+        answers[0]!(true);
+        await flushPromises();
+        expect(HocuspocusProvider).not.toHaveBeenCalled();
+        answers[1]!(true);
+        await flushPromises();
+        expect(HocuspocusProvider).toHaveBeenCalledTimes(1);
+        unmount();
+      });
+
+      it('reports the changes that the server did not confirm', async () => {
+        const onUnsyncedChanges = vi.fn();
+        const { unmount } = open({ onUnsyncedChanges }, ref('L1'));
+        await flushPromises();
+        (
+          lastOptions() as unknown as { onUnsyncedChanges: (data: { number: number }) => void }
+        ).onUnsyncedChanges({ number: 2 });
+        expect(onUnsyncedChanges).toHaveBeenCalledWith(2);
+        unmount();
+      });
+    });
+
     it('opens a new provider when the same lineage returns', async () => {
       const { lineage, unmount } = open({}, ref('L1'));
       await flushPromises();

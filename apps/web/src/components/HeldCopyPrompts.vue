@@ -28,7 +28,8 @@ defineProps<{
     :copy="prompt.copy"
     :notes="prompt.notes"
     :omit-shortcut="prompt.omitShortcut"
-    :page-now="pageNow"
+    :page-label="prompt.pageLabel"
+    :page-now="prompt.pageNow ?? pageNow"
     :apply="prompt.apply"
   />
 </template>

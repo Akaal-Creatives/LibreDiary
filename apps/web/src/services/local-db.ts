@@ -162,6 +162,8 @@ export interface CachedPageRecord {
   lineage?: string;
   /** The copy holds text or annotations that the page lacks: never evicted. */
   localOnly?: boolean;
+  /** Size of the base kept for the offline check of this copy (see offline-base.ts). */
+  baseBytes?: number;
 }
 
 export type LocalDb = IDBPDatabase<LocalDbSchema>;

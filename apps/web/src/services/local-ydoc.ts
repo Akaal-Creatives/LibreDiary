@@ -20,6 +20,7 @@
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
 import { deleteDB } from 'idb';
+import { removeBaseAndGap } from './offline-base';
 import {
   LOCAL_DB_PREFIX,
   localWriteAllowed,
@@ -119,6 +120,7 @@ async function recordPage(
       lastOpenedAt: record.lastOpenedAt ?? old?.lastOpenedAt ?? Date.now(),
       kept: old?.kept ?? false,
       ...(sameCopy && old?.localOnly && { localOnly: true }),
+      ...(sameCopy && old?.baseBytes && { baseBytes: old.baseBytes }),
     },
     key
   );
@@ -467,6 +469,8 @@ async function removeLocalDoc(
     await deleteDB(name);
     await db.delete('meta', `${YDOC_DB_META_PREFIX}${name}`);
   }
+  // The base and the gap belong to this copy, and go with it
+  if (lineage) await removeBaseAndGap(db, { orgId, pageId, lineage });
   // The record names one copy. A copy of an older history leaves the record of the live one
   const stored = await db.get('cachedPages', key);
   if (!stored || (stored.lineage ?? null) === (lineage ?? null)) {

@@ -1254,5 +1254,14 @@
     "fileIntro": "Save this key in a secure location. You will need it if you forget your encryption passphrase.",
     "fileGenerated": "Generated: {date}",
     "fileWarning": "WARNING: This key cannot be regenerated. If you lose both your passphrase and this key, your encrypted data will be permanently inaccessible."
+  },
+  "offlineMerge": {
+    "banner": "You changed this page while you were offline, and someone else changed some of the same parts. Choose what to keep for each part. Changes that do not clash are included for you.",
+    "mine": "Your offline changes",
+    "others": "Changes by others",
+    "note": "Only the parts that clash are shown. A copy of your offline changes is also kept safe.",
+    "added": "Your offline changes are now on the page.",
+    "unreadable": "Your changes from this device could not be compared with the page. They are kept safe on this device.",
+    "otherWindow": "This page is open in another window. Close that window, then your offline changes can be checked."
   }
 }

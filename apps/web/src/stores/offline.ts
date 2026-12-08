@@ -1,13 +1,14 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import * as Y from 'yjs';
-import { HocuspocusProvider } from '@hocuspocus/provider';
 import { useAuthStore } from './auth';
 import { useToast } from '@/composables/useToast';
 import { i18n } from '@/i18n';
-import { getWebSocketUrl, getWsToken } from '@/composables/useCollaboration';
 import { workspaceCipher } from '@/composables/useWorkspaceCipher';
 import { pagesService } from '@/services/pages.service';
+import { readServerState, syncFromServer } from '@/services/server-sync';
+import { checkKeptPage } from '@/services/offline-gate';
+import { writeBase, type OfflineTarget } from '@/services/offline-base';
 import {
   deleteLocalDoc,
   isLocalDocOpen,
@@ -26,9 +27,6 @@ import {
   type OfflineSettings,
 } from '@/services/offline-cache';
 
-/** How long a download may wait for the server sync. */
-const DOWNLOAD_TIMEOUT_MS = 20_000;
-
 /** Size of an empty Yjs document: a copy this small has no content. */
 const EMPTY_DOC_BYTES = 2;
 
@@ -44,43 +42,43 @@ export class KeepOfflineError extends Error {
  * The document name of a page on the server.
  * @throws when the page does not sync: no provider may be opened for it
  */
-async function syncDocName(orgId: string, pageId: string): Promise<string> {
+async function syncDocName(
+  orgId: string,
+  pageId: string
+): Promise<{ docName: string; lineage: string; canEdit: boolean }> {
   const { page } = await pagesService.getPage(orgId, pageId, { fresh: true });
   if (page.syncState !== 'SYNCED' || !page.yjsLineage) {
     throw new Error(`Page ${pageId} does not sync`);
   }
-  return `${orgId}/${pageId}/${page.yjsLineage}`;
+  const lineage = page.yjsLineage;
+  return { docName: `${orgId}/${pageId}/${lineage}`, lineage, canEdit: page.canEdit !== false };
 }
 
-/** Connect to the server once, wait for the first full sync, then disconnect. */
-function syncFromServer(doc: Y.Doc, docName: string): Promise<void> {
-  // The route of the socket has no lineage
-  const path = docName.split('/', 2).join('/');
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (error?: Error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      provider.destroy();
-      if (error) reject(error);
-      else resolve();
-    };
-    const timer = setTimeout(
-      () => finish(new Error(`Download of ${docName} timed out`)),
-      DOWNLOAD_TIMEOUT_MS
-    );
-    const provider = new HocuspocusProvider({
-      url: getWebSocketUrl(path),
-      name: docName,
-      document: doc,
-      token: async () => (await getWsToken()) ?? '',
-      onSynced: ({ state }) => {
-        if (state) finish();
-      },
-      onAuthenticationFailed: ({ reason }) => finish(new Error(reason || 'Authentication failed')),
-    });
+/**
+ * Bring a kept copy up to date from the server, then keep that state as the base of the next
+ * offline edits. Nothing that this device edited offline is sent without the check: a page
+ * that both sides changed is left as it is, and asks the member when it is opened.
+ */
+async function refreshKeptCopy(
+  doc: Y.Doc,
+  docName: string,
+  target: OfflineTarget,
+  canEdit: boolean
+): Promise<void> {
+  const verdict = await checkKeptPage({
+    target,
+    device: doc,
+    readServer: () => readServerState(docName),
   });
+  if (verdict === 'skip') {
+    console.warn(`Kept page ${target.pageId} has offline edits and was not updated`);
+    return;
+  }
+  await syncFromServer(doc, docName);
+  // The copy is now the state of the server: it is the base of the next offline edits
+  await writeBase(target, Y.encodeStateAsUpdate(doc), canEdit).catch((error: unknown) =>
+    console.warn('Failed to keep the base of the page:', error)
+  );
 }
 
 export const useOfflineStore = defineStore('offline', () => {
@@ -148,23 +146,27 @@ export const useOfflineStore = defineStore('offline', () => {
     if (org.isEncrypted && !cipher) throw new KeepOfflineError('locked');
 
     // Before the local copy is touched: a page that does not sync changes nothing
-    const docName = await syncDocName(org.id, pageId);
     // The copy of this history only: a copy of another history is never merged into it
-    const lineage = docName.split('/')[2] ?? null;
+    const { docName, lineage, canEdit } = await syncDocName(org.id, pageId);
 
     // Signed out (local data wiped) since the caller started: keep nothing.
     if (!localWriteAllowed(epoch)) return;
     const doc = new Y.Doc();
     // Read now: `records` may not be loaded, and a copy must never be taken as new
     const hadCopy = (await listCachedPages(userId, org.id)).some(
-      (r) => r.pageId === pageId && (r.lineage ?? null) === lineage
+      (r) => r.pageId === pageId && r.lineage === lineage
     );
     let persistence: LocalDocPersistence | null = null;
     try {
       // No limit check here: the caller applies it once the page is kept, so a
       // page being kept is not evicted before it is marked.
       persistence = await openLocalDoc(doc, { userId, orgId: org.id, pageId, cipher, lineage });
-      await syncFromServer(doc, docName);
+      await refreshKeptCopy(
+        doc,
+        docName,
+        { userId, orgId: org.id, pageId, lineage, cipher },
+        canEdit
+      );
     } catch (error) {
       await persistence?.destroy();
       persistence = null;
@@ -179,7 +181,7 @@ export const useOfflineStore = defineStore('offline', () => {
             bytes: 0,
             lastOpenedAt: 0,
             kept: false,
-            ...(lineage && { lineage }),
+            lineage,
           },
           epoch
         ).catch(() => undefined);

@@ -37,6 +37,9 @@ import HeldCopyPrompts from '@/components/HeldCopyPrompts.vue';
 import { useHeldCopies } from '@/composables/useHeldCopies';
 import { blockEntriesOfDocument } from '@/services/content-merge';
 import { useIncomingCopies } from '@/composables/useIncomingCopies';
+import { useOfflineMerge } from '@/composables/useOfflineMerge';
+import { baseAllowsEditing } from '@/services/offline-base';
+import { hasLocalCopy } from '@/services/local-ydoc';
 import { useHeldPageText } from '@/composables/useHeldPageText';
 import { isIncomingCopyStored, isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
 import { useToast } from '@/composables/useToast';
@@ -48,6 +51,7 @@ import { caretColour } from '@/utils/caretColour';
 import { adoptOnOpen, isAdoptionOff } from '@/services/page-adoption';
 import { useDeviceCopy } from '@/composables/useDeviceCopy';
 import { currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
+import { localCopyOwner } from '@/composables/localCopyOwner';
 import type { BodyMode } from '@/components/PageBodyNotices.vue';
 import { bodySavesSettled, queueBodySave, saveFromBase, type BodyBase } from '@/services/page-body';
 
@@ -114,6 +118,8 @@ const { held, showHeld, clearHeld, dismissHeld, keepDraft } = useHeldPageText();
 const deviceCopy = useDeviceCopy();
 // The page is being compared and made live: nothing may be typed meanwhile
 const adopting = ref(false);
+// A live page opened with no network, from the copy on this device: it can be edited
+const offlineEdit = ref(false);
 // The state of the loaded page. Only a page that is not live is adopted
 let loadedSyncState: Page['syncState'] = 'LEGACY';
 // The same, for the notice and the compare screen: what the page was when it was read
@@ -190,25 +196,42 @@ const pageSync = usePageSync(() => props.pageId, {
   },
 });
 
+// The check of the edits that this device made while it was disconnected, before the provider
+// meets the working document. Its steps read the collaboration through `collab`, set just below
+const offlineMerge = useOfflineMerge({
+  pageId: () => props.pageId,
+  lineage: () => pageSync.lineage.value,
+  ydoc: () => collab.ydoc.value,
+  editor: () => editorRef.value?.editor ?? null,
+  canEdit: () => canEdit.value,
+  isConnected: () => collab.isConnected.value,
+  isSynced: () => collab.isSynced.value,
+  unsyncedChanges: () => collab.provider.value?.unsyncedChanges ?? 1,
+  hold: () => collab.holdProvider(),
+  retry: () => collab.retryGate(),
+  close: () => collab.disconnect(),
+  open: () => collab.connect(),
+  sessionExpired: (expired) => {
+    collab.sessionExpired.value = expired;
+  },
+});
+
 // Setup collaboration - pass reactive getters so connection updates when auth/pageId change
-const {
-  isConnected,
-  isSynced,
-  isReadOnly,
-  connectionError,
-  connectedUsers,
-  ydoc,
-  provider,
-  isLocalLoaded,
-  sessionExpired,
-} = useCollaboration({
+const collab = useCollaboration({
   documentName: () => documentName.value,
   enabled: () => !!documentName.value,
   syncLineage: () => pageSync.lineage.value,
   // Offline, or before the fetch: the copy of the history that the cached page names
   localLineage: () => cachedLineage(props.pageId),
   openLocal: openLocalCopy,
-  onSynced: () => pageSync.forgetRefusal(),
+  gate: (request) => offlineMerge.gate(request),
+  onConnect: () => offlineMerge.connected(),
+  onDisconnect: () => offlineMerge.disconnected(),
+  onUnsyncedChanges: () => offlineMerge.maybeKeepBase(),
+  onSynced: () => {
+    pageSync.forgetRefusal();
+    offlineMerge.synced();
+  },
   onServerReset: () => pageSync.closedByServer(),
   onStateless: (payload) => onServerMessage(payload),
   onAuthenticationFailed: (reason) => {
@@ -220,6 +243,17 @@ const {
     loading.value = false;
   },
 });
+const {
+  isConnected,
+  isSynced,
+  isReadOnly,
+  connectionError,
+  connectedUsers,
+  ydoc,
+  provider,
+  isLocalLoaded,
+  sessionExpired,
+} = collab;
 
 // The body of a SYNCED page is the Yjs document, and nothing saves it over REST
 const collaborative = computed(() => !!pageSync.lineage.value && bodyMode.value === 'edit');
@@ -292,7 +326,12 @@ const incomingCopies = useIncomingCopies({
   pageId: () => props.pageId,
   editor: () => editorRef.value?.editor ?? null,
 });
-const allPrompts = computed(() => [...heldCopies.prompts.value, ...incomingCopies.prompts.value]);
+const allPrompts = computed(() => [
+  ...heldCopies.prompts.value,
+  ...incomingCopies.prompts.value,
+  ...offlineMerge.prompts.value,
+]);
+const allViewOnly = computed(() => [...heldCopies.viewOnly.value, ...offlineMerge.viewOnly.value]);
 // The compare screen is for a member who can edit a page on the saved-text path
 const canChoose = computed(
   () => canEdit.value && bodyMode.value === 'edit' && !collaborative.value
@@ -303,7 +342,7 @@ const bodyEditable = computed(
     bodyMode.value === 'edit' &&
     canEdit.value &&
     !adopting.value &&
-    (!collaborative.value || bodySynced.value)
+    (!collaborative.value || bodySynced.value || offlineEdit.value)
 );
 const caretName = computed(() => authStore.user?.name || authStore.user?.email);
 const caretTint = computed(() => caretColour(authStore.user?.id ?? ''));
@@ -366,15 +405,29 @@ watch(
     ] as const,
   async ([live, synced, editor, , localLoaded]) => {
     if (!live || !synced || !editor || !localLoaded) return;
-    const pageId = props.pageId;
-    const load = loadCount.value;
-    try {
-      await heldCopies.scan();
-      if (load !== loadCount.value || pageId !== props.pageId) return;
-      if (canEdit.value) await incomingCopies.scan();
-    } catch (error) {
-      console.warn('Failed to look at the copies of this page:', error);
-    }
+    await scanCopies().catch((error: unknown) =>
+      console.warn('Failed to look at the copies of this page:', error)
+    );
+  }
+);
+
+/** Each scan of the copies in turn, until the member leaves or loads the page again. */
+async function scanCopies() {
+  const pageId = props.pageId;
+  const load = loadCount.value;
+  const stillHere = () => load === loadCount.value && pageId === props.pageId;
+  await heldCopies.scan();
+  if (!stillHere()) return;
+  await offlineMerge.scan();
+  if (!stillHere()) return;
+  if (canEdit.value) await incomingCopies.scan();
+}
+
+// A check that waited for the schema of the editor runs when the editor is there
+watch(
+  () => editorRef.value?.editor,
+  (editor) => {
+    if (editor) offlineMerge.editorReady();
   }
 );
 
@@ -573,6 +626,8 @@ function clearPageState() {
   clearHeld();
   heldCopies.reset();
   incomingCopies.reset();
+  offlineMerge.reset();
+  offlineEdit.value = false;
 }
 
 /**
@@ -698,6 +753,7 @@ async function loadPage() {
   pageCanEdit.value = true;
   pageSync.clear();
   bodySynced.value = false;
+  offlineEdit.value = false;
   const load = ++loadCount.value;
   const isStale = () => props.pageId !== pageId || loadCount.value !== load;
   // Not crypto.randomUUID(): a server on plain HTTP has no secure context
@@ -801,6 +857,55 @@ function handleLoadError(e: unknown) {
   }
   const pageId = props.pageId;
   showCachedTitle(pageId);
+  const cached = pagesStore.pages.get(pageId);
+  // A page that is not live is read-only offline, as it always was
+  if (cached?.syncState !== 'SYNCED' || !cached.yjsLineage) return showOfflineCopy(pageId);
+  const load = loadCount.value;
+  // A live page that this device kept in sync once can be edited offline, from its own copy
+  openOfflineLive(pageId, load)
+    .catch((error: unknown) => {
+      console.warn('Failed to open the page for offline editing:', error);
+      return false;
+    })
+    .then((opened) => {
+      if (!opened && load === loadCount.value && props.pageId === pageId) showOfflineCopy(pageId);
+    });
+}
+
+/**
+ * Offline, a live page opens for editing only when this device has the copy of its history,
+ * a base from a sync, and the member could edit it then. Any other page is read-only.
+ */
+async function openOfflineLive(pageId: string, load: number): Promise<boolean> {
+  const copy = await editableOfflineCopy(pageId);
+  // The member may have moved to another page, or loaded this one again, during the waits
+  if (!copy || load !== loadCount.value || props.pageId !== pageId) return false;
+  const { cached, lineage } = copy;
+  htmlLoadedForPageId.value = pageId;
+  bodyMode.value = 'edit';
+  pageCanEdit.value = true;
+  loadedSyncState = 'SYNCED';
+  choiceState.value = 'SYNCED';
+  bodyBase = { revision: cached.contentRevision ?? 0, stale: false };
+  offlineEdit.value = true;
+  pageSync.apply({ syncState: 'SYNCED', yjsLineage: lineage }, pageId);
+  return true;
+}
+
+/** The cached live page and its history, when this device may edit its copy offline. */
+async function editableOfflineCopy(pageId: string) {
+  const cached = pagesStore.pages.get(pageId);
+  const lineage = cached?.syncState === 'SYNCED' ? cached.yjsLineage : null;
+  if (!cached || !lineage || pagesStore.isCiphertext(pageId)) return null;
+  const owner = await localCopyOwner();
+  if (!owner) return null;
+  const { userId, orgId, cipher } = owner;
+  const target = { userId, orgId, pageId, lineage, encrypted: !!cipher };
+  const editable = (await baseAllowsEditing(target)) && (await hasLocalCopy(target));
+  return editable ? { cached, lineage } : null;
+}
+
+function showOfflineCopy(pageId: string) {
   // Offline: the copy in memory may be out of date, so it is read-only
   const cached = pagesStore.hasPageContent(pageId) ? pagesStore.pages.get(pageId) : undefined;
   if (cached?.htmlContent && !pagesStore.isCiphertext(pageId)) {
@@ -817,7 +922,7 @@ function handleLoadError(e: unknown) {
 
 function reloadWhenOnline() {
   const offline = bodyMode.value === 'offline' || bodyMode.value === 'unavailable';
-  if (offline || error.value) void loadPage();
+  if (offline || offlineEdit.value || error.value) void loadPage();
 }
 
 function onUnsupportedContent() {
@@ -1057,7 +1162,7 @@ async function selectIcon(icon: string | null) {
       <HeldCopyPrompts
         :page-id="props.pageId"
         :prompts="allPrompts"
-        :view-only="heldCopies.viewOnly.value"
+        :view-only="allViewOnly"
         :page-now="blockEntriesOfEditor"
       />
 

@@ -1,8 +1,7 @@
 import type * as Y from 'yjs';
-import { useAuthStore } from '@/stores';
 import { markCopyLocalOnly } from '@/services/offline-cache';
 import { readLocalCopy, removeLocalCopy } from '@/services/local-ydoc';
-import { workspaceCipher } from './useWorkspaceCipher';
+import { localCopyOwner } from './localCopyOwner';
 
 /**
  * The device copy of a page from before it was live, under the name without a history.
@@ -10,16 +9,9 @@ import { workspaceCipher } from './useWorkspaceCipher';
  * and removed only when its content is proven to be in the page.
  */
 export function useDeviceCopy() {
-  const authStore = useAuthStore();
-
   async function target(pageId: string) {
-    const userId = authStore.user?.id;
-    const org = authStore.currentOrganization;
-    if (!userId || !org) return null;
-    const cipher = org.isEncrypted ? await workspaceCipher(org.id) : null;
-    // A locked workspace keeps no local copy: there is nothing to read
-    if (org.isEncrypted && !cipher) return null;
-    return { userId, orgId: org.id, pageId, cipher, lineage: null };
+    const owner = await localCopyOwner();
+    return owner ? { ...owner, pageId, lineage: null } : null;
   }
 
   /** The copy on a detached document, or null. The caller destroys the document. */

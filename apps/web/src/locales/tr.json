@@ -1233,5 +1233,14 @@
     "fileIntro": "Bu anahtarı güvenli bir yerde saklayın. Şifreleme parola ifadenizi unutursanız buna ihtiyacınız olacak.",
     "fileGenerated": "Oluşturulma: {date}",
     "fileWarning": "UYARI: Bu anahtar yeniden oluşturulamaz. Hem parola ifadenizi hem de bu anahtarı kaybederseniz şifreli verilerinize bir daha asla erişilemez."
+  },
+  "offlineMerge": {
+    "banner": "Bu sayfayı çevrimdışıyken değiştirdiniz ve başka biri aynı bölümlerin bir kısmını değiştirdi. Her bölüm için neyi tutacağınızı seçin. Birbirini engellemeyen değişiklikler sizin için eklenir.",
+    "mine": "Çevrimdışı yaptığınız değişiklikler",
+    "others": "Başkalarının değişiklikleri",
+    "note": "Yalnızca birbirini engelleyen bölümler gösterilir. Çevrimdışı değişikliklerinizin bir kopyası da güvenle saklanır.",
+    "added": "Çevrimdışı yaptığınız değişiklikler artık sayfada.",
+    "unreadable": "Bu cihazdaki değişiklikleriniz sayfayla karşılaştırılamadı. Bu cihazda güvenle saklanıyor.",
+    "otherWindow": "Bu sayfa başka bir pencerede açık. O pencereyi kapatın, sonra çevrimdışı değişiklikleriniz kontrol edilebilir."
   }
 }
