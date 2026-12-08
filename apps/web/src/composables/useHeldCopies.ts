@@ -32,6 +32,7 @@ import type { PromptAnswer } from '@/components/CopyPrompt.vue';
 import { currentWorkspaceKey } from './useWorkspaceCipher';
 import { heldDraftTarget } from './useHeldPageText';
 import { useDeviceCopy } from './useDeviceCopy';
+import { downloadHtml } from '@/utils/downloadHtml';
 
 export interface HeldPromptModel {
   id: string;
@@ -40,6 +41,10 @@ export interface HeldPromptModel {
   copy: BlockEntry[];
   notes: string[];
   omitShortcut?: Shortcut;
+  /** What the member sees as the name of the page, when it is not "The page now". */
+  pageLabel?: string;
+  /** The blocks to compare the copy with, when they are not the blocks of the editor. */
+  pageNow?: () => BlockEntry[];
   apply: (
     chosen: string[],
     compared: string[],
@@ -87,15 +92,6 @@ interface Run {
 interface Found {
   prompts: HeldPromptModel[];
   viewOnly: ViewOnlyCopy[];
-}
-
-function downloadHtml(name: string, html: string) {
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 /** The copy as a page of HTML, for a member who can only read the page. */

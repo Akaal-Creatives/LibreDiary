@@ -1233,5 +1233,14 @@
     "fileIntro": "Bewaar deze sleutel op een veilige plek. Je hebt hem nodig als je je wachtwoordzin voor versleuteling vergeet.",
     "fileGenerated": "Gemaakt: {date}",
     "fileWarning": "WAARSCHUWING: deze sleutel kan niet opnieuw worden gemaakt. Als je zowel je wachtwoordzin als deze sleutel kwijtraakt, zijn je versleutelde gegevens voorgoed ontoegankelijk."
+  },
+  "offlineMerge": {
+    "banner": "Je hebt deze pagina offline gewijzigd, en iemand anders heeft een aantal van dezelfde delen gewijzigd. Kies per deel wat je wilt houden. Wijzigingen die elkaar niet in de weg zitten, worden voor je toegevoegd.",
+    "mine": "Je wijzigingen offline",
+    "others": "Wijzigingen van anderen",
+    "note": "Alleen de delen die elkaar in de weg zitten worden getoond. Een kopie van je wijzigingen offline wordt ook veilig bewaard.",
+    "added": "Je wijzigingen offline staan nu op de pagina.",
+    "unreadable": "Je wijzigingen van dit apparaat konden niet met de pagina worden vergeleken. Ze worden veilig bewaard op dit apparaat.",
+    "otherWindow": "Deze pagina is open in een ander venster. Sluit dat venster, dan kunnen je wijzigingen offline worden gecontroleerd."
   }
 }

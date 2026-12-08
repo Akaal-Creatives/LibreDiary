@@ -308,24 +308,98 @@ export function buildStateFromBlocks(
 // Differences and the three-way merge
 // ---------------------------------------------------------------------------
 
-/** Index pairs of a longest common subsequence. */
-function lcs<T>(a: readonly T[], b: readonly T[], key: (item: T) => string): [number, number][] {
-  const table = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) {
-      table[i]![j] =
-        key(a[i]!) === key(b[j]!)
-          ? table[i + 1]![j + 1]! + 1
-          : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+/** The most edit steps the comparison searches; past it only the common start and end pair. */
+const MAX_EDIT_STEPS = 2_000;
+
+/**
+ * Index pairs of a longest common subsequence (Myers' O((N+M)D) diff on the part between
+ * the common start and end). When the lists differ by more than MAX_EDIT_STEPS, only the
+ * common start and end are paired, so that a huge rewrite gives one coarse difference
+ * (which the user is asked about) and never freezes the page.
+ */
+function commonPairs<T>(
+  a: readonly T[],
+  b: readonly T[],
+  key: (item: T) => string
+): [number, number][] {
+  const ka = a.map(key);
+  const kb = b.map(key);
+  let start = 0;
+  while (start < ka.length && start < kb.length && ka[start] === kb[start]) start++;
+  let end = 0;
+  while (
+    end < ka.length - start &&
+    end < kb.length - start &&
+    ka[ka.length - 1 - end] === kb[kb.length - 1 - end]
+  ) {
+    end++;
+  }
+  const head = Array.from({ length: start }, (_, i): [number, number] => [i, i]);
+  const tail = Array.from({ length: end }, (_, i): [number, number] => [
+    ka.length - end + i,
+    kb.length - end + i,
+  ]);
+  const middle =
+    myersPairs(
+      ka.slice(start, ka.length - end),
+      kb.slice(start, kb.length - end),
+      MAX_EDIT_STEPS
+    ) ?? [];
+  return [...head, ...middle.map(([i, j]): [number, number] => [i + start, j + start]), ...tail];
+}
+
+/** Myers' greedy diff: the matched index pairs, or null when more than maxSteps edits are needed. */
+function myersPairs(
+  a: readonly string[],
+  b: readonly string[],
+  maxSteps: number
+): [number, number][] | null {
+  const n = a.length;
+  const m = b.length;
+  const max = Math.min(n + m, maxSteps);
+  const offset = max + 1;
+  const v = new Int32Array(2 * max + 3);
+  // trace[d] is the part of v that step d reads (diagonals -d-1 to d+1), kept for the walk back
+  const trace: Int32Array[] = [];
+  for (let d = 0; d <= max; d++) {
+    trace.push(v.slice(offset - d - 1, offset + d + 2));
+    for (let k = -d; k <= d; k += 2) {
+      const down = k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!);
+      const x = slide(a, b, down ? v[offset + k + 1]! : v[offset + k - 1]! + 1, k);
+      v[offset + k] = x;
+      if (x >= n && x - k >= m) return walkBack(trace, n, m);
     }
   }
+  return null;
+}
+
+/** Follow the diagonal k from x while the items match: the x where it ends. */
+function slide(a: readonly string[], b: readonly string[], start: number, k: number): number {
+  let x = start;
+  while (x < a.length && x - k < b.length && a[x] === b[x - k]) x++;
+  return x;
+}
+
+function walkBack(trace: readonly Int32Array[], n: number, m: number): [number, number][] {
   const pairs: [number, number][] = [];
-  for (let i = 0, j = 0; i < a.length && j < b.length;) {
-    if (key(a[i]!) === key(b[j]!)) pairs.push([i++, j++]);
-    else if (table[i + 1]![j]! >= table[i]![j + 1]!) i++;
-    else j++;
+  let x = n;
+  let y = m;
+  for (let d = trace.length - 1; d >= 0; d--) {
+    const at = (k: number) => trace[d]![k + d + 1]!;
+    const k = x - y;
+    const prevK = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1;
+    const prevX = at(prevK);
+    const prevY = prevX - prevK;
+    while (x > prevX && y > prevY) {
+      x--;
+      y--;
+      pairs.push([x, y]);
+    }
+    x = prevX;
+    y = prevY;
   }
-  return pairs;
+  if (x > 0 || y > 0) throw new Error(`Myers walk back ended at (${x}, ${y}), not (0, 0)`);
+  return pairs.reverse();
 }
 
 const sameBy = <T>(a: readonly T[], b: readonly T[], key: (item: T) => string) =>
@@ -357,8 +431,8 @@ export function diff3Blocks<T = string>(
   other: readonly T[],
   key: (item: T) => string = String
 ): ThreeWayResult<T> {
-  const m = new Map(lcs(base, mine, key));
-  const o = new Map(lcs(base, other, key));
+  const m = new Map(commonPairs(base, mine, key));
+  const o = new Map(commonPairs(base, other, key));
   const chunks: Chunk<T>[] = [];
   let b = 0;
   let i = 0;
@@ -395,38 +469,6 @@ export function diff3Blocks<T = string>(
   };
 }
 
-/** The most cells of the comparison table; a larger pair of lists is cut by its ends only. */
-const MAX_COMPARE_CELLS = 4_000_000;
-
-/**
- * Index pairs that the two lists share. Above the size limit only the common start and
- * end are paired, so that a huge page gives one coarse difference and never freezes.
- */
-function pairsOf<T>(
-  a: readonly T[],
-  b: readonly T[],
-  key: (item: T) => string
-): [number, number][] {
-  if (a.length * b.length <= MAX_COMPARE_CELLS) return lcs(a, b, key);
-  const pairs: [number, number][] = [];
-  let start = 0;
-  while (start < a.length && start < b.length && key(a[start]!) === key(b[start]!)) {
-    pairs.push([start, start]);
-    start++;
-  }
-  let end = 0;
-  const tail: [number, number][] = [];
-  while (
-    end < a.length - start &&
-    end < b.length - start &&
-    key(a[a.length - 1 - end]!) === key(b[b.length - 1 - end]!)
-  ) {
-    tail.push([a.length - 1 - end, b.length - 1 - end]);
-    end++;
-  }
-  return [...pairs, ...tail.reverse()];
-}
-
 /** A part of two lists: items both have, or the items of each side where they differ. */
 export type TwoWayChunk<T> = { kind: 'same'; items: T[] } | { kind: 'differ'; a: T[]; b: T[] };
 
@@ -439,7 +481,7 @@ export function twoWayChunks<T = string>(
   const chunks: TwoWayChunk<T>[] = [];
   let i = 0;
   let j = 0;
-  for (const [pi, pj] of [...pairsOf(a, b, key), [a.length, b.length] as [number, number]]) {
+  for (const [pi, pj] of [...commonPairs(a, b, key), [a.length, b.length] as [number, number]]) {
     if (pi > i || pj > j) chunks.push({ kind: 'differ', a: a.slice(i, pi), b: b.slice(j, pj) });
     if (pi < a.length) {
       const last = chunks[chunks.length - 1];

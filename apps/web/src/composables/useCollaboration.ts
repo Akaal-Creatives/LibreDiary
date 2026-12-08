@@ -32,6 +32,18 @@ export interface UseCollaborationOptions {
   /** The server sent a message to everyone who has the document open: its text, as JSON. */
   onStateless?: (payload: string) => void;
   onSynced?: () => void;
+  /**
+   * The provider reports how many changes the server has not confirmed. Zero after a sync
+   * means that this document is the state of the server.
+   */
+  onUnsyncedChanges?: (count: number) => void;
+  /**
+   * Asked before the provider is attached to the document, for every attach. It resolves true
+   * to attach, and false to hold the provider back: it is attached later, when `retryGate()`
+   * runs and the gate says true. A throw holds the provider back too. The answer of a gate
+   * that is out of date (another document, another history, a newer ask) is dropped.
+   */
+  gate?: (request: { doc: Y.Doc; docName: string; lineage: string }) => Promise<boolean>;
   onAuthenticationFailed?: (reason: string) => void;
   /**
    * Load the local copy of the document into `doc` and keep it saved.
@@ -150,6 +162,8 @@ export function useCollaboration(options: UseCollaborationOptions) {
   // Incremented by every connect() and disconnect(): an older connect() that
   // is still awaiting must not attach to a newer document.
   let generation = 0;
+  // Incremented by every ask of the gate: an older answer is dropped.
+  let gateRun = 0;
 
   // Called by the provider on every (re)connect, so each attempt gets a
   // fresh token. A throw makes the provider report authenticationFailed.
@@ -221,7 +235,41 @@ export function useCollaboration(options: UseCollaborationOptions) {
     if (lineage === providerLineage) return;
     detachProvider();
     providerLineage = null;
-    if (lineage) attachProvider(docName, doc, lineage);
+    // A new ask makes every older answer of the gate out of date
+    gateRun += 1;
+    if (!lineage) return;
+    const gate = options.gate;
+    if (!gate) return attachProvider(docName, doc, lineage);
+    const run = gateRun;
+    const mine = generation;
+    gate({ doc, docName, lineage })
+      .then((open) => {
+        // After the wait: the document, the history and the ask must still be the ones asked about
+        const current =
+          run === gateRun &&
+          mine === generation &&
+          ydoc.value === doc &&
+          currentDocumentName === docName &&
+          (toValue(options.syncLineage) ?? null) === lineage &&
+          !provider.value;
+        if (open && current) attachProvider(docName, doc, lineage);
+      })
+      .catch((error: unknown) => {
+        // Held back: the owner of the gate asks again
+        console.warn('The check before syncing failed, so the page does not sync yet:', error);
+      });
+  }
+
+  /** Stop syncing now, and ask the gate again before syncing is allowed again. */
+  function holdProvider() {
+    if (!provider.value) return;
+    detachProvider();
+    providerLineage = null;
+  }
+
+  /** Ask the gate again for a provider that was held back or put on hold. */
+  function retryGate() {
+    syncProvider();
   }
 
   function attachProvider(docName: string, doc: Y.Doc, lineage: string) {
@@ -241,6 +289,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
       },
       onUnsyncedChanges: ({ number }) => {
         setDocSyncState(docName, { unsynced: number > 0 });
+        options.onUnsyncedChanges?.(number);
       },
       onAuthenticated: ({ scope }) => {
         isReadOnly.value = scope === 'readonly';
@@ -302,14 +351,18 @@ export function useCollaboration(options: UseCollaborationOptions) {
     connectedUsers.value = [];
   }
 
-  // Disconnect and cleanup
-  function disconnect() {
+  /**
+   * Disconnect and clean up. The promise resolves when the local copy is saved and released,
+   * so that a caller that deletes the copy next does not find it open.
+   */
+  function disconnect(): Promise<void> {
     generation++;
     detachProvider();
     providerLineage = null;
+    let closing: Promise<void> = Promise.resolve();
     if (local) {
       // Writes pending local changes, then releases the database
-      local.destroy().catch((error: unknown) => {
+      closing = local.destroy().catch((error: unknown) => {
         console.warn('Failed to save the local copy of the document:', error);
       });
       local = null;
@@ -323,6 +376,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
     isConnecting.value = false;
     currentDocumentName = null;
     docLineage = null;
+    return closing;
   }
 
   // Auto-connect when enabled or documentName changes
@@ -386,5 +440,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
     // Methods
     connect,
     disconnect,
+    holdProvider,
+    retryGate,
   };
 }

@@ -1233,5 +1233,14 @@
     "fileIntro": "Bewahren Sie diesen Schlüssel an einem sicheren Ort auf. Sie benötigen ihn, wenn Sie Ihre Verschlüsselungs-Passphrase vergessen.",
     "fileGenerated": "Erstellt: {date}",
     "fileWarning": "WARNUNG: Dieser Schlüssel kann nicht neu erstellt werden. Wenn Sie sowohl Ihre Passphrase als auch diesen Schlüssel verlieren, sind Ihre verschlüsselten Daten dauerhaft unzugänglich."
+  },
+  "offlineMerge": {
+    "banner": "Du hast diese Seite offline geändert, und jemand anderes hat einige derselben Stellen geändert. Wähle für jede Stelle, was bleiben soll. Änderungen, die sich nicht überschneiden, werden für dich übernommen.",
+    "mine": "Deine Änderungen offline",
+    "others": "Änderungen von anderen",
+    "note": "Es werden nur die Stellen gezeigt, die sich überschneiden. Eine Kopie deiner Änderungen offline bleibt außerdem sicher gespeichert.",
+    "added": "Deine Änderungen offline stehen jetzt auf der Seite.",
+    "unreadable": "Deine Änderungen von diesem Gerät ließen sich nicht mit der Seite vergleichen. Sie bleiben sicher auf diesem Gerät.",
+    "otherWindow": "Diese Seite ist in einem anderen Fenster offen. Schließe dieses Fenster, dann können deine Änderungen offline geprüft werden."
   }
 }

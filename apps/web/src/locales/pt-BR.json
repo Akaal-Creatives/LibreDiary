@@ -1233,5 +1233,14 @@
     "fileIntro": "Guarde esta chave em um local seguro. Você precisará dela se esquecer sua frase secreta de criptografia.",
     "fileGenerated": "Gerada em: {date}",
     "fileWarning": "ATENÇÃO: esta chave não pode ser gerada novamente. Se você perder a frase secreta e esta chave, seus dados criptografados ficarão inacessíveis para sempre."
+  },
+  "offlineMerge": {
+    "banner": "Você alterou esta página off-line, e outra pessoa alterou algumas das mesmas partes. Escolha o que manter em cada parte. As alterações que não entram em conflito são incluídas para você.",
+    "mine": "Suas alterações off-line",
+    "others": "Alterações de outras pessoas",
+    "note": "Só aparecem as partes que se chocam. Uma cópia das suas alterações off-line também fica guardada com segurança.",
+    "added": "Suas alterações off-line já estão na página.",
+    "unreadable": "Não foi possível comparar com a página as alterações deste aparelho. Elas ficam guardadas com segurança neste aparelho.",
+    "otherWindow": "Esta página está aberta em outra janela. Feche essa janela e, então, suas alterações off-line poderão ser verificadas."
   }
 }

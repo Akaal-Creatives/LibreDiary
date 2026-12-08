@@ -114,12 +114,15 @@ export async function listCachedPages(userId: string, orgId?: string): Promise<C
   return orgId ? db.getAllFromIndex('cachedPages', 'byOrg', orgId) : db.getAll('cachedPages');
 }
 
+/** What a copy takes on the device: the document, and the base kept for its offline check. */
+const sizeOf = (record: CachedPageRecord) => record.bytes + (record.baseBytes ?? 0);
+
 function keptBytes(records: CachedPageRecord[]): number {
-  return records.filter((r) => r.kept).reduce((sum, r) => sum + r.bytes, 0);
+  return records.filter((r) => r.kept).reduce((sum, r) => sum + sizeOf(r), 0);
 }
 
 export function totalBytes(records: CachedPageRecord[]): number {
-  return records.reduce((sum, r) => sum + r.bytes, 0);
+  return records.reduce((sum, r) => sum + sizeOf(r), 0);
 }
 
 /**
@@ -147,7 +150,7 @@ export async function setPageKept(
   }
   if (kept && !record.kept) {
     const all = await tx.store.getAll();
-    if (keptBytes(all) + record.bytes > loadOfflineSettings().cacheLimitBytes) {
+    if (keptBytes(all) + sizeOf(record) > loadOfflineSettings().cacheLimitBytes) {
       tx.abort();
       await tx.done.catch(() => undefined);
       throw new OfflineCacheFullError();
@@ -184,7 +187,7 @@ export async function enforceCacheLimit(
     if (!(await openLocalDbForWrite(userId, epoch))) break;
     // False: open in another tab. Its bytes stay in the total.
     if (!(await deleteLocalDoc(userId, record, epoch))) continue;
-    total -= record.bytes;
+    total -= sizeOf(record);
     evicted.push(record);
   }
   return evicted;

@@ -1233,5 +1233,14 @@
     "fileIntro": "Förvara nyckeln på en säker plats. Du behöver den om du glömmer din lösenfras för kryptering.",
     "fileGenerated": "Skapad: {date}",
     "fileWarning": "VARNING: Den här nyckeln kan inte skapas på nytt. Om du förlorar både din lösenfras och den här nyckeln blir dina krypterade data permanent oåtkomliga."
+  },
+  "offlineMerge": {
+    "banner": "Du ändrade den här sidan när du var offline, och någon annan ändrade en del av samma ställen. Välj vad du vill behålla för varje ställe. Ändringar som inte krockar tas med åt dig.",
+    "mine": "Dina ändringar offline",
+    "others": "Andras ändringar",
+    "note": "Bara de ställen som krockar visas. En kopia av dina ändringar offline sparas också säkert.",
+    "added": "Dina ändringar offline finns nu på sidan.",
+    "unreadable": "Dina ändringar från den här enheten kunde inte jämföras med sidan. De sparas säkert på den här enheten.",
+    "otherWindow": "Den här sidan är öppen i ett annat fönster. Stäng det fönstret, så kan dina ändringar offline kontrolleras."
   }
 }

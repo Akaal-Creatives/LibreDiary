@@ -9,6 +9,7 @@
  * Nothing here loads a Yjs update into the live document. It builds one ProseMirror
  * transaction, so that one undo step reverts it.
  */
+import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode, Schema } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import { UnmergeableError, blockEntriesOfDocument, twoWayChunks } from './content-merge';
@@ -143,4 +144,23 @@ export function applyBlockEdits(tr: Transaction, plan: BlockPlan): Transaction {
     else tr.replaceWith(op.from, op.to, op.nodes);
   }
   return tr;
+}
+
+/**
+ * Put the chosen blocks into the page of an editor, as one transaction, and say how many places
+ * did not take them: places that changed meanwhile, and a block that is not in the page
+ * afterwards. Zero means that all of it is in.
+ */
+export function putIntoPage(
+  editor: Editor,
+  compared: readonly string[],
+  chosen: readonly string[],
+  originals: ReadonlyMap<string, string>
+): number {
+  const plan = planBlockEdits(editor.state.doc, compared, chosen, originals, editor.schema);
+  if (plan.ops.length > 0) editor.view.dispatch(applyBlockEdits(editor.state.tr, plan));
+  if (plan.skipped > 0) return plan.skipped;
+  const inPage = new Set(blockEntriesOfDocument(editor.state.doc).map((entry) => entry.key));
+  const missing = chosen.filter((key) => !compared.includes(key) && !inPage.has(key));
+  return missing.length > 0 ? 1 : 0;
 }

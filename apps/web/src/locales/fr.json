@@ -1233,5 +1233,14 @@
     "fileIntro": "Conservez cette clé en lieu sûr. Elle vous sera nécessaire si vous oubliez votre phrase secrète de chiffrement.",
     "fileGenerated": "Générée le : {date}",
     "fileWarning": "ATTENTION : cette clé ne peut pas être générée à nouveau. Si vous perdez à la fois votre phrase secrète et cette clé, vos données chiffrées seront définitivement inaccessibles."
+  },
+  "offlineMerge": {
+    "banner": "Vous avez modifié cette page hors ligne, et quelqu'un d'autre a modifié certaines des mêmes parties. Choisissez ce que vous gardez pour chaque partie. Les changements qui ne se gênent pas sont inclus pour vous.",
+    "mine": "Vos changements hors ligne",
+    "others": "Changements des autres",
+    "note": "Seules les parties qui se gênent sont affichées. Une copie de vos changements hors ligne est aussi gardée en sécurité.",
+    "added": "Vos changements hors ligne sont maintenant sur la page.",
+    "unreadable": "Vos changements de cet appareil n'ont pas pu être comparés à la page. Ils sont gardés en sécurité sur cet appareil.",
+    "otherWindow": "Cette page est ouverte dans une autre fenêtre. Fermez cette fenêtre, puis vos changements hors ligne pourront être vérifiés."
   }
 }
