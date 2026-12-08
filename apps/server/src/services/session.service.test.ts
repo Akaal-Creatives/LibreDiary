@@ -127,7 +127,7 @@ describe('Session Service', () => {
 
       expect(mockPrismaSession.findUnique).toHaveBeenCalledWith({
         where: { token: 'valid-token' },
-        include: { user: true },
+        include: { user: { omit: { passwordHash: true } } },
       });
       expect(result).toEqual(mockSessionWithUser);
     });

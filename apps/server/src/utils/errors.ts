@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { User } from '../generated/prisma/client.js';
+import type { SafeUser } from '../services/session.service.js';
 import type { ZodError } from 'zod';
 
 export interface ErrorMapping {
@@ -42,7 +42,7 @@ const DEFAULT_ERROR: ErrorMapping = {
  * Safe replacement for `request.user!` — throws if the auth
  * middleware has not run or did not attach a user.
  */
-export function getAuthUser(request: FastifyRequest): User {
+export function getAuthUser(request: FastifyRequest): SafeUser {
   if (!request.user) {
     throw new Error('UNAUTHORIZED');
   }

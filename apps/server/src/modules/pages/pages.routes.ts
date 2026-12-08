@@ -10,6 +10,7 @@ import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/id
 import type { Page } from '../../generated/prisma/client.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { requireAuth } from '../auth/auth.middleware.js';
+import { allowApiTokens } from '../auth/api-token-access.js';
 import {
   getAuthUser,
   mapServiceError,
@@ -338,6 +339,8 @@ async function pageData(page: Page, request: FastifyRequest) {
 // ===========================================
 
 export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
+  // The MCP server edits pages with an API token
+  allowApiTokens(fastify);
   // All routes require authentication and org access
   fastify.addHook('preHandler', requireAuth);
   fastify.addHook('preHandler', requireOrgAccess);
@@ -457,6 +460,17 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
             code: 'VALIDATION_ERROR',
             message: 'Invalid request body',
             details: body.error.flatten().fieldErrors,
+          },
+        });
+      }
+
+      // Only a person in a browser session may publish a page to the web
+      if (request.apiTokenId !== undefined && body.data.isPublic !== undefined) {
+        return reply.status(403).send({
+          success: false,
+          error: {
+            code: 'SESSION_REQUIRED',
+            message: 'Changing public access needs a signed-in session, not an API token',
           },
         });
       }
@@ -929,6 +943,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
 // ===========================================
 
 export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
+  allowApiTokens(fastify);
   // All routes require authentication and org access
   fastify.addHook('preHandler', requireAuth);
   fastify.addHook('preHandler', requireOrgAccess);

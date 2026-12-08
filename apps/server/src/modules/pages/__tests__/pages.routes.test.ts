@@ -88,6 +88,7 @@ vi.mock('../../organizations/organizations.middleware.js', () => ({
 import Fastify from 'fastify';
 import { PageContentChangedError } from '../../../utils/errors.js';
 import { pagesRoutes, trashRoutes, favoritesRoutes } from '../pages.routes.js';
+import { requireAuth } from '../../auth/auth.middleware.js';
 
 describe('Pages Routes', () => {
   let app: FastifyInstance;
@@ -288,6 +289,42 @@ describe('Pages Routes', () => {
       const body = JSON.parse(response.body);
       expect(body.data.page.isPublic).toBe(true);
       expect(body.data.page.publicSlug).toBe('my-public-page');
+    });
+
+    it.each([true, false])(
+      'refuses isPublic=%s with 403 when the caller uses an API token',
+      async (isPublic) => {
+        vi.mocked(requireAuth).mockImplementationOnce(async (request) => {
+          request.user = { id: 'user-123', email: 'test@example.com', name: 'Test User' } as never;
+          request.apiTokenId = 'tok-1';
+        });
+
+        const response = await app.inject({
+          method: 'PATCH',
+          url: '/organizations/org-123/pages/page-123',
+          payload: { isPublic },
+        });
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json().error.code).toBe('SESSION_REQUIRED');
+        expect(mockPagesService.updatePage).not.toHaveBeenCalled();
+      }
+    );
+
+    it('lets an API token change the title of a page', async () => {
+      vi.mocked(requireAuth).mockImplementationOnce(async (request) => {
+        request.user = { id: 'user-123', email: 'test@example.com', name: 'Test User' } as never;
+        request.apiTokenId = 'tok-1';
+      });
+      mockPagesService.updatePage.mockResolvedValue({ ...mockPage, title: 'From MCP' });
+
+      const response = await app.inject({
+        method: 'PATCH',
+        url: '/organizations/org-123/pages/page-123',
+        payload: { title: 'From MCP' },
+      });
+
+      expect(response.statusCode).toBe(200);
     });
 
     it('should return 400 for invalid slug format', async () => {

@@ -104,6 +104,17 @@ describe('Public Routes', () => {
       expect(body.data.page.publicSlug).toBe('public-test-page-abc123');
     });
 
+    it('is never stored by a cache, because its upload URLs are signed for a limited time', async () => {
+      mockPublicService.getPublicPage.mockResolvedValue(mockPublicPage);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/public/pages/public-test-page-abc123',
+      });
+
+      expect(response.headers['cache-control']).toBe('no-store');
+    });
+
     it('should return 404 for non-existent slug', async () => {
       mockPublicService.getPublicPage.mockRejectedValue(new Error('PAGE_NOT_FOUND'));
 
@@ -147,6 +158,17 @@ describe('Public Routes', () => {
       expect(body.success).toBe(true);
       expect(body.data.page.title).toBe('Shared Page');
       expect(body.data.page.permission.level).toBe('VIEW');
+    });
+
+    it('is never stored by a cache', async () => {
+      mockPublicService.getPageByShareToken.mockResolvedValue(mockSharedPage);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/public/pages/share/valid-token-abc123',
+      });
+
+      expect(response.headers['cache-control']).toBe('no-store');
     });
 
     it('should return page with EDIT permission level', async () => {

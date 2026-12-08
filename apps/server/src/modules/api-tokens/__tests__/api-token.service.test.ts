@@ -192,6 +192,16 @@ describe('API Token Service', () => {
       });
     });
 
+    it('never loads the password hash of the token owner', async () => {
+      mockPrisma.apiToken.findUnique.mockResolvedValue(null);
+
+      await validateToken('ld_somerawtoken');
+
+      expect(mockPrisma.apiToken.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ include: { user: { omit: { passwordHash: true } } } })
+      );
+    });
+
     it('should return null for non-existent token', async () => {
       mockPrisma.apiToken.findUnique.mockResolvedValue(null);
 

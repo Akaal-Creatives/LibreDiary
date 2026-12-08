@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import * as searchService from './search.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
+import { allowApiTokens } from '../auth/api-token-access.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { mapServiceError, type ErrorMap } from '../../utils/errors.js';
 
@@ -59,6 +60,8 @@ const errorMap: ErrorMap = {
 
 export default async function searchRoutes(fastify: FastifyInstance): Promise<void> {
   // All routes require authentication and org access
+  // The MCP server calls these routes with an API token
+  allowApiTokens(fastify);
   fastify.addHook('preHandler', requireAuth);
   fastify.addHook('preHandler', requireOrgAccess);
 

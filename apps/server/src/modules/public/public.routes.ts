@@ -53,6 +53,8 @@ export default async function publicRoutes(fastify: FastifyInstance): Promise<vo
   fastify.get<{ Params: SlugParams }>(
     '/:slug',
     async (request: FastifyRequest<{ Params: SlugParams }>, reply: FastifyReply) => {
+      // The body carries signed upload URLs that expire: no cache may keep it
+      reply.header('Cache-Control', 'no-store');
       try {
         const page = await publicService.getPublicPage(request.params.slug);
 
@@ -73,6 +75,8 @@ export default async function publicRoutes(fastify: FastifyInstance): Promise<vo
   fastify.get<{ Params: TokenParams }>(
     '/share/:token',
     async (request: FastifyRequest<{ Params: TokenParams }>, reply: FastifyReply) => {
+      // The body carries signed upload URLs that expire: no cache may keep it
+      reply.header('Cache-Control', 'no-store');
       try {
         const page = await publicService.getPageByShareToken(request.params.token);
 

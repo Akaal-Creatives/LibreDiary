@@ -8,8 +8,14 @@ export interface CreateSessionOptions {
   ipAddress?: string;
 }
 
+/** A user row without the password hash: what a request may carry */
+export type SafeUser = Omit<User, 'passwordHash'>;
+
+/** Load a user with this include so the password hash never leaves the database */
+export const SAFE_USER_INCLUDE = { user: { omit: { passwordHash: true } } } as const;
+
 export type SessionWithUser = Session & {
-  user: User;
+  user: SafeUser;
 };
 
 /**
@@ -37,7 +43,7 @@ export async function createSession(options: CreateSessionOptions): Promise<Sess
 export async function getSessionByToken(token: string): Promise<SessionWithUser | null> {
   const session = await prisma.session.findUnique({
     where: { token },
-    include: { user: true },
+    include: SAFE_USER_INCLUDE,
   });
 
   if (!session) {

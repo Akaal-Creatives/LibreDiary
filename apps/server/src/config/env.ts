@@ -53,6 +53,9 @@ const baseSchema = z.object({
   STORAGE_TYPE: z.enum(['LOCAL', 'MINIO', 'S3']).default('LOCAL'),
   STORAGE_LOCAL_PATH: z.string().default('./uploads'),
   STORAGE_MAX_FILE_SIZE: z.coerce.number().default(10485760), // 10MB
+  // How long, in seconds, a signed /uploads URL in a public or shared page stays valid.
+  // A set variable must be a positive whole number.
+  UPLOAD_URL_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
 
   // MinIO
   MINIO_ENDPOINT: z.string().optional(),

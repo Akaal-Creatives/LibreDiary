@@ -62,6 +62,17 @@ vi.mock('../../../lib/prisma.js', () => ({
 
 // Import service AFTER mocking
 import * as publicService from '../public.service.js';
+import { verifyUploadSig } from '../../../lib/upload-signing.js';
+
+const FILE = '0b1c2d3e-aaaa-bbbb-cccc-1234567890ab.png';
+const SIGNED = /\?exp=(\d+)&amp;sig=([A-Za-z0-9_-]+)/;
+
+/** The query that was added to the one upload URL in the HTML, checked against the key */
+function expectSigned(html: string | null, key: string) {
+  const match = SIGNED.exec(html ?? '');
+  expect(match, html ?? '').not.toBeNull();
+  expect(verifyUploadSig(key, match![1], match![2])).toBe(true);
+}
 
 describe('Public Service', () => {
   beforeEach(() => {
@@ -233,6 +244,7 @@ describe('Public Service', () => {
   describe('getPageByShareToken', () => {
     const mockSharedPage = {
       id: 'page-456',
+      organizationId: 'org-123',
       title: 'Shared Test Page',
       htmlContent: '<p>Shared content</p>',
       icon: '📝',
@@ -371,6 +383,96 @@ describe('Public Service', () => {
       const result = await publicService.getPageByShareToken('valid-token');
 
       expect(result.id).toBe('page-456');
+    });
+  });
+
+  describe('signed upload URLs in public HTML', () => {
+    async function publicHtml(htmlContent: string) {
+      mockPrisma.page.findFirst.mockResolvedValue({ ...mockPage, htmlContent });
+      return publicService.getPublicPage('test-page-abc123');
+    }
+
+    it('asks for the organisation of the page, but does not return it', async () => {
+      const page = await publicHtml('<p>x</p>');
+
+      expect(mockPrisma.page.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ select: expect.objectContaining({ organizationId: true }) })
+      );
+      expect(page).not.toHaveProperty('organizationId');
+    });
+
+    it('signs a relative upload URL of the own organisation', async () => {
+      const page = await publicHtml(`<p><img src="/uploads/org-123/${FILE}"></p>`);
+
+      expect(page.htmlContent).toContain(`src="/uploads/org-123/${FILE}?exp=`);
+      expectSigned(page.htmlContent, `org-123/${FILE}`);
+    });
+
+    it('signs an absolute upload URL and a link, in single or double quotes', async () => {
+      const page = await publicHtml(
+        `<img src='https://api.example.com/uploads/org-123/${FILE}'><a href="/uploads/org-123/doc.pdf">d</a>`
+      );
+
+      expect(page.htmlContent).toMatch(
+        new RegExp(
+          `src='https://api\\.example\\.com/uploads/org-123/${FILE}\\?exp=\\d+&amp;sig=[\\w-]+'`
+        )
+      );
+      expect(page.htmlContent).toMatch(
+        /href="\/uploads\/org-123\/doc\.pdf\?exp=\d+&amp;sig=[\w-]+"/
+      );
+    });
+
+    it.each([
+      ['another organisation', `<img src="/uploads/org-999/${FILE}">`],
+      ['a path that is not a plain file name', '<img src="/uploads/org-123/../org-999/x.png">'],
+      ['a URL that already has a query', `<img src="/uploads/org-123/${FILE}?v=1">`],
+      ['a nested path', `<img src="/uploads/org-123/sub/${FILE}">`],
+      ['text that is not an attribute', `<p>/uploads/org-123/${FILE}</p>`],
+      ['an organisation id used as a prefix', `<img src="/uploads/org-1234/${FILE}">`],
+    ])('leaves %s untouched', async (_name, html) => {
+      const page = await publicHtml(html);
+
+      expect(page.htmlContent).toBe(html);
+    });
+
+    it('keeps a null body', async () => {
+      const page = await publicHtml(null as unknown as string);
+
+      expect(page.htmlContent).toBeNull();
+    });
+
+    it('signs the upload URLs of a page opened with a share link', async () => {
+      mockPrisma.pagePermission.findFirst.mockResolvedValue({
+        id: 'perm-123',
+        shareToken: 'valid-token',
+        level: 'VIEW',
+        expiresAt: null,
+        page: {
+          id: 'page-456',
+          organizationId: 'org-123',
+          title: 'Shared',
+          htmlContent: `<img src="/uploads/org-123/${FILE}"><img src="/uploads/org-9/${FILE}">`,
+          icon: null,
+          trashedAt: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: null,
+        },
+      });
+
+      const page = await publicService.getPageByShareToken('valid-token');
+
+      expectSigned(page.htmlContent, `org-123/${FILE}`);
+      expect(page.htmlContent).toContain(`<img src="/uploads/org-9/${FILE}">`);
+      expect(page).not.toHaveProperty('organizationId');
+      expect(mockPrisma.pagePermission.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          include: {
+            page: { select: expect.objectContaining({ organizationId: true }) },
+          },
+        })
+      );
     });
   });
 });

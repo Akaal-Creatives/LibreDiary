@@ -22,11 +22,19 @@ function escapeRegExp(value: string): string {
  *   index is then greater than 0, so Workbox accepts it for same-origin
  *   requests only and refuses the same path on any other origin.
  */
-function resolveOriginPrefix(apiUrl: string | undefined): { origin: string; apiPath: string } {
+function resolveOriginPrefix(apiUrl: string | undefined): {
+  origin: string;
+  apiPath: string;
+  sameOrigin: boolean;
+} {
   const base = apiUrl && apiUrl.length > 0 ? apiUrl : DEFAULT_API_BASE;
 
   if (base.startsWith('/')) {
-    return { origin: '://[^/]+', apiPath: escapeRegExp(trimTrailingSlashes(base)) };
+    return {
+      origin: '://[^/]+',
+      apiPath: escapeRegExp(trimTrailingSlashes(base)),
+      sameOrigin: true,
+    };
   }
 
   let parsed: URL;
@@ -41,6 +49,7 @@ function resolveOriginPrefix(apiUrl: string | undefined): { origin: string; apiP
   return {
     origin: `^${escapeRegExp(parsed.origin)}`,
     apiPath: escapeRegExp(trimTrailingSlashes(parsed.pathname)),
+    sameOrigin: false,
   };
 }
 
@@ -53,7 +62,7 @@ function resolveOriginPrefix(apiUrl: string | undefined): { origin: string; apiP
  * not obey Cache-Control: no-store, so only these patterns keep it out.
  */
 export function buildRuntimeCaching(apiUrl: string | undefined): RuntimeCaching[] {
-  const { origin, apiPath } = resolveOriginPrefix(apiUrl);
+  const { origin, apiPath, sameOrigin } = resolveOriginPrefix(apiUrl);
   const orgPrefix = `${origin}${apiPath}/organizations/[^/?#]+`;
 
   const neverCached =
@@ -99,14 +108,27 @@ export function buildRuntimeCaching(apiUrl: string | undefined): RuntimeCaching[
     },
     {
       urlPattern: new RegExp(`${origin}/uploads/`),
-      handler: 'CacheFirst',
+      // A same-origin upload has a real status. A cross-origin <img> gets an opaque response
+      // (status 0), which may be a refusal: it is never kept, and the cached copy is checked
+      // again on each read, so an image stops working when the reader loses access.
+      handler: sameOrigin ? 'CacheFirst' : 'StaleWhileRevalidate',
       options: {
         cacheName: 'uploads-cache',
         expiration: { maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 },
-        // An <img> from a cross-origin API gets an opaque response (status 0).
-        // CacheFirst keeps only status 200 by default, so those images would
-        // never be there offline. Upload keys are random and never reused.
-        cacheableResponse: { statuses: [0, 200] },
+        cacheableResponse: { statuses: [200] },
+        plugins: [
+          {
+            // A public page gets signed upload URLs (?exp=&sig=) that change. Keep one entry
+            // for each file and never store a signature. The build copies this function into
+            // the service worker: it can use nothing from outside itself.
+            cacheKeyWillBeUsed: async ({ request }: { request: Request }) => {
+              const url = new URL(request.url);
+              url.searchParams.delete('exp');
+              url.searchParams.delete('sig');
+              return url.href;
+            },
+          },
+        ],
       },
     },
     {
