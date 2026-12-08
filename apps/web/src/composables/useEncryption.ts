@@ -15,6 +15,7 @@
 import { ref } from 'vue';
 import { encryptionService } from '../services/encryption.service';
 import { wipeLocalData } from '../services/local-wipe';
+import { ApiError } from '../services/api';
 
 /**
  * Lazy-load the crypto module on first use.
@@ -43,6 +44,43 @@ function toBase64(data: Uint8Array): string {
 function fromBase64(b64: string): Uint8Array {
   const binary = atob(b64);
   return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
+/** Text sealed to the user's own public key; all fields base64 */
+export interface SealedText {
+  ciphertext: string;
+  nonce: string;
+  senderPublicKey: string;
+}
+
+const PUBLIC_KEY_STORAGE_KEY = 'librediary:e2ee-public-key';
+
+/** The device copy of a user's public key, or null for another user or bad data. */
+function cachedPublicKey(userId: string): string | null {
+  const raw = localStorage.getItem(PUBLIC_KEY_STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'userId' in parsed &&
+      'publicKey' in parsed &&
+      parsed.userId === userId &&
+      typeof parsed.publicKey === 'string'
+    ) {
+      return parsed.publicKey;
+    }
+  } catch {
+    // Corrupt entry: treated as absent and replaced on the next online read
+  }
+  return null;
+}
+
+/** Base64 SHA-256 of a recovery key, the form the server stores */
+async function sha256Base64(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return toBase64(new Uint8Array(digest));
 }
 
 // =============================================
@@ -101,11 +139,7 @@ export function useEncryption() {
         ciphertext: toBase64(recovery.encryptedMasterKey.ciphertext),
       },
       recoverySalt: toBase64(recovery.salt),
-      recoveryKeyHash: toBase64(
-        new Uint8Array(
-          await crypto.subtle.digest('SHA-256', new TextEncoder().encode(recovery.recoveryKey))
-        )
-      ),
+      recoveryKeyHash: await sha256Base64(recovery.recoveryKey),
     });
 
     // 6. Store keys in memory
@@ -241,6 +275,74 @@ export function useEncryption() {
   }
 
   /**
+   * The user's own public key: from the server when it answers, else the copy
+   * kept on this device. Null when neither exists. A public key is not secret,
+   * so it stays on the device across a lock.
+   */
+  async function ownPublicKey(userId: string): Promise<string | null> {
+    try {
+      const status = await encryptionService.getStatus();
+      if (status.isSetUp && status.publicKey) {
+        localStorage.setItem(
+          PUBLIC_KEY_STORAGE_KEY,
+          JSON.stringify({ userId, publicKey: status.publicKey })
+        );
+        return status.publicKey;
+      }
+    } catch (error) {
+      // Offline or no answer: the device copy below is the fallback
+      if (!(error instanceof ApiError)) throw error;
+    }
+    return cachedPublicKey(userId);
+  }
+
+  /** Keep a device copy of the public key while online, for sealing offline later. */
+  async function prefetchOwnPublicKey(userId: string): Promise<void> {
+    await ownPublicKey(userId);
+  }
+
+  /**
+   * Seal text so only this user's private key can open it. Needs no unlock:
+   * an ephemeral key pair encrypts to the user's public key (a sealed box).
+   * @throws when no public key is known for the user
+   */
+  async function sealForSelf(text: string, userId: string): Promise<SealedText> {
+    const publicKey = await ownPublicKey(userId);
+    if (!publicKey) throw new Error('No public key to protect the text with');
+    const e2ee = await loadCrypto();
+    const ephemeral = await e2ee.generateKeyPair();
+    try {
+      const sealed = await e2ee.encryptForRecipient(
+        new TextEncoder().encode(text),
+        ephemeral.privateKey,
+        fromBase64(publicKey)
+      );
+      return {
+        ciphertext: toBase64(sealed.encryptedKey),
+        nonce: toBase64(sealed.nonce),
+        senderPublicKey: toBase64(ephemeral.publicKey),
+      };
+    } finally {
+      ephemeral.privateKey.fill(0);
+    }
+  }
+
+  /**
+   * Open text sealed by sealForSelf.
+   * @throws when locked, or when the text was sealed to another key
+   */
+  async function openSealed(sealed: SealedText): Promise<string> {
+    if (!privateKey.value) throw new Error('Encryption is locked');
+    const e2ee = await loadCrypto();
+    const plaintext = e2ee.decryptFromSender(
+      { encryptedKey: fromBase64(sealed.ciphertext), nonce: fromBase64(sealed.nonce) },
+      privateKey.value,
+      fromBase64(sealed.senderPublicKey)
+    );
+    return new TextDecoder().decode(plaintext);
+  }
+
+  /**
    * Recover access using a recovery key and set a new passphrase.
    * Returns the new recovery key for the user to save.
    */
@@ -263,23 +365,28 @@ export function useEncryption() {
     // 3. Recover master key using recovery key (validates the key; throws if wrong)
     const e2ee = await loadCrypto();
     const recoveredMk = await e2ee.recoverMasterKey(recoveryKey, encryptedMasterKey, recoverySalt);
-    recoveredMk.fill(0); // Clear recovered key — we derive a fresh one from the new passphrase
 
-    // 4. Derive new key from new passphrase
+    // 4. Open the EXISTING private key. Keeping the key pair keeps every
+    //    workspace key share (sealed to the public key) readable.
+    let existingPrivateKey: Uint8Array;
+    try {
+      existingPrivateKey = await e2ee.unwrapKey(fromBase64(data.encryptedPrivateKey), recoveredMk);
+    } finally {
+      recoveredMk.fill(0);
+    }
+
+    // 5. Derive new key from new passphrase
     const { key: newKey, salt: newSalt } = await e2ee.deriveKeyFromPassphrase(newPassphrase);
 
-    // 5. Generate new keypair
-    const keyPair = await e2ee.generateKeyPair();
-
-    // 6. Wrap private key with new master key
-    const wrappedPrivateKey = await e2ee.wrapKey(keyPair.privateKey, newKey);
+    // 6. Rewrap the same private key with the new master key
+    const wrappedPrivateKey = await e2ee.wrapKey(existingPrivateKey, newKey);
 
     // 7. Generate new recovery key
     const recovery = await e2ee.generateRecoveryKey(newKey);
 
-    // 8. Update server with new key material
-    await encryptionService.setup({
-      publicKey: toBase64(keyPair.publicKey),
+    // 8. Update server; the old recovery key hash proves the user holds it
+    await encryptionService.recover({
+      currentRecoveryKeyHash: await sha256Base64(recoveryKey),
       encryptedPrivateKey: toBase64(wrappedPrivateKey),
       keySalt: toBase64(newSalt),
       keyParams: { memoryLimit: 65536, opsLimit: 3 },
@@ -289,16 +396,12 @@ export function useEncryption() {
         ciphertext: toBase64(recovery.encryptedMasterKey.ciphertext),
       },
       recoverySalt: toBase64(recovery.salt),
-      recoveryKeyHash: toBase64(
-        new Uint8Array(
-          await crypto.subtle.digest('SHA-256', new TextEncoder().encode(recovery.recoveryKey))
-        )
-      ),
+      recoveryKeyHash: await sha256Base64(recovery.recoveryKey),
     });
 
-    // 9. Store new keys in memory
+    // 9. Store keys in memory
     masterKey.value = newKey;
-    privateKey.value = keyPair.privateKey;
+    privateKey.value = existingPrivateKey;
     isUnlocked.value = true;
     isSetUp.value = true;
 
@@ -324,5 +427,8 @@ export function useEncryption() {
     decryptBinary,
     getWorkspaceKey,
     recoverWithRecoveryKey,
+    prefetchOwnPublicKey,
+    sealForSelf,
+    openSealed,
   };
 }

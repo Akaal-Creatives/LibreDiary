@@ -158,6 +158,17 @@ describe('QuickCaptureSheet', () => {
     expect(mocks.toastInfo).toHaveBeenCalledWith('quickCapture.queuedOffline');
   });
 
+  it('stays open with the text when the capture cannot be queued safely', async () => {
+    mocks.createPage.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+    mocks.enqueue.mockRejectedValueOnce(new Error('No public key to protect the text with'));
+
+    const wrapper = await fillAndSave('Idea', 'body');
+
+    expect(mocks.toastError).toHaveBeenCalledWith('quickCapture.failedToSave');
+    expect(mocks.toastInfo).not.toHaveBeenCalled();
+    expect(wrapper.emitted('close')).toBeUndefined();
+  });
+
   it('queues with the page id when only the body write hits a network error', async () => {
     mocks.updatePageData.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
 

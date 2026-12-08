@@ -8,6 +8,7 @@ const mockEncryptionService = vi.hoisted(() => ({
   getEncryptionStatus: vi.fn(),
   getEncryptionData: vi.fn(),
   updateRecoveryKey: vi.fn(),
+  recoverKeys: vi.fn(),
   enableWorkspaceEncryption: vi.fn(),
   shareWorkspaceKey: vi.fn(),
   getWorkspaceKeyShare: vi.fn(),
@@ -250,6 +251,73 @@ describe('Encryption Routes', () => {
       });
 
       expect(response.statusCode).toBe(400);
+    });
+  });
+
+  // =============================================
+  // POST /encryption/recover
+  // =============================================
+  describe('POST /encryption/recover', () => {
+    const validBody = {
+      currentRecoveryKeyHash: 'old-hash',
+      encryptedPrivateKey: 'rewrapped-pk',
+      keySalt: 'new-salt',
+      keyParams: { memoryLimit: 65536, opsLimit: 3 },
+      recoveryEncryptedMasterKey: { version: 1, iv: 'iv', ciphertext: 'ct' },
+      recoverySalt: 'new-recovery-salt',
+      recoveryKeyHash: 'new-hash',
+    };
+
+    it('stores the rewrapped keys for the signed-in user', async () => {
+      mockEncryptionService.recoverKeys.mockResolvedValue(undefined);
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/encryption/recover',
+        payload: validBody,
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockEncryptionService.recoverKeys).toHaveBeenCalledWith('user-123', validBody);
+      expect(mockLogAudit).toHaveBeenCalledWith({
+        action: 'E2EE_RECOVERY_USED',
+        userId: 'user-123',
+      });
+    });
+
+    it('rejects a body that tries to replace the public key', async () => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/encryption/recover',
+        payload: { ...validBody, publicKey: 'attacker-key' },
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(mockEncryptionService.recoverKeys).not.toHaveBeenCalled();
+    });
+
+    it('rejects a body without the current recovery key hash', async () => {
+      const { currentRecoveryKeyHash: _omit, ...body } = validBody;
+      const response = await app.inject({
+        method: 'POST',
+        url: '/encryption/recover',
+        payload: body,
+      });
+
+      expect(response.statusCode).toBe(400);
+    });
+
+    it('returns 403 when the recovery key does not match', async () => {
+      mockEncryptionService.recoverKeys.mockRejectedValue(new Error('Recovery key does not match'));
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/encryption/recover',
+        payload: validBody,
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.code).toBe('RECOVERY_KEY_MISMATCH');
     });
   });
 

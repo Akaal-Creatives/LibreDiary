@@ -49,6 +49,14 @@ export interface RecoveryUpdateInput {
   recoveryKeyHash: string;
 }
 
+/** New passphrase after recovery. No public key: the key pair never changes. */
+export interface RecoverKeysInput extends RecoveryUpdateInput {
+  currentRecoveryKeyHash: string;
+  encryptedPrivateKey: string;
+  keySalt: string;
+  keyParams: { memoryLimit: number; opsLimit: number };
+}
+
 export interface EnableWorkspaceInput {
   encryptedKey: string;
   nonce: string;
@@ -102,6 +110,11 @@ export const encryptionService = {
   /** Update recovery key data */
   updateRecovery(input: RecoveryUpdateInput) {
     return api.post('/encryption/recovery', input);
+  },
+
+  /** Store the rewrapped private key after recovery with the recovery key */
+  recover(input: RecoverKeysInput) {
+    return api.post('/encryption/recover', input);
   },
 
   /** Enable E2EE on a workspace */

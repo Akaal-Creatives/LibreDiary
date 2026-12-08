@@ -6,6 +6,7 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
     findUnique: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
     delete: vi.fn(),
   };
 
@@ -249,6 +250,84 @@ describe('Encryption Service', () => {
   // =============================================
   // updateRecoveryKey
   // =============================================
+  describe('recoverKeys', () => {
+    const input = {
+      currentRecoveryKeyHash: 'old-hash',
+      encryptedPrivateKey: 'rewrapped-pk',
+      keySalt: 'new-salt',
+      keyParams: { memoryLimit: 65536, opsLimit: 3 },
+      recoveryEncryptedMasterKey: { version: 1, iv: 'iv', ciphertext: 'ct' },
+      recoverySalt: 'new-recovery-salt',
+      recoveryKeyHash: 'new-hash',
+    };
+
+    it('replaces the wrapped key and recovery data but never the public key', async () => {
+      mockPrisma.userEncryption.findUnique.mockResolvedValue({
+        userId: 'user-123',
+        recoveryKeyHash: 'old-hash',
+      });
+      mockPrisma.userEncryption.updateMany.mockResolvedValue({ count: 1 });
+
+      await encryptionService.recoverKeys('user-123', input);
+
+      const call = mockPrisma.userEncryption.updateMany.mock.calls[0][0];
+      // Matching on the old hash makes a second, racing recovery fail
+      expect(call.where).toEqual({ userId: 'user-123', recoveryKeyHash: 'old-hash' });
+      expect(call.data).toEqual({
+        encryptedPrivateKey: 'rewrapped-pk',
+        keySalt: 'new-salt',
+        keyParams: { memoryLimit: 65536, opsLimit: 3 },
+        recoveryEncryptedMasterKey: { version: 1, iv: 'iv', ciphertext: 'ct' },
+        recoverySalt: 'new-recovery-salt',
+        recoveryKeyHash: 'new-hash',
+      });
+      expect(call.data).not.toHaveProperty('publicKey');
+    });
+
+    it('refuses a recovery key that does not match the stored hash', async () => {
+      mockPrisma.userEncryption.findUnique.mockResolvedValue({
+        userId: 'user-123',
+        recoveryKeyHash: 'other-hash',
+      });
+
+      await expect(encryptionService.recoverKeys('user-123', input)).rejects.toThrow(
+        'Recovery key does not match'
+      );
+      expect(mockPrisma.userEncryption.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses when the user has no recovery key', async () => {
+      mockPrisma.userEncryption.findUnique.mockResolvedValue({
+        userId: 'user-123',
+        recoveryKeyHash: null,
+      });
+
+      await expect(encryptionService.recoverKeys('user-123', input)).rejects.toThrow(
+        'Recovery key does not match'
+      );
+    });
+
+    it('refuses when encryption is not set up', async () => {
+      mockPrisma.userEncryption.findUnique.mockResolvedValue(null);
+
+      await expect(encryptionService.recoverKeys('user-123', input)).rejects.toThrow(
+        'Encryption is not set up for this user'
+      );
+    });
+
+    it('refuses when the recovery key changed between the check and the write', async () => {
+      mockPrisma.userEncryption.findUnique.mockResolvedValue({
+        userId: 'user-123',
+        recoveryKeyHash: 'old-hash',
+      });
+      mockPrisma.userEncryption.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(encryptionService.recoverKeys('user-123', input)).rejects.toThrow(
+        'Recovery key does not match'
+      );
+    });
+  });
+
   describe('updateRecoveryKey', () => {
     it('should update recovery key data', async () => {
       mockPrisma.userEncryption.findUnique.mockResolvedValue({
