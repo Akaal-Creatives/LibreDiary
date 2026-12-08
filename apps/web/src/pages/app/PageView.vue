@@ -826,9 +826,11 @@ function onUnsupportedContent() {
 
 function updateTitle(event: Event) {
   const target = event.target as HTMLHeadingElement;
-  const newTitle = target.textContent?.trim() || 'Untitled';
+  const text = target.textContent?.trim() ?? '';
+  const newTitle = text || 'Untitled';
   const pageId = titlePageId(target);
-  if (!canEdit.value) return;
+  // Only a real edit saves: not a blur of an unchanged or still empty heading
+  if (!canEdit.value || text === pageTitle.value.trim() || newTitle === pageTitle.value) return;
   pageTitle.value = newTitle;
 
   // Mark as modified if title changed to something meaningful

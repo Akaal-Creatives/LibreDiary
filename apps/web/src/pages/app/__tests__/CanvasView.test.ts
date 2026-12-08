@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
-import { ref, shallowRef } from 'vue';
+import { ref, shallowRef, type Ref } from 'vue';
 
 const mockPagesStore = vi.hoisted(() => ({
   fetchPage: vi.fn(),
@@ -16,24 +16,49 @@ const mockSyncStore = vi.hoisted(() => ({
   markError: vi.fn(),
 }));
 
+const mockAuthStore = vi.hoisted(() => ({
+  currentOrganizationId: 'org-1',
+  user: { id: 'user-1' },
+  expireSession: vi.fn(),
+}));
+const mockRouter = vi.hoisted(() => ({
+  push: vi.fn(),
+  currentRoute: { value: { fullPath: '/app/canvas/canvas-1' } },
+}));
+
 vi.mock('@/stores', () => ({
   usePagesStore: () => mockPagesStore,
   useSyncStore: () => mockSyncStore,
-  useAuthStore: () => ({ currentOrganizationId: 'org-1', user: { id: 'user-1' } }),
+  useAuthStore: () => mockAuthStore,
   useOfflineStore: () => ({ refreshAfterClose: vi.fn() }),
 }));
 
+vi.mock('vue-router', () => ({ useRouter: () => mockRouter }));
+
+/** The state of the last useCollaboration() call, for the tests to drive. */
+const collab = vi.hoisted(() => ({
+  options: null as { onAuthenticationFailed?: (reason: string) => void } | null,
+  sessionExpired: null as Ref<boolean> | null,
+  connectionError: null as Ref<string | null> | null,
+}));
+
 vi.mock('@/composables', () => ({
-  useCollaboration: () => ({
-    isConnected: ref(false),
-    isReadOnly: ref(false),
-    isSynced: ref(false),
-    connectionError: ref(null),
-    connectedUsers: ref([]),
-    isLocalLoaded: ref(false),
-    ydoc: shallowRef(null),
-    disconnect: vi.fn(),
-  }),
+  useCollaboration: (options: { onAuthenticationFailed?: (reason: string) => void }) => {
+    collab.options = options;
+    collab.sessionExpired = ref(false);
+    collab.connectionError = ref<string | null>(null);
+    return {
+      isConnected: ref(false),
+      isReadOnly: ref(false),
+      isSynced: ref(false),
+      connectionError: collab.connectionError,
+      connectedUsers: ref([]),
+      isLocalLoaded: ref(false),
+      ydoc: shallowRef(null),
+      sessionExpired: collab.sessionExpired,
+      disconnect: vi.fn(),
+    };
+  },
 }));
 
 // These tests are about other behaviour: the canvas is never made live
@@ -169,6 +194,27 @@ describe('CanvasView', () => {
       ]);
     });
 
+    it('saves nothing when the heading loses the focus unchanged', async () => {
+      const wrapper = await mountShown();
+
+      await wrapper.find('.canvas-title').trigger('blur');
+      await vi.advanceTimersByTimeAsync(600);
+      wrapper.unmount();
+
+      expect(mockPagesStore.updatePageData).not.toHaveBeenCalled();
+    });
+
+    it('does not save the default title over an empty heading that was not edited', async () => {
+      mockPagesStore.fetchPage.mockResolvedValue({ title: '' });
+      const wrapper = await mountShown();
+
+      await typeTitle(wrapper, '   ');
+      await vi.advanceTimersByTimeAsync(600);
+      wrapper.unmount();
+
+      expect(mockPagesStore.updatePageData).not.toHaveBeenCalled();
+    });
+
     it('stores the default title when the heading is emptied', async () => {
       const wrapper = await mountShown();
 
@@ -178,6 +224,48 @@ describe('CanvasView', () => {
       expect(mockPagesStore.updatePageData).toHaveBeenCalledWith('canvas-1', {
         title: 'Untitled Canvas',
       });
+    });
+  });
+
+  describe('an expired session', () => {
+    it('keeps the canvas and asks the user to sign in again', async () => {
+      const wrapper = await mountShown();
+
+      // useCollaboration sets sessionExpired before the provider reports the failure
+      collab.sessionExpired!.value = true;
+      collab.options!.onAuthenticationFailed?.('Session expired');
+      await flushPromises();
+
+      expect(wrapper.find('.canvas-error').exists()).toBe(false);
+      expect(wrapper.find('.stub-whiteboard').exists()).toBe(true);
+      const banner = wrapper.find('.session-expired');
+      expect(banner.exists()).toBe(true);
+
+      await banner.find('button').trigger('click');
+      expect(mockAuthStore.expireSession).toHaveBeenCalled();
+      expect(mockRouter.push).toHaveBeenCalledWith({
+        name: 'login',
+        query: { redirect: '/app/canvas/canvas-1' },
+      });
+    });
+
+    it('still shows other authentication failures as an error', async () => {
+      const wrapper = await mountShown();
+
+      collab.options!.onAuthenticationFailed?.('Forbidden');
+      await flushPromises();
+
+      expect(wrapper.find('.canvas-error').exists()).toBe(true);
+    });
+
+    it('shows a connection error above the canvas', async () => {
+      const wrapper = await mountShown();
+
+      collab.connectionError!.value = 'socket closed';
+      await flushPromises();
+
+      expect(wrapper.find('.connection-error').text()).toBe('Connection error: socket closed');
+      expect(wrapper.find('.stub-whiteboard').exists()).toBe(true);
     });
   });
 
