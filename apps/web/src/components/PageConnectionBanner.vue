@@ -20,7 +20,7 @@ const { t } = useI18n();
     </button>
   </div>
   <div v-else-if="connectionError" class="connection-error">
-    <span>Connection error: {{ connectionError }}</span>
+    <span>{{ t('canvas.connectionError', { error: connectionError }) }}</span>
   </div>
 </template>
 

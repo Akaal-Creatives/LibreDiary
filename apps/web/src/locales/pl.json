@@ -1219,5 +1219,19 @@
     "unnamedPage": "Strona",
     "listOpen": "Otwórz stronę",
     "closeNotice": "Zamknij tę wiadomość"
+  },
+  "recoveryKey": {
+    "title": "Zapisz klucz odzyskiwania",
+    "subtitle": "Ten klucz to jedyny sposób na odzyskanie danych, jeśli zapomnisz hasła szyfrowania. Nie zostanie wyświetlony ponownie.",
+    "copy": "Kopiuj",
+    "copied": "Skopiowano",
+    "download": "Pobierz",
+    "warning": "Przechowuj ten klucz w bezpiecznym miejscu: w menedżerze haseł, w zaszyfrowanej notatce lub wydrukowany w bezpiecznym miejscu. Nigdy nikomu go nie udostępniaj.",
+    "confirm": "Klucz odzyskiwania jest zapisany w bezpiecznym miejscu",
+    "continue": "Dalej",
+    "fileTitle": "LibreDiary — Klucz odzyskiwania",
+    "fileIntro": "Przechowuj ten klucz w bezpiecznym miejscu. Będzie potrzebny, jeśli zapomnisz hasła szyfrowania.",
+    "fileGenerated": "Utworzono: {date}",
+    "fileWarning": "UWAGA: tego klucza nie można wygenerować ponownie. Jeśli utracisz zarówno hasło, jak i ten klucz, Twoje zaszyfrowane dane staną się trwale niedostępne."
   }
 }

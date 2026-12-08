@@ -1219,5 +1219,19 @@
     "unnamedPage": "Une page",
     "listOpen": "Ouvrir la page",
     "closeNotice": "Fermer ce message"
+  },
+  "recoveryKey": {
+    "title": "Enregistrez votre clé de récupération",
+    "subtitle": "Cette clé est le seul moyen de récupérer vos données si vous oubliez votre phrase secrète de chiffrement. Elle ne sera plus affichée.",
+    "copy": "Copier",
+    "copied": "Copiée",
+    "download": "Télécharger",
+    "warning": "Conservez cette clé en lieu sûr : un gestionnaire de mots de passe, une note chiffrée ou une copie imprimée rangée en sécurité. Ne la partagez jamais avec personne.",
+    "confirm": "J’ai enregistré ma clé de récupération en lieu sûr",
+    "continue": "Continuer",
+    "fileTitle": "LibreDiary — Clé de récupération",
+    "fileIntro": "Conservez cette clé en lieu sûr. Elle vous sera nécessaire si vous oubliez votre phrase secrète de chiffrement.",
+    "fileGenerated": "Générée le : {date}",
+    "fileWarning": "ATTENTION : cette clé ne peut pas être générée à nouveau. Si vous perdez à la fois votre phrase secrète et cette clé, vos données chiffrées seront définitivement inaccessibles."
   }
 }

@@ -1240,5 +1240,19 @@
     "unnamedPage": "A page",
     "listOpen": "Open the page",
     "closeNotice": "Close this message"
+  },
+  "recoveryKey": {
+    "title": "Save your recovery key",
+    "subtitle": "This key is the only way to recover your data if you forget your encryption passphrase. It will not be shown again.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "download": "Download",
+    "warning": "Store this key somewhere safe — a password manager, encrypted note, or printed in a secure location. Never share it with anyone.",
+    "confirm": "I have saved my recovery key in a safe place",
+    "continue": "Continue",
+    "fileTitle": "LibreDiary — Recovery key",
+    "fileIntro": "Save this key in a secure location. You will need it if you forget your encryption passphrase.",
+    "fileGenerated": "Generated: {date}",
+    "fileWarning": "WARNING: This key cannot be regenerated. If you lose both your passphrase and this key, your encrypted data will be permanently inaccessible."
   }
 }

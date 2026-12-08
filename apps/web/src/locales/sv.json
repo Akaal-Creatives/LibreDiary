@@ -1219,5 +1219,19 @@
     "unnamedPage": "En sida",
     "listOpen": "Öppna sidan",
     "closeNotice": "Stäng meddelandet"
+  },
+  "recoveryKey": {
+    "title": "Spara din återställningsnyckel",
+    "subtitle": "Den här nyckeln är det enda sättet att återställa dina data om du glömmer din lösenfras för kryptering. Den visas inte igen.",
+    "copy": "Kopiera",
+    "copied": "Kopierad",
+    "download": "Ladda ner",
+    "warning": "Förvara nyckeln på ett säkert ställe: i en lösenordshanterare, en krypterad anteckning eller utskriven på en säker plats. Dela den aldrig med någon.",
+    "confirm": "Jag har sparat min återställningsnyckel på ett säkert ställe",
+    "continue": "Fortsätt",
+    "fileTitle": "LibreDiary — Återställningsnyckel",
+    "fileIntro": "Förvara nyckeln på en säker plats. Du behöver den om du glömmer din lösenfras för kryptering.",
+    "fileGenerated": "Skapad: {date}",
+    "fileWarning": "VARNING: Den här nyckeln kan inte skapas på nytt. Om du förlorar både din lösenfras och den här nyckeln blir dina krypterade data permanent oåtkomliga."
   }
 }

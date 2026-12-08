@@ -164,22 +164,27 @@ describe('upload-offline', () => {
       expect(await listUploads(USER)).toHaveLength(2);
     });
 
-    it.each(['ORG_NOT_FOUND', 'NOT_ORG_MEMBER', 'INSUFFICIENT_ROLE', 'NO_FILE', 'PAGE_READ_ONLY'])(
-      'drops an image refused with %s, reports it and sends the next one',
-      async (code) => {
-        await queue('img-00000001');
-        await queue('img-00000002');
-        uploadFile
-          .mockRejectedValueOnce(new ApiError(code, 'no'))
-          .mockResolvedValueOnce({ file: { id: 'f2', url: '/uploads/org-1/a.png' } });
+    it.each([
+      'ORG_NOT_FOUND',
+      'NOT_ORG_MEMBER',
+      'INSUFFICIENT_ROLE',
+      'NO_FILE',
+      'PAGE_READ_ONLY',
+      // The page was purged while the image waited in the queue
+      'PAGE_NOT_FOUND',
+    ])('drops an image refused with %s, reports it and sends the next one', async (code) => {
+      await queue('img-00000001');
+      await queue('img-00000002');
+      uploadFile
+        .mockRejectedValueOnce(new ApiError(code, 'no'))
+        .mockResolvedValueOnce({ file: { id: 'f2', url: '/uploads/org-1/a.png' } });
 
-        const result = await replayUploads(USER, noCipher);
+      const result = await replayUploads(USER, noCipher);
 
-        expect(result.dropped.map((d) => d.code)).toEqual([code]);
-        expect(result.uploaded.map((e) => e.id)).toEqual(['img-00000002']);
-        expect(result.stopped).toBe(false);
-      }
-    );
+      expect(result.dropped.map((d) => d.code)).toEqual([code]);
+      expect(result.uploaded.map((e) => e.id)).toEqual(['img-00000002']);
+      expect(result.stopped).toBe(false);
+    });
 
     it.each(['NETWORK_ERROR', 'INTERNAL_ERROR', 'FILE_UPLOAD_IN_PROGRESS', 'UNAUTHORIZED'])(
       'stops on %s and keeps the entry',

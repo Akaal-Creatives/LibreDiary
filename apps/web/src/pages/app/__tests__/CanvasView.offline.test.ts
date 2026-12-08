@@ -256,6 +256,38 @@ describe('CanvasView offline', () => {
     expect(pagesService.updatePage).not.toHaveBeenCalled();
   });
 
+  it('queues no title write when the heading of an offline canvas loses the focus unchanged', async () => {
+    await visitOnline();
+    goOffline();
+    reload();
+    await usePagesStore().fetchPageTree();
+    const view = await open();
+    await vi.waitFor(() => expect(view.find('.canvas-title').text()).toBe('Roadmap'));
+    const save = vi.spyOn(usePagesStore(), 'updatePageData');
+
+    await view.find('.canvas-title').trigger('blur');
+    await close();
+
+    // A stale title in the outbox would undo a rename made on another device
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('queues the title of an offline canvas when the text in the heading changed', async () => {
+    await visitOnline();
+    goOffline();
+    reload();
+    await usePagesStore().fetchPageTree();
+    const view = await open();
+    await vi.waitFor(() => expect(view.find('.canvas-title').text()).toBe('Roadmap'));
+    const save = vi.spyOn(usePagesStore(), 'updatePageData');
+
+    (view.find('.canvas-title').element as HTMLElement).textContent = '  Plans  ';
+    await view.find('.canvas-title').trigger('blur');
+    await close();
+
+    expect(save).toHaveBeenCalledWith('c1', { title: 'Plans' });
+  });
+
   it('connects to the next canvas when the user switches', async () => {
     goOnline();
     const view = await open();

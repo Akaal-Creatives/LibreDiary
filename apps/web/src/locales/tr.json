@@ -1219,5 +1219,19 @@
     "unnamedPage": "Bir sayfa",
     "listOpen": "Sayfayı aç",
     "closeNotice": "Bu iletiyi kapat"
+  },
+  "recoveryKey": {
+    "title": "Kurtarma anahtarınızı kaydedin",
+    "subtitle": "Şifreleme parola ifadenizi unutursanız verilerinizi kurtarmanın tek yolu bu anahtardır. Bir daha gösterilmeyecek.",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "download": "İndir",
+    "warning": "Bu anahtarı güvenli bir yerde saklayın: bir parola yöneticisinde, şifreli bir notta ya da yazdırıp güvenli bir yerde. Hiç kimseyle paylaşmayın.",
+    "confirm": "Kurtarma anahtarımı güvenli bir yere kaydettim",
+    "continue": "Devam et",
+    "fileTitle": "LibreDiary — Kurtarma anahtarı",
+    "fileIntro": "Bu anahtarı güvenli bir yerde saklayın. Şifreleme parola ifadenizi unutursanız buna ihtiyacınız olacak.",
+    "fileGenerated": "Oluşturulma: {date}",
+    "fileWarning": "UYARI: Bu anahtar yeniden oluşturulamaz. Hem parola ifadenizi hem de bu anahtarı kaybederseniz şifreli verilerinize bir daha asla erişilemez."
   }
 }

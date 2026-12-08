@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, onBeforeUnmount, onUnmounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import { usePagesStore, useAuthStore } from '@/stores';
 import { useCollaboration } from '@/composables';
 import { useTitleSave, blurIfFocused, titlePageId } from '@/composables/useTitleSave';
@@ -14,6 +15,7 @@ import NoticeCard from '@/components/NoticeCard.vue';
 import { ApiError } from '@/services/api';
 import PageBreadcrumbs from '@/components/PageBreadcrumbs.vue';
 import PageBodyNotices from '@/components/PageBodyNotices.vue';
+import PageConnectionBanner from '@/components/PageConnectionBanner.vue';
 import CanvasToolbar from '@/components/canvas/CanvasToolbar.vue';
 import WhiteboardCanvas from '@/components/canvas/WhiteboardCanvas.vue';
 import { useCanvasCollab } from '@/components/canvas/useCanvasCollab';
@@ -27,6 +29,7 @@ const DEFAULT_CANVAS_TITLE = 'Untitled Canvas';
 const { t } = useI18n();
 const pagesStore = usePagesStore();
 const authStore = useAuthStore();
+const router = useRouter();
 
 const loading = ref(true);
 const error = ref<string | null>(null);
@@ -75,6 +78,7 @@ const {
   connectedUsers,
   ydoc,
   isLocalLoaded,
+  sessionExpired,
   disconnect: disconnectCollaboration,
 } = useCollaboration({
   documentName: () => documentName.value,
@@ -107,6 +111,9 @@ const {
       );
   },
   onAuthenticationFailed: (reason) => {
+    // An expired session keeps the canvas and the local edits; a banner asks
+    // the user to sign in again.
+    if (sessionExpired.value) return;
     if (isGateRefusal(reason)) return pageSync.refused();
     error.value = t('canvas.collaborationFailed', { reason });
     loading.value = false;
@@ -266,9 +273,18 @@ function handleLoadError(e: unknown) {
 function updateTitle(event: Event) {
   if (!mayEdit.value) return;
   const el = event.target as HTMLElement;
-  const newTitle = el.textContent?.trim() || DEFAULT_CANVAS_TITLE;
+  const text = el.textContent?.trim() ?? '';
+  const newTitle = text || DEFAULT_CANVAS_TITLE;
+  // Only a real edit saves: a blur of an unchanged (or still empty) heading
+  // must not write the default or a stale title over the stored one
+  if (text === canvasTitle.value.trim() || newTitle === canvasTitle.value) return;
   canvasTitle.value = newTitle;
   saveTitleLater(titlePageId(el), newTitle);
+}
+
+function signInAgain() {
+  authStore.expireSession();
+  router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } });
 }
 
 function exportPng() {
@@ -332,9 +348,11 @@ function exportPng() {
         </div>
       </header>
 
-      <div v-if="connectionError" class="connection-error">
-        {{ t('canvas.connectionError', { error: connectionError }) }}
-      </div>
+      <PageConnectionBanner
+        :session-expired="sessionExpired"
+        :connection-error="connectionError"
+        @sign-in="signInAgain"
+      />
 
       <PageBodyNotices :mode="null" :held="[]" :read-only="viewOnly" />
       <HeldCopyViewOnly :copies="heldCanvas.viewOnly.value" />
@@ -504,14 +522,6 @@ function exportPng() {
 .action-btn:hover {
   color: var(--color-accent);
   border-color: var(--color-accent);
-}
-
-.connection-error {
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--text-sm);
-  color: var(--color-warning);
-  background: var(--color-warning-subtle);
-  flex-shrink: 0;
 }
 
 .canvas-body {

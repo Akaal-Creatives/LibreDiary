@@ -1219,5 +1219,19 @@
     "unnamedPage": "Een pagina",
     "listOpen": "De pagina openen",
     "closeNotice": "Dit bericht sluiten"
+  },
+  "recoveryKey": {
+    "title": "Bewaar je herstelsleutel",
+    "subtitle": "Deze sleutel is de enige manier om je gegevens te herstellen als je je wachtwoordzin voor versleuteling vergeet. Hij wordt niet nog een keer getoond.",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd",
+    "download": "Downloaden",
+    "warning": "Bewaar deze sleutel op een veilige plek: een wachtwoordbeheerder, een versleutelde notitie of afgedrukt op een veilige locatie. Deel hem nooit met iemand.",
+    "confirm": "Ik heb mijn herstelsleutel op een veilige plek bewaard",
+    "continue": "Doorgaan",
+    "fileTitle": "LibreDiary — Herstelsleutel",
+    "fileIntro": "Bewaar deze sleutel op een veilige plek. Je hebt hem nodig als je je wachtwoordzin voor versleuteling vergeet.",
+    "fileGenerated": "Gemaakt: {date}",
+    "fileWarning": "WAARSCHUWING: deze sleutel kan niet opnieuw worden gemaakt. Als je zowel je wachtwoordzin als deze sleutel kwijtraakt, zijn je versleutelde gegevens voorgoed ontoegankelijk."
   }
 }

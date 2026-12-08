@@ -1219,5 +1219,19 @@
     "unnamedPage": "Eine Seite",
     "listOpen": "Seite öffnen",
     "closeNotice": "Diese Meldung schließen"
+  },
+  "recoveryKey": {
+    "title": "Speichern Sie Ihren Wiederherstellungsschlüssel",
+    "subtitle": "Dieser Schlüssel ist die einzige Möglichkeit, Ihre Daten wiederherzustellen, wenn Sie Ihre Verschlüsselungs-Passphrase vergessen. Er wird nicht noch einmal angezeigt.",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "download": "Herunterladen",
+    "warning": "Bewahren Sie diesen Schlüssel sicher auf – in einem Passwortmanager, einer verschlüsselten Notiz oder ausgedruckt an einem sicheren Ort. Geben Sie ihn niemals weiter.",
+    "confirm": "Ich habe meinen Wiederherstellungsschlüssel sicher gespeichert",
+    "continue": "Weiter",
+    "fileTitle": "LibreDiary – Wiederherstellungsschlüssel",
+    "fileIntro": "Bewahren Sie diesen Schlüssel an einem sicheren Ort auf. Sie benötigen ihn, wenn Sie Ihre Verschlüsselungs-Passphrase vergessen.",
+    "fileGenerated": "Erstellt: {date}",
+    "fileWarning": "WARNUNG: Dieser Schlüssel kann nicht neu erstellt werden. Wenn Sie sowohl Ihre Passphrase als auch diesen Schlüssel verlieren, sind Ihre verschlüsselten Daten dauerhaft unzugänglich."
   }
 }

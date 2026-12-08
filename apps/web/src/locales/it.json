@@ -1219,5 +1219,19 @@
     "unnamedPage": "Una pagina",
     "listOpen": "Apri la pagina",
     "closeNotice": "Chiudi questo messaggio"
+  },
+  "recoveryKey": {
+    "title": "Salva la tua chiave di recupero",
+    "subtitle": "Questa chiave è l’unico modo per recuperare i tuoi dati se dimentichi la passphrase di crittografia. Non verrà mostrata di nuovo.",
+    "copy": "Copia",
+    "copied": "Copiata",
+    "download": "Scarica",
+    "warning": "Conserva questa chiave in un posto sicuro: un gestore di password, una nota cifrata o una copia stampata in un luogo protetto. Non condividerla mai con nessuno.",
+    "confirm": "Ho salvato la mia chiave di recupero in un posto sicuro",
+    "continue": "Continua",
+    "fileTitle": "LibreDiary — Chiave di recupero",
+    "fileIntro": "Conserva questa chiave in un luogo sicuro. Ti servirà se dimentichi la passphrase di crittografia.",
+    "fileGenerated": "Generata il: {date}",
+    "fileWarning": "ATTENZIONE: questa chiave non può essere generata di nuovo. Se perdi sia la passphrase sia questa chiave, i tuoi dati cifrati saranno inaccessibili per sempre."
   }
 }

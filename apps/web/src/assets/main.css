@@ -94,6 +94,9 @@
   --color-border: #e2e8e2;
   --color-border-subtle: #edf0ed;
   --color-border-strong: #d1d9d1;
+  /* Form control edges: 3:1 against every surface (WCAG 1.4.11) */
+  --color-border-input: #7f8b80;
+  --color-border-input-hover: #5c635c;
 
   /* Text */
   --color-text-primary: #2c2f2c;
@@ -149,7 +152,7 @@
   --color-hover: rgba(44, 47, 44, 0.04);
   --color-active: rgba(44, 47, 44, 0.08);
   --color-surface-hover: rgba(44, 47, 44, 0.04);
-  --color-focus-ring: rgba(107, 143, 113, 0.4);
+  --color-focus-ring: #6b8f71;
   --color-selection: rgba(107, 143, 113, 0.15);
 
   /* Specific Components */
@@ -157,7 +160,7 @@
   --sidebar-border: var(--color-border);
   --header-bg: rgba(255, 255, 255, 0.85);
   --input-bg: #ffffff;
-  --input-border: var(--color-border);
+  --input-border: var(--color-border-input);
   --input-focus-border: var(--color-accent);
 
   /* Shadows for Light Mode */
@@ -192,6 +195,9 @@
   --color-border: #2e3430;
   --color-border-subtle: #252a27;
   --color-border-strong: #3a423c;
+  /* Form control edges: 3:1 against every surface (WCAG 1.4.11) */
+  --color-border-input: #707b73;
+  --color-border-input-hover: #9ca69c;
 
   /* Text - Soft, not harsh */
   --color-text-primary: #e4e8e4;
@@ -236,7 +242,7 @@
   --color-hover: rgba(255, 255, 255, 0.04);
   --color-active: rgba(255, 255, 255, 0.08);
   --color-surface-hover: rgba(255, 255, 255, 0.06);
-  --color-focus-ring: rgba(136, 176, 142, 0.5);
+  --color-focus-ring: #88b08e;
   --color-selection: rgba(136, 176, 142, 0.2);
 
   /* Specific Components */
@@ -244,7 +250,7 @@
   --sidebar-border: var(--color-border);
   --header-bg: rgba(30, 34, 32, 0.9);
   --input-bg: #1e2220;
-  --input-border: var(--color-border);
+  --input-border: var(--color-border-input);
   --input-focus-border: var(--color-accent);
 
   /* Shadows for Dark Mode - Deeper, more diffuse */

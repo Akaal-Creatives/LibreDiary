@@ -138,6 +138,8 @@ const PERMANENT_ERRORS = new Set([
   'NOT_FOUND',
   // The user can only view the page now
   'PAGE_READ_ONLY',
+  // The page was purged while the image waited in the queue
+  'PAGE_NOT_FOUND',
   ...WORKSPACE_REFUSALS,
 ]);
 

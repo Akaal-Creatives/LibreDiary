@@ -138,6 +138,7 @@ describe('Files Routes', () => {
     it.each([
       ['FILE_UPLOAD_IN_PROGRESS', 409],
       ['IDEMPOTENCY_KEY_REUSED', 422],
+      ['PAGE_NOT_FOUND', 404],
     ])('maps %s to %i', async (code, status) => {
       mockService.uploadFileOnce.mockRejectedValue(new Error(code));
       const form = buildMultipartBody('photo.png', 'image/png', 'png-content');

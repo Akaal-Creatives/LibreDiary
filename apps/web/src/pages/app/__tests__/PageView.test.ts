@@ -525,6 +525,20 @@ describe('PageView', () => {
       expect(titleSaves()).toEqual([['page-1', { title: 'Still typing' }]]);
     });
 
+    it.each([
+      ['an unchanged title', 'Test Page', 'Test Page'],
+      ['an empty heading that was not edited', '', '  '],
+    ])('saves nothing when %s loses the focus', async (_name, stored, shown) => {
+      mockPagesStore.fetchPage.mockResolvedValue({ title: stored, htmlContent: '<p>x</p>' });
+      const wrapper = await mountWithFakeTimers();
+      await typeTitle(wrapper, shown);
+
+      wrapper.unmount();
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(titleSaves()).toEqual([]);
+    });
+
     it('sends no title when none was edited', async () => {
       const wrapper = await mountWithFakeTimers();
 

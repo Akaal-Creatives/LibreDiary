@@ -1219,5 +1219,19 @@
     "unnamedPage": "一个页面",
     "listOpen": "打开页面",
     "closeNotice": "关闭此消息"
+  },
+  "recoveryKey": {
+    "title": "保存您的恢复密钥",
+    "subtitle": "如果您忘记加密密码短语，此密钥是恢复数据的唯一方式。它不会再次显示。",
+    "copy": "复制",
+    "copied": "已复制",
+    "download": "下载",
+    "warning": "请将此密钥存放在安全的地方，例如密码管理器、加密笔记，或打印后存放在安全位置。切勿与任何人分享。",
+    "confirm": "我已将恢复密钥保存在安全的地方",
+    "continue": "继续",
+    "fileTitle": "LibreDiary — 恢复密钥",
+    "fileIntro": "请将此密钥保存在安全的位置。如果您忘记加密密码短语，将需要使用它。",
+    "fileGenerated": "生成时间：{date}",
+    "fileWarning": "警告：此密钥无法重新生成。如果您同时丢失密码短语和此密钥，您的加密数据将永久无法访问。"
   }
 }

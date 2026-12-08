@@ -134,9 +134,21 @@ async function checkUpload(data: FileUploadData): Promise<string> {
   return mimeType;
 }
 
-/** A file attached to a page is part of it: the user must be able to edit the page. */
+/**
+ * A file attached to a page is part of it: the page must exist in the org and
+ * the user must be able to edit it. Without the look-up a purged page fails
+ * the File.pageId foreign key and the upload answers 500.
+ */
 async function assertMayAttach(orgId: string, userId: string, pageId?: string | null) {
-  if (pageId) await assertCanChange(orgId, [pageId], userId);
+  if (!pageId) return;
+  const page = await prisma.page.findFirst({
+    where: { id: pageId, organizationId: orgId },
+    select: { id: true },
+  });
+  if (!page) {
+    throw new Error('PAGE_NOT_FOUND');
+  }
+  await assertCanChange(orgId, [pageId], userId);
 }
 
 /** Writes the bytes to storage; returns the data of the File row to create. */
