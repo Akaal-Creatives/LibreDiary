@@ -8,6 +8,13 @@ import VersionList from '../VersionList.vue';
 import SavedCopyPreview from '../SavedCopyPreview.vue';
 import { checkAccessibility } from '@/test/a11y-helpers';
 import type { SavedCopySummary } from '@/services/pages.service';
+import * as Y from 'yjs';
+
+// The canvas draws with Konva, which jsdom cannot run: the stub keeps its focusable frame
+vi.mock('@/components/canvas/WhiteboardCanvas.vue', () => ({
+  __esModule: true,
+  default: { template: '<div class="canvas-wrap" tabindex="0"><canvas /></div>' },
+}));
 
 const copy: SavedCopySummary = {
   id: 'copy-1',
@@ -43,6 +50,25 @@ describe('saved copies accessibility', () => {
         },
       })
     );
+  });
+
+  it('has no axe violation in the canvas preview with its action', async () => {
+    const doc = new Y.Doc();
+    doc.getMap('canvas-elements').set('e1', { id: 'e1', type: 'sticky', x: 0, y: 0 });
+    const preview = mount(SavedCopyPreview, {
+      attachTo: document.body,
+      props: {
+        copy,
+        content: { kind: 'text', text: '', blocks: null, doc, html: null },
+        failed: false,
+        access: 'ready',
+        restoring: false,
+        canvas: true,
+      },
+    });
+    await vi.waitFor(() => expect(preview.find('.canvas-wrap').exists()).toBe(true));
+    expect(preview.find('[data-test="add-back"]').exists()).toBe(true);
+    await checkAccessibility(preview);
   });
 
   it('shows the copy in the read-only editor, with the text as a fallback', async () => {

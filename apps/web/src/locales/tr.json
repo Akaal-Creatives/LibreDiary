@@ -675,7 +675,14 @@
     "restored": "Kopya geri getirildi. Sayfanın önceki hali Kayıtlı kopyalar içinde.",
     "partly": "Bu arada sayfanın bir bölümü değişti, bu yüzden kopyanın bir kısmı girmedi. Sayfanın önceki hali Kayıtlı kopyalar içinde.",
     "storageFull": "Kayıtlı kopyalar için alanınız dolu, bu yüzden hiçbir şey değiştirilmedi.",
-    "failedToRestore": "Kopya geri getirilemedi. Hiçbir şey değiştirilmedi."
+    "failedToRestore": "Kopya geri getirilemedi. Hiçbir şey değiştirilmedi.",
+    "canvasPreviewLabel": "Bu kayıtlı kopyadaki tuvalin görüntüsü",
+    "canvasCount": "Bu kopya tuval öğesi içermiyor. | Bu kopya bir tuval öğesi içeriyor. | Bu kopya {count} tuval öğesi içeriyor.",
+    "canvasRestoreNote": "Tuvalin şimdiki hali önce burada saklanır, böylece geri dönebilirsiniz. Bu kopyadaki öğeler tuvale eklenir. Hiçbir öğe kaldırılmaz. Tuvali açık tutan herkes değişikliği görür.",
+    "canvasCannotRestore": "Bu kopya tuval öğesi içermediği için tuvale eklenemez.",
+    "canvasNotLive": "Bir kopya, yalnızca tuval canlı düzenlemeye açık ve bağlıyken geri eklenebilir.",
+    "addBack": "Bu öğeleri tuvale ekle",
+    "canvasRestored": "Öğeler tuvale geri eklendi. Tuvalin önceki hali Kayıtlı kopyalar içinde."
   },
   "mentions": {
     "placeholder": "Birinden bahsetmek için {'@'} yazın...",

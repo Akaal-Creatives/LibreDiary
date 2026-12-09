@@ -40,6 +40,8 @@ const props = defineProps<{
   prepare: () => Promise<number | null>;
   /** The live page that can take a saved copy back, or null (not live, or not editable). */
   live: () => LivePage | null;
+  /** A canvas: it has no versions, and a saved copy adds its elements back. */
+  canvas?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -125,7 +127,8 @@ async function loadVersions() {
     }
   );
   try {
-    versions.value = await versionsService.getVersions(org, pageId);
+    // A canvas has no text, so it has no versions to restore
+    versions.value = props.canvas ? [] : await versionsService.getVersions(org, pageId);
     copies.value = await loadingCopies;
   } catch (e) {
     console.error('Failed to load versions:', e);
@@ -168,7 +171,8 @@ const copyAccess = computed<'ready' | 'read-only' | 'not-live'>(() => {
   return props.live() ? 'ready' : 'not-live';
 });
 
-const pageNow = (page: LivePage) => blockEntriesOfDocument(page.editor.state.doc);
+const pageNow = (page: LivePage) =>
+  page.editor ? blockEntriesOfDocument(page.editor.state.doc) : [];
 const keysOf = (entries: BlockEntry[]) => entries.map((entry) => entry.key);
 
 const compareFirst = computed(() => ({
@@ -215,7 +219,10 @@ function restoreRefusal(e: unknown): string {
 function copyRestoreTarget() {
   const page = props.live();
   const read = copyContent.value;
-  if (!page || read?.kind !== 'text' || !read.blocks || restoring.value) return null;
+  if (!page || read?.kind !== 'text' || restoring.value) return null;
+  // A canvas takes the elements of the copy; a page takes its blocks
+  if (props.canvas) return read.doc ? { page, blocks: [], copyDoc: read.doc } : null;
+  if (!read.blocks) return null;
   return { page, blocks: read.blocks, copyDoc: read.doc };
 }
 
@@ -246,7 +253,10 @@ async function restoreCopy(chosen?: string[]) {
       copyDoc,
     });
     if (skipped > 0) return refuseCopy(t('savedCopies.partly'));
-    useToast().success(t('savedCopies.restored'), 8000);
+    useToast().success(
+      t(props.canvas ? 'savedCopies.canvasRestored' : 'savedCopies.restored'),
+      8000
+    );
     close();
   } catch (e) {
     console.error('Failed to bring the saved copy back:', e);
@@ -372,7 +382,7 @@ function close() {
               </div>
               <div>
                 <h2 id="version-history-title" class="modal-title">
-                  {{ $t('versionHistory.title') }}
+                  {{ canvas ? $t('savedCopies.title') : $t('versionHistory.title') }}
                 </h2>
                 <p class="modal-subtitle">{{ pageTitle }}</p>
               </div>
@@ -417,6 +427,7 @@ function close() {
             :content="copyContent"
             :failed="copyFailed"
             :access="copyAccess"
+            :canvas="canvas"
             :restoring="restoring"
             @back="showList"
             @compare="openCompare"

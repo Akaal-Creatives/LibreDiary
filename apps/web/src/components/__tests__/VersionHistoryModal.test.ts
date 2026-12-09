@@ -40,6 +40,15 @@ const copiesService = vi.hoisted(() => ({ listSavedCopies: vi.fn() }));
 vi.mock('@/services/pages.service', () => ({ pagesService: copiesService }));
 const savedCopy = vi.hoisted(() => ({ readSavedCopy: vi.fn(), restoreIntoLivePage: vi.fn() }));
 vi.mock('@/services/saved-copy', () => savedCopy);
+// The canvas draws with Konva, which jsdom cannot run: a stub shows what it was given
+vi.mock('@/components/canvas/WhiteboardCanvas.vue', () => ({
+  __esModule: true,
+  default: {
+    name: 'WhiteboardCanvas',
+    props: ['elements', 'activeTool', 'readOnly'],
+    template: '<div data-test="board" :data-count="Object.keys(elements).length" />',
+  },
+}));
 
 vi.mock('@/stores', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
@@ -105,6 +114,7 @@ const defaultProps = {
   schema,
   prepare,
   live: (() => null) as () => LivePage | null,
+  canvas: false,
 };
 
 function mountModal(props: Partial<typeof defaultProps> = {}) {
@@ -934,5 +944,123 @@ describe('VersionHistoryModal keyboard', () => {
     press('Tab');
 
     expect(document.activeElement).toBe(close());
+  });
+});
+
+describe('VersionHistoryModal on a canvas', () => {
+  const canvasDoc = () => {
+    const doc = new Y.Doc();
+    doc.getMap('canvas-elements').set('e1', { id: 'e1', type: 'sticky', x: 0, y: 0 });
+    doc.getMap('canvas-elements').set('e2', { id: 'e2', type: 'rect', x: 9, y: 9 });
+    return doc;
+  };
+  const board = {
+    orgId: 'org-1',
+    pageId: 'page-1',
+    editor: null,
+    doc: new Y.Doc(),
+    current: () => true,
+  } as LivePage;
+  let copyDoc: Y.Doc;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setActivePinia(createPinia());
+    workspace.state = { kind: 'plain' };
+    copyDoc = canvasDoc();
+    copiesService.listSavedCopies.mockResolvedValue({ copies: [makeCopy()] });
+    savedCopy.readSavedCopy.mockResolvedValue({
+      kind: 'text',
+      text: '',
+      blocks: null,
+      doc: copyDoc,
+      html: null,
+    });
+    savedCopy.restoreIntoLivePage.mockResolvedValue(0);
+  });
+
+  async function openCanvasCopy(props: Partial<typeof defaultProps> = {}) {
+    const wrapper = await mountAndOpen({ canvas: true, schema: null as never, ...props });
+    await wrapper.find('[data-test="saved-copy"]').trigger('click');
+    await flushPromises();
+    return wrapper;
+  }
+
+  it('lists only saved copies: a canvas has no versions', async () => {
+    const wrapper = await mountAndOpen({ canvas: true });
+
+    expect(mockVersionsService.getVersions).not.toHaveBeenCalled();
+    expect(wrapper.find('#version-history-title').text()).toBe('Saved copies');
+    expect(wrapper.findAll('[data-test="saved-copy"]')).toHaveLength(1);
+  });
+
+  it('draws the copy read-only and counts its elements', async () => {
+    const wrapper = await openCanvasCopy({ live: () => board });
+
+    const drawn = wrapper.find('[data-test="board"]');
+    expect(drawn.attributes('data-count')).toBe('2');
+    expect(wrapper.find('[data-test="canvas-count"]').text()).toContain('2 canvas elements');
+    expect(wrapper.find('[data-test="compare"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="replace"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="advice"]').text()).toContain('No element is removed');
+  });
+
+  it('adds the elements back through the one restore function, then closes', async () => {
+    const wrapper = await openCanvasCopy({ live: () => board });
+
+    await wrapper.find('[data-test="add-back"]').trigger('click');
+    await flushPromises();
+
+    expect(savedCopy.restoreIntoLivePage).toHaveBeenCalledWith(board, {
+      compared: [],
+      chosen: [],
+      originals: new Map(),
+      copyDoc,
+    });
+    expect(useToast().toasts.value.at(-1)?.message).toContain('back on the canvas');
+    expect(wrapper.emitted('close')).toBeTruthy();
+  });
+
+  it('lets a view-only member look at the copy but not add it back', async () => {
+    const wrapper = await openCanvasCopy({ access: 'read-only', live: () => null });
+
+    expect(wrapper.find('[data-test="board"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="add-back"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="advice"]').text()).toContain('Only a member who can edit');
+  });
+
+  it('offers nothing when the canvas is not live', async () => {
+    const wrapper = await openCanvasCopy();
+
+    expect(wrapper.find('[data-test="add-back"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="advice"]').text()).toContain(
+      'canvas is open for live editing'
+    );
+  });
+
+  it('offers nothing for a copy with no canvas elements', async () => {
+    savedCopy.readSavedCopy.mockResolvedValue({
+      kind: 'text',
+      text: 'Some text',
+      blocks: null,
+      doc: null,
+      html: null,
+    });
+    const wrapper = await openCanvasCopy({ live: () => board });
+
+    expect(wrapper.find('[data-test="board"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="add-back"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="advice"]').text()).toContain('cannot be added to the canvas');
+  });
+
+  it('says why nothing changed when the canvas could not be kept first', async () => {
+    savedCopy.restoreIntoLivePage.mockRejectedValue(new ApiError('DEVICE_COPY_STORAGE_FULL', 'x'));
+    const wrapper = await openCanvasCopy({ live: () => board });
+
+    await wrapper.find('[data-test="add-back"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('.restore-status').text()).toContain('nothing was changed');
+    expect(wrapper.emitted('close')).toBeFalsy();
   });
 });

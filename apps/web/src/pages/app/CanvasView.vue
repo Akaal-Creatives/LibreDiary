@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, onBeforeUnmount, onUnmounted, shallowRef } from 'vue';
+import {
+  ref,
+  computed,
+  defineAsyncComponent,
+  onMounted,
+  watch,
+  onBeforeUnmount,
+  onUnmounted,
+  shallowRef,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { usePagesStore, useAuthStore } from '@/stores';
@@ -20,6 +29,11 @@ import CanvasToolbar from '@/components/canvas/CanvasToolbar.vue';
 import WhiteboardCanvas from '@/components/canvas/WhiteboardCanvas.vue';
 import { useCanvasCollab } from '@/components/canvas/useCanvasCollab';
 import type { ElementType } from '@/components/canvas/canvasTypes';
+import type { LivePage } from '@/services/saved-copy';
+
+const VersionHistoryModal = defineAsyncComponent(
+  () => import('@/components/VersionHistoryModal.vue')
+);
 
 const props = defineProps<{ canvasId: string }>();
 
@@ -133,6 +147,31 @@ const { elements, addElement, updateElement, deleteElement } = useCanvasCollab(y
 const mayEdit = computed(() => canEdit.value && !isReadOnly.value);
 const viewOnly = computed(() => readOnly.value || isReadOnly.value);
 
+const showSavedCopies = ref(false);
+
+/**
+ * The live canvas that can take a saved copy back, or null. Offline the canvas is editable but
+ * not live, so only a canvas that syncs and is connected takes a copy.
+ */
+function liveForRestore(): LivePage | null {
+  const doc = ydoc.value;
+  const orgId = authStore.currentOrganizationId;
+  if (!doc || !orgId || !mayEdit.value || !pageSync.lineage.value || !isConnected.value) {
+    return null;
+  }
+  const canvasId = props.canvasId;
+  return {
+    orgId,
+    pageId: canvasId,
+    editor: null,
+    doc,
+    current: () => props.canvasId === canvasId && ydoc.value === doc,
+  };
+}
+
+/** A canvas has no versions: nothing is saved before a restore. */
+const noRevision = () => Promise.resolve(null);
+
 onMounted(() => {
   window.addEventListener('online', reloadWhenOnline);
   void loadCanvas();
@@ -153,6 +192,7 @@ watch(
     canvasTitle.value = '';
     pageSync.forgetRefusal();
     heldCanvas.reset();
+    showSavedCopies.value = false;
     adoptionAttemptedFor = null;
     void loadCanvas();
   }
@@ -333,6 +373,24 @@ function exportPng() {
           </div>
         </div>
         <div class="canvas-actions">
+          <button
+            type="button"
+            class="action-btn"
+            data-test="saved-copies"
+            @click="showSavedCopies = true"
+          >
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.5" />
+              <path
+                d="M10 5.5V10L13 12"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span>{{ t('savedCopies.title') }}</span>
+          </button>
           <button class="action-btn" :title="t('canvas.exportAsPng')" @click="exportPng">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
               <path
@@ -384,6 +442,18 @@ function exportPng() {
         />
       </div>
     </template>
+
+    <VersionHistoryModal
+      :page-id="props.canvasId"
+      :page-title="canvasTitle"
+      :is-open="showSavedCopies"
+      :access="mayEdit ? 'ready' : 'read-only'"
+      :schema="null"
+      :prepare="noRevision"
+      :live="liveForRestore"
+      canvas
+      @close="showSavedCopies = false"
+    />
   </div>
 </template>
 

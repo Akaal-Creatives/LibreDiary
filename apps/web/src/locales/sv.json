@@ -675,7 +675,14 @@
     "restored": "Kopian är tillbaka. Sidan som den var finns i Sparade kopior.",
     "partly": "En del av sidan ändrades under tiden, så en del av kopian kom inte med. Sidan som den var finns i Sparade kopior.",
     "storageFull": "Ditt utrymme för sparade kopior är fullt, så inget ändrades.",
-    "failedToRestore": "Kopian kunde inte tas tillbaka. Inget ändrades."
+    "failedToRestore": "Kopian kunde inte tas tillbaka. Inget ändrades.",
+    "canvasPreviewLabel": "Bild av arbetsytan i den här sparade kopian",
+    "canvasCount": "Den här kopian innehåller inga element på arbetsytan. | Den här kopian innehåller ett element på arbetsytan. | Den här kopian innehåller {count} element på arbetsytan.",
+    "canvasRestoreNote": "Arbetsytan som den är nu sparas först här, så att du kan gå tillbaka. Elementen i den här kopian läggs till på arbetsytan. Inget element tas bort. Alla som har arbetsytan öppen ser ändringen.",
+    "canvasCannotRestore": "Den här kopian innehåller inga element på arbetsytan, så den kan inte läggas till på arbetsytan.",
+    "canvasNotLive": "En kopia kan bara läggas till igen medan arbetsytan är öppen för liveredigering och ansluten.",
+    "addBack": "Lägg till de här elementen på arbetsytan",
+    "canvasRestored": "Elementen är tillbaka på arbetsytan. Arbetsytan som den var finns i Sparade kopior."
   },
   "mentions": {
     "placeholder": "Skriv {'@'} för att nämna någon...",

@@ -675,7 +675,14 @@
     "restored": "La copie est rétablie. La page telle qu’elle était se trouve dans Copies enregistrées.",
     "partly": "Une partie de la page a changé entre-temps, donc une partie de la copie n’a pas été appliquée. La page telle qu’elle était se trouve dans Copies enregistrées.",
     "storageFull": "Votre espace de copies enregistrées est plein, donc rien n’a été modifié.",
-    "failedToRestore": "La copie n’a pas pu être rétablie. Rien n’a été modifié."
+    "failedToRestore": "La copie n’a pas pu être rétablie. Rien n’a été modifié.",
+    "canvasPreviewLabel": "Image du canevas dans cette copie enregistrée",
+    "canvasCount": "Cette copie ne contient aucun élément de canevas. | Cette copie contient un élément de canevas. | Cette copie contient {count} éléments de canevas.",
+    "canvasRestoreNote": "Le canevas dans son état actuel est d’abord conservé ici, pour que vous puissiez revenir en arrière. Les éléments de cette copie sont ajoutés au canevas. Aucun élément n’est supprimé. Toute personne ayant le canevas ouvert voit le changement.",
+    "canvasCannotRestore": "Cette copie ne contient aucun élément de canevas : elle ne peut donc pas être ajoutée au canevas.",
+    "canvasNotLive": "Une copie ne peut être rajoutée que lorsque le canevas est ouvert à la modification en direct et connecté.",
+    "addBack": "Ajouter ces éléments au canevas",
+    "canvasRestored": "Les éléments sont de retour sur le canevas. Le canevas tel qu’il était se trouve dans Copies enregistrées."
   },
   "mentions": {
     "placeholder": "Tapez {'@'} pour mentionner quelqu'un...",

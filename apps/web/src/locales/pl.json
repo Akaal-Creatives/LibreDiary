@@ -675,7 +675,14 @@
     "restored": "Kopia została przywrócona. Strona sprzed zmiany jest w Zapisanych kopiach.",
     "partly": "W międzyczasie część strony się zmieniła, więc część kopii nie weszła. Strona sprzed zmiany jest w Zapisanych kopiach.",
     "storageFull": "Miejsce na zapisane kopie jest pełne, więc nic nie zostało zmienione.",
-    "failedToRestore": "Nie udało się przywrócić kopii. Nic nie zostało zmienione."
+    "failedToRestore": "Nie udało się przywrócić kopii. Nic nie zostało zmienione.",
+    "canvasPreviewLabel": "Obraz płótna w tej zapisanej kopii",
+    "canvasCount": "Ta kopia nie zawiera elementów płótna. | Ta kopia zawiera jeden element płótna. | Ta kopia zawiera elementy płótna: {count}.",
+    "canvasRestoreNote": "Płótno w obecnym stanie jest najpierw zachowywane tutaj, żebyś mógł do niego wrócić. Elementy z tej kopii zostaną dodane do płótna. Żaden element nie zostanie usunięty. Wszyscy, którzy mają płótno otwarte, zobaczą zmianę.",
+    "canvasCannotRestore": "Ta kopia nie zawiera elementów płótna, więc nie można jej dodać do płótna.",
+    "canvasNotLive": "Kopię można dodać ponownie tylko wtedy, gdy płótno jest otwarte do edycji na żywo i połączone.",
+    "addBack": "Dodaj te elementy do płótna",
+    "canvasRestored": "Elementy wróciły na płótno. Płótno sprzed zmiany jest w Zapisanych kopiach."
   },
   "mentions": {
     "placeholder": "Wpisz {'@'} aby wspomnieć kogoś...",

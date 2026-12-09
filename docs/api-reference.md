@@ -345,6 +345,8 @@ The server sends most copies in the stored form. A copy with the stored form `YJ
 
 The server does not restore a saved copy. The browser restores it as an edit in the shared document of a `SYNCED` page. Before the edit, the browser sends the present page to `POST .../pages/:pageId/device-copies` with the reason `RESTORE`.
 
+A canvas has no text. On a canvas, the browser adds the elements of the copy to the shared document. The browser does not remove an element.
+
 ### Pages with no saved text
 
 A page from a template, from an import or from an old duplicate can have `htmlContent` equal to `null`. Its text is then only in `yjsState`. The web app makes the saved text when a member who can edit opens the page.

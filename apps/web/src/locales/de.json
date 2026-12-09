@@ -675,7 +675,14 @@
     "restored": "Die Kopie ist wiederhergestellt. Die Seite, wie sie war, steht unter „Gespeicherte Kopien“.",
     "partly": "Ein Teil der Seite hat sich inzwischen geändert, daher wurde nicht die ganze Kopie übernommen. Die Seite, wie sie war, steht unter „Gespeicherte Kopien“.",
     "storageFull": "Ihr Speicherplatz für gespeicherte Kopien ist voll, daher wurde nichts geändert.",
-    "failedToRestore": "Die Kopie konnte nicht wiederhergestellt werden. Es wurde nichts geändert."
+    "failedToRestore": "Die Kopie konnte nicht wiederhergestellt werden. Es wurde nichts geändert.",
+    "canvasPreviewLabel": "Bild der Leinwand in dieser gespeicherten Kopie",
+    "canvasCount": "Diese Kopie enthält keine Leinwandelemente. | Diese Kopie enthält ein Leinwandelement. | Diese Kopie enthält {count} Leinwandelemente.",
+    "canvasRestoreNote": "Der jetzige Stand der Leinwand wird zuerst hier gespeichert, damit Sie zurückgehen können. Die Elemente dieser Kopie werden zur Leinwand hinzugefügt. Kein Element wird entfernt. Alle, die die Leinwand geöffnet haben, sehen die Änderung.",
+    "canvasCannotRestore": "Diese Kopie enthält keine Leinwandelemente und kann deshalb nicht zur Leinwand hinzugefügt werden.",
+    "canvasNotLive": "Eine Kopie kann nur hinzugefügt werden, solange die Leinwand für die Live-Bearbeitung geöffnet und verbunden ist.",
+    "addBack": "Diese Elemente zur Leinwand hinzufügen",
+    "canvasRestored": "Die Elemente sind wieder auf der Leinwand. Die Leinwand, wie sie war, steht unter „Gespeicherte Kopien“."
   },
   "mentions": {
     "placeholder": "{'@'} eingeben, um jemanden zu erwähnen...",

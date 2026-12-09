@@ -675,7 +675,14 @@
     "restored": "La copia se ha recuperado. La página tal como estaba está en Copias guardadas.",
     "partly": "Una parte de la página cambió mientras tanto, así que no entró toda la copia. La página tal como estaba está en Copias guardadas.",
     "storageFull": "Tu espacio para copias guardadas está lleno, así que no se cambió nada.",
-    "failedToRestore": "No se pudo recuperar la copia. No se cambió nada."
+    "failedToRestore": "No se pudo recuperar la copia. No se cambió nada.",
+    "canvasPreviewLabel": "Imagen del lienzo en esta copia guardada",
+    "canvasCount": "Esta copia no contiene elementos del lienzo. | Esta copia contiene un elemento del lienzo. | Esta copia contiene {count} elementos del lienzo.",
+    "canvasRestoreNote": "Primero se guarda aquí el lienzo tal como está ahora, para que puedas volver atrás. Los elementos de esta copia se añaden al lienzo. No se quita ningún elemento. Todos los que tengan el lienzo abierto verán el cambio.",
+    "canvasCannotRestore": "Esta copia no contiene elementos del lienzo, así que no se puede añadir al lienzo.",
+    "canvasNotLive": "Una copia solo se puede volver a añadir mientras el lienzo está abierto para edición en vivo y conectado.",
+    "addBack": "Añadir estos elementos al lienzo",
+    "canvasRestored": "Los elementos han vuelto al lienzo. El lienzo tal como estaba está en Copias guardadas."
   },
   "mentions": {
     "placeholder": "Escriba {'@'} para mencionar a alguien...",

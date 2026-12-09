@@ -133,9 +133,19 @@ export async function readSavedCopy(
 export interface LivePage {
   orgId: string;
   pageId: string;
-  editor: Editor;
+  /** The editor of a page. Null on a canvas: it has no blocks, only shared maps. */
+  editor: Editor | null;
   /** The live document of the page: the provider sends every change in it. */
   doc: Y.Doc;
+  /** False when the member left the page, or its document changed, while the restore ran. */
+  current: () => boolean;
+}
+
+/** The page was left, or its document changed, before the copy reached it. Nothing changed. */
+export class StaleRestoreError extends Error {
+  constructor() {
+    super('The page changed while the restore ran: the copy was not brought back');
+  }
 }
 
 export interface RestorePlan {
@@ -151,11 +161,13 @@ export interface RestorePlan {
 
 /**
  * Bring a copy back into a live page. The present page is kept as a saved copy first: if that
- * fails, nothing changes. Returns the number of places that changed meanwhile and did not
+ * fails, nothing changes. On a canvas the elements of the copy are added: none are removed. Returns the number of places that changed meanwhile and did not
  * take the copy (zero: all of it is in).
- * @throws WorkspaceLockedError, or the error of the request that keeps the present page
+ * @throws WorkspaceLockedError, StaleRestoreError, or the error of the request that keeps the present page
  */
 export async function restoreIntoLivePage(page: LivePage, plan: RestorePlan): Promise<number> {
+  // A canvas takes the copy only through its shared maps
+  if (!page.editor && !plan.copyDoc) throw new Error('A canvas restore needs the Yjs copy');
   const key = await currentWorkspaceKey();
   const request = await buildSavedCopy(
     { kind: 'device', doc: page.doc },
@@ -164,8 +176,11 @@ export async function restoreIntoLivePage(page: LivePage, plan: RestorePlan): Pr
   );
   if (!request) throw new WorkspaceLockedError();
   await pagesService.storeDeviceCopy(page.orgId, page.pageId, { ...request, reason: 'RESTORE' });
+  if (!page.current()) throw new StaleRestoreError();
 
-  const skipped = putIntoPage(page.editor, plan.compared, plan.chosen, plan.originals);
+  const skipped = page.editor
+    ? putIntoPage(page.editor, plan.compared, plan.chosen, plan.originals)
+    : 0;
   if (plan.copyDoc) uniteDocs(page.doc, plan.copyDoc);
   return skipped;
 }

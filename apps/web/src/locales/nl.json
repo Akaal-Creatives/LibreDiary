@@ -675,7 +675,14 @@
     "restored": "De kopie is teruggezet. De pagina zoals die was, staat in Bewaarde kopieën.",
     "partly": "Een deel van de pagina is intussen veranderd, dus een deel van de kopie is niet overgenomen. De pagina zoals die was, staat in Bewaarde kopieën.",
     "storageFull": "Je ruimte voor bewaarde kopieën is vol, dus er is niets gewijzigd.",
-    "failedToRestore": "De kopie kon niet worden teruggezet. Er is niets gewijzigd."
+    "failedToRestore": "De kopie kon niet worden teruggezet. Er is niets gewijzigd.",
+    "canvasPreviewLabel": "Afbeelding van het canvas in deze bewaarde kopie",
+    "canvasCount": "Deze kopie bevat geen canvaselementen. | Deze kopie bevat één canvaselement. | Deze kopie bevat {count} canvaselementen.",
+    "canvasRestoreNote": "Het canvas zoals het nu is, wordt eerst hier bewaard, zodat je terug kunt. De elementen van deze kopie worden aan het canvas toegevoegd. Er wordt geen element verwijderd. Iedereen die het canvas open heeft, ziet de wijziging.",
+    "canvasCannotRestore": "Deze kopie bevat geen canvaselementen, dus ze kan niet aan het canvas worden toegevoegd.",
+    "canvasNotLive": "Een kopie kan alleen opnieuw worden toegevoegd terwijl het canvas openstaat voor live bewerken en verbonden is.",
+    "addBack": "Deze elementen aan het canvas toevoegen",
+    "canvasRestored": "De elementen staan weer op het canvas. Het canvas zoals het was, staat in Bewaarde kopieën."
   },
   "mentions": {
     "placeholder": "Typ {'@'} om iemand te vermelden...",

@@ -675,7 +675,14 @@
     "restored": "La copia è stata ripristinata. La pagina com’era si trova in Copie salvate.",
     "partly": "Nel frattempo una parte della pagina è cambiata, quindi una parte della copia non è stata inserita. La pagina com’era si trova in Copie salvate.",
     "storageFull": "Lo spazio per le copie salvate è pieno, quindi non è stato modificato nulla.",
-    "failedToRestore": "Non è stato possibile ripristinare la copia. Non è stato modificato nulla."
+    "failedToRestore": "Non è stato possibile ripristinare la copia. Non è stato modificato nulla.",
+    "canvasPreviewLabel": "Immagine della tela in questa copia salvata",
+    "canvasCount": "Questa copia non contiene elementi della tela. | Questa copia contiene un elemento della tela. | Questa copia contiene {count} elementi della tela.",
+    "canvasRestoreNote": "La tela com’è ora viene prima conservata qui, così puoi tornare indietro. Gli elementi di questa copia vengono aggiunti alla tela. Nessun elemento viene rimosso. Chiunque abbia la tela aperta vede la modifica.",
+    "canvasCannotRestore": "Questa copia non contiene elementi della tela, quindi non può essere aggiunta alla tela.",
+    "canvasNotLive": "Una copia può essere aggiunta di nuovo solo mentre la tela è aperta alla modifica in tempo reale e connessa.",
+    "addBack": "Aggiungi questi elementi alla tela",
+    "canvasRestored": "Gli elementi sono tornati sulla tela. La tela com’era si trova in Copie salvate."
   },
   "mentions": {
     "placeholder": "Digiti {'@'} per menzionare qualcuno...",

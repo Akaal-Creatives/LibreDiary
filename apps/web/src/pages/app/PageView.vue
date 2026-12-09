@@ -326,7 +326,15 @@ function liveForRestore(): LivePage | null {
   if (!editor || !doc || !orgId || !collaborative.value || !canEdit.value || !bodySynced.value) {
     return null;
   }
-  return { orgId, pageId: props.pageId, editor, doc };
+  const pageId = props.pageId;
+  return {
+    orgId,
+    pageId,
+    editor,
+    doc,
+    current: () =>
+      props.pageId === pageId && ydoc.value === doc && editorRef.value?.editor === editor,
+  };
 }
 
 /** The text of the page as it is now, as blocks. */

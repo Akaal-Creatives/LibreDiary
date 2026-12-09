@@ -31,7 +31,12 @@ const encryption = vi.hoisted(() => ({
 }));
 vi.mock('@/composables/useEncryption', () => ({ useEncryption: () => encryption }));
 
-import { readSavedCopy, restoreIntoLivePage, type LivePage } from '../saved-copy';
+import {
+  readSavedCopy,
+  restoreIntoLivePage,
+  StaleRestoreError,
+  type LivePage,
+} from '../saved-copy';
 import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 
 const SUMMARY: SavedCopySummary = {
@@ -71,7 +76,13 @@ beforeEach(async () => {
 });
 afterEach(() => wrapper.unmount());
 
-const page = (): LivePage => ({ orgId: 'org-1', pageId: 'page-1', editor, doc: live });
+const page = (): LivePage => ({
+  orgId: 'org-1',
+  pageId: 'page-1',
+  editor,
+  doc: live,
+  current: () => true,
+});
 const textOf = (doc: Y.Doc) => doc.getXmlFragment('default').toString();
 const htmlCopy = (html: string) => {
   service.readSavedCopy.mockResolvedValue({ format: 'HTML_PLAIN', payload: b64(html) });
@@ -252,5 +263,110 @@ describe('restoreIntoLivePage', () => {
     await restoreIntoLivePage(page(), planOf(copy));
 
     expect(other.getMap(CANVAS_MAP).get('shape-1')).toEqual({ id: 'shape-1', type: 'rect', x: 1 });
+  });
+});
+
+describe('restoreIntoLivePage on a canvas', () => {
+  const element = (id: string, x: number) => ({ id, type: 'sticky', x, y: 0, text: id });
+  let canvas: Y.Doc;
+  let viewer: Y.Doc;
+
+  beforeEach(() => {
+    canvas = new Y.Doc();
+    viewer = new Y.Doc();
+    canvas.on('update', (update: Uint8Array) => Y.applyUpdate(viewer, update));
+    canvas.getMap(CANVAS_MAP).set('now', element('now', 5));
+  });
+
+  const board = (current = () => true): LivePage => ({
+    orgId: 'org-1',
+    pageId: 'canvas-1',
+    editor: null,
+    doc: canvas,
+    current,
+  });
+  async function canvasCopy() {
+    const doc = new Y.Doc();
+    doc.getMap(CANVAS_MAP).set('gone', element('gone', 40));
+    service.readSavedCopy.mockResolvedValue({
+      format: 'YJS_PLAIN',
+      payload: b64(Y.encodeStateAsUpdate(doc)),
+    });
+    const copy = await readSavedCopy('org-1', 'canvas-1', SUMMARY, null);
+    if (copy.kind !== 'text' || !copy.doc) throw new Error('No Yjs copy');
+    return { compared: [], chosen: [], originals: new Map(), copyDoc: copy.doc };
+  }
+
+  it('keeps the canvas first, then adds the elements of the copy for every member', async () => {
+    const plan = await canvasCopy();
+    service.storeDeviceCopy.mockImplementation(async () => {
+      expect(canvas.getMap(CANVAS_MAP).has('gone')).toBe(false);
+      return { stored: true };
+    });
+
+    expect(await restoreIntoLivePage(board(), plan)).toBe(0);
+
+    // Added: nothing is removed
+    expect(viewer.getMap(CANVAS_MAP).get('gone')).toEqual(element('gone', 40));
+    expect(viewer.getMap(CANVAS_MAP).get('now')).toEqual(element('now', 5));
+    const [, pageId, request] = service.storeDeviceCopy.mock.calls[0]!;
+    expect(pageId).toBe('canvas-1');
+    expect(request).toMatchObject({ reason: 'RESTORE' });
+    const kept = new Y.Doc();
+    Y.applyUpdate(
+      kept,
+      Uint8Array.from(atob(request.payload), (c) => c.charCodeAt(0))
+    );
+    expect([...kept.getMap(CANVAS_MAP).keys()]).toEqual(['now']);
+  });
+
+  it('changes nothing when the canvas cannot be kept first', async () => {
+    const plan = await canvasCopy();
+    service.storeDeviceCopy.mockRejectedValue(new ApiError('DEVICE_COPY_STORAGE_FULL', 'x'));
+
+    await expect(restoreIntoLivePage(board(), plan)).rejects.toThrow();
+
+    expect(viewer.getMap(CANVAS_MAP).has('gone')).toBe(false);
+  });
+
+  it('changes nothing in a locked workspace', async () => {
+    const plan = await canvasCopy();
+    key.state = { kind: 'locked' };
+
+    await expect(restoreIntoLivePage(board(), plan)).rejects.toBeInstanceOf(WorkspaceLockedError);
+
+    expect(service.storeDeviceCopy).not.toHaveBeenCalled();
+    expect(canvas.getMap(CANVAS_MAP).has('gone')).toBe(false);
+  });
+
+  it('changes nothing when the member left the canvas meanwhile', async () => {
+    const plan = await canvasCopy();
+    let open = true;
+    service.storeDeviceCopy.mockImplementation(async () => {
+      open = false;
+      return { stored: true };
+    });
+
+    await expect(
+      restoreIntoLivePage(
+        board(() => open),
+        plan
+      )
+    ).rejects.toBeInstanceOf(StaleRestoreError);
+
+    expect(canvas.getMap(CANVAS_MAP).has('gone')).toBe(false);
+  });
+
+  it('refuses a canvas restore with no Yjs copy', async () => {
+    await expect(
+      restoreIntoLivePage(board(), {
+        compared: [],
+        chosen: [],
+        originals: new Map(),
+        copyDoc: null,
+      })
+    ).rejects.toThrow('needs the Yjs copy');
+
+    expect(service.storeDeviceCopy).not.toHaveBeenCalled();
   });
 });

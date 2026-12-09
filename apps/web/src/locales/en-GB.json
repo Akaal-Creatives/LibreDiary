@@ -688,7 +688,14 @@
     "restored": "The copy is back. The page as it was is in Saved copies.",
     "partly": "Part of the page changed meanwhile, so some of the copy did not go in. The page as it was is in Saved copies.",
     "storageFull": "Your space for saved copies is full, so nothing was changed.",
-    "failedToRestore": "The copy could not be brought back. Nothing was changed."
+    "failedToRestore": "The copy could not be brought back. Nothing was changed.",
+    "canvasPreviewLabel": "Picture of the canvas in this saved copy",
+    "canvasCount": "This copy holds no canvas elements. | This copy holds one canvas element. | This copy holds {count} canvas elements.",
+    "canvasRestoreNote": "The canvas as it is now is kept here first, so you can go back. The elements of this copy are added to the canvas. No element is removed. Everyone who has the canvas open sees the change.",
+    "canvasCannotRestore": "This copy holds no canvas elements, so it cannot be added to the canvas.",
+    "canvasNotLive": "A copy can be added back only while the canvas is open for live editing and connected.",
+    "addBack": "Add these elements to the canvas",
+    "canvasRestored": "The elements are back on the canvas. The canvas as it was is in Saved copies."
   },
   "mentions": {
     "placeholder": "Type {'@'} to mention someone...",
