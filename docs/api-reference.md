@@ -274,18 +274,20 @@ A browser can keep a copy that it held before the page became `SYNCED`. The brow
 | `payload`     | string | The copy, in base64                                                                                         |
 | `contentHash` | string | 64 lowercase hex characters. Optional in a workspace with no encryption. Required in an encrypted workspace |
 | `deviceLabel` | string | A name for the device, 1 to 80 characters                                                                   |
+| `reason`      | string | Optional. `DEVICE_MERGE` (the default), `OFFLINE_MERGE` or `RESTORE`. The event that makes the copy         |
 
-A member who can read the page can send the request, also a member who can only view it. The page must be `SYNCED` and not in the trash. A member sees and changes only the copies of that member.
+A member who can read the page can send the request, also a member who can only view it. With the reason `RESTORE`, the member must be able to edit the page. The page must be `SYNCED` and not in the trash. The response shows only the copies of the member.
 
 In a workspace with no encryption, use `YJS_PLAIN` or `HTML_PLAIN`. The server calculates the SHA-256 value of the bytes. If the body has `contentHash`, it must be equal to that value. A `YJS_PLAIN` payload must be a Yjs update.
 
 In an encrypted workspace, use `YJS_CLIENT_ENCRYPTED` or `HTML_ENVELOPE`. The browser seals the copy before it sends the copy. The `contentHash` is a keyed hash that the browser makes. The server cannot read the copy and cannot check the hash.
 
-The response is `201` for a new copy and `200` for a copy that the server has. The response has `data.stored` equal to `true`, `data.contentHash` and, for a copy of the member, `data.id`. If another member sent the same content, `data.id` is not present. One member can keep one copy for each content. The server stores each copy as a `PageContentBackup` with the kind `DEVICE_COPY` and the reason `DEVICE_MERGE`.
+The response is `201` for a new copy and `200` for a copy that the server has. The response has `data.stored` equal to `true`, `data.contentHash` and, for a copy of the member, `data.id`. If another member sent the same content, `data.id` is not present. One member can keep one copy for each content. The server stores each copy as a `PageContentBackup` with the kind `DEVICE_COPY` and the reason from the body.
 
 | Condition                                                                                    | Response                       |
 | -------------------------------------------------------------------------------------------- | ------------------------------ |
 | The member cannot read the page                                                              | `403 PAGE_NO_ACCESS`           |
+| The reason is `RESTORE` and the member cannot edit the page                                  | `403 PAGE_READ_ONLY`           |
 | The page is not `SYNCED`, or is in the trash                                                 | `409 PAGE_NOT_SYNCED`          |
 | The payload is not base64, or is not a Yjs update                                            | `400 INVALID_COPY`             |
 | `contentHash` is not equal to the calculated value                                           | `400 CONTENT_HASH_MISMATCH`    |
@@ -298,6 +300,52 @@ The response is `201` for a new copy and `200` for a copy that the server has. T
 | In an encrypted workspace, `YJS_CLIENT_ENCRYPTED` bytes are too short, or are readable Yjs   | `400 CONTENT_NOT_ENCRYPTED`    |
 
 The count limit does not stop a repeat of a copy that the server has. The total limit is a soft limit. Two uploads by one member to two different pages at the same time can each pass the check, so the total can be more than the limit by one copy for each upload.
+
+### Saved copies
+
+A saved copy is a copy of a page body that the server keeps before a change replaces the body. The server stores each saved copy as a `PageContentBackup` row. No automatic process removes a saved copy.
+
+Each route in this section needs a member who can read the page. If the page is not in the workspace, the server returns `404 PAGE_NOT_FOUND`. If the page is in the trash, the server returns `400 PAGE_IN_TRASH`. The responses have the header `Cache-Control: no-store`.
+
+| Method | Path                                     | Description                        |
+| ------ | ---------------------------------------- | ---------------------------------- |
+| GET    | `.../pages/:pageId/saved-copies`         | List the saved copies of the page  |
+| GET    | `.../pages/:pageId/saved-copies/:copyId` | Read the content of one saved copy |
+
+The list returns `data.copies`, newest copy first. Each copy has these fields:
+
+| Field           | Type           | Description                                                                 |
+| --------------- | -------------- | --------------------------------------------------------------------------- |
+| `id`            | string         | The identifier of the copy                                                  |
+| `kind`          | string         | `SERVER_HTML`, `SERVER_YJS`, `DEVICE_COPY` or `INCOMING_HTML`               |
+| `reason`        | string         | The event that made the copy, for example `ADOPTION`, `CHOICE` or `RESTORE` |
+| `payloadFormat` | string         | The stored form of the content                                              |
+| `deviceLabel`   | string or null | The name of the device, for a copy from a device                            |
+| `createdAt`     | string         | ISO 8601 UTC time                                                           |
+| `createdBy`     | object or null | `id` and `name` of the member who made the copy                             |
+| `size`          | number         | The size of the stored content, in bytes                                    |
+
+The list does not show an incoming copy that waits for a member. Use the incoming copy routes for these copies. Only the member who sent a copy from a device sees it in the list, if its reason is `DEVICE_MERGE` or `OFFLINE_MERGE`.
+
+The read route returns `data.format` and `data.payload`. The payload is base64. The format is one of these values:
+
+- `HTML_PLAIN`: the page text as HTML.
+- `HTML_ENVELOPE`: the page text as an envelope that the browser decrypts.
+- `YJS_PLAIN`: a Yjs update.
+- `YJS_CLIENT_ENCRYPTED`: a Yjs update that the browser sealed.
+
+The server sends most copies in the stored form. A copy with the stored form `YJS_LDYE` has the server encryption at rest. The server removes this encryption and sends the copy as `YJS_PLAIN`. Only a member who can edit the page receives this copy. A member who can only view receives `403 PAGE_READ_ONLY`.
+
+| Condition                                                                | Response                    |
+| ------------------------------------------------------------------------ | --------------------------- |
+| The member cannot read the page                                          | `403 PAGE_NO_ACCESS`        |
+| The copy is not a copy of this page, waits for a member, or is not shown | `404 SAVED_COPY_NOT_FOUND`  |
+| The copy has the form `YJS_LDYE` and the member cannot edit the page     | `403 PAGE_READ_ONLY`        |
+| The server cannot remove its encryption from the copy                    | `422 SAVED_COPY_UNREADABLE` |
+
+The server does not restore a saved copy. The browser restores it as an edit in the shared document of a `SYNCED` page. Before the edit, the browser sends the present page to `POST .../pages/:pageId/device-copies` with the reason `RESTORE`.
+
+A canvas has no text. On a canvas, the browser adds the elements of the copy to the shared document. The browser does not remove an element.
 
 ### Pages with no saved text
 

@@ -51,6 +51,34 @@ export interface DeviceCopyRequest {
   /** Base64. */
   payload: string;
   deviceLabel: string;
+  /** Absent: DEVICE_MERGE. RESTORE: the page as it was before a restore. */
+  reason?: 'DEVICE_MERGE' | 'OFFLINE_MERGE' | 'RESTORE';
+}
+
+/** A copy that replaced text of a page, as the version history lists it. */
+export interface SavedCopySummary {
+  id: string;
+  kind: 'SERVER_HTML' | 'SERVER_YJS' | 'DEVICE_COPY' | 'INCOMING_HTML';
+  reason:
+    | 'ADOPTION'
+    | 'CHOICE'
+    | 'DEVICE_MERGE'
+    | 'OFFLINE_MERGE'
+    | 'RESTORE'
+    | 'EXTERNAL_WRITE'
+    | 'QUICK_CAPTURE';
+  payloadFormat: 'HTML_PLAIN' | 'HTML_ENVELOPE' | 'YJS_PLAIN' | 'YJS_LDYE' | 'YJS_CLIENT_ENCRYPTED';
+  deviceLabel: string | null;
+  createdAt: string;
+  createdBy: { id: string; name: string | null } | null;
+  size: number;
+}
+
+/** The content of a saved copy. The server opens its own encryption first. */
+export interface SavedCopyPayload {
+  format: 'HTML_PLAIN' | 'HTML_ENVELOPE' | 'YJS_PLAIN' | 'YJS_CLIENT_ENCRYPTED';
+  /** Base64. */
+  payload: string;
 }
 
 export interface DeviceCopyAnswer {
@@ -211,6 +239,20 @@ export const pagesService = {
     return api.post<DeviceCopyAnswer>(
       `/organizations/${orgId}/pages/${pageId}/device-copies`,
       input
+    );
+  },
+
+  /** The saved copies of a page that this member may see, newest first. */
+  async listSavedCopies(orgId: string, pageId: string): Promise<{ copies: SavedCopySummary[] }> {
+    return api.get<{ copies: SavedCopySummary[] }>(
+      `/organizations/${orgId}/pages/${pageId}/saved-copies`
+    );
+  },
+
+  /** The content of one saved copy. */
+  async readSavedCopy(orgId: string, pageId: string, copyId: string): Promise<SavedCopyPayload> {
+    return api.get<SavedCopyPayload>(
+      `/organizations/${orgId}/pages/${pageId}/saved-copies/${copyId}`
     );
   },
 

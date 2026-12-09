@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { ref, shallowRef, type Ref } from 'vue';
+import * as Y from 'yjs';
 
 const mockPagesStore = vi.hoisted(() => ({
   fetchPage: vi.fn(),
@@ -40,6 +41,8 @@ const collab = vi.hoisted(() => ({
   options: null as { onAuthenticationFailed?: (reason: string) => void } | null,
   sessionExpired: null as Ref<boolean> | null,
   connectionError: null as Ref<string | null> | null,
+  isConnected: null as Ref<boolean> | null,
+  ydoc: null as Ref<unknown> | null,
 }));
 
 vi.mock('@/composables', () => ({
@@ -47,14 +50,16 @@ vi.mock('@/composables', () => ({
     collab.options = options;
     collab.sessionExpired = ref(false);
     collab.connectionError = ref<string | null>(null);
+    collab.isConnected = ref(false);
+    collab.ydoc = shallowRef(null);
     return {
-      isConnected: ref(false),
+      isConnected: collab.isConnected,
       isReadOnly: ref(false),
       isSynced: ref(false),
       connectionError: collab.connectionError,
       connectedUsers: ref([]),
       isLocalLoaded: ref(false),
-      ydoc: shallowRef(null),
+      ydoc: collab.ydoc,
       sessionExpired: collab.sessionExpired,
       disconnect: vi.fn(),
     };
@@ -70,6 +75,27 @@ vi.mock('@/services/canvas-adoption', () => ({
 vi.mock('@/components/PageBreadcrumbs.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/canvas/CanvasToolbar.vue', () => ({
   default: { template: '<div class="stub-toolbar" />' },
+}));
+/** The props the saved copies dialog got last. */
+const history = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
+vi.mock('@/components/VersionHistoryModal.vue', () => ({
+  __esModule: true,
+  default: {
+    props: {
+      pageId: String,
+      pageTitle: String,
+      isOpen: Boolean,
+      access: String,
+      schema: null,
+      prepare: Function,
+      live: Function,
+      canvas: Boolean,
+    },
+    setup(props: Record<string, unknown>) {
+      history.props = props;
+      return () => null;
+    },
+  },
 }));
 vi.mock('@/components/canvas/WhiteboardCanvas.vue', () => ({
   default: { props: ['readOnly'], template: '<div class="stub-whiteboard" />' },
@@ -306,6 +332,65 @@ describe('CanvasView', () => {
       await vi.advanceTimersByTimeAsync(1000);
 
       expect(board(wrapper).props('readOnly')).toBe(true);
+    });
+  });
+
+  describe('saved copies', () => {
+    type Live = () => {
+      pageId: string;
+      editor: unknown;
+      doc: unknown;
+      current: () => boolean;
+    } | null;
+    const live = () => (history.props!.live as Live)();
+
+    async function openHistory(page: Record<string, unknown>) {
+      mockPagesStore.fetchPage.mockResolvedValue({ title: 'Plan', ...page });
+      const wrapper = await mountShown();
+      await wrapper.find('[data-test="saved-copies"]').trigger('click');
+      await flushPromises();
+      return wrapper;
+    }
+
+    it('opens the saved copies of the canvas from the header', async () => {
+      await openHistory({});
+
+      expect(history.props).toMatchObject({
+        pageId: 'canvas-1',
+        isOpen: true,
+        canvas: true,
+        access: 'ready',
+      });
+    });
+
+    it('gives a view-only member the copies with no way to add them back', async () => {
+      await openHistory({ canEdit: false });
+
+      expect(history.props!.access).toBe('read-only');
+      expect(live()).toBeNull();
+    });
+
+    it('takes a copy back only while the canvas is live and connected', async () => {
+      await openHistory({ syncState: 'SYNCED', yjsLineage: 'lineage-1' });
+      const doc = new Y.Doc();
+      collab.ydoc!.value = doc;
+
+      expect(live()).toBeNull();
+      collab.isConnected!.value = true;
+
+      const page = live()!;
+      expect(page).toMatchObject({ pageId: 'canvas-1', editor: null, doc });
+      expect(page.current()).toBe(true);
+      collab.ydoc!.value = new Y.Doc();
+      expect(page.current()).toBe(false);
+    });
+
+    it('does not take a copy into a canvas that is not live', async () => {
+      await openHistory({});
+      collab.ydoc!.value = new Y.Doc();
+      collab.isConnected!.value = true;
+
+      expect(live()).toBeNull();
     });
   });
 });
