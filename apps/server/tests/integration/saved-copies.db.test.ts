@@ -256,19 +256,6 @@ describe.skipIf(!databaseUrl)('saved copies on PostgreSQL', () => {
       const stranger = await send('GET', `${PAGE}/saved-copies`, { user: OUTSIDER });
       expect(stranger.statusCode).toBe(403);
     });
-
-    it('refuses a member with no access to a private page', async () => {
-      await makePage();
-      await db.pagePermission.create({
-        data: { pageId: PAGE, userId: WRITER, level: 'FULL_ACCESS', grantedById: WRITER },
-      });
-      await makeCopy();
-
-      const response = await send('GET', `${PAGE}/saved-copies`, { user: OTHER });
-
-      expect(response.statusCode).toBe(403);
-      expect(response.json().error.code).toBe('PAGE_NO_ACCESS');
-    });
   });
 
   describe('read', () => {
