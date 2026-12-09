@@ -684,6 +684,27 @@
     "addBack": "Adicionar estes elementos à tela",
     "canvasRestored": "Os elementos voltaram para a tela. A tela como estava está em Cópias salvas."
   },
+  "savedCopiesAdmin": {
+    "title": "Cópias salvas",
+    "intro": "Cópias do texto que uma alteração substituiu. O LibreDiary as mantém até que um administrador as exclua.",
+    "count": "Cópias salvas",
+    "size": "Tamanho total",
+    "waitingTitle": "Páginas que aguardam uma escolha",
+    "waitingIntro": "Cada uma dessas páginas tem duas cópias. Um membro que possa editar a página precisa abri-la e escolher.",
+    "waitingNone": "Nenhuma página aguarda uma escolha.",
+    "deleteTitle": "Excluir cópias salvas antigas",
+    "deleteIntro": "As cópias que aguardam a escolha de um membro nunca são excluídas.",
+    "dateLabel": "Excluir cópias salvas criadas antes de",
+    "deleteButton": "Excluir cópias mais antigas",
+    "confirmTitle": "Excluir as cópias salvas?",
+    "confirmMessage": "Isso exclui todas as cópias salvas criadas antes de {date}. Não é possível desfazer.",
+    "confirmButton": "Excluir",
+    "deleted": "Nenhuma cópia salva era mais antiga que essa data | 1 cópia salva excluída | {count} cópias salvas excluídas",
+    "failedToLoad": "Não foi possível carregar as cópias salvas.",
+    "failedToDelete": "As cópias salvas não foram excluídas. Tente novamente.",
+    "settingsLink": "Gerenciar cópias salvas",
+    "settingsDescription": "Veja quanto espaço as cópias salvas usam e exclua as antigas."
+  },
   "mentions": {
     "placeholder": "Digite {'@'} para mencionar alguém...",
     "mentionSomeone": "Mencionar alguém",
@@ -830,7 +851,8 @@
     "adminTranslations": "Traduções (admin)",
     "adminAuditLogs": "Logs de auditoria (admin)",
     "notFound": "Página não encontrada",
-    "onboarding": "Boas-vindas"
+    "onboarding": "Boas-vindas",
+    "savedCopies": "Cópias salvas"
   },
   "gdpr": {
     "title": "Dados e privacidade",

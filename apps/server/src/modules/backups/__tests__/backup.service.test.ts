@@ -26,7 +26,12 @@ const { mockPrisma, mockBackupStorage, mockFileStorage, resetMocks } = vi.hoiste
     findMany: vi.fn(),
   };
 
+  const mockPrismaCopy = {
+    findMany: vi.fn(),
+  };
+
   const mockPrisma = {
+    pageContentBackup: mockPrismaCopy,
     backup: mockPrismaBackup,
     organization: mockPrismaOrg,
     page: mockPrismaPage,
@@ -59,6 +64,7 @@ const { mockPrisma, mockBackupStorage, mockFileStorage, resetMocks } = vi.hoiste
     Object.values(mockPrismaPage).forEach((m) => m.mockReset());
     Object.values(mockPrismaDatabase).forEach((m) => m.mockReset());
     Object.values(mockPrismaFile).forEach((m) => m.mockReset());
+    mockPrismaCopy.findMany.mockReset().mockResolvedValue([]);
     Object.values(mockBackupStorage).forEach((m) => m.mockReset());
     Object.values(mockFileStorage).forEach((m) => m.mockReset());
   }
@@ -105,6 +111,7 @@ import {
   deleteBackup,
   cleanupOldBackups,
 } from '../backup.service.js';
+import { createTarGz } from '../utils/compress.js';
 
 describe('Backup Service', () => {
   beforeEach(() => {
@@ -196,6 +203,83 @@ describe('Backup Service', () => {
       // Second update: COMPLETED
       expect(mockPrisma.backup.update.mock.calls[1][0].data.status).toBe('COMPLETED');
       expect(mockBackupStorage.upload).toHaveBeenCalledTimes(1);
+    });
+
+    async function backupManifest(isEncrypted: boolean) {
+      mockPrisma.backup.update
+        .mockResolvedValueOnce({ id: 'backup-1', organizationId: 'org-1', isEncrypted: false })
+        .mockResolvedValueOnce({ id: 'backup-1', status: 'COMPLETED' });
+      mockPrisma.organization.findUnique.mockResolvedValue({
+        id: 'org-1',
+        name: 'Test Org',
+        slug: 'test-org',
+        isEncrypted,
+      });
+      mockPrisma.page.findMany.mockResolvedValue([]);
+      mockPrisma.database.findMany.mockResolvedValue([]);
+      mockPrisma.file.findMany.mockResolvedValue([]);
+      mockPrisma.pageContentBackup.findMany.mockResolvedValue([
+        {
+          id: 'copy-1',
+          organizationId: 'org-1',
+          pageId: 'page-1',
+          kind: 'SERVER_HTML',
+          reason: 'ADOPTION',
+          payloadFormat: isEncrypted ? 'HTML_ENVELOPE' : 'HTML_PLAIN',
+          payload: new Uint8Array(Buffer.from('stored bytes')),
+          contentHash: 'hash',
+          pending: true,
+          deviceLabel: null,
+          createdById: 'user-1',
+          createdAt: new Date('2026-12-01T10:00:00.000Z'),
+        },
+      ]);
+      mockBackupStorage.upload.mockResolvedValue('path');
+      vi.mocked(createTarGz).mockClear();
+
+      await executeOrgBackup('backup-1');
+
+      const entries = vi.mocked(createTarGz).mock.calls[0]![0];
+      const manifest = entries.find((entry) => entry.name === 'manifest.json');
+      return JSON.parse(manifest!.data.toString()) as {
+        version: number;
+        notes?: string[];
+        savedCopies: Array<Record<string, unknown>>;
+      };
+    }
+
+    it('puts the saved copies of pages out of the trash in the manifest, as stored', async () => {
+      const manifest = await backupManifest(false);
+
+      expect(mockPrisma.pageContentBackup.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { organizationId: 'org-1', page: { trashedAt: null } },
+        })
+      );
+      // Restore refuses any other version, so the new list must not change it
+      expect(manifest.version).toBe(1);
+      expect(manifest.savedCopies).toEqual([
+        expect.objectContaining({
+          id: 'copy-1',
+          payloadFormat: 'HTML_PLAIN',
+          payload: Buffer.from('stored bytes').toString('base64'),
+          pending: true,
+          createdAt: '2026-12-01T10:00:00.000Z',
+        }),
+      ]);
+      expect(manifest).not.toHaveProperty('notes');
+    });
+
+    it('keeps ciphertext as ciphertext and adds the note in an encrypted workspace', async () => {
+      const manifest = await backupManifest(true);
+
+      expect(manifest.notes?.[0]).toMatch(/ciphertext/);
+      expect(manifest.savedCopies[0]).toEqual(
+        expect.objectContaining({
+          payloadFormat: 'HTML_ENVELOPE',
+          payload: Buffer.from('stored bytes').toString('base64'),
+        })
+      );
     });
 
     it('should set status to FAILED on error', async () => {

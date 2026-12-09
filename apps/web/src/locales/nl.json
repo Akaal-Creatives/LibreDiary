@@ -684,6 +684,27 @@
     "addBack": "Deze elementen aan het canvas toevoegen",
     "canvasRestored": "De elementen staan weer op het canvas. Het canvas zoals het was, staat in Bewaarde kopieën."
   },
+  "savedCopiesAdmin": {
+    "title": "Bewaarde kopieën",
+    "intro": "Kopieën van tekst die een wijziging heeft vervangen. LibreDiary bewaart ze totdat een beheerder ze verwijdert.",
+    "count": "Bewaarde kopieën",
+    "size": "Totale grootte",
+    "waitingTitle": "Pagina’s die op een keuze wachten",
+    "waitingIntro": "Elk van deze pagina’s heeft twee kopieën. Een lid dat de pagina mag bewerken, moet de pagina openen en kiezen.",
+    "waitingNone": "Geen pagina wacht op een keuze.",
+    "deleteTitle": "Oude bewaarde kopieën verwijderen",
+    "deleteIntro": "Kopieën die op de keuze van een lid wachten, worden nooit verwijderd.",
+    "dateLabel": "Bewaarde kopieën verwijderen die zijn gemaakt vóór",
+    "deleteButton": "Oudere kopieën verwijderen",
+    "confirmTitle": "Bewaarde kopieën verwijderen?",
+    "confirmMessage": "Hiermee verwijder je elke bewaarde kopie die vóór {date} is gemaakt. Dit kan niet ongedaan worden gemaakt.",
+    "confirmButton": "Verwijderen",
+    "deleted": "Geen bewaarde kopie was ouder dan die datum | 1 bewaarde kopie verwijderd | {count} bewaarde kopieën verwijderd",
+    "failedToLoad": "De bewaarde kopieën konden niet worden geladen.",
+    "failedToDelete": "De bewaarde kopieën zijn niet verwijderd. Probeer het opnieuw.",
+    "settingsLink": "Bewaarde kopieën beheren",
+    "settingsDescription": "Bekijk hoeveel ruimte bewaarde kopieën gebruiken en verwijder oude kopieën."
+  },
   "mentions": {
     "placeholder": "Typ {'@'} om iemand te vermelden...",
     "mentionSomeone": "Iemand vermelden",
@@ -830,7 +851,8 @@
     "adminTranslations": "Beheerder - Vertalingen",
     "adminAuditLogs": "Beheerder - Auditlogboeken",
     "notFound": "Pagina niet gevonden",
-    "onboarding": "Welkom"
+    "onboarding": "Welkom",
+    "savedCopies": "Bewaarde kopieën"
   },
   "gdpr": {
     "title": "Gegevens en privacy",

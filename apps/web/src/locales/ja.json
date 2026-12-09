@@ -684,6 +684,27 @@
     "addBack": "これらの要素をキャンバスに追加",
     "canvasRestored": "要素をキャンバスに戻しました。元のキャンバスは「保存したコピー」にあります。"
   },
+  "savedCopiesAdmin": {
+    "title": "保存したコピー",
+    "intro": "変更によって置き換えられた本文のコピーです。LibreDiary は、管理者が削除するまで保管します。",
+    "count": "保存したコピー",
+    "size": "合計サイズ",
+    "waitingTitle": "選択待ちのページ",
+    "waitingIntro": "これらのページにはそれぞれ2つのコピーがあります。ページを編集できるメンバーが、ページを開いて選択する必要があります。",
+    "waitingNone": "選択待ちのページはありません。",
+    "deleteTitle": "古い保存コピーを削除",
+    "deleteIntro": "メンバーの選択を待っているコピーは削除されません。",
+    "dateLabel": "この日より前に作成された保存コピーを削除",
+    "deleteButton": "古いコピーを削除",
+    "confirmTitle": "保存したコピーを削除しますか？",
+    "confirmMessage": "{date} より前に作成された保存コピーをすべて削除します。この操作は元に戻せません。",
+    "confirmButton": "削除",
+    "deleted": "この日付より古い保存コピーはありませんでした | 保存コピーを1件削除しました | 保存コピーを{count}件削除しました",
+    "failedToLoad": "保存したコピーを読み込めませんでした。",
+    "failedToDelete": "保存したコピーを削除できませんでした。もう一度お試しください。",
+    "settingsLink": "保存したコピーを管理",
+    "settingsDescription": "保存したコピーが使っている容量を確認し、古いものを削除します。"
+  },
   "mentions": {
     "placeholder": "{'@'} を入力してメンション...",
     "mentionSomeone": "メンションする",
@@ -830,7 +851,8 @@
     "adminTranslations": "管理者翻訳",
     "adminAuditLogs": "管理者監査ログ",
     "notFound": "ページが見つかりません",
-    "onboarding": "ようこそ"
+    "onboarding": "ようこそ",
+    "savedCopies": "保存したコピー"
   },
   "gdpr": {
     "title": "データとプライバシー",

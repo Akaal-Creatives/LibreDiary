@@ -137,6 +137,12 @@ const routes: RouteRecordRaw[] = [
         meta: { minRole: 'ADMIN', title: 'pageTitle.backups' },
       },
       {
+        path: 'settings/saved-copies',
+        name: 'organization-saved-copies',
+        component: () => import('@/pages/app/settings/SavedCopiesPage.vue'),
+        meta: { minRole: 'ADMIN', title: 'pageTitle.savedCopies' },
+      },
+      {
         path: 'settings/webhooks',
         name: 'organization-webhooks',
         component: () => import('@/pages/app/settings/WebhooksPage.vue'),

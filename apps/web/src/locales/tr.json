@@ -684,6 +684,27 @@
     "addBack": "Bu öğeleri tuvale ekle",
     "canvasRestored": "Öğeler tuvale geri eklendi. Tuvalin önceki hali Kayıtlı kopyalar içinde."
   },
+  "savedCopiesAdmin": {
+    "title": "Kayıtlı kopyalar",
+    "intro": "Bir değişikliğin yerine geçtiği metnin kopyaları. LibreDiary bunları bir yönetici silene kadar saklar.",
+    "count": "Kayıtlı kopyalar",
+    "size": "Toplam boyut",
+    "waitingTitle": "Seçim bekleyen sayfalar",
+    "waitingIntro": "Bu sayfaların her birinin iki kopyası var. Sayfayı düzenleyebilen bir üye sayfayı açıp seçim yapmalıdır.",
+    "waitingNone": "Seçim bekleyen sayfa yok.",
+    "deleteTitle": "Eski kayıtlı kopyaları sil",
+    "deleteIntro": "Bir üyenin seçimini bekleyen kopyalar asla silinmez.",
+    "dateLabel": "Şu tarihten önce oluşturulan kayıtlı kopyaları sil",
+    "deleteButton": "Eski kopyaları sil",
+    "confirmTitle": "Kayıtlı kopyalar silinsin mi?",
+    "confirmMessage": "Bu işlem, {date} tarihinden önce oluşturulan tüm kayıtlı kopyaları siler. Bu işlem geri alınamaz.",
+    "confirmButton": "Sil",
+    "deleted": "Bu tarihten eski kayıtlı kopya yoktu | 1 kayıtlı kopya silindi | {count} kayıtlı kopya silindi",
+    "failedToLoad": "Kayıtlı kopyalar yüklenemedi.",
+    "failedToDelete": "Kayıtlı kopyalar silinmedi. Tekrar deneyin.",
+    "settingsLink": "Kayıtlı kopyaları yönet",
+    "settingsDescription": "Kayıtlı kopyaların ne kadar yer kapladığını görün ve eskileri silin."
+  },
   "mentions": {
     "placeholder": "Birinden bahsetmek için {'@'} yazın...",
     "mentionSomeone": "Birinden bahset",
@@ -830,7 +851,8 @@
     "adminTranslations": "Yönetici Çeviriler",
     "adminAuditLogs": "Yönetici Denetim Günlükleri",
     "notFound": "Sayfa Bulunamadı",
-    "onboarding": "Hoş Geldiniz"
+    "onboarding": "Hoş Geldiniz",
+    "savedCopies": "Kayıtlı kopyalar"
   },
   "gdpr": {
     "title": "Veri ve Gizlilik",

@@ -684,6 +684,27 @@
     "addBack": "Dodaj te elementy do płótna",
     "canvasRestored": "Elementy wróciły na płótno. Płótno sprzed zmiany jest w Zapisanych kopiach."
   },
+  "savedCopiesAdmin": {
+    "title": "Zapisane kopie",
+    "intro": "Kopie tekstu, który zastąpiła zmiana. LibreDiary przechowuje je, dopóki administrator ich nie usunie.",
+    "count": "Zapisane kopie",
+    "size": "Łączny rozmiar",
+    "waitingTitle": "Strony czekające na wybór",
+    "waitingIntro": "Każda z tych stron ma dwie kopie. Członek, który może edytować stronę, musi ją otworzyć i wybrać.",
+    "waitingNone": "Żadna strona nie czeka na wybór.",
+    "deleteTitle": "Usuń stare zapisane kopie",
+    "deleteIntro": "Kopie czekające na wybór członka nigdy nie są usuwane.",
+    "dateLabel": "Usuń zapisane kopie utworzone przed",
+    "deleteButton": "Usuń starsze kopie",
+    "confirmTitle": "Usunąć zapisane kopie?",
+    "confirmMessage": "Spowoduje to usunięcie wszystkich zapisanych kopii utworzonych przed {date}. Tej operacji nie można cofnąć.",
+    "confirmButton": "Usuń",
+    "deleted": "Żadna zapisana kopia nie była starsza niż ta data | Usunięto 1 zapisaną kopię | Usunięto zapisane kopie: {count}",
+    "failedToLoad": "Nie udało się wczytać zapisanych kopii.",
+    "failedToDelete": "Zapisane kopie nie zostały usunięte. Spróbuj ponownie.",
+    "settingsLink": "Zarządzaj zapisanymi kopiami",
+    "settingsDescription": "Sprawdź, ile miejsca zajmują zapisane kopie, i usuń stare."
+  },
   "mentions": {
     "placeholder": "Wpisz {'@'} aby wspomnieć kogoś...",
     "mentionSomeone": "Wspomnij kogoś",
@@ -830,7 +851,8 @@
     "adminTranslations": "Tłumaczenia (administrator)",
     "adminAuditLogs": "Dzienniki audytu (administrator)",
     "notFound": "Nie znaleziono strony",
-    "onboarding": "Witaj"
+    "onboarding": "Witaj",
+    "savedCopies": "Zapisane kopie"
   },
   "gdpr": {
     "title": "Dane i prywatność",

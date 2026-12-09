@@ -15,7 +15,12 @@ import {
 import { healthRoutes, devRoutes, versionRoutes } from './routes/index.js';
 import { authRoutes, oauthRoutes } from './modules/auth/index.js';
 import { organizationRoutes } from './modules/organizations/index.js';
-import { pagesRoutes, trashRoutes, favoritesRoutes } from './modules/pages/index.js';
+import {
+  pagesRoutes,
+  trashRoutes,
+  favoritesRoutes,
+  savedCopyAdminRoutes,
+} from './modules/pages/index.js';
 import { versionsRoutes, collaborationRoutes } from './modules/collaboration/index.js';
 import { permissionsRoutes } from './modules/permissions/index.js';
 import { commentsRoutes } from './modules/comments/index.js';
@@ -188,6 +193,11 @@ export async function buildApp() {
       // Backup routes (org-scoped)
       await api.register(orgBackupRoutes, {
         prefix: '/organizations/:orgId/backups',
+      });
+
+      // Saved copies of a whole workspace (org-scoped, owners and admins)
+      await api.register(savedCopyAdminRoutes, {
+        prefix: '/organizations/:orgId/saved-copies',
       });
 
       // Markdown routes (org-scoped, page-scoped)
