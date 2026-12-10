@@ -157,7 +157,7 @@ const emit = defineEmits<{ retry: [] }>();
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 500;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   cursor: pointer;
   background: var(--color-accent-subtle);
   border: 1px solid var(--color-accent-muted);
@@ -204,6 +204,6 @@ const emit = defineEmits<{ retry: [] }>();
   margin: 0;
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
 }
 </style>

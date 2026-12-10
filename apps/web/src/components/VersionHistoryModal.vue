@@ -537,7 +537,7 @@ function close() {
 .modal-subtitle {
   margin: 2px 0 0;
   font-size: var(--text-sm);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
 }
 
 /* Close button — visible, accessible 44px touch target */

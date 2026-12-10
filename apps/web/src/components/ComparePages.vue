@@ -418,8 +418,8 @@ const copyName = (side: 'first' | 'second') =>
 
 .button.primary {
   color: var(--color-text-inverse);
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
 }
 
 .button:disabled {

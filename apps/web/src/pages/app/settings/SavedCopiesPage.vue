@@ -203,7 +203,7 @@ watch(() => authStore.currentOrganizationId, load, { immediate: true });
   gap: var(--space-4);
   align-items: center;
   padding: var(--space-16) 0;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
 }
 
 .loading-spinner {
@@ -234,7 +234,7 @@ watch(() => authStore.currentOrganizationId, load, { immediate: true });
 }
 
 .alert-error {
-  color: var(--color-error);
+  color: var(--color-error-solid);
   background: color-mix(in srgb, var(--color-error) 10%, transparent);
 }
 
@@ -302,7 +302,7 @@ watch(() => authStore.currentOrganizationId, load, { immediate: true });
 .waiting-link {
   display: inline-block;
   padding: var(--space-1) 0;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -336,7 +336,7 @@ watch(() => authStore.currentOrganizationId, load, { immediate: true });
   font-size: var(--text-sm);
   color: var(--color-text-primary);
   background: var(--color-background);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md);
 }
 
@@ -359,10 +359,10 @@ watch(() => authStore.currentOrganizationId, load, { immediate: true });
 
 .btn-danger {
   color: var(--color-text-inverse);
-  background: var(--color-error);
+  background: var(--color-error-solid);
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-error) 85%, black);
+  background: color-mix(in srgb, var(--color-error-solid) 85%, var(--color-text-primary));
 }
 </style>

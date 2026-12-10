@@ -10,9 +10,9 @@ This guide covers system administration for LibreDiary, including initial setup,
 
 When LibreDiary starts for the first time, the setup wizard will guide you through:
 
-1. **Create Super Admin Account**: Set up the first user with full system access
-2. **Configure Organisation**: Create the initial organisation
-3. **System Settings**: Configure basic settings (site name, signup policy)
+1. Create a super admin account. This is the first user, with full system access.
+2. Configure the organisation. Create the initial organisation.
+3. Set the system settings: site name and signup policy.
 
 The setup endpoint (`GET /setup/status`) returns whether setup is required. After completion, the wizard is disabled.
 
@@ -30,11 +30,11 @@ Key configuration is handled via environment variables. See `.env.example` for a
 | `BACKUP_STORAGE_TYPE`   | Backup storage (`LOCAL`, `S3`)        | `LOCAL`     |
 | `BACKUP_SCHEDULE`       | Cron schedule for auto-backups        | `0 2 * * *` |
 | `BACKUP_RETENTION_DAYS` | Auto-delete backups after N days      | `30`        |
-| `MEILISEARCH_HOST`      | Meilisearch URL (optional)            | —           |
-| `MEILISEARCH_API_KEY`   | Meilisearch API key                   | —           |
+| `MEILISEARCH_HOST`      | Meilisearch URL (optional)            | None        |
+| `MEILISEARCH_API_KEY`   | Meilisearch API key                   | None        |
 | `AI_ENABLED`            | Enable AI features globally           | `false`     |
-| `OPENROUTER_API_KEY`    | OpenRouter API key                    | —           |
-| `OPENROUTER_MODEL`      | AI model to use                       | —           |
+| `OPENROUTER_API_KEY`    | OpenRouter API key                    | None        |
+| `OPENROUTER_MODEL`      | AI model to use                       | None        |
 
 ---
 
@@ -70,18 +70,18 @@ View all users with pagination and search. Each user entry shows:
 
 ### Updating Users
 
-- **Name**: Change a user's display name
-- **Super Admin**: Grant or revoke super admin privileges
-- Note: You cannot remove your own super admin status
+- Change the name of a user.
+- Grant or revoke super admin privileges.
+- You cannot revoke your own super admin status.
 
 ### Soft Deleting Users
 
 Soft-deleted users:
 
-- Cannot log in
-- Are removed from all organisations
-- Can be restored by an admin
-- Are permanently deleted after the retention period
+- They cannot log in
+- LibreDiary takes them out of all organisations
+- An admin can restore them
+- LibreDiary deletes them permanently after the retention period
 
 ### Restoring Users
 
@@ -97,9 +97,9 @@ View all organisations with member counts and creation dates.
 
 ### Updating Organisations
 
-- **Name**: Change the display name
-- **Slug**: Change the URL identifier
-- **AI Enabled**: Toggle AI features per organisation
+- Change the name.
+- Change the slug (the URL identifier).
+- Switch AI features on or off for each organisation.
 
 ### Soft Deleting Organisations
 
@@ -113,7 +113,7 @@ Manage global settings from `Admin > Settings`:
 
 | Setting                        | Description                                  |
 | ------------------------------ | -------------------------------------------- |
-| **Site Name**                  | Displayed in the browser title and emails    |
+| **Site Name**                  | Shown in the browser title and emails        |
 | **Allow Signups**              | Whether new users can register (with invite) |
 | **Require Email Verification** | Force email verification before access       |
 | **Session Max Age**            | Session timeout duration                     |
@@ -171,8 +171,8 @@ The migration downloads each file from the source, uploads to the target, update
 
 Members can create backups of their organisation from the organisation settings. Options:
 
-- **Encryption**: Optionally encrypt with AES-256-GCM using a password
-- **Format**: tar.gz archive containing manifest.json and file data
+- Optionally encrypt the backup with AES-256-GCM and a password.
+- The format is a tar.gz archive. It contains manifest.json and file data.
 
 #### System Backups
 
@@ -196,7 +196,7 @@ Backups older than `BACKUP_RETENTION_DAYS` are automatically cleaned up. Default
 4. Provide the encryption password if the backup is encrypted
 5. The restore process will recreate pages (with hierarchy), databases (with properties, views, rows), and files
 
-**Important**: Restoration creates new records — it does not overwrite existing data.
+**Important**: Restoration creates new records. It does not overwrite existing data.
 
 #### System Restore
 
@@ -218,11 +218,90 @@ Backups can be stored locally or in S3-compatible storage, independently from th
 
 ---
 
+## Live Editing and Saved Copies
+
+### Page states
+
+Each document page has one of these states:
+
+| State          | Meaning                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `LEGACY`       | The page has a saved text only. One member at a time saves the text. Live editing is off.  |
+| `SYNCED`       | The page is open for live editing.                                                         |
+| `NEEDS_CHOICE` | The page has two copies that are not the same. A member who can edit the page must choose. |
+
+A `NEEDS_CHOICE` page stays editable. LibreDiary checks the revision of each save, so a save does not replace newer text.
+
+### Turn on live editing
+
+The server setting `LIVE_ADOPTION_ENABLED` controls the change from `LEGACY` to `SYNCED`. The default is `false`.
+
+1. Set `LIVE_ADOPTION_ENABLED=true` in the server environment.
+2. Restart the server.
+
+Only the words `true` and `false` are valid. Any other value stops the server at start. When the value is `false`, no page changes state, and a new page is `LEGACY`. When the value is `true`, a new document page is `SYNCED`.
+
+The setting `ADOPTION_MAX_BYTES` sets the largest live copy that one change of state can carry. The default is 4194304 bytes (4 MiB). `WEBSOCKET_MAX_PAYLOAD_BYTES` must be at least `ADOPTION_MAX_BYTES` + 65536. If it is smaller, the server does not start.
+
+### What happens on the first open of each page
+
+The upgrade does not change pages in one operation. Each page changes when a member who can edit it opens it, online.
+
+1. The browser of the member compares the saved text with the live copy of the page.
+2. If the two copies are the same, or one copy is empty, the page becomes `SYNCED`.
+3. If the two copies are different, the page becomes `NEEDS_CHOICE`. The member sees the compare screen.
+
+Before a page becomes `SYNCED`, the server keeps the saved text and the old live copy as saved copies. LibreDiary deletes no text during the upgrade.
+
+Some pages stay `LEGACY`:
+
+- A page that a member who can only view opens.
+- A canvas that holds elements.
+- A page with content that the editor cannot hold.
+- A page that changed on the server while the browser compared the copies. The next open tries again.
+
+### Saved copies
+
+A saved copy is page text that a change replaced. LibreDiary makes a saved copy in these cases:
+
+- A page starts live editing.
+- A member chooses between two copies.
+- A member brings back a copy.
+- Changes from a device go into a live page.
+
+Owners and admins of a workspace can open **Organisation settings**, then **Manage saved copies**. The screen shows these items:
+
+- The number of saved copies and their total size.
+- The list of pages that wait for a choice. A member who can edit each page must open it and choose.
+- A form to delete old saved copies.
+
+### Retention
+
+LibreDiary does not delete saved copies automatically. LibreDiary deletes a saved copy only in these cases:
+
+1. An owner or admin deletes the copies made before a date. This writes the audit event `SAVED_COPIES_DELETED`. You cannot undo it. Copies that wait for a member to choose are never deleted.
+2. A member deletes the page from the trash, or the trash clean-up deletes it after the trash period. The saved copies of the page go with it.
+3. An owner turns off encryption for a workspace. 7 days later, LibreDiary deletes the encrypted saved copies, because no key remains to read them.
+
+Organisation backups include the saved copies. A personal data export includes the saved copies that the member made.
+
+Each member has limits for copies from a device:
+
+| Setting                                | Default  | Meaning                                                     |
+| -------------------------------------- | -------- | ----------------------------------------------------------- |
+| `DEVICE_COPY_MAX_BYTES`                | 8388608  | The largest copy, in bytes.                                 |
+| `DEVICE_COPY_MAX_PER_USER_PAGE`        | 20       | The number of copies that one member keeps for one page.    |
+| `DEVICE_COPY_MAX_TOTAL_BYTES_PER_USER` | 67108864 | All device copies of one member in one workspace, in bytes. |
+
+When a member is at a limit, the server refuses a new device copy. If the copy was for a restore, LibreDiary changes nothing.
+
+---
+
 ## Search Configuration
 
 ### PostgreSQL Full-Text Search (Default)
 
-Built-in search using PostgreSQL's `tsvector` — no additional services required.
+Built-in search using PostgreSQL's `tsvector`. No additional services are required.
 
 ### Meilisearch (Optional)
 
@@ -282,10 +361,10 @@ Users can create personal API tokens for server-to-server integration. Tokens us
 
 Organisations can configure webhooks to receive HTTP notifications when events occur:
 
-- **Events**: page.created, page.updated, page.deleted, backup.completed, etc.
-- **Security**: Payloads are signed with HMAC-SHA256
-- **Reliability**: Failed deliveries are retried automatically
-- **Monitoring**: View delivery logs per webhook
+- Events include page.created, page.updated, page.deleted, backup.completed, and others.
+- LibreDiary signs payloads with HMAC-SHA256.
+- LibreDiary retries failed deliveries automatically.
+- You can view delivery logs for each webhook.
 
 ---
 
@@ -303,14 +382,14 @@ Organisations can configure webhooks to receive HTTP notifications when events o
 
 ## Security Recommendations
 
-1. **Use HTTPS**: Always deploy behind a reverse proxy with TLS
-2. **Strong Secrets**: Use long, random values for `APP_SECRET`
-3. **Database Security**: Use strong PostgreSQL passwords and restrict network access
-4. **Regular Backups**: Enable automated backups with encryption
-5. **Update Regularly**: Keep LibreDiary and its dependencies up to date
-6. **Limit Signups**: Disable public signups if not needed
-7. **Email Verification**: Enable email verification for new accounts
-8. **Monitor Audit Logs**: Regularly review audit logs for suspicious activity
+1. Always deploy behind a reverse proxy with TLS.
+2. Use long, random values for `APP_SECRET`.
+3. Use strong PostgreSQL passwords and restrict network access.
+4. Enable automated backups with encryption.
+5. Keep LibreDiary and its dependencies up to date.
+6. Disable public signups if you do not need them.
+7. Enable email verification for new accounts.
+8. Regularly review audit logs for suspicious activity.
 
 ---
 

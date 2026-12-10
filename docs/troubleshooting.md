@@ -12,11 +12,11 @@ Common issues and their solutions when running LibreDiary.
 
 **Solutions**:
 
-1. Verify `DATABASE_URL` in your `.env` file is correct
+1. Check `DATABASE_URL` in your `.env` file is correct
 2. Check that PostgreSQL is running: `pg_isready -h localhost -p 5432`
 3. Ensure the database exists: `psql -l | grep librediary`
 4. Check network connectivity if using a remote database
-5. Verify firewall rules allow connections on port 5432
+5. Check firewall rules allow connections on port 5432
 
 ### Prisma migration fails
 
@@ -49,7 +49,7 @@ Common issues and their solutions when running LibreDiary.
 **Solutions**:
 
 1. Check that the user account exists and is not soft-deleted
-2. Verify email is correct (case-sensitive)
+2. Check email is correct (case-sensitive)
 3. Try resetting the password via "Forgot Password"
 4. Check if email verification is required but not completed
 5. Clear browser cookies and try again
@@ -62,7 +62,7 @@ Common issues and their solutions when running LibreDiary.
 
 1. Check `sessionMaxAge` in system settings (Admin > Settings)
 2. Ensure the `APP_SECRET` hasn't changed between server restarts
-3. Verify the system clock is accurate on the server
+3. Check the system clock is accurate on the server
 4. Check if another admin revoked the session
 
 ### OAuth login fails
@@ -71,7 +71,7 @@ Common issues and their solutions when running LibreDiary.
 
 **Solutions**:
 
-1. Verify OAuth client ID and secret are correctly configured
+1. Check OAuth client ID and secret are correctly configured
 2. Check the callback URL matches exactly what's configured in GitHub/Google
 3. Ensure `APP_URL` environment variable is set correctly
 4. Check server logs for detailed OAuth error messages
@@ -98,7 +98,7 @@ Common issues and their solutions when running LibreDiary.
 
 **Solutions**:
 
-1. Check WebSocket connectivity — the `/collaboration/:orgId/:pageId` endpoint must be accessible
+1. Check WebSocket connectivity. The `/collaboration/:orgId/:pageId` endpoint must be accessible
 2. If behind a reverse proxy (nginx, Caddy), ensure WebSocket upgrade headers are configured:
    ```nginx
    location /collaboration/ {
@@ -109,17 +109,33 @@ Common issues and their solutions when running LibreDiary.
    }
    ```
 3. Check that the Hocuspocus server is running (it starts with the main server)
-4. Verify both users are in the same organisation
+4. Check both users are in the same organisation
+
+### Live editing is off for a page
+
+**Symptom**: Other members do not see your changes at once. The page saves the text of one member at a time.
+
+**Causes and solutions**:
+
+1. The server setting `LIVE_ADOPTION_ENABLED` is `false`. This is the default. Set it to `true` and restart the server. Refer to the Admin Guide.
+2. No member who can edit the page opened it since the upgrade. A member who can edit the page must open it while online.
+3. The page has two copies that are not the same (`NEEDS_CHOICE`). A member who can edit the page must open it and choose. Owners and admins see the list of these pages in **Organisation settings** > **Manage saved copies**.
+4. The page is a canvas that holds elements. A canvas of this type stays on the saved text.
+5. The page has content that the editor cannot hold. The page stays on the saved text.
+6. The page changed on the server while the browser compared the copies. Open the page again.
+7. The device is offline, or the encrypted workspace is locked. Connect, or unlock the workspace. Then open the page again.
+8. An edit from this device waits for the server, or the device holds text that is not on the page. LibreDiary saves the edit, or you compare the held text, first. Then open the page again.
 
 ### Page version history empty
 
-**Symptom**: No versions appear in the version history panel.
+**Symptom**: No versions show in the version history panel.
 
-**Solutions**:
+**Cause**: LibreDiary makes a version only in these cases:
 
-1. Versions are created automatically during collaboration sessions
-2. Manual snapshots can be created from the version history panel
-3. Check that the collaboration server is connected (versions are created via Hocuspocus hooks)
+1. A member brings back a version. The replaced text becomes a version with the label **Before restore**.
+2. A choice on a live page deletes text from the page. LibreDiary makes a version of the page first.
+
+A page with no such event has no versions. Saved copies show below the versions, if the page has some.
 
 ---
 
@@ -133,7 +149,7 @@ Common issues and their solutions when running LibreDiary.
 
 #### With Meilisearch:
 
-1. Verify Meilisearch is running: `curl http://localhost:7700/health`
+1. Check Meilisearch is running: `curl http://localhost:7700/health`
 2. Check `MEILISEARCH_HOST` and `MEILISEARCH_API_KEY` in environment
 3. Trigger a full reindex: `Admin > Search > Reindex`
 4. Check the reindex status for errors
@@ -154,7 +170,7 @@ Common issues and their solutions when running LibreDiary.
 1. Check Meilisearch logs for detailed errors
 2. Ensure Meilisearch has sufficient memory (at least 256MB recommended)
 3. Check disk space on the Meilisearch server
-4. Verify the API key has write permissions
+4. Check the API key has write permissions
 
 ---
 
@@ -167,10 +183,10 @@ Common issues and their solutions when running LibreDiary.
 **Solutions**:
 
 1. Check the file size limit configured for your instance
-2. Verify the storage provider is configured correctly
+2. Check the storage provider is configured correctly
 3. Test storage connectivity: `Admin > Storage > Test Connection`
 4. Check disk space (for local storage) or bucket permissions (for S3/MinIO)
-5. Verify the MIME type is allowed
+5. Check the MIME type is allowed
 
 ### Files not loading/downloading
 
@@ -179,9 +195,9 @@ Common issues and their solutions when running LibreDiary.
 **Solutions**:
 
 1. Check if the storage provider is accessible
-2. For S3/MinIO: verify bucket policies and CORS configuration
+2. For S3/MinIO: check bucket policies and CORS configuration
 3. For local storage: check file permissions on the upload directory
-4. Verify the file record exists in the database
+4. Check the file record exists in the database
 
 ### Storage migration fails
 
@@ -190,8 +206,8 @@ Common issues and their solutions when running LibreDiary.
 **Solutions**:
 
 1. Run a dry-run first to identify potential issues
-2. Check the error details — migration continues on per-file failures
-3. Verify the target storage provider connectivity before migrating
+2. Check the error details. Migration continues on per-file failures
+3. Check the target storage provider connectivity before migrating
 4. Ensure sufficient storage space on the target
 5. Re-run migration to retry only failed files (already-migrated files are skipped)
 
@@ -206,10 +222,10 @@ Common issues and their solutions when running LibreDiary.
 **Solutions**:
 
 1. Check the backup error message in the backup details
-2. Verify backup storage is configured and accessible
+2. Check backup storage is configured and accessible
 3. Check available disk space
 4. For system backups: ensure `pg_dump` is installed (`Admin > Backups > pg_dump Check`)
-5. Check the `BACKUP_MAX_SIZE_MB` limit — large organisations may exceed it
+5. Check the `BACKUP_MAX_SIZE_MB` limit. Large organisations may exceed it
 
 ### Backup restore fails
 
@@ -217,11 +233,11 @@ Common issues and their solutions when running LibreDiary.
 
 **Solutions**:
 
-1. **"Password required for encrypted backup"**: The backup is encrypted — provide the password used during creation
-2. **"Decryption failed"**: The password is incorrect or the backup file is corrupted
-3. **"Unsupported backup manifest version"**: The backup was created with a newer version of LibreDiary
-4. **"BACKUP_NOT_FOUND"**: The backup record doesn't exist or has been deleted
-5. **"BACKUP_NOT_AVAILABLE"**: The backup hasn't finished processing yet — wait for it to complete
+1. "Password required for encrypted backup": the backup is encrypted. Give the password that you used during creation.
+2. "Decryption failed": the password is incorrect or the backup file is corrupted.
+3. "Unsupported backup manifest version": the backup was created with a newer version of LibreDiary.
+4. "BACKUP_NOT_FOUND": the backup record does not exist or LibreDiary deleted it.
+5. "BACKUP_NOT_AVAILABLE": the backup has not finished processing yet. Wait for it to complete.
 
 ### Automated backups not running
 
@@ -229,7 +245,7 @@ Common issues and their solutions when running LibreDiary.
 
 **Solutions**:
 
-1. Verify `BACKUP_ENABLED` is `true`
+1. Check `BACKUP_ENABLED` is `true`
 2. Check the `BACKUP_SCHEDULE` cron expression is valid
 3. Ensure the server process hasn't restarted (the scheduler runs in-process)
 4. Check server logs for scheduler errors
@@ -244,9 +260,9 @@ Common issues and their solutions when running LibreDiary.
 
 **Solutions**:
 
-1. Verify AI is enabled globally: `Admin > Settings > AI Enabled`
+1. Check AI is enabled globally: `Admin > Settings > AI Enabled`
 2. Check that AI is enabled for the organisation: `Admin > Organisations > [org] > AI Enabled`
-3. Verify the OpenRouter API key is set
+3. Check the OpenRouter API key is set
 4. Test the AI connection: `Admin > AI > Test Connection`
 
 ### AI responses are slow or fail
@@ -256,7 +272,7 @@ Common issues and their solutions when running LibreDiary.
 **Solutions**:
 
 1. Check the OpenRouter API key is valid and has credits
-2. Verify the selected model is available on OpenRouter
+2. Check the selected model is available on OpenRouter
 3. Check network connectivity to `openrouter.ai`
 4. Try a different model if the current one is overloaded
 5. Check server logs for detailed error messages
@@ -267,7 +283,7 @@ Common issues and their solutions when running LibreDiary.
 
 **Solutions**:
 
-1. Verify the target language is in the list of 31 supported languages
+1. Check the target language is in the list of 31 supported languages
 2. Check that the source content is not empty
 3. Large content blocks may need to be translated in smaller chunks
 
@@ -281,7 +297,7 @@ Common issues and their solutions when running LibreDiary.
 
 **Solutions**:
 
-1. Check database performance — run `EXPLAIN ANALYZE` on slow queries
+1. Check database performance. Run `EXPLAIN ANALYZE` on slow queries
 2. Ensure PostgreSQL has adequate memory and connections
 3. Enable page caching in the frontend (stale-while-revalidate is built-in)
 4. Consider adding Meilisearch for faster search operations
@@ -294,7 +310,7 @@ Common issues and their solutions when running LibreDiary.
 **Solutions**:
 
 1. Check for large file uploads consuming buffer memory
-2. Monitor WebSocket connections — each collaboration session uses memory
+2. Monitor WebSocket connections. Each collaboration session uses memory
 3. Set `NODE_OPTIONS=--max-old-space-size=2048` for larger instances
 4. Review the number of concurrent users vs server resources
 
@@ -320,7 +336,7 @@ Common issues and their solutions when running LibreDiary.
 **Solutions**:
 
 1. Check container logs: `docker logs librediary`
-2. Verify all required environment variables are set
+2. Check all required environment variables are set
 3. Ensure the database is accessible from within the container
 4. Check port mappings are correct
 
@@ -343,7 +359,7 @@ Common issues and their solutions when running LibreDiary.
 
 1. Ensure the upload and backup directories are writable by the container user
 2. Check Docker volume mount permissions
-3. On Linux: verify the UID/GID matches between the container and host
+3. On Linux: check the UID/GID matches between the container and host
 
 ---
 
@@ -384,7 +400,7 @@ server {
 
 1. Ensure the `APP_URL` environment variable matches the browser's URL exactly
 2. Check that the reverse proxy isn't stripping CORS headers
-3. Verify the origin is in the allowed list
+3. Check the origin is in the allowed list
 
 ---
 
