@@ -14,13 +14,27 @@ defineProps<{ copies: ViewOnlyCopy[] }>();
 const { t } = useI18n();
 const confirming = ref<string | null>(null);
 const failed = ref(false);
-const confirmButton = ref<HTMLButtonElement[] | HTMLButtonElement | null>(null);
+type ButtonRef = HTMLButtonElement[] | HTMLButtonElement | null;
+const confirmButton = ref<ButtonRef>(null);
+const deleteButton = ref<ButtonRef>(null);
+
+/** The rendered button of one copy: the notices are a list, so a ref can be an array. */
+function buttonOf(buttons: ButtonRef, copyId: string): HTMLButtonElement | undefined {
+  const list = Array.isArray(buttons) ? buttons : buttons ? [buttons] : [];
+  return list.find((button) => button.closest('[data-copy]')?.getAttribute('data-copy') === copyId);
+}
 
 async function ask(id: string) {
   confirming.value = id;
   await nextTick();
-  const target = Array.isArray(confirmButton.value) ? confirmButton.value[0] : confirmButton.value;
-  target?.focus();
+  buttonOf(confirmButton.value, id)?.focus();
+}
+
+/** Close the question, and give the focus back to the button that opened it. */
+async function keep(id: string) {
+  confirming.value = null;
+  await nextTick();
+  buttonOf(deleteButton.value, id)?.focus();
 }
 
 async function remove(copy: ViewOnlyCopy) {
@@ -36,10 +50,10 @@ async function remove(copy: ViewOnlyCopy) {
 </script>
 
 <template>
-  <NoticeCard v-for="copy in copies" :key="copy.id" data-test="view-only-copy">
+  <NoticeCard v-for="copy in copies" :key="copy.id" :data-copy="copy.id" data-test="view-only-copy">
     <p>{{ t('heldCopy.viewOnly') }}</p>
     <p v-if="failed" role="alert">{{ t('heldCopy.deleteFailed') }}</p>
-    <p v-if="confirming === copy.id" role="alertdialog" :aria-label="t('heldCopy.confirmTitle')">
+    <p v-if="confirming === copy.id" :id="`confirm-${copy.id}`" data-test="confirm-text">
       {{ t('heldCopy.confirmText') }}
     </p>
     <template #actions>
@@ -52,7 +66,13 @@ async function remove(copy: ViewOnlyCopy) {
         >
           {{ t('heldCopy.download') }}
         </button>
-        <button type="button" class="notice-button" data-test="delete-copy" @click="ask(copy.id)">
+        <button
+          ref="deleteButton"
+          type="button"
+          class="notice-button"
+          data-test="delete-copy"
+          @click="ask(copy.id)"
+        >
           {{ t('heldCopy.delete') }}
         </button>
       </template>
@@ -62,16 +82,12 @@ async function remove(copy: ViewOnlyCopy) {
           type="button"
           class="notice-button"
           data-test="confirm-delete"
+          :aria-describedby="`confirm-${copy.id}`"
           @click="remove(copy)"
         >
           {{ t('heldCopy.confirmDelete') }}
         </button>
-        <button
-          type="button"
-          class="notice-button"
-          data-test="keep-copy"
-          @click="confirming = null"
-        >
+        <button type="button" class="notice-button" data-test="keep-copy" @click="keep(copy.id)">
           {{ t('heldCopy.keep') }}
         </button>
       </template>

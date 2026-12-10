@@ -93,7 +93,7 @@ const canOpen = (entry: HeldEntry) => entry.orgId === authStore.currentOrganizat
 }
 
 .held-list a {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 .held-list a:focus-visible {

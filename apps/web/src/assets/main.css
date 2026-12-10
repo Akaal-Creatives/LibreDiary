@@ -127,6 +127,8 @@
   --color-warning-text: #7d5a12;
   --color-error: #c45c5c;
   --color-error-subtle: rgba(196, 92, 92, 0.1);
+  /* Error text and filled error buttons: at least 4.5:1 with white and on the subtle tint */
+  --color-error-solid: #a84a4a;
   --color-info: #5a8a9a;
   --color-info-subtle: rgba(90, 138, 154, 0.1);
 
@@ -225,6 +227,7 @@
   --color-warning-text: #d4a74b;
   --color-error: #d47777;
   --color-error-subtle: rgba(212, 119, 119, 0.12);
+  --color-error-solid: #d47777;
   --color-info: #7abad4;
   --color-info-subtle: rgba(122, 186, 212, 0.12);
 

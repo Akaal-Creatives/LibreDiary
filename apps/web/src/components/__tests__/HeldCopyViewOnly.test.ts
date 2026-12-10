@@ -31,8 +31,13 @@ describe('HeldCopyViewOnly', () => {
     const wrapper = mountWith(list);
     await wrapper.get('[data-test="delete-copy"]').trigger('click');
     expect(list[0]!.remove).not.toHaveBeenCalled();
-    expect(wrapper.get('[role="alertdialog"]').text()).toContain('You cannot get it back');
-    await wrapper.get('[data-test="confirm-delete"]').trigger('click');
+    const question = wrapper.get('[data-test="confirm-text"]');
+    expect(question.text()).toContain('You cannot get it back');
+    const confirm = wrapper.get('[data-test="confirm-delete"]');
+    // The question is the description of the button that gets the focus
+    expect(confirm.attributes('aria-describedby')).toBe(question.attributes('id'));
+    expect(document.activeElement).toBe(confirm.element);
+    await confirm.trigger('click');
     expect(list[0]!.remove).toHaveBeenCalledOnce();
     wrapper.unmount();
   });
@@ -44,6 +49,9 @@ describe('HeldCopyViewOnly', () => {
     await wrapper.get('[data-test="keep-copy"]').trigger('click');
     expect(list[0]!.remove).not.toHaveBeenCalled();
     expect(wrapper.find('[data-test="download-copy"]').exists()).toBe(true);
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(wrapper.get('[data-test="delete-copy"]').element)
+    );
     wrapper.unmount();
   });
 
