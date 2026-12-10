@@ -6,6 +6,11 @@ import { prisma } from '../../lib/prisma.js';
 import { env } from '../../config/index.js';
 import type { DataExportStatus } from '../../generated/prisma/client.js';
 import { logger } from '../../lib/logger.js';
+import {
+  ENCRYPTED_CONTENT_NOTE,
+  hasEncryptedCopy,
+  savedCopiesForExport,
+} from '../pages/saved-copy-admin.service.js';
 
 /** How long an export download link remains valid (48 hours) */
 const EXPORT_EXPIRY_HOURS = 48;
@@ -93,6 +98,7 @@ export async function executeDataExport(exportId: string): Promise<void> {
       sessions,
       apiTokens,
       templates,
+      savedCopies,
     ] = await Promise.all([
       prisma.user.findUnique({ where: { id: userId } }),
       prisma.organizationMember.findMany({
@@ -214,6 +220,8 @@ export async function executeDataExport(exportId: string): Promise<void> {
           createdAt: true,
         },
       }),
+      // Only the copies the user made: a device copy of another member is not theirs
+      savedCopiesForExport({ createdById: userId }),
     ]);
 
     if (!user) {
@@ -243,7 +251,9 @@ export async function executeDataExport(exportId: string): Promise<void> {
         favourites: favourites.length,
         notifications: notifications.length,
         templates: templates.length,
+        savedCopies: savedCopies.length,
       },
+      ...(hasEncryptedCopy(savedCopies) && { notes: [ENCRYPTED_CONTENT_NOTE] }),
     };
 
     // 3. Create ZIP archive
@@ -274,6 +284,7 @@ export async function executeDataExport(exportId: string): Promise<void> {
         sessions,
         apiTokens,
         templates,
+        savedCopies,
         files,
       });
 
@@ -393,6 +404,7 @@ interface ExportData {
   sessions: unknown[];
   apiTokens: unknown[];
   templates: unknown[];
+  savedCopies: unknown[];
   files: Array<{ storagePath: string; storageType: string; originalName: string }>;
 }
 
@@ -423,6 +435,7 @@ function createZipArchive(outputPath: string, data: ExportData): Promise<void> {
     archive.append(JSON.stringify(data.sessions, null, 2), { name: 'data/sessions.json' });
     archive.append(JSON.stringify(data.apiTokens, null, 2), { name: 'data/api-tokens.json' });
     archive.append(JSON.stringify(data.templates, null, 2), { name: 'data/templates.json' });
+    archive.append(JSON.stringify(data.savedCopies, null, 2), { name: 'data/saved-copies.json' });
 
     // Add uploaded files (local storage only)
     for (const file of data.files) {

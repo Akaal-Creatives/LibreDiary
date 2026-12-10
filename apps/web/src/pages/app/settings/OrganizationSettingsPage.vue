@@ -1123,6 +1123,26 @@ async function handleDelete() {
           </div>
         </section>
 
+        <section v-if="orgsStore.isAdmin" class="settings-section">
+          <div class="section-header">
+            <div class="section-header-text">
+              <h2 class="section-title">{{ $t('savedCopiesAdmin.title') }}</h2>
+              <p class="section-description">
+                {{ $t('savedCopiesAdmin.settingsDescription') }}
+              </p>
+            </div>
+          </div>
+          <div class="section-content">
+            <RouterLink
+              :to="{ name: 'organization-saved-copies' }"
+              class="saved-copies-link"
+              data-test="saved-copies-link"
+            >
+              {{ $t('savedCopiesAdmin.settingsLink') }}
+            </RouterLink>
+          </div>
+        </section>
+
         <!-- Save Actions -->
         <div v-if="orgsStore.canManageSettings" class="form-actions">
           <button type="submit" class="btn btn--primary" :disabled="saving">
@@ -2238,5 +2258,16 @@ async function handleDelete() {
   margin: var(--space-2) 0 0;
   font-size: var(--text-xs);
   color: var(--color-error);
+}
+.saved-copies-link {
+  font-weight: 500;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.saved-copies-link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 </style>

@@ -697,6 +697,27 @@
     "addBack": "Add these elements to the canvas",
     "canvasRestored": "The elements are back on the canvas. The canvas as it was is in Saved copies."
   },
+  "savedCopiesAdmin": {
+    "title": "Saved copies",
+    "intro": "Copies of page text that a change replaced. LibreDiary keeps them until an admin deletes them.",
+    "count": "Saved copies",
+    "size": "Total size",
+    "waitingTitle": "Pages that wait for a choice",
+    "waitingIntro": "Each of these pages has two copies. A member who can edit the page must open it and choose.",
+    "waitingNone": "No page waits for a choice.",
+    "deleteTitle": "Delete old saved copies",
+    "deleteIntro": "Copies that wait for a member to choose are never deleted.",
+    "dateLabel": "Delete saved copies made before",
+    "deleteButton": "Delete older copies",
+    "confirmTitle": "Delete saved copies?",
+    "confirmMessage": "This deletes every saved copy made before {date}. You cannot undo this.",
+    "confirmButton": "Delete",
+    "deleted": "No saved copy was older than that date | Deleted 1 saved copy | Deleted {count} saved copies",
+    "failedToLoad": "The saved copies could not be loaded.",
+    "failedToDelete": "The saved copies were not deleted. Try again.",
+    "settingsLink": "Manage saved copies",
+    "settingsDescription": "See how much space saved copies use, and delete old ones."
+  },
   "mentions": {
     "placeholder": "Type {'@'} to mention someone...",
     "mentionSomeone": "Mention someone",
@@ -873,7 +894,8 @@
     "adminTranslations": "Admin Translations",
     "adminAuditLogs": "Admin Audit Logs",
     "notFound": "Page Not Found",
-    "onboarding": "Welcome"
+    "onboarding": "Welcome",
+    "savedCopies": "Saved copies"
   },
   "gdpr": {
     "title": "Data & Privacy",

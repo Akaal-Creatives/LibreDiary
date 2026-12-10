@@ -7,6 +7,7 @@ import { triggerWebhooks } from '../webhooks/webhook-delivery.service.js';
 import { logAudit } from '../audit/audit.service.js';
 import type { TarEntry } from './utils/compress.js';
 import { logger } from '../../lib/logger.js';
+import { ENCRYPTED_CONTENT_NOTE, savedCopiesForExport } from '../pages/saved-copy-admin.service.js';
 
 export interface CreateBackupOptions {
   encrypt?: boolean;
@@ -63,7 +64,7 @@ export async function executeOrgBackup(backupId: string, password?: string): Pro
     const orgId = backup.organizationId!;
 
     // Fetch organisation data
-    const [org, pages, databases, files] = await Promise.all([
+    const [org, pages, databases, files, savedCopies] = await Promise.all([
       prisma.organization.findUnique({ where: { id: orgId } }),
       prisma.page.findMany({
         where: { organizationId: orgId, trashedAt: null },
@@ -100,6 +101,7 @@ export async function executeOrgBackup(backupId: string, password?: string): Pro
           createdAt: true,
         },
       }),
+      savedCopiesForExport({ organizationId: orgId }),
     ]);
 
     // Build manifest
@@ -112,6 +114,7 @@ export async function executeOrgBackup(backupId: string, password?: string): Pro
         name: org!.name,
         slug: org!.slug,
       },
+      ...(org!.isEncrypted && { notes: [ENCRYPTED_CONTENT_NOTE] }),
       pages: pages.map((p) => ({
         id: p.id,
         title: p.title,
@@ -158,6 +161,8 @@ export async function executeOrgBackup(backupId: string, password?: string): Pro
         archivePath: `files/${f.name}`,
         createdAt: f.createdAt.toISOString(),
       })),
+      // Kept until an admin deletes them (D-24). A restore does not bring them back
+      savedCopies,
     };
 
     // Build tar entries

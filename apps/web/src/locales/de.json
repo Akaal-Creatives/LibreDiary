@@ -684,6 +684,27 @@
     "addBack": "Diese Elemente zur Leinwand hinzufügen",
     "canvasRestored": "Die Elemente sind wieder auf der Leinwand. Die Leinwand, wie sie war, steht unter „Gespeicherte Kopien“."
   },
+  "savedCopiesAdmin": {
+    "title": "Gespeicherte Kopien",
+    "intro": "Kopien von Text, den eine Änderung ersetzt hat. LibreDiary behält sie, bis ein Admin sie löscht.",
+    "count": "Gespeicherte Kopien",
+    "size": "Gesamtgröße",
+    "waitingTitle": "Seiten, die auf eine Auswahl warten",
+    "waitingIntro": "Jede dieser Seiten hat zwei Kopien. Ein Mitglied, das die Seite bearbeiten darf, muss sie öffnen und auswählen.",
+    "waitingNone": "Keine Seite wartet auf eine Auswahl.",
+    "deleteTitle": "Alte gespeicherte Kopien löschen",
+    "deleteIntro": "Kopien, die auf die Auswahl eines Mitglieds warten, werden nie gelöscht.",
+    "dateLabel": "Gespeicherte Kopien löschen, die erstellt wurden vor",
+    "deleteButton": "Ältere Kopien löschen",
+    "confirmTitle": "Gespeicherte Kopien löschen?",
+    "confirmMessage": "Dadurch wird jede gespeicherte Kopie gelöscht, die vor dem {date} erstellt wurde. Das lässt sich nicht rückgängig machen.",
+    "confirmButton": "Löschen",
+    "deleted": "Keine gespeicherte Kopie war älter als dieses Datum | 1 gespeicherte Kopie gelöscht | {count} gespeicherte Kopien gelöscht",
+    "failedToLoad": "Die gespeicherten Kopien konnten nicht geladen werden.",
+    "failedToDelete": "Die gespeicherten Kopien wurden nicht gelöscht. Versuche es erneut.",
+    "settingsLink": "Gespeicherte Kopien verwalten",
+    "settingsDescription": "Sieh, wie viel Speicherplatz gespeicherte Kopien belegen, und lösche alte."
+  },
   "mentions": {
     "placeholder": "{'@'} eingeben, um jemanden zu erwähnen...",
     "mentionSomeone": "Jemanden erwähnen",
@@ -830,7 +851,8 @@
     "adminTranslations": "Admin-Übersetzungen",
     "adminAuditLogs": "Admin-Prüfprotokolle",
     "notFound": "Seite nicht gefunden",
-    "onboarding": "Willkommen"
+    "onboarding": "Willkommen",
+    "savedCopies": "Gespeicherte Kopien"
   },
   "gdpr": {
     "title": "Daten & Datenschutz",

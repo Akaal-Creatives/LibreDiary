@@ -684,6 +684,27 @@
     "addBack": "将这些元素添加到画布",
     "canvasRestored": "元素已回到画布。原来的画布在“已保存的副本”中。"
   },
+  "savedCopiesAdmin": {
+    "title": "已保存的副本",
+    "intro": "被某次更改替换的正文的副本。LibreDiary 会一直保留这些副本，直到管理员将其删除。",
+    "count": "已保存的副本",
+    "size": "总大小",
+    "waitingTitle": "等待选择的页面",
+    "waitingIntro": "这些页面各有两个副本。可以编辑该页面的成员必须打开页面并做出选择。",
+    "waitingNone": "没有页面在等待选择。",
+    "deleteTitle": "删除旧的已保存副本",
+    "deleteIntro": "等待成员选择的副本不会被删除。",
+    "dateLabel": "删除在此日期之前创建的已保存副本",
+    "deleteButton": "删除较早的副本",
+    "confirmTitle": "删除已保存的副本？",
+    "confirmMessage": "这会删除在 {date} 之前创建的所有已保存副本。此操作无法撤销。",
+    "confirmButton": "删除",
+    "deleted": "没有早于该日期的已保存副本 | 已删除 1 个已保存副本 | 已删除 {count} 个已保存副本",
+    "failedToLoad": "无法加载已保存的副本。",
+    "failedToDelete": "未能删除已保存的副本。请重试。",
+    "settingsLink": "管理已保存的副本",
+    "settingsDescription": "查看已保存的副本占用的空间，并删除旧副本。"
+  },
   "mentions": {
     "placeholder": "输入 {'@'} 以提及某人...",
     "mentionSomeone": "提及某人",
@@ -830,7 +851,8 @@
     "adminTranslations": "管理翻译",
     "adminAuditLogs": "管理审计日志",
     "notFound": "页面未找到",
-    "onboarding": "欢迎"
+    "onboarding": "欢迎",
+    "savedCopies": "已保存的副本"
   },
   "gdpr": {
     "title": "数据与隐私",

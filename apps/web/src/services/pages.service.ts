@@ -55,6 +55,14 @@ export interface DeviceCopyRequest {
   reason?: 'DEVICE_MERGE' | 'OFFLINE_MERGE' | 'RESTORE';
 }
 
+/** The saved copies of a whole workspace, for an owner or admin. */
+export interface SavedCopiesSummary {
+  count: number;
+  totalBytes: number;
+  /** Pages that wait for a member to choose between two copies. */
+  waitingPages: { id: string; title: string; updatedAt: string }[];
+}
+
 /** A copy that replaced text of a page, as the version history lists it. */
 export interface SavedCopySummary {
   id: string;
@@ -239,6 +247,18 @@ export const pagesService = {
     return api.post<DeviceCopyAnswer>(
       `/organizations/${orgId}/pages/${pageId}/device-copies`,
       input
+    );
+  },
+
+  /** Count, stored size and the pages that wait for a choice. Owners and admins only. */
+  async getSavedCopiesSummary(orgId: string): Promise<SavedCopiesSummary> {
+    return api.get<SavedCopiesSummary>(`/organizations/${orgId}/saved-copies`);
+  },
+
+  /** Delete the saved copies made before an ISO 8601 UTC time. Cannot be undone. */
+  async deleteSavedCopiesBefore(orgId: string, before: string): Promise<{ deleted: number }> {
+    return api.delete<{ deleted: number }>(
+      `/organizations/${orgId}/saved-copies?before=${encodeURIComponent(before)}`
     );
   },
 

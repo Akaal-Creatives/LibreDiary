@@ -347,6 +347,39 @@ The server does not restore a saved copy. The browser restores it as an edit in 
 
 A canvas has no text. On a canvas, the browser adds the elements of the copy to the shared document. The browser does not remove an element.
 
+### Saved copies of a workspace (`/organizations/:orgId/saved-copies`)
+
+These routes need a member with the role `OWNER` or `ADMIN`. Another member receives `403 INSUFFICIENT_ROLE`.
+
+| Method | Path                         | Description                                          |
+| ------ | ---------------------------- | ---------------------------------------------------- |
+| GET    | `.../saved-copies`           | Show the count and the size of all saved copies      |
+| DELETE | `.../saved-copies?before=..` | Delete the saved copies that are older than the date |
+
+The GET route returns these fields in `data`:
+
+| Field          | Type   | Description                                                                          |
+| -------------- | ------ | ------------------------------------------------------------------------------------ |
+| `count`        | number | The number of saved copies in the workspace, with the incoming copies                |
+| `totalBytes`   | number | The total size of the stored content of these copies, in bytes                       |
+| `waitingPages` | array  | The pages with the state `NEEDS_CHOICE`. Each page has `id`, `title` and `updatedAt` |
+
+A page in the trash is not in `waitingPages`.
+
+The DELETE route needs the query value `before`. This value is an ISO 8601 UTC time. The server deletes each saved copy of the workspace that has a `createdAt` value before this time. The server does not delete an incoming copy that waits for a member. The route returns `data.deleted`, the number of deleted copies. The server writes the event `SAVED_COPIES_DELETED` to the audit log. You cannot undo this delete.
+
+| Condition                                                     | Response           |
+| ------------------------------------------------------------- | ------------------ |
+| `before` is missing, is not a valid time, or is in the future | `400 INVALID_DATE` |
+
+Only three events delete a saved copy:
+
+1. This DELETE route.
+2. The deletion of the page. The server also deletes a page from the trash after the trash period.
+3. The deletion of the workspace.
+
+A fourth event is in a workspace that had encryption. When an owner stops the encryption, the server deletes the encrypted copies after the grace period of 7 days. After this period, no member can decrypt these copies.
+
 ### Pages with no saved text
 
 A page from a template, from an import or from an old duplicate can have `htmlContent` equal to `null`. Its text is then only in `yjsState`. The web app makes the saved text when a member who can edit opens the page.
@@ -652,6 +685,10 @@ A template can have `htmlContent` from before you changed the encryption of the 
 ```json
 { "encrypt": false, "password": "optional-min-8-chars" }
 ```
+
+The backup file `manifest.json` has the list `savedCopies`. This list has the saved copies of each page that is not in the trash. The server keeps the content of each copy in the stored form, as base64. In an encrypted workspace, the content stays encrypted. The field `notes` then tells you that the page content is encrypted. A restore of a backup does not restore the saved copies.
+
+The personal data export (`/gdpr`) has the file `data/saved-copies.json`. This file has the saved copies that the member made, in the same form. In an encrypted workspace, the file `manifest.json` has the field `notes`.
 
 **Restore backup body:**
 

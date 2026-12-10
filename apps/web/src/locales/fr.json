@@ -684,6 +684,27 @@
     "addBack": "Ajouter ces éléments au canevas",
     "canvasRestored": "Les éléments sont de retour sur le canevas. Le canevas tel qu’il était se trouve dans Copies enregistrées."
   },
+  "savedCopiesAdmin": {
+    "title": "Copies enregistrées",
+    "intro": "Copies du texte qu’une modification a remplacé. LibreDiary les conserve jusqu’à ce qu’un administrateur les supprime.",
+    "count": "Copies enregistrées",
+    "size": "Taille totale",
+    "waitingTitle": "Pages en attente d’un choix",
+    "waitingIntro": "Chacune de ces pages a deux copies. Un membre qui peut modifier la page doit l’ouvrir et choisir.",
+    "waitingNone": "Aucune page n’attend un choix.",
+    "deleteTitle": "Supprimer les anciennes copies enregistrées",
+    "deleteIntro": "Les copies qui attendent le choix d’un membre ne sont jamais supprimées.",
+    "dateLabel": "Supprimer les copies enregistrées créées avant le",
+    "deleteButton": "Supprimer les copies plus anciennes",
+    "confirmTitle": "Supprimer les copies enregistrées ?",
+    "confirmMessage": "Cette action supprime toutes les copies enregistrées créées avant le {date}. Vous ne pouvez pas l’annuler.",
+    "confirmButton": "Supprimer",
+    "deleted": "Aucune copie enregistrée n’était plus ancienne que cette date | 1 copie enregistrée supprimée | {count} copies enregistrées supprimées",
+    "failedToLoad": "Les copies enregistrées n’ont pas pu être chargées.",
+    "failedToDelete": "Les copies enregistrées n’ont pas été supprimées. Réessayez.",
+    "settingsLink": "Gérer les copies enregistrées",
+    "settingsDescription": "Voyez l’espace qu’utilisent les copies enregistrées et supprimez les anciennes."
+  },
   "mentions": {
     "placeholder": "Tapez {'@'} pour mentionner quelqu'un...",
     "mentionSomeone": "Mentionner quelqu'un",
@@ -860,7 +881,8 @@
     "adminTranslations": "Traductions admin",
     "adminAuditLogs": "Journaux d'audit admin",
     "notFound": "Page introuvable",
-    "onboarding": "Bienvenue"
+    "onboarding": "Bienvenue",
+    "savedCopies": "Copies enregistrées"
   },
   "gdpr": {
     "title": "Données et confidentialité",

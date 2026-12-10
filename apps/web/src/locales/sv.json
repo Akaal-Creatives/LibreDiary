@@ -684,6 +684,27 @@
     "addBack": "Lägg till de här elementen på arbetsytan",
     "canvasRestored": "Elementen är tillbaka på arbetsytan. Arbetsytan som den var finns i Sparade kopior."
   },
+  "savedCopiesAdmin": {
+    "title": "Sparade kopior",
+    "intro": "Kopior av text som en ändring har ersatt. LibreDiary behåller dem tills en administratör tar bort dem.",
+    "count": "Sparade kopior",
+    "size": "Total storlek",
+    "waitingTitle": "Sidor som väntar på ett val",
+    "waitingIntro": "Var och en av dessa sidor har två kopior. En medlem som kan redigera sidan måste öppna den och välja.",
+    "waitingNone": "Ingen sida väntar på ett val.",
+    "deleteTitle": "Ta bort gamla sparade kopior",
+    "deleteIntro": "Kopior som väntar på en medlems val tas aldrig bort.",
+    "dateLabel": "Ta bort sparade kopior som skapades före",
+    "deleteButton": "Ta bort äldre kopior",
+    "confirmTitle": "Ta bort sparade kopior?",
+    "confirmMessage": "Detta tar bort alla sparade kopior som skapades före {date}. Du kan inte ångra detta.",
+    "confirmButton": "Ta bort",
+    "deleted": "Ingen sparad kopia var äldre än det datumet | 1 sparad kopia togs bort | {count} sparade kopior togs bort",
+    "failedToLoad": "Det gick inte att läsa in de sparade kopiorna.",
+    "failedToDelete": "De sparade kopiorna togs inte bort. Försök igen.",
+    "settingsLink": "Hantera sparade kopior",
+    "settingsDescription": "Se hur mycket utrymme sparade kopior använder och ta bort gamla."
+  },
   "mentions": {
     "placeholder": "Skriv {'@'} för att nämna någon...",
     "mentionSomeone": "Nämn någon",
@@ -830,7 +851,8 @@
     "adminTranslations": "Adminöversättningar",
     "adminAuditLogs": "Admingranskningsloggar",
     "notFound": "Sidan hittades inte",
-    "onboarding": "Välkommen"
+    "onboarding": "Välkommen",
+    "savedCopies": "Sparade kopior"
   },
   "gdpr": {
     "title": "Data och integritet",

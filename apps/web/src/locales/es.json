@@ -684,6 +684,27 @@
     "addBack": "Añadir estos elementos al lienzo",
     "canvasRestored": "Los elementos han vuelto al lienzo. El lienzo tal como estaba está en Copias guardadas."
   },
+  "savedCopiesAdmin": {
+    "title": "Copias guardadas",
+    "intro": "Copias de texto que un cambio ha reemplazado. LibreDiary las conserva hasta que un administrador las elimine.",
+    "count": "Copias guardadas",
+    "size": "Tamaño total",
+    "waitingTitle": "Páginas que esperan una elección",
+    "waitingIntro": "Cada una de estas páginas tiene dos copias. Un miembro que pueda editar la página debe abrirla y elegir.",
+    "waitingNone": "Ninguna página espera una elección.",
+    "deleteTitle": "Eliminar copias guardadas antiguas",
+    "deleteIntro": "Las copias que esperan la elección de un miembro nunca se eliminan.",
+    "dateLabel": "Eliminar las copias guardadas creadas antes del",
+    "deleteButton": "Eliminar copias anteriores",
+    "confirmTitle": "¿Eliminar las copias guardadas?",
+    "confirmMessage": "Se eliminarán todas las copias guardadas creadas antes del {date}. No se puede deshacer.",
+    "confirmButton": "Eliminar",
+    "deleted": "Ninguna copia guardada era anterior a esa fecha | Se eliminó 1 copia guardada | Se eliminaron {count} copias guardadas",
+    "failedToLoad": "No se pudieron cargar las copias guardadas.",
+    "failedToDelete": "No se eliminaron las copias guardadas. Inténtalo de nuevo.",
+    "settingsLink": "Gestionar copias guardadas",
+    "settingsDescription": "Consulta cuánto espacio ocupan las copias guardadas y elimina las antiguas."
+  },
   "mentions": {
     "placeholder": "Escriba {'@'} para mencionar a alguien...",
     "mentionSomeone": "Mencionar a alguien",
@@ -830,7 +851,8 @@
     "adminTranslations": "Traducciones del administrador",
     "adminAuditLogs": "Registros de auditoría del administrador",
     "notFound": "Página no encontrada",
-    "onboarding": "Bienvenido"
+    "onboarding": "Bienvenido",
+    "savedCopies": "Copias guardadas"
   },
   "gdpr": {
     "title": "Datos y privacidad",

@@ -46,6 +46,9 @@ const { mockPrisma, mockFs, mockEnv, resetMocks } = vi.hoisted(() => {
     template: {
       findMany: vi.fn(),
     },
+    pageContentBackup: {
+      findMany: vi.fn(),
+    },
   };
 
   const mockFs = {
@@ -565,6 +568,31 @@ describe('Data Export Service', () => {
       mockPrisma.session.findMany.mockResolvedValue([]);
       mockPrisma.apiToken.findMany.mockResolvedValue([]);
       mockPrisma.template.findMany.mockResolvedValue([]);
+      mockPrisma.pageContentBackup.findMany.mockResolvedValue([]);
+    }
+
+    const savedCopyRow = (payloadFormat: string) => ({
+      id: `copy-${payloadFormat}`,
+      organizationId: 'org-1',
+      pageId: 'page-1',
+      kind: 'SERVER_HTML',
+      reason: 'ADOPTION',
+      payloadFormat,
+      payload: new Uint8Array(Buffer.from('stored bytes')),
+      contentHash: 'hash',
+      pending: false,
+      deviceLabel: null,
+      createdById: 'user-1',
+      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+    });
+
+    async function appended(name: string): Promise<unknown> {
+      const { __mockArchive } = (await import('archiver')) as unknown as {
+        __mockArchive: { append: ReturnType<typeof vi.fn> };
+      };
+      const call = __mockArchive.append.mock.calls.find(([, opts]) => opts.name === name);
+      expect(call, name).toBeDefined();
+      return JSON.parse(call![0] as string);
     }
 
     function setupFsMocks() {
@@ -681,6 +709,7 @@ describe('Data Export Service', () => {
       mockPrisma.session.findMany.mockResolvedValue([]);
       mockPrisma.apiToken.findMany.mockResolvedValue([]);
       mockPrisma.template.findMany.mockResolvedValue([]);
+      mockPrisma.pageContentBackup.findMany.mockResolvedValue([]);
 
       await expect(executeDataExport('export-1')).rejects.toThrow('User not found');
 
@@ -718,6 +747,48 @@ describe('Data Export Service', () => {
       expect(completedCall![0].data.fileSize).toBe(11);
       expect(completedCall![0].data.storagePath).toBeDefined();
       expect(completedCall![0].data.completedAt).toBeInstanceOf(Date);
+    });
+
+    it('exports only the saved copies the user made, in the stored form', async () => {
+      mockPrisma.dataExport.update
+        .mockResolvedValueOnce({ id: 'export-1', userId: 'user-1', status: 'PROCESSING' })
+        .mockResolvedValue({});
+      setupAllDataMocks();
+      setupFsMocks();
+      mockPrisma.pageContentBackup.findMany.mockResolvedValue([savedCopyRow('HTML_PLAIN')]);
+
+      await executeDataExport('export-1');
+
+      expect(mockPrisma.pageContentBackup.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { createdById: 'user-1' } })
+      );
+      const copies = (await appended('data/saved-copies.json')) as Array<Record<string, unknown>>;
+      expect(copies).toEqual([
+        expect.objectContaining({
+          id: 'copy-HTML_PLAIN',
+          payload: Buffer.from('stored bytes').toString('base64'),
+          createdAt: '2026-12-01T10:00:00.000Z',
+        }),
+      ]);
+      const manifest = (await appended('manifest.json')) as Record<string, unknown>;
+      expect(manifest.counts).toEqual(expect.objectContaining({ savedCopies: 1 }));
+      expect(manifest).not.toHaveProperty('notes');
+    });
+
+    it('adds the ciphertext note when a saved copy is encrypted', async () => {
+      mockPrisma.dataExport.update
+        .mockResolvedValueOnce({ id: 'export-1', userId: 'user-1', status: 'PROCESSING' })
+        .mockResolvedValue({});
+      setupAllDataMocks();
+      setupFsMocks();
+      mockPrisma.pageContentBackup.findMany.mockResolvedValue([savedCopyRow('HTML_ENVELOPE')]);
+
+      await executeDataExport('export-1');
+
+      const manifest = (await appended('manifest.json')) as { notes?: string[] };
+      expect(manifest.notes?.[0]).toMatch(/ciphertext/);
+      const copies = (await appended('data/saved-copies.json')) as Array<{ payload: string }>;
+      expect(copies[0]!.payload).toBe(Buffer.from('stored bytes').toString('base64'));
     });
 
     it('should create storage directory recursively', async () => {

@@ -684,6 +684,27 @@
     "addBack": "Aggiungi questi elementi alla tela",
     "canvasRestored": "Gli elementi sono tornati sulla tela. La tela com’era si trova in Copie salvate."
   },
+  "savedCopiesAdmin": {
+    "title": "Copie salvate",
+    "intro": "Copie del testo che una modifica ha sostituito. LibreDiary le conserva finché un amministratore non le elimina.",
+    "count": "Copie salvate",
+    "size": "Dimensione totale",
+    "waitingTitle": "Pagine in attesa di una scelta",
+    "waitingIntro": "Ognuna di queste pagine ha due copie. Un membro che può modificare la pagina deve aprirla e scegliere.",
+    "waitingNone": "Nessuna pagina è in attesa di una scelta.",
+    "deleteTitle": "Elimina le vecchie copie salvate",
+    "deleteIntro": "Le copie in attesa della scelta di un membro non vengono mai eliminate.",
+    "dateLabel": "Elimina le copie salvate create prima del",
+    "deleteButton": "Elimina le copie meno recenti",
+    "confirmTitle": "Eliminare le copie salvate?",
+    "confirmMessage": "Verranno eliminate tutte le copie salvate create prima del {date}. Non puoi annullare questa azione.",
+    "confirmButton": "Elimina",
+    "deleted": "Nessuna copia salvata era precedente a quella data | 1 copia salvata eliminata | {count} copie salvate eliminate",
+    "failedToLoad": "Non è stato possibile caricare le copie salvate.",
+    "failedToDelete": "Le copie salvate non sono state eliminate. Riprova.",
+    "settingsLink": "Gestisci le copie salvate",
+    "settingsDescription": "Vedi quanto spazio occupano le copie salvate ed elimina quelle vecchie."
+  },
   "mentions": {
     "placeholder": "Digiti {'@'} per menzionare qualcuno...",
     "mentionSomeone": "Menziona qualcuno",
@@ -830,7 +851,8 @@
     "adminTranslations": "Traduzioni admin",
     "adminAuditLogs": "Registro di controllo admin",
     "notFound": "Pagina non trovata",
-    "onboarding": "Benvenuto"
+    "onboarding": "Benvenuto",
+    "savedCopies": "Copie salvate"
   },
   "gdpr": {
     "title": "Dati e privacy",
