@@ -1,6 +1,6 @@
 # LibreDiary User Guide
 
-Welcome to LibreDiary — a self-hosted workspace for notes, docs, and databases. This guide covers everything you need to know as a user.
+Welcome to LibreDiary: a self-hosted workspace for notes, docs, and databases. This guide covers everything you need to know as a user.
 
 ---
 
@@ -11,22 +11,22 @@ Welcome to LibreDiary — a self-hosted workspace for notes, docs, and databases
 1. You will receive an email invitation from your organisation administrator
 2. Click the invitation link and complete the registration form
 3. Set a strong password (minimum 8 characters)
-4. Verify your email address if required by your instance
+4. Confirm your email address if required by your instance
 
 ### Logging In
 
-- **Email & Password**: Enter your credentials on the login page
-- **OAuth**: Click "Sign in with GitHub" or "Sign in with Google" if configured
-- **Sessions**: Your session persists across browser tabs. You can view and revoke active sessions from your profile
+- Email & Password: Enter your credentials on the login page
+- OAuth: Click "Sign in with GitHub" or "Sign in with Google" if configured
+- Sessions: Your session persists across browser tabs. You can view and revoke active sessions from your profile
 
 ### Your Profile
 
 Access your profile from the top-right avatar menu:
 
-- **Name**: Update your display name
-- **Locale**: Choose your preferred language (17+ languages supported)
-- **Sessions**: View active sessions across devices and revoke any you don't recognise
-- **OAuth Accounts**: Link or unlink GitHub/Google accounts
+- Name: Update the name that others see
+- Locale: Choose your preferred language (17+ languages supported)
+- Sessions: View active sessions across devices and revoke any you don't recognise
+- OAuth Accounts: Link or unlink GitHub/Google accounts
 
 ---
 
@@ -42,8 +42,8 @@ Use the organisation switcher in the sidebar to switch between workspaces.
 
 Click "Create Organisation" from the workspace switcher. You will need:
 
-- **Name**: A display name for your organisation
-- **Slug**: A URL-friendly identifier (auto-generated from the name)
+- Name: The name that others see for your organisation
+- Slug: A URL-friendly identifier (auto-generated from the name)
 
 ### Organisation Roles
 
@@ -72,22 +72,22 @@ Pages are the core building blocks of LibreDiary. Each page is a rich-text docum
 
 Pages are organised in a tree hierarchy. You can:
 
-- **Nest pages**: Drag a page onto another to make it a child
-- **Reorder**: Drag pages to change their position
-- **Breadcrumbs**: Navigate the hierarchy using breadcrumbs at the top
+- Nest pages: Drag a page onto another to make it a child
+- Reorder: Drag pages to change their position
+- Breadcrumbs: Navigate the hierarchy using breadcrumbs at the top
 
 ### Editor Features
 
 #### Block Types
 
-- **Paragraphs**: Standard text blocks
-- **Headings**: H1, H2, H3 levels
-- **Lists**: Bullet, numbered, and task lists
-- **Code Blocks**: Syntax-highlighted code with language selection
-- **Callouts**: Highlighted information blocks (info, warning, success, error)
-- **Toggles**: Collapsible sections
-- **Images**: Uploaded or linked images
-- **Tables**: Data tables with resizable columns
+- Paragraphs: Standard text blocks
+- Headings: H1, H2, H3 levels
+- Lists: Bullet, numbered, and task lists
+- Code Blocks: Syntax-highlighted code with language selection
+- Callouts: Highlighted information blocks (info, warning, success, error)
+- Toggles: Collapsible sections
+- Images: Uploaded or linked images
+- Tables: Data tables with resizable columns
 
 #### Slash Commands
 
@@ -95,12 +95,12 @@ Type `/` anywhere in the editor to open the slash command menu. Quick access to 
 
 #### Formatting
 
-- **Bold**: `Ctrl/Cmd + B`
-- **Italic**: `Ctrl/Cmd + I`
-- **Underline**: `Ctrl/Cmd + U`
-- **Code**: `Ctrl/Cmd + E`
-- **Link**: `Ctrl/Cmd + K`
-- **Strikethrough**: `Ctrl/Cmd + Shift + X`
+- Bold: `Ctrl/Cmd + B`
+- Italic: `Ctrl/Cmd + I`
+- Underline: `Ctrl/Cmd + U`
+- Code: `Ctrl/Cmd + E`
+- Link: `Ctrl/Cmd + K`
+- Strikethrough: `Ctrl/Cmd + Shift + X`
 
 #### Drag & Drop
 
@@ -126,29 +126,84 @@ A version is a copy of the title and text of a page at one time. Open **Version 
 
 To bring back a version:
 
-1. Select the version. Its text shows as a preview.
+1. Select the version. Its text appears as a preview.
 2. Read the preview.
 3. Select **Restore Version**.
 
 LibreDiary keeps the replaced title and text as a new version with the label **Before restore**. Drawings and notes on images and PDF files do not change.
 
-Some versions are from an older release and have no saved text. Such a version can contain older text than its date shows. The editor cannot hold all of some of these versions. You can read and copy them, but you cannot bring them back.
+Some versions are from an older release and have no saved text. Such a version can contain older text than its date states. The editor cannot hold all of some of these versions. You can read and copy them, but you cannot bring them back.
 
 You cannot bring back a version if you can only view the page.
+
+You cannot bring back a version on a page that is open for live editing. LibreDiary then changes nothing.
 
 ---
 
 ## Real-Time Collaboration
 
-Multiple users can edit the same page simultaneously.
+Two or more members can edit a page at the same time when the page is open for live editing. Each member sees the changes of the others at once.
 
-### Live Cursors
+### Live cursors
 
-You will see other users' cursors and selections in real-time, each with a different colour label showing the user's name.
+You see the cursor and the selection of each other member. A label in a different colour shows the name of each member.
 
-### Conflict Resolution
+### How a page starts live editing
 
-Edits are merged automatically using CRDT (Conflict-free Replicated Data Types). No manual conflict resolution needed.
+A page from an older release has one saved text. Live editing starts on that page when a member who can edit it opens it. These conditions apply:
+
+1. Your administrator turned live editing on for the server.
+2. You are online.
+3. LibreDiary compares the saved text with the live copy of the page. If the two copies are the same, or one of them is empty, the page starts live editing.
+4. If the two copies are different, the page waits for a choice. Refer to "When a page has two copies".
+
+Pages switch one at a time, when a member opens them. LibreDiary keeps each text that it replaces as a saved copy. It deletes nothing.
+
+A page that is not open for live editing stays editable. One member at a time saves the text. If another member saved the page first, LibreDiary does not save your text. Your device keeps it, and a message tells you.
+
+### When a page has two copies
+
+Some pages have two copies that are not the same. A banner then shows: "This page has two different copies. Compare them and choose what to keep."
+
+1. Select **Compare the copies**.
+2. Look at each difference. Select **Keep this one** or **Keep both**.
+3. To choose for the whole page, use **Keep everything from** one copy, or **Keep both copies everywhere**.
+4. Select **Show the page I will get** to read the result.
+5. Select **Use my choices**.
+
+Nothing changes until you select **Use my choices**. Select **Not now** to choose later. The page stays editable while it waits.
+
+LibreDiary keeps the text that you do not keep. It keeps both original copies as saved copies on the server. An administrator can find them.
+
+If you can only view the page, the notice says: "Two copies of this page exist. A member who can edit will choose."
+
+### Text held on this device
+
+Your device can hold text that is not on the page. For example, an edit that did not reach the server, or text that an assistant or another app sent to the page. A banner then shows on the page. Select **Compare with the page** to choose what to keep. The compare screen works like the screen for two copies.
+
+To see all copies on this device, open **Account settings**. The list **Copies held on this device** shows each copy. Select **Open the page** to compare a copy with the page. If you can no longer edit the page, the page shows **Download my copy** and **Delete my copy**.
+
+### Saved copies
+
+A saved copy is text that a change replaced. LibreDiary makes a saved copy in these cases:
+
+- A page starts live editing.
+- A member makes a choice between two copies.
+- A member brings back a saved copy.
+- Changes from a device go into a live page.
+
+Open **Version history** on a page to see its saved copies. They show below the versions. Select a copy to read it. A member who can edit the page can then do one of these:
+
+- Select **Compare with the page** to choose part of the copy.
+- Select **Replace the page with this copy**.
+
+LibreDiary keeps the page as it is now as a saved copy first, so you can go back. You can bring back a copy only while the page is open for live editing and connected.
+
+On a canvas, select **Saved copies**. Select **Add these elements to the canvas** to bring back the elements of a copy. LibreDiary deletes no element from the canvas.
+
+Copies of changes from your own device are visible only to you. Other members see all other saved copies of the page.
+
+LibreDiary does not delete saved copies automatically. An administrator can delete old copies. Refer to the Admin Guide.
 
 ---
 
@@ -167,9 +222,9 @@ Control who can view or edit specific pages:
 
 Create shareable links for pages:
 
-- **Public pages**: Accessible to anyone with the link
-- **Share links with expiration**: Time-limited access tokens
-- **Access tracking**: See who accessed your shared pages
+- Public pages: Accessible to anyone with the link
+- Share links with expiration: Time-limited access tokens
+- Access tracking: See who accessed your shared pages
 
 ---
 
@@ -251,7 +306,7 @@ To change the dates of a task:
 
 When a task moves later, its dependent tasks also move later. A dependent task keeps its length. A dependent task does not move earlier.
 
-To change the dependencies of a task, click the arrow button in the task list. LibreDiary does not let you make a loop of dependencies. If a loop is already in the data, the view shows the tasks in the loop. Until you remove the loop, dependent tasks do not move and the critical path is hidden.
+To change the dependencies of a task, click the arrow button in the task list. LibreDiary does not let you make a loop of dependencies. If a loop is already in the data, the view shows the tasks in the loop. Until you delete the loop, dependent tasks do not move and the critical path is hidden.
 
 The critical path shows the tasks that set the last day of the project. These tasks have a red outline. To show or hide the critical path, use the "Critical path" box.
 
@@ -304,9 +359,9 @@ Limits:
 
 Upload files to your pages or databases:
 
-- **Supported formats**: Images, PDFs, documents, and more
-- **Size limits**: Configured by your administrator
-- **Storage**: Files are stored securely (local, S3, or MinIO depending on configuration)
+- Supported formats: Images, PDFs, documents, and more
+- Size limits: Configured by your administrator
+- Storage: Files are stored securely (local, S3, or MinIO depending on configuration)
 
 ---
 
@@ -348,7 +403,7 @@ To continue while the workspace stays locked, select **Not now** or press Escape
 
 A quick capture with body text waits on your device while the workspace stays locked. LibreDiary creates the page after you unlock the workspace. If you sign out first, LibreDiary deletes the capture.
 
-When you sign out, LibreDiary removes the encryption keys from memory.
+When you sign out, LibreDiary clears the encryption keys from memory.
 
 ---
 
@@ -358,10 +413,10 @@ Use the search bar (`Ctrl/Cmd + K`) to find pages across your organisation.
 
 ### Search Features
 
-- **Full-text search**: Searches page titles and content
-- **Typo tolerance**: Finds results even with minor spelling mistakes
-- **Faceted filtering**: Filter by date range, author, and more
-- **Instant results**: Results appear as you type
+- Full-text search: Searches page titles and content
+- Typo tolerance: Finds results even with minor spelling mistakes
+- Faceted filtering: Filter by date range, author, and more
+- Instant results: Results appear as you type
 
 ---
 
@@ -388,10 +443,10 @@ If enabled by your administrator, LibreDiary includes AI-powered features:
 
 Select text and use the AI menu to:
 
-- **Generate**: Create content from a prompt
-- **Expand**: Elaborate on selected text
-- **Summarise**: Condense selected text
-- **Improve**: Enhance writing quality
+- Generate: Create content from a prompt
+- Expand: Elaborate on selected text
+- Summarise: Condense selected text
+- Improve: Enhance writing quality
 
 ### Translation
 
@@ -460,6 +515,19 @@ The header shows the sync status:
 | 1 overwritten value        | A database change that you made offline replaced a newer value.      |
 
 One change is one database change, one image, or one page with edits that the server did not confirm. A page with a new title or icon that waits on your device also counts as one change.
+
+### Changes made offline
+
+This section applies to a page that is open for live editing.
+
+Your device keeps a copy of the page as it was at the last sync. When the connection comes back, LibreDiary compares three copies: the last synced copy, your copy and the page on the server.
+
+- If you and another member changed different paragraphs, LibreDiary adds your changes. It does not ask you.
+- If you and another member changed the same paragraph, LibreDiary sends nothing. The page opens with the text from the server. A banner tells you that your device holds text that is not on the page. Select **Compare with the page** and choose what to keep.
+
+If the connection was off for 30 seconds or less, LibreDiary adds your changes with no review.
+
+LibreDiary keeps your changes on this device and on the server until you choose. Only you can see the copy on the server.
 
 ### Page titles and icons
 
