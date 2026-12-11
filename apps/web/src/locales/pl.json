@@ -643,7 +643,10 @@
     "locked": "Odblokuj obszar roboczy, aby przeczytać tę wersję.",
     "restoreUnavailable": "Otwórz stronę ponownie przed przywróceniem wersji.",
     "editorsOnly": "Tę starszą wersję może zobaczyć tylko osoba, która może edytować stronę.",
-    "liveRestore": "Ta strona jest otwarta do edycji na żywo, więc nie można tu przywrócić wersji. Nic nie zostało zmienione."
+    "liveRestore": "Ta strona jest teraz aktualizowana na żywo, więc nic nie zostało zmienione. Wybierz wersję ponownie, aby ją przywrócić.",
+    "liveReplaceNote": "To przywraca tekst wszystkim, którzy mają otwartą stronę. Tytuł się nie zmienia. Strona w obecnej postaci zostaje w Zapisanych kopiach i żadna notatka nie jest usuwana.",
+    "liveRestored": "Wersja została przywrócona. Strona sprzed zmiany jest w Zapisanych kopiach.",
+    "livePartly": "W międzyczasie część strony się zmieniła, więc część wersji nie weszła. Strona sprzed zmiany jest w Zapisanych kopiach."
   },
   "savedCopies": {
     "title": "Zapisane kopie",

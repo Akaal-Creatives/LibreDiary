@@ -136,7 +136,7 @@ Some versions are from an older release and have no saved text. Such a version c
 
 You cannot bring back a version if you can only view the page.
 
-You cannot bring back a version on a page that is open for live editing. LibreDiary then changes nothing.
+On a page that is open for live editing, LibreDiary brings back only the text of the version. The title does not change. Each member who has the page open sees the change at once. Before the change, LibreDiary keeps the replaced text in **Saved copies**. If LibreDiary cannot keep the replaced text, it changes nothing. The notes on the page stay, and LibreDiary adds the notes of an older version.
 
 ---
 

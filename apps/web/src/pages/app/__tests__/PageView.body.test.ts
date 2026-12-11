@@ -804,7 +804,19 @@ describe('PageView for a SYNCED page', () => {
     ]);
     expect(await drafts()).toEqual([]);
     expect(pagesStore.trashPage).not.toHaveBeenCalled();
+  });
+
+  it('offers a version restore in the browser only once the live body has synced', async () => {
+    pagesStore.fetchPage.mockResolvedValue(synced);
+    collab.ydoc.value = deviceCopy('Shared body.');
+    await open();
+
     expect(history().props('access')).toBe('unavailable');
+
+    collab.isSynced.value = true;
+    await settle();
+
+    expect(history().props('access')).toBe('ready');
   });
 
   it('sends one derived copy for edits that come close together, the last one', async () => {

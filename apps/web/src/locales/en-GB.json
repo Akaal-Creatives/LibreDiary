@@ -656,7 +656,10 @@
     "locked": "Unlock the workspace to read this version.",
     "restoreUnavailable": "Open the page again before you bring a version back.",
     "editorsOnly": "Only a member who can edit the page can look at this older version.",
-    "liveRestore": "This page is open for live editing, so a version cannot be brought back here. Nothing was changed."
+    "liveRestore": "This page now updates live, so nothing was changed. Choose the version again to bring it back.",
+    "liveReplaceNote": "This brings back the text for everyone who has the page open. The title does not change. The page as it is now is kept in Saved copies, and no notes are removed.",
+    "liveRestored": "The version is back. The page as it was is in Saved copies.",
+    "livePartly": "Part of the page changed meanwhile, so some of the version did not go in. The page as it was is in Saved copies."
   },
   "savedCopies": {
     "title": "Saved copies",

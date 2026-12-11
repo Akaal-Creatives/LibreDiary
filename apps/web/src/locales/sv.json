@@ -643,7 +643,10 @@
     "locked": "Lås upp arbetsytan för att läsa versionen.",
     "restoreUnavailable": "Öppna sidan igen innan du återställer en version.",
     "editorsOnly": "Bara en medlem som får redigera sidan kan titta på den här äldre versionen.",
-    "liveRestore": "Den här sidan är öppen för liveredigering, så en version kan inte återställas här. Inget ändrades."
+    "liveRestore": "Den här sidan uppdateras nu live, så inget ändrades. Välj versionen igen för att återställa den.",
+    "liveReplaceNote": "Det här tar tillbaka texten för alla som har sidan öppen. Rubriken ändras inte. Sidan som den är nu sparas i Sparade kopior, och inga anteckningar tas bort.",
+    "liveRestored": "Versionen är återställd. Sidan som den var finns i Sparade kopior.",
+    "livePartly": "En del av sidan ändrades under tiden, så en del av versionen kom inte med. Sidan som den var finns i Sparade kopior."
   },
   "savedCopies": {
     "title": "Sparade kopior",

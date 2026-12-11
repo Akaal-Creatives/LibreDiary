@@ -643,7 +643,10 @@
     "locked": "Déverrouillez l’espace de travail pour lire cette version.",
     "restoreUnavailable": "Rouvrez la page avant de rétablir une version.",
     "editorsOnly": "Seul un membre pouvant modifier la page peut consulter cette ancienne version.",
-    "liveRestore": "Cette page est ouverte à la modification en direct, donc une version ne peut pas être restaurée ici. Rien n'a été modifié."
+    "liveRestore": "Cette page se met maintenant à jour en direct, donc rien n'a été modifié. Choisissez de nouveau la version pour la rétablir.",
+    "liveReplaceNote": "Cela rétablit le texte pour toutes les personnes qui ont la page ouverte. Le titre ne change pas. La page telle qu’elle est maintenant est gardée dans Copies enregistrées, et aucune note n’est supprimée.",
+    "liveRestored": "La version est rétablie. La page telle qu’elle était se trouve dans Copies enregistrées.",
+    "livePartly": "Une partie de la page a changé entre-temps, donc une partie de la version n’a pas été appliquée. La page telle qu’elle était se trouve dans Copies enregistrées."
   },
   "savedCopies": {
     "title": "Copies enregistrées",

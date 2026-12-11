@@ -12,6 +12,8 @@ const props = defineProps<{
   failed: boolean;
   access: 'ready' | 'read-only' | 'unavailable';
   restoring: boolean;
+  /** A live page: the browser restores the text only, as an edit for every member. */
+  live?: boolean;
 }>();
 
 const emit = defineEmits<{ back: []; restore: [] }>();
@@ -28,7 +30,8 @@ const { text, absent } = usePreviewContent(
 
 const advice = computed(() => {
   if (props.access === 'unavailable') return 'versionHistory.restoreUnavailable';
-  return props.access === 'ready' && text.value?.restorable ? 'versionHistory.replaceNote' : null;
+  if (props.access !== 'ready' || !text.value?.restorable) return null;
+  return props.live ? 'versionHistory.liveReplaceNote' : 'versionHistory.replaceNote';
 });
 
 // Shown, and disabled, while the version is on its way

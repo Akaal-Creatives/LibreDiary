@@ -643,7 +643,10 @@
     "locked": "Ontgrendel de werkruimte om deze versie te lezen.",
     "restoreUnavailable": "Open de pagina opnieuw voordat u een versie terugzet.",
     "editorsOnly": "Alleen een lid dat de pagina kan bewerken, kan deze oudere versie bekijken.",
-    "liveRestore": "Deze pagina staat open voor live bewerken, dus hier kan geen versie worden hersteld. Er is niets gewijzigd."
+    "liveRestore": "Deze pagina wordt nu live bijgewerkt, dus er is niets gewijzigd. Kies de versie opnieuw om die terug te zetten.",
+    "liveReplaceNote": "Hiermee komt de tekst terug voor iedereen die de pagina open heeft. De titel verandert niet. De pagina zoals die nu is, blijft bewaard in Bewaarde kopieën, en er wordt geen notitie verwijderd.",
+    "liveRestored": "De versie is teruggezet. De pagina zoals die was, staat in Bewaarde kopieën.",
+    "livePartly": "Een deel van de pagina is intussen veranderd, dus een deel van de versie is niet overgenomen. De pagina zoals die was, staat in Bewaarde kopieën."
   },
   "savedCopies": {
     "title": "Bewaarde kopieën",

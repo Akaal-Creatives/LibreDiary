@@ -30,10 +30,18 @@ const encryption = vi.hoisted(() => ({
   encryptContent: vi.fn(),
 }));
 vi.mock('@/composables/useEncryption', () => ({ useEncryption: () => encryption }));
+const versions = vi.hoisted(() => ({ getVersion: vi.fn(), getVersionState: vi.fn() }));
+vi.mock('@/services', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  versionsService: versions,
+}));
 
+import { readVersionContent } from '../version-content';
+import type { PageVersion } from '..';
 import {
   readSavedCopy,
   restoreIntoLivePage,
+  restoreVersionIntoLivePage,
   StaleRestoreError,
   type LivePage,
 } from '../saved-copy';
@@ -367,6 +375,83 @@ describe('restoreIntoLivePage on a canvas', () => {
       })
     ).rejects.toThrow('needs the Yjs copy');
 
+    expect(service.storeDeviceCopy).not.toHaveBeenCalled();
+  });
+});
+
+describe('restoreVersionIntoLivePage', () => {
+  const listed = (hasSavedText: boolean) =>
+    ({ id: 'v-1', pageId: 'page-1', version: 1, hasSavedText }) as PageVersion;
+  const notes = (doc: Y.Doc) => Object.fromEntries(doc.getMap('annotations').entries());
+
+  /** An older version: a Yjs state with its body and one note of its own. */
+  function olderVersion() {
+    const doc = new Y.Doc();
+    const paragraph = new Y.XmlElement('paragraph');
+    paragraph.insert(0, [new Y.XmlText('Version text.')]);
+    doc.getXmlFragment('default').insert(0, [paragraph]);
+    doc.getMap('annotations').set('block-1|note-v', '{"id":"note-v"}');
+    versions.getVersionState.mockResolvedValue({ state: b64(Y.encodeStateAsUpdate(doc)) });
+    return readVersionContent('org-1', 'page-1', listed(false), editor.schema);
+  }
+
+  async function restore(read: Awaited<ReturnType<typeof olderVersion>>) {
+    if (read.kind !== 'text' || !read.blocks) throw new Error('No blocks');
+    return restoreVersionIntoLivePage(page(), { blocks: read.blocks, doc: read.doc });
+  }
+
+  it('brings an older version back for the second member, and unites the notes', async () => {
+    live.getMap('annotations').set('block-2|note-live', '{"id":"note-live"}');
+    service.storeDeviceCopy.mockImplementation(async () => {
+      expect(editor.getText()).toContain('Shared body.');
+      return { stored: true };
+    });
+
+    expect(await restore(await olderVersion())).toBe(0);
+
+    expect(editor.getText()).toBe('Version text.');
+    expect(textOf(other)).toBe(textOf(live));
+    expect(textOf(other)).not.toContain('Shared body.');
+    // The page's own note stays; the version's note is added
+    expect(notes(other)).toEqual({
+      'block-2|note-live': '{"id":"note-live"}',
+      'block-1|note-v': '{"id":"note-v"}',
+    });
+    const [, , request] = service.storeDeviceCopy.mock.calls[0]!;
+    expect(request).toMatchObject({ reason: 'RESTORE' });
+  });
+
+  it('brings a version with saved text back as one edit', async () => {
+    versions.getVersion.mockResolvedValue({
+      htmlContent: '<p>Saved words.</p><p>Second paragraph.</p>',
+    });
+    const read = await readVersionContent('org-1', 'page-1', listed(true), editor.schema);
+    let transactions = 0;
+    editor.on('transaction', () => (transactions += 1));
+
+    await restore(read);
+
+    expect(transactions).toBe(1);
+    expect(editor.getText()).toBe('Saved words.\n\nSecond paragraph.');
+    expect(textOf(other)).toBe(textOf(live));
+    expect(versions.getVersionState).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing when the page cannot be kept first', async () => {
+    const read = await olderVersion();
+    const before = textOf(live);
+    service.storeDeviceCopy.mockRejectedValue(new ApiError('DEVICE_COPY_STORAGE_FULL', 'x'));
+
+    await expect(restore(read)).rejects.toThrow();
+
+    expect(textOf(live)).toBe(before);
+    expect(notes(live)).toEqual({});
+  });
+
+  it('refuses a canvas: it has no blocks', async () => {
+    await expect(
+      restoreVersionIntoLivePage({ ...page(), editor: null }, { blocks: [], doc: null })
+    ).rejects.toThrow('editor');
     expect(service.storeDeviceCopy).not.toHaveBeenCalled();
   });
 });
