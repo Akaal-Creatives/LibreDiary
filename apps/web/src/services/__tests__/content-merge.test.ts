@@ -22,12 +22,14 @@ import {
 
 let wrapper: VueWrapper;
 let schema: Schema;
+let editor: InstanceType<typeof TiptapEditor>['editor'];
 
 beforeAll(async () => {
   setActivePinia(createPinia());
   wrapper = mount(TiptapEditor, { global: { plugins: [i18n], stubs: { Teleport: true } } });
   await flushPromises();
-  schema = (wrapper.vm as unknown as InstanceType<typeof TiptapEditor>).editor!.schema;
+  editor = (wrapper.vm as unknown as InstanceType<typeof TiptapEditor>).editor;
+  schema = editor!.schema;
 });
 afterAll(() => wrapper.unmount());
 
@@ -113,6 +115,99 @@ describe('the class of the two server copies', () => {
     doc.getXmlFragment('default').insert(1, [new Y.XmlElement('paragraph')]);
     const later = Y.encodeStateAsUpdate(doc, Y.encodeStateVector(known));
     expect(() => docFromState(later)).toThrow(UnmergeableError);
+  });
+});
+
+// One sample of each block of the editor schema that is not plain text
+// [node that must survive, saved text]
+const RICH_BLOCKS: [string, string][] = [
+  ['callout', '<div data-callout-type="info"><p>callout</p></div>'],
+  [
+    'toggle',
+    '<details><summary>sum</summary><div data-toggle-content><p>hidden</p></div></details>',
+  ],
+  [
+    'footnoteContent',
+    '<p>note<sup data-footnote-ref footnoteid="fn-1" label="1">1</sup></p>' +
+      '<div data-footnote-content footnoteid="fn-1" label="1">' +
+      '<span class="footnote-label">[1] </span><span class="footnote-text">foot</span></div>',
+  ],
+  ['mathBlock', '<div data-type="mathBlock" latex="a^2"></div>'],
+  ['mermaidDiagram', '<div data-type="mermaidDiagram" code="graph TD; A-->B"></div>'],
+  [
+    'embed',
+    '<div data-type="embed" url="https://youtu.be/x" embedurl="https://youtube.com/embed/x"></div>',
+  ],
+  ['image', '<img src="/uploads/a.png" alt="a">'],
+  ['table', '<table><tbody><tr><th><p>h</p></th></tr><tr><td><p>c</p></td></tr></tbody></table>'],
+];
+
+describe('the class of the two server copies, with every block of the editor', () => {
+  it.each(RICH_BLOCKS)('%s: the saved text and the state of one editor are EQUAL', (node, html) => {
+    editor!.commands.setContent(html);
+    const saved = htmlBlocks(editor!.getHTML());
+    const state = blocksOfYjs(prosemirrorJSONToYDoc(schema, editor!.getJSON(), 'default'), schema);
+
+    // The block is kept as itself, not turned into plain text
+    expect(saved.join()).toContain(`"type":"${node}"`);
+    expect(saved.join()).not.toContain('"footnoteId":null');
+    expect(classifyServerCopies(saved, state)).toBe('EQUAL');
+    // Parsed a second time, the saved text gives the same blocks
+    expect(htmlBlocks(editor!.getHTML())).toEqual(saved);
+  });
+
+  it.each(RICH_BLOCKS)('%s: the state built from the saved text is EQUAL', (_name, html) => {
+    const state = blocksOfYjs(docFromState(buildStateFromHtml(html, schema, null)), schema);
+    expect(classifyServerCopies(htmlBlocks(html), state)).toBe('EQUAL');
+  });
+
+  it.each(RICH_BLOCKS)('%s: each class', (_name, html) => {
+    const rich = htmlBlocks(html);
+    const plain = htmlBlocks('<p>other</p>');
+    expect(classifyServerCopies(rich, [])).toBe('ONLY_HTML');
+    expect(classifyServerCopies([], rich)).toBe('ONLY_YJS');
+    expect(classifyServerCopies(rich, rich)).toBe('EQUAL');
+    expect(classifyServerCopies(rich, plain)).toBe('DIFFERENT');
+  });
+
+  it('treats embeds that differ only in the stored embedUrl as equal, and other urls as different', () => {
+    // The parser derives embedUrl from url, so only a Yjs state can hold another one
+    const embed = (url: string, embedUrl: string) =>
+      blocksOfYjs(yjsOf([{ type: 'embed', attrs: { url, embedUrl, provider: null } }]), schema);
+    const youtube = 'https://youtu.be/x';
+    expect(
+      classifyServerCopies(
+        embed(youtube, 'https://youtube.com/embed/x'),
+        embed(youtube, 'https://www.youtube-nocookie.com/embed/x')
+      )
+    ).toBe('EQUAL');
+    expect(
+      classifyServerCopies(
+        embed(youtube, 'https://youtube.com/embed/x'),
+        embed('https://youtu.be/y', 'https://youtube.com/embed/x')
+      )
+    ).toBe('DIFFERENT');
+  });
+
+  it('treats a changed math formula, diagram, image or table cell as different', () => {
+    const pairs: [string, string][] = [
+      [
+        '<div data-type="mathBlock" latex="a^2"></div>',
+        '<div data-type="mathBlock" latex="a^3"></div>',
+      ],
+      [
+        '<div data-type="mermaidDiagram" code="graph TD; A-->B"></div>',
+        '<div data-type="mermaidDiagram" code="graph TD; A-->C"></div>',
+      ],
+      ['<img src="/uploads/a.png" alt="a">', '<img src="/uploads/b.png" alt="a">'],
+      [
+        '<table><tbody><tr><td><p>c</p></td></tr></tbody></table>',
+        '<table><tbody><tr><td><p>d</p></td></tr></tbody></table>',
+      ],
+    ];
+    for (const [a, b] of pairs) {
+      expect(classifyServerCopies(htmlBlocks(a), htmlBlocks(b))).toBe('DIFFERENT');
+    }
   });
 });
 
