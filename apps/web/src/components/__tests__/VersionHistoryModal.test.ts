@@ -10,6 +10,7 @@ import type { PageVersion } from '@/services';
 import type { SavedCopySummary } from '@/services/pages.service';
 import type { LivePage } from '@/services/saved-copy';
 import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import { blockEntriesOfHtml } from '@/services/content-merge';
 
 // Hoist mock declarations so they are available before module imports
 const { mockVersionsService } = vi.hoisted(() => ({
@@ -38,7 +39,11 @@ vi.mock('@/services', () => ({
 }));
 const copiesService = vi.hoisted(() => ({ listSavedCopies: vi.fn() }));
 vi.mock('@/services/pages.service', () => ({ pagesService: copiesService }));
-const savedCopy = vi.hoisted(() => ({ readSavedCopy: vi.fn(), restoreIntoLivePage: vi.fn() }));
+const savedCopy = vi.hoisted(() => ({
+  readSavedCopy: vi.fn(),
+  restoreIntoLivePage: vi.fn(),
+  restoreVersionIntoLivePage: vi.fn(),
+}));
 vi.mock('@/services/saved-copy', () => savedCopy);
 // The canvas draws with Konva, which jsdom cannot run: a stub shows what it was given
 vi.mock('@/components/canvas/WhiteboardCanvas.vue', () => ({
@@ -404,9 +409,93 @@ describe('VersionHistoryModal', () => {
 
       await restore(wrapper);
 
-      expect(wrapper.find('[role="status"]').text()).toContain('open for live editing');
+      expect(wrapper.find('[role="status"]').text()).toContain('now updates live');
       expect(wrapper.emitted('changed')).toHaveLength(1);
       expect(wrapper.emitted('restored')).toBeUndefined();
+    });
+
+    describe('on a live page', () => {
+      const livePage = { orgId: 'org-1', pageId: 'page-1' } as unknown as LivePage;
+      const live = () => livePage;
+      const status = (wrapper: ReturnType<typeof mountModal>) =>
+        wrapper.find('[role="status"][aria-live="polite"]').text();
+
+      beforeEach(() => {
+        savedCopy.restoreVersionIntoLivePage.mockResolvedValue(0);
+      });
+
+      it('restores the saved text in the browser, never on the server, then closes', async () => {
+        const wrapper = await look(0, { live });
+
+        expect(wrapper.text()).toContain('The title does not change');
+        await restore(wrapper);
+
+        expect(savedCopy.restoreVersionIntoLivePage).toHaveBeenCalledWith(livePage, {
+          blocks: blockEntriesOfHtml('<p>Saved words</p>', schema),
+          doc: null,
+        });
+        expect(mockVersionsService.restoreVersion).not.toHaveBeenCalled();
+        // The live document is the page: nothing to save first, nothing to load again
+        expect(prepare).not.toHaveBeenCalled();
+        expect(wrapper.emitted('restored')).toBeUndefined();
+        expect(wrapper.emitted('close')).toHaveLength(1);
+        expect(useToast().toasts.value.at(-1)?.message).toContain('Saved copies');
+      });
+
+      it('restores an older version from its state, with its document for the annotations', async () => {
+        const wrapper = await look(1, { live });
+
+        await restore(wrapper);
+
+        const [, version] = savedCopy.restoreVersionIntoLivePage.mock.calls[0]!;
+        expect(version.blocks.map((entry: { json: string }) => entry.json).join()).toContain(
+          'Frozen words'
+        );
+        expect(version.doc).toBeInstanceOf(Y.Doc);
+        expect(mockVersionsService.restoreVersion).not.toHaveBeenCalled();
+      });
+
+      it('offers no restore for a version whose blocks this editor cannot place', async () => {
+        mockVersionsService.getVersionState.mockResolvedValue({
+          state: stateOf('unknownBlock', 'Words in an unknown block'),
+        });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const wrapper = await look(1, { live });
+
+        expect(restoreButton(wrapper).exists()).toBe(false);
+        expect(wrapper.text()).toContain('read and copy it');
+      });
+
+      it('says so when part of the page changed meanwhile, and stays open', async () => {
+        savedCopy.restoreVersionIntoLivePage.mockResolvedValue(2);
+        const wrapper = await look(0, { live });
+
+        await restore(wrapper);
+
+        expect(status(wrapper)).toContain('some of the version did not go in');
+        expect(wrapper.emitted('close')).toBeUndefined();
+      });
+
+      it('says why nothing changed when the page could not be kept first', async () => {
+        savedCopy.restoreVersionIntoLivePage.mockRejectedValue(
+          new ApiError('DEVICE_COPY_STORAGE_FULL', 'x')
+        );
+        const wrapper = await look(0, { live });
+
+        await restore(wrapper);
+
+        expect(status(wrapper)).toContain('nothing was changed');
+        expect(wrapper.emitted('close')).toBeUndefined();
+      });
+
+      it('names a locked workspace as the reason', async () => {
+        savedCopy.restoreVersionIntoLivePage.mockRejectedValue(new WorkspaceLockedError());
+        const wrapper = await look(0, { live });
+
+        await restore(wrapper);
+
+        expect(status(wrapper)).toContain('Unlock the workspace');
+      });
     });
 
     it('says the page changed elsewhere on a 409, and restores nothing', async () => {

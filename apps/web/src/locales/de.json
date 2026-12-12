@@ -643,7 +643,10 @@
     "locked": "Entsperren Sie den Arbeitsbereich, um diese Version zu lesen.",
     "restoreUnavailable": "Öffnen Sie die Seite erneut, bevor Sie eine Version wiederherstellen.",
     "editorsOnly": "Nur wer die Seite bearbeiten darf, kann diese ältere Version ansehen.",
-    "liveRestore": "Diese Seite ist für die Live-Bearbeitung geöffnet, daher kann hier keine Version wiederhergestellt werden. Es wurde nichts geändert."
+    "liveRestore": "Diese Seite wird jetzt live aktualisiert, daher wurde nichts geändert. Wählen Sie die Version erneut, um sie wiederherzustellen.",
+    "liveReplaceNote": "Damit kommt der Text für alle zurück, die die Seite geöffnet haben. Der Titel ändert sich nicht. Die Seite, wie sie jetzt ist, bleibt unter „Gespeicherte Kopien“, und keine Notiz wird entfernt.",
+    "liveRestored": "Die Version ist wiederhergestellt. Die Seite, wie sie war, steht unter „Gespeicherte Kopien“.",
+    "livePartly": "Ein Teil der Seite hat sich inzwischen geändert, daher wurde nicht die ganze Version übernommen. Die Seite, wie sie war, steht unter „Gespeicherte Kopien“."
   },
   "savedCopies": {
     "title": "Gespeicherte Kopien",

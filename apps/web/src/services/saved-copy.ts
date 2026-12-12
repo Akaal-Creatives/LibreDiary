@@ -11,6 +11,7 @@ import { ApiError } from '@/services/api';
 import { pagesService, type SavedCopySummary } from '@/services/pages.service';
 import { fromBase64 } from '@/services/page-adoption';
 import {
+  blockEntriesOfDocument,
   blockEntriesOfHtml,
   blockEntriesOfYjs,
   docFromState,
@@ -183,4 +184,26 @@ export async function restoreIntoLivePage(page: LivePage, plan: RestorePlan): Pr
     : 0;
   if (plan.copyDoc) uniteDocs(page.doc, plan.copyDoc);
   return skipped;
+}
+
+/**
+ * Restore a version into a live page (LD-33.3). The server does not write the body of a SYNCED
+ * page, so the browser does: the whole body becomes the version's blocks as one edit, after the
+ * present page is kept as a saved copy (reason RESTORE). The annotations of an older version are
+ * united: none of the page's own are removed.
+ * @returns the number of places that changed meanwhile and did not take the version
+ * @throws as restoreIntoLivePage
+ */
+export async function restoreVersionIntoLivePage(
+  page: LivePage,
+  version: { blocks: readonly BlockEntry[]; doc: Y.Doc | null }
+): Promise<number> {
+  if (!page.editor) throw new Error('A version restores only into a page with an editor');
+  const now = blockEntriesOfDocument(page.editor.state.doc);
+  return restoreIntoLivePage(page, {
+    compared: now.map((entry) => entry.key),
+    chosen: version.blocks.map((entry) => entry.key),
+    originals: new Map([...version.blocks, ...now].map((entry) => [entry.key, entry.json])),
+    copyDoc: version.doc,
+  });
 }

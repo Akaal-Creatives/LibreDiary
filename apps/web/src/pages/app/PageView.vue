@@ -710,8 +710,8 @@ watch(
 /** Whether a version can be restored over the page as it is shown now. */
 const restoreAccess = computed(() => {
   if (!canEdit.value) return 'read-only';
-  // A restore writes the saved text, which is not the body of a SYNCED page
-  if (collaborative.value) return 'unavailable';
+  // A SYNCED page restores in the browser, into the live document, once its body has synced
+  if (collaborative.value) return liveForRestore() ? 'ready' : 'unavailable';
   const loaded = ['edit', 'unsupported', 'unconverted'].includes(bodyMode.value ?? '');
   return loaded ? 'ready' : 'unavailable';
 });

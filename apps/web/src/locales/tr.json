@@ -643,7 +643,10 @@
     "locked": "Bu sürümü okumak için çalışma alanının kilidini açın.",
     "restoreUnavailable": "Bir sürümü geri getirmeden önce sayfayı yeniden açın.",
     "editorsOnly": "Bu eski sürümü yalnızca sayfayı düzenleyebilen bir üye görebilir.",
-    "liveRestore": "Bu sayfa canlı düzenlemeye açık, bu yüzden burada bir sürüm geri yüklenemez. Hiçbir şey değiştirilmedi."
+    "liveRestore": "Bu sayfa artık canlı güncelleniyor, bu yüzden hiçbir şey değiştirilmedi. Geri getirmek için sürümü yeniden seçin.",
+    "liveReplaceNote": "Bu, sayfayı açmış herkes için metni geri getirir. Başlık değişmez. Sayfanın şimdiki hali Kayıtlı kopyalar içinde saklanır ve hiçbir not silinmez.",
+    "liveRestored": "Sürüm geri getirildi. Sayfanın önceki hali Kayıtlı kopyalar içinde.",
+    "livePartly": "Bu arada sayfanın bir bölümü değişti, bu yüzden sürümün bir kısmı girmedi. Sayfanın önceki hali Kayıtlı kopyalar içinde."
   },
   "savedCopies": {
     "title": "Kayıtlı kopyalar",

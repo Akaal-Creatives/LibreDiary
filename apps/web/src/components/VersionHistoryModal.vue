@@ -12,6 +12,7 @@ import { pagesService, type SavedCopySummary } from '@/services/pages.service';
 import {
   readSavedCopy,
   restoreIntoLivePage,
+  restoreVersionIntoLivePage,
   type LivePage,
   type SavedCopyContent,
 } from '@/services/saved-copy';
@@ -288,14 +289,48 @@ const refusalMessage = (e: unknown) => {
   return t('versionHistory.failedToRestore');
 };
 
+/**
+ * The version as the preview shows it. On a live page the browser restores, so a version whose
+ * blocks this editor cannot place is for reading only.
+ */
+const shownContent = computed<VersionContent | null>(() => {
+  const read = content.value;
+  if (read?.kind !== 'text' || read.blocks || !props.live()) return read;
+  return { ...read, restorable: false };
+});
+
 /** What a restore needs, or null when none may start now. */
 function restoreTarget() {
   const version = selectedVersion.value;
-  const read = content.value;
+  const read = shownContent.value;
   const org = orgId.value;
   if (!org || !version || read?.kind !== 'text' || !read.restorable) return null;
   if (props.access !== 'ready' || restoring.value) return null;
-  return { org, version, htmlContent: read.htmlContent };
+  return { org, version, htmlContent: read.htmlContent, blocks: read.blocks, doc: read.doc };
+}
+
+/**
+ * Restore into a live page, in the browser: the server keeps the body of a SYNCED page in its
+ * live document only. The page is not loaded again: every member gets the restore as an edit.
+ */
+async function restoreVersionLive(page: LivePage) {
+  const target = restoreTarget();
+  // Never the server path for a live page: it refuses, and the text would be lost meanwhile
+  if (!target?.blocks) return;
+  const version = { blocks: target.blocks, doc: target.doc };
+  restoring.value = true;
+  status.value = '';
+  try {
+    const skipped = await restoreVersionIntoLivePage(page, version);
+    if (skipped > 0) return refuse(t('versionHistory.livePartly'));
+    useToast().success(t('versionHistory.liveRestored'), 8000);
+    close();
+  } catch (e) {
+    console.error('Failed to restore the version into the live page:', e);
+    refuse(restoreRefusal(e));
+  } finally {
+    restoring.value = false;
+  }
 }
 
 /**
@@ -305,6 +340,12 @@ function restoreTarget() {
 function refuse(message: string) {
   status.value = message;
   closeButton.value?.focus();
+}
+
+/** A live page restores in the browser; any other page asks the server. */
+function startRestore() {
+  const page = props.live();
+  return page ? restoreVersionLive(page) : restoreVersion();
 }
 
 async function restoreVersion() {
@@ -411,12 +452,13 @@ function close() {
             v-if="selectedVersion"
             :key="selectedVersion.id"
             :version="selectedVersion"
-            :content="content"
+            :content="shownContent"
             :failed="previewFailed"
             :access="access"
+            :live="live() !== null"
             :restoring="restoring"
             @back="showList"
-            @restore="restoreVersion"
+            @restore="startRestore"
           />
 
           <!-- Preview of one saved copy -->

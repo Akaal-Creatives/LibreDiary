@@ -643,7 +643,10 @@
     "locked": "Sblocca l’area di lavoro per leggere questa versione.",
     "restoreUnavailable": "Riapri la pagina prima di ripristinare una versione.",
     "editorsOnly": "Solo chi può modificare la pagina può vedere questa versione precedente.",
-    "liveRestore": "Questa pagina è aperta alla modifica in tempo reale, quindi qui non si può ripristinare una versione. Non è stato modificato nulla."
+    "liveRestore": "Questa pagina ora si aggiorna in tempo reale, quindi non è stato modificato nulla. Scegli di nuovo la versione per ripristinarla.",
+    "liveReplaceNote": "Questo riporta il testo per tutti quelli che hanno la pagina aperta. Il titolo non cambia. La pagina com’è ora viene conservata in Copie salvate e nessuna nota viene rimossa.",
+    "liveRestored": "La versione è stata ripristinata. La pagina com’era si trova in Copie salvate.",
+    "livePartly": "Nel frattempo una parte della pagina è cambiata, quindi una parte della versione non è stata inserita. La pagina com’era si trova in Copie salvate."
   },
   "savedCopies": {
     "title": "Copie salvate",

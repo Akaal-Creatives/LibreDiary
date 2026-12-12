@@ -416,6 +416,27 @@ describe('PageView adoption on open', () => {
       expect(wrapper.find('.held-text').text()).toContain('unsent');
       expect(adoption.adoptOnOpen).not.toHaveBeenCalled();
     });
+
+    it('on a second attempt either: the unsent edit is still offered as held text', async () => {
+      pagesStore.updatePageData.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      pagesStore.fetchPage.mockResolvedValue(legacy);
+      await open();
+      await type(' unsent');
+      await settle(2000);
+      wrapper.unmount();
+      await settle();
+      adoption.adoptOnOpen.mockClear();
+
+      // Two more opens: each one is an attempt that must leave the draft alone
+      await open();
+      wrapper.unmount();
+      await settle();
+      await open();
+
+      expect(wrapper.find('.held-text').text()).toContain('unsent');
+      expect(adoption.adoptOnOpen).not.toHaveBeenCalled();
+    });
   });
 });
 
