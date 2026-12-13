@@ -32,11 +32,16 @@ const {
     findUnique: vi.fn(),
   };
 
+  const mockPrismaOrganization = {
+    findUnique: vi.fn(),
+  };
+
   const mockPrisma = {
     pagePermission: mockPrismaPagePermission,
     page: mockPrismaPage,
     organizationMember: mockPrismaOrgMember,
     user: mockPrismaUser,
+    organization: mockPrismaOrganization,
   };
 
   const mockCreatePageSharedNotification = vi.fn().mockResolvedValue({});
@@ -46,6 +51,8 @@ const {
     Object.values(mockPrismaPage).forEach((mock) => mock.mockReset());
     Object.values(mockPrismaOrgMember).forEach((mock) => mock.mockReset());
     Object.values(mockPrismaUser).forEach((mock) => mock.mockReset());
+    // Default: a plain workspace
+    mockPrismaOrganization.findUnique.mockReset().mockResolvedValue({ isEncrypted: false });
     mockCreatePageSharedNotification.mockReset().mockResolvedValue({});
   }
 
@@ -347,6 +354,19 @@ describe('Permissions Service', () => {
   });
 
   describe('createShareLink', () => {
+    it('is refused in an encrypted workspace, and creates nothing', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+      mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true });
+
+      await expect(
+        permissionsService.createShareLink('page-123', 'VIEW', 'user-123')
+      ).rejects.toThrow('SHARE_LINKS_DISABLED_ENCRYPTED');
+      expect(mockPrisma.organization.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'org-123' } })
+      );
+      expect(mockPrisma.pagePermission.create).not.toHaveBeenCalled();
+    });
+
     it('should create a share link with token', async () => {
       mockPrisma.page.findFirst.mockResolvedValue(mockPage);
       mockPrisma.pagePermission.create.mockResolvedValue({

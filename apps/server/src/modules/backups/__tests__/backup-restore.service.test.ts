@@ -48,6 +48,7 @@ const {
     databaseView: mockPrismaDatabaseView,
     databaseRow: mockPrismaDatabaseRow,
     file: mockPrismaFile,
+    organization: { findUnique: vi.fn() },
   };
 
   const mockBackupStorage = {
@@ -84,6 +85,8 @@ const {
     Object.values(mockFileStorage).forEach((m) => m.mockReset());
     mockExtractTarGz.mockReset();
     mockDecryptBuffer.mockReset();
+    // Default: a plain workspace
+    mockPrisma.organization.findUnique.mockReset().mockResolvedValue({ isEncrypted: false });
   }
 
   return {
@@ -288,6 +291,56 @@ describe('Backup Restore Service', () => {
   // ===========================================
   // PAGE RESTORATION
   // ===========================================
+
+  describe('restore into an encrypted workspace (LD-20.1)', () => {
+    const ENVELOPE = Buffer.from([1, ...new Array(40).fill(7)]).toString('base64');
+    const page = (id: string, htmlContent: string | null, isPublic = false) => ({
+      id,
+      title: id,
+      icon: null,
+      parentId: null,
+      position: 0,
+      htmlContent,
+      isPublic,
+      createdAt: '2025-01-10T00:00:00.000Z',
+      updatedAt: '2025-01-10T00:00:00.000Z',
+    });
+    const restoreWith = async (pages: unknown[], isEncrypted: boolean) => {
+      mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted });
+      mockPrisma.backup.findFirst.mockResolvedValue(createBackupRecord());
+      mockBackupStorage.download.mockResolvedValue(Buffer.from('archive'));
+      mockExtractTarGz.mockResolvedValue(undefined);
+      mockFs.readFileSync.mockReturnValue(Buffer.from(JSON.stringify(createManifest({ pages }))));
+      mockPrisma.page.create.mockImplementation(async ({ data }) => ({ id: `new-${data.title}` }));
+      return restoreOrgBackup('backup-1', 'org-1');
+    };
+
+    it('refuses plain content and creates nothing, also not the pages before it', async () => {
+      await expect(
+        restoreWith([page('sealed', ENVELOPE), page('plain', '<p>Secret</p>')], true)
+      ).rejects.toThrow('CONTENT_NOT_ENCRYPTED');
+      expect(mockPrisma.page.create).not.toHaveBeenCalled();
+      expect(mockPrisma.database.create).not.toHaveBeenCalled();
+    });
+
+    it('restores envelopes and empty pages, never as public pages', async () => {
+      const result = await restoreWith([page('sealed', ENVELOPE, true), page('empty', null)], true);
+
+      expect(result.pagesRestored).toBe(2);
+      for (const [{ data }] of mockPrisma.page.create.mock.calls) {
+        expect(data.isPublic).toBe(false);
+      }
+    });
+
+    it('keeps plain content and the public flag in a plain workspace (no change)', async () => {
+      await restoreWith([page('plain', '<p>Hello</p>', true)], false);
+
+      expect(mockPrisma.page.create.mock.calls[0]![0].data).toMatchObject({
+        htmlContent: '<p>Hello</p>',
+        isPublic: true,
+      });
+    });
+  });
 
   describe('page restoration', () => {
     it('should create pages from manifest', async () => {

@@ -428,6 +428,7 @@
     "loadingSettings": "Chargement des paramètres de partage...",
     "publicAccess": "Accès public",
     "publicAccessDescription": "Toute personne disposant du lien peut voir cette page",
+    "publicDisabledEncrypted": "L'accès public n'est pas disponible dans un espace de travail chiffré.",
     "peopleWithAccess": "Personnes ayant accès",
     "addPeoplePlaceholder": "Entrez un e-mail ou un identifiant...",
     "canView": "Peut voir",

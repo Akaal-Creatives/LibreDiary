@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   keys: new Map<string, { publicKey: string; createdAt: Date }>(),
   requests: [] as unknown[],
   code: '',
+  pages: [] as { organizationId: string; plainContent: string | null }[],
+  indexFails: false,
 }));
 
 /** Equality, `{ in }`, `{ gt }` and `{ lt }`: all that the service uses */
@@ -135,13 +137,34 @@ const mockPrisma = vi.hoisted(() => {
         return { count: hits.length };
       }),
     },
-    page: { count: vi.fn(async () => state.pagesWithData) },
+    page: {
+      count: vi.fn(async () => state.pagesWithData),
+      updateMany: vi.fn(
+        async ({ where, data }: { where: { organizationId: string }; data: object }) => {
+          const hits = state.pages.filter((p) => p.organizationId === where.organizationId);
+          for (const row of hits) Object.assign(row, data);
+          return { count: hits.length };
+        }
+      ),
+    },
     database: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(),
   };
-  prisma.$transaction.mockImplementation(async (run: (tx: typeof prisma) => unknown) =>
-    run(prisma)
-  );
+  // A failed transaction writes nothing: restore what the fake changed
+  prisma.$transaction.mockImplementation(async (run: (tx: typeof prisma) => unknown) => {
+    const saved = structuredClone({
+      isEncrypted: state.isEncrypted,
+      requests: state.requests,
+      pages: state.pages,
+      shares: state.shares,
+    });
+    try {
+      return await run(prisma);
+    } catch (err) {
+      Object.assign(state, saved);
+      throw err;
+    }
+  });
   return prisma;
 });
 
@@ -157,6 +180,13 @@ vi.mock('../../../services/email.service.js', () => ({
   },
 }));
 vi.mock('../../audit/audit.service.js', () => ({ logAudit: vi.fn() }));
+const { removeOrganizationsFromIndex } = vi.hoisted(() => ({
+  removeOrganizationsFromIndex: vi.fn(),
+}));
+vi.mock('../../search/meilisearch.service.js', () => ({
+  removeOrganizationsFromIndex,
+  INDEX_REMOVAL_TIMEOUT_MS: 10_000,
+}));
 
 import { encryptionRoutes } from '../encryption.routes.js';
 import { EXPIRATION } from '../../../utils/tokens.js';
@@ -175,6 +205,11 @@ beforeEach(async () => {
   state.keys.clear();
   state.requests.length = 0;
   state.code = '';
+  state.pages = [];
+  state.indexFails = false;
+  removeOrganizationsFromIndex.mockReset().mockImplementation(async () => {
+    if (state.indexFails) throw new Error('SEARCH_INDEX_UNAVAILABLE');
+  });
   for (const id of ['owner', 'admin', 'member']) {
     state.keys.set(id, { publicKey: `${id}-pk`, createdAt: NOW });
   }
@@ -233,6 +268,37 @@ describe('enabling encryption', () => {
       expect((await enable()).statusCode).toBe(200);
       expect(state.isEncrypted).toBe(true);
       expect(state.requests).toEqual([expect.objectContaining({ status: 'COMPLETED' })]);
+    });
+
+    it('removes the readable copy of every page and the index of the workspace', async () => {
+      state.pages = [
+        { organizationId: 'org-1', plainContent: 'Secret' },
+        // A page in the trash keeps its copy too, until it is cleared here
+        { organizationId: 'org-1', plainContent: 'Old secret' },
+        { organizationId: 'org-2', plainContent: 'Other workspace' },
+      ];
+      await requestAndVerify();
+
+      expect((await enable()).statusCode).toBe(200);
+      expect(state.pages.map((p) => p.plainContent)).toEqual([null, null, 'Other workspace']);
+      expect(removeOrganizationsFromIndex).toHaveBeenCalledWith(['org-1']);
+    });
+
+    it('stays plain and keeps the verified request when the index cannot be cleared', async () => {
+      state.pages = [{ organizationId: 'org-1', plainContent: 'Secret' }];
+      state.indexFails = true;
+      await requestAndVerify();
+
+      const response = await enable();
+
+      expect(response.statusCode).toBe(503);
+      expect(response.json().error.code).toBe('SEARCH_INDEX_UNAVAILABLE');
+      expect(state.isEncrypted).toBe(false);
+      expect(state.shares.size).toBe(0);
+      expect(state.pages[0]!.plainContent).toBe('Secret');
+      // The admin can try again with the same code
+      state.indexFails = false;
+      expect((await enable()).statusCode).toBe(200);
     });
 
     it('refuses a direct enable', async () => {

@@ -6,6 +6,7 @@ import { prisma } from '../../lib/prisma.js';
 import { env } from '../../config/index.js';
 import type { DataExportStatus } from '../../generated/prisma/client.js';
 import { logger } from '../../lib/logger.js';
+import { isSealedContent } from '@librediary/shared/utils';
 import {
   ENCRYPTED_CONTENT_NOTE,
   hasEncryptedCopy,
@@ -74,6 +75,20 @@ export async function getDataExport(exportId: string, userId: string) {
 /**
  * Build the export archive (ZIP) containing all user data as JSON + uploaded files.
  */
+/**
+ * Whether the export holds ciphertext: an encrypted saved copy, or a page of an
+ * encrypted workspace (its content is an envelope).
+ */
+function hasEncryptedContent(
+  pages: readonly { htmlContent: string | null }[],
+  savedCopies: Parameters<typeof hasEncryptedCopy>[0]
+): boolean {
+  return (
+    hasEncryptedCopy(savedCopies) ||
+    pages.some((page) => page.htmlContent !== null && isSealedContent(page.htmlContent))
+  );
+}
+
 export async function executeDataExport(exportId: string): Promise<void> {
   const dataExport = await prisma.dataExport.update({
     where: { id: exportId },
@@ -253,7 +268,7 @@ export async function executeDataExport(exportId: string): Promise<void> {
         templates: templates.length,
         savedCopies: savedCopies.length,
       },
-      ...(hasEncryptedCopy(savedCopies) && { notes: [ENCRYPTED_CONTENT_NOTE] }),
+      ...(hasEncryptedContent(pages, savedCopies) && { notes: [ENCRYPTED_CONTENT_NOTE] }),
     };
 
     // 3. Create ZIP archive

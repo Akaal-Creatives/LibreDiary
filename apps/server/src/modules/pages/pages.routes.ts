@@ -196,7 +196,7 @@ const errorMap: ErrorMap = {
     message: 'Nothing was saved. The page is not open for live editing under this history.',
   },
   CONTENT_NOT_ENCRYPTED: {
-    status: 400,
+    status: 422,
     code: 'CONTENT_NOT_ENCRYPTED',
     message: 'Nothing was saved. The workspace is encrypted: send the text as an envelope.',
   },

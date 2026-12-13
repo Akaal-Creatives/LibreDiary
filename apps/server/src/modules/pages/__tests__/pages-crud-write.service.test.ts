@@ -83,6 +83,9 @@ vi.mock('../../audit/audit.service.js', () => ({ logAudit: vi.fn() }));
 // Import service AFTER mocking
 import * as pagesService from '../pages.service.js';
 
+/** A minimal envelope: version byte 1, then IV and ciphertext */
+const ENVELOPE = Buffer.from([1, ...new Array(40).fill(7)]).toString('base64');
+
 describe('Pages Service - Write Operations', () => {
   beforeEach(() => {
     resetMocks();
@@ -290,12 +293,12 @@ describe('Pages Service - Write Operations', () => {
       mockPrismaPage.updateManyAndReturn.mockResolvedValue([
         {
           ...mockPage,
-          htmlContent: 'encrypted-blob-data',
+          htmlContent: ENVELOPE,
         },
       ]);
 
       await pagesService.updatePage('org-123', 'page-123', 'user-123', {
-        htmlContent: 'encrypted-blob-data',
+        htmlContent: ENVELOPE,
       });
 
       // plainContent should NOT be set when workspace is encrypted

@@ -66,6 +66,11 @@ const errorMap: ErrorMap = {
     code: 'SHARE_LINK_NOT_FOUND',
     message: 'Share link not found',
   },
+  SHARE_LINKS_DISABLED_ENCRYPTED: {
+    status: 403,
+    code: 'SHARE_LINKS_DISABLED_ENCRYPTED',
+    message: 'Share links are not available in an end-to-end encrypted workspace',
+  },
   PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR,
   ACCESS_DENIED: {
     status: 403,

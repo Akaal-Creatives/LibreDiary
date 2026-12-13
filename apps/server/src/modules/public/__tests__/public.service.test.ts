@@ -126,6 +126,35 @@ describe('Public Service', () => {
     });
   });
 
+  describe('a page of an encrypted workspace (LD-20.1)', () => {
+    beforeEach(() => {
+      mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true });
+    });
+
+    it('is not served by its public slug, even when it was made public before', async () => {
+      mockPrisma.page.findFirst.mockResolvedValue(mockPage);
+
+      await expect(publicService.getPublicPage('test-page-abc123')).rejects.toThrow(
+        'PAGE_NOT_FOUND'
+      );
+      expect(mockPrisma.organization.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'org-123' } })
+      );
+    });
+
+    it('is not served by a share link, and the access is not recorded', async () => {
+      mockPrisma.pagePermission.findFirst.mockResolvedValue({
+        id: 'perm-123',
+        level: 'VIEW',
+        expiresAt: null,
+        page: { ...mockPage, icon: null },
+      });
+
+      await expect(publicService.getPageByShareToken('token')).rejects.toThrow('PAGE_NOT_FOUND');
+      expect(mockPrisma.pagePermission.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('togglePublicAccess', () => {
     it('should enable public access and generate slug', async () => {
       mockPrisma.page.findUnique.mockResolvedValue({

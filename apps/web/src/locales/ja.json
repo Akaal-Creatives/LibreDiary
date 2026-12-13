@@ -428,6 +428,7 @@
     "loadingSettings": "共有設定を読み込み中...",
     "publicAccess": "公開アクセス",
     "publicAccessDescription": "リンクを知っている人は誰でもこのページを閲覧できます",
+    "publicDisabledEncrypted": "暗号化されたワークスペースでは公開アクセスを利用できません。",
     "peopleWithAccess": "アクセス権のあるユーザー",
     "addPeoplePlaceholder": "メールアドレスまたはユーザー ID を入力...",
     "canView": "閲覧可能",

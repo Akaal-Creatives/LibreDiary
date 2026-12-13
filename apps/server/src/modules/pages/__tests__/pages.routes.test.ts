@@ -381,6 +381,8 @@ describe('Pages Routes', () => {
     it.each([
       [new PageContentChangedError(7), 409, 'CONTENT_CHANGED', { contentRevision: 7 }],
       [new Error('REVISION_REQUIRED'), 428, 'REVISION_REQUIRED', undefined],
+      // Plain text for a page of an encrypted workspace (LD-20.1)
+      [new Error('CONTENT_NOT_ENCRYPTED'), 422, 'CONTENT_NOT_ENCRYPTED', undefined],
     ])('should answer %s', async (refusal, status, code, details) => {
       mockPagesService.updatePage.mockRejectedValue(refusal);
 

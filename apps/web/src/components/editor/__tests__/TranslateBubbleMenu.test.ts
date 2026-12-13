@@ -88,7 +88,7 @@ function createMockEditor(selectedText = 'Hello') {
   };
 }
 
-function setupAuthStore(aiEnabled = true, orgId = 'org-123') {
+function setupAuthStore(aiEnabled = true, orgId = 'org-123', isEncrypted = false) {
   const store = useAuthStore();
   store.currentOrganizationId = orgId;
   store.organizations = [
@@ -97,7 +97,7 @@ function setupAuthStore(aiEnabled = true, orgId = 'org-123') {
       name: 'Test Org',
       slug: 'test-org',
       aiEnabled,
-      isEncrypted: false,
+      isEncrypted,
       allowedDomains: [],
       logoUrl: null,
       accentColor: null,
@@ -112,9 +112,14 @@ function mountComponent(
     editor?: ReturnType<typeof createMockEditor>;
     aiEnabled?: boolean;
     orgId?: string;
+    isEncrypted?: boolean;
   } = {}
 ) {
-  setupAuthStore(overrides.aiEnabled ?? true, overrides.orgId ?? 'org-123');
+  setupAuthStore(
+    overrides.aiEnabled ?? true,
+    overrides.orgId ?? 'org-123',
+    overrides.isEncrypted ?? false
+  );
 
   return mount(TranslateBubbleMenu, {
     props: {
@@ -205,6 +210,15 @@ describe('TranslateBubbleMenu', () => {
     await flushPromises();
 
     expect(wrapper.find('.translate-loading').exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
+  // AI is off in an encrypted workspace, with no opt-in (LD-20.1, D-3 (a))
+  it('hides in an encrypted workspace, also when AI is enabled', () => {
+    const wrapper = mountComponent({ aiEnabled: true, isEncrypted: true });
+
+    expect(wrapper.find('.translate-trigger').exists()).toBe(false);
 
     wrapper.unmount();
   });

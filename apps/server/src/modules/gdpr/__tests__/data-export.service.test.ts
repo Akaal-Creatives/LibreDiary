@@ -791,6 +791,25 @@ describe('Data Export Service', () => {
       expect(copies[0]!.payload).toBe(Buffer.from('stored bytes').toString('base64'));
     });
 
+    // A page of an encrypted workspace with no saved copy still needs the note (LD-20.1)
+    it.each([
+      ['an encrypted page', Buffer.from([1, ...new Array(40).fill(7)]).toString('base64'), true],
+      ['a plain page (no change)', '<p>Hello</p>', false],
+    ])('notes ciphertext for %s', async (_name, htmlContent, noted) => {
+      mockPrisma.dataExport.update
+        .mockResolvedValueOnce({ id: 'export-1', userId: 'user-1', status: 'PROCESSING' })
+        .mockResolvedValue({});
+      setupAllDataMocks();
+      setupFsMocks();
+      mockPrisma.page.findMany.mockResolvedValue([{ id: 'page-1', htmlContent }]);
+
+      await executeDataExport('export-1');
+
+      const manifest = (await appended('manifest.json')) as { notes?: string[] };
+      if (noted) expect(manifest.notes?.[0]).toMatch(/ciphertext/);
+      else expect(manifest).not.toHaveProperty('notes');
+    });
+
     it('should create storage directory recursively', async () => {
       mockPrisma.dataExport.update
         .mockResolvedValueOnce({

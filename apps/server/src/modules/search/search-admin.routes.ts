@@ -3,7 +3,11 @@ import { requireAuth } from '../auth/auth.middleware.js';
 import { requireSuperAdmin } from '../admin/admin.middleware.js';
 import { logAudit } from '../audit/audit.service.js';
 import { triggerReindex, getReindexStatus } from './search-admin.service.js';
-import { mapServiceError, type ErrorMap } from '../../utils/errors.js';
+import {
+  mapServiceError,
+  SEARCH_INDEX_UNAVAILABLE_ERROR,
+  type ErrorMap,
+} from '../../utils/errors.js';
 
 const errorMap: ErrorMap = {
   REINDEX_IN_PROGRESS: {
@@ -11,6 +15,7 @@ const errorMap: ErrorMap = {
     code: 'REINDEX_IN_PROGRESS',
     message: 'A reindex operation is already in progress',
   },
+  SEARCH_INDEX_UNAVAILABLE: SEARCH_INDEX_UNAVAILABLE_ERROR,
 };
 
 export async function searchAdminRoutes(app: FastifyInstance): Promise<void> {

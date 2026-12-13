@@ -664,6 +664,19 @@ describe('Org Backup Routes', () => {
       expect(body.error.code).toBe('BACKUP_PASSWORD_REQUIRED');
     });
 
+    it('should return 422 when readable pages go to an encrypted workspace', async () => {
+      mockRestoreService.restoreOrgBackup.mockRejectedValue(new Error('CONTENT_NOT_ENCRYPTED'));
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-1/backups/backup-1/restore',
+        payload: {},
+      });
+
+      expect(response.statusCode).toBe(422);
+      expect(response.json().error.code).toBe('CONTENT_NOT_ENCRYPTED');
+    });
+
     it('should return 404 when backup not found', async () => {
       mockRestoreService.restoreOrgBackup.mockRejectedValue(new Error('BACKUP_NOT_FOUND'));
 

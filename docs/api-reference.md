@@ -58,6 +58,31 @@ LibreDiary supports two authentication methods:
 | GET    | `/public/pages/:slug`        | Get a public page by slug  |
 | GET    | `/public/pages/share/:token` | Get a page via share token |
 
+In an encrypted workspace, these two endpoints return `404 PAGE_NOT_FOUND`. This also applies to pages and share links that a member made before the workspace used encryption.
+
+---
+
+## Encrypted workspaces
+
+An encrypted workspace is a workspace with end-to-end encryption. The browser encrypts the page content. The server keeps only the encrypted text, which is an envelope. The server refuses each request that sends readable page content to an encrypted workspace, or that reads readable content from it.
+
+| Request                                                                               | Answer in an encrypted workspace     |
+| ------------------------------------------------------------------------------------- | ------------------------------------ |
+| `PATCH .../pages/:pageId` with `htmlContent` that is not an envelope                  | `422 CONTENT_NOT_ENCRYPTED`          |
+| `POST .../pages/:pageId/permissions/share-link`                                       | `403 SHARE_LINKS_DISABLED_ENCRYPTED` |
+| `GET /public/pages/:slug` and `GET /public/pages/share/:token`                        | `404 PAGE_NOT_FOUND`                 |
+| `POST .../ai/write` and `POST .../ai/translate`                                       | `403 AI_DISABLED_ENCRYPTED`          |
+| `GET` and `POST .../pages/:pageId/markdown`, `POST .../pages/:pageId/markdown/import` | `403 ENCRYPTED_ORG`                  |
+| `POST .../backups/:backupId/restore` with page content that is not an envelope        | `422 CONTENT_NOT_ENCRYPTED`          |
+
+The server accepts an empty `htmlContent` and a `null` `htmlContent`. An envelope is base64 text. Its first byte is the version `1`, then the 12-byte IV, then the ciphertext.
+
+A backup restore into an encrypted workspace sets `isPublic` to `false` on each restored page.
+
+When an admin enables encryption, the server removes the readable copy (`plainContent`) of each page in the workspace. The server also removes the pages of the workspace from the search index. If the search index cannot remove them, the request fails with `503 SEARCH_INDEX_UNAVAILABLE` and the workspace stays plain.
+
+The admin search reindex does not add pages of an encrypted workspace. It removes them from the search index first. If the search index cannot remove them, the reindex fails with `503 SEARCH_INDEX_UNAVAILABLE` and adds no pages.
+
 ---
 
 ## Auth (`/auth`)
@@ -228,7 +253,7 @@ The server keeps one incoming copy for each different text. If you send the same
 | ------------------------------------------------------------- | ------------------------------ |
 | The text is larger than `INCOMING_COPY_MAX_BYTES`             | `413 INCOMING_COPY_TOO_LARGE`  |
 | `INCOMING_COPY_MAX_PENDING` copies wait for the page          | `409 TOO_MANY_INCOMING_COPIES` |
-| The workspace uses encryption and the text is not an envelope | `400 CONTENT_NOT_ENCRYPTED`    |
+| The workspace uses encryption and the text is not an envelope | `422 CONTENT_NOT_ENCRYPTED`    |
 | The workspace uses no encryption and the text is an envelope  | `400 CONTENT_FORM_MISMATCH`    |
 | `fromYjs` is `true`                                           | `409 CONTENT_CHANGED`          |
 
@@ -292,12 +317,12 @@ The response is `201` for a new copy and `200` for a copy that the server has. T
 | The payload is not base64, or is not a Yjs update                                            | `400 INVALID_COPY`             |
 | `contentHash` is not equal to the calculated value                                           | `400 CONTENT_HASH_MISMATCH`    |
 | The workspace uses encryption and `contentHash` is not present                               | `400 CONTENT_HASH_REQUIRED`    |
-| The workspace uses encryption and the format is a plain format                               | `400 CONTENT_NOT_ENCRYPTED`    |
+| The workspace uses encryption and the format is a plain format                               | `422 CONTENT_NOT_ENCRYPTED`    |
 | The workspace uses no encryption and the format is a sealed one                              | `400 CONTENT_FORM_MISMATCH`    |
 | The copy is larger than `DEVICE_COPY_MAX_BYTES`                                              | `413 DEVICE_COPY_TOO_LARGE`    |
 | The member has `DEVICE_COPY_MAX_PER_USER_PAGE` copies                                        | `409 TOO_MANY_DEVICE_COPIES`   |
 | The copies of the member in the workspace reach `DEVICE_COPY_MAX_TOTAL_BYTES_PER_USER` bytes | `409 DEVICE_COPY_STORAGE_FULL` |
-| In an encrypted workspace, `YJS_CLIENT_ENCRYPTED` bytes are too short, or are readable Yjs   | `400 CONTENT_NOT_ENCRYPTED`    |
+| In an encrypted workspace, `YJS_CLIENT_ENCRYPTED` bytes are too short, or are readable Yjs   | `422 CONTENT_NOT_ENCRYPTED`    |
 
 The count limit does not stop a repeat of a copy that the server has. The total limit is a soft limit. Two uploads by one member to two different pages at the same time can each pass the check, so the total can be more than the limit by one copy for each upload.
 
@@ -688,7 +713,7 @@ A template can have `htmlContent` from before you changed the encryption of the 
 
 The backup file `manifest.json` has the list `savedCopies`. This list has the saved copies of each page that is not in the trash. The server keeps the content of each copy in the stored form, as base64. In an encrypted workspace, the content stays encrypted. The field `notes` then tells you that the page content is encrypted. A restore of a backup does not restore the saved copies.
 
-The personal data export (`/gdpr`) has the file `data/saved-copies.json`. This file has the saved copies that the member made, in the same form. In an encrypted workspace, the file `manifest.json` has the field `notes`.
+The personal data export (`/gdpr`) has the file `data/saved-copies.json`. This file has the saved copies that the member made, in the same form. If the export has encrypted page content or encrypted saved copies, the file `manifest.json` has the field `notes`.
 
 **Restore backup body:**
 

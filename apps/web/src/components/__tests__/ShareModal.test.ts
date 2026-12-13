@@ -3,7 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
 
 // Hoist mocks so they are available before module imports
-const { mockApi, MockApiError } = vi.hoisted(() => ({
+const { mockApi, MockApiError, mockOrg } = vi.hoisted(() => ({
+  mockOrg: { id: 'org-1', isEncrypted: false },
   mockApi: {
     get: vi.fn(),
     post: vi.fn(),
@@ -30,7 +31,7 @@ vi.mock('@/stores', async (importOriginal) => {
   return {
     ...actual,
     useOrganizationsStore: () => ({
-      currentOrganization: { id: 'org-1' },
+      currentOrganization: mockOrg,
     }),
   };
 });
@@ -104,7 +105,33 @@ describe('ShareModal', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    mockOrg.isEncrypted = false;
     setupLoadMock();
+  });
+
+  // -------------------------------------------------------
+  // Encrypted workspace: no public access (LD-20.1, D-4)
+  // -------------------------------------------------------
+  it('hides the public toggle and the public link in an encrypted workspace, with the reason', async () => {
+    mockOrg.isEncrypted = true;
+    // A page made public before encryption was enabled
+    setupLoadMock({ isPublic: true });
+
+    const wrapper = mountModal();
+    await flushPromises();
+
+    expect(wrapper.find('.toggle').exists()).toBe(false);
+    expect(wrapper.find('.public-link-box').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Public access is not available in an encrypted workspace.');
+    expect(wrapper.text()).not.toContain('Anyone with the link can view this page');
+  });
+
+  it('shows the public toggle in a plain workspace (no change)', async () => {
+    const wrapper = mountModal();
+    await flushPromises();
+
+    expect(wrapper.find('.toggle').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('Public access is not available');
   });
 
   // -------------------------------------------------------

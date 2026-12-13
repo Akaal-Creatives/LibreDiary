@@ -1,4 +1,4 @@
-import { prisma } from '../../lib/prisma.js';
+import { assertOrgTextAiAllowed } from './org-ai-access.js';
 import { chatCompletion } from './ai.service.js';
 
 export type WritingAction = 'generate' | 'expand' | 'summarise' | 'improve' | 'schedule' | 'todos';
@@ -56,14 +56,7 @@ const TEMPERATURE: Record<WritingAction, number> = {
 };
 
 export async function writeText(input: WriteTextInput): Promise<WriteTextResult> {
-  const org = await prisma.organization.findUnique({
-    where: { id: input.organizationId },
-    select: { aiEnabled: true },
-  });
-
-  if (!org || !org.aiEnabled) {
-    throw new Error('AI_DISABLED');
-  }
+  await assertOrgTextAiAllowed(input.organizationId);
 
   const systemPrompt = SYSTEM_PROMPTS[input.action];
   const temperature = TEMPERATURE[input.action];

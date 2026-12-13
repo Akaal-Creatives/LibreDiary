@@ -428,6 +428,7 @@
     "loadingSettings": "Загрузка настроек доступа...",
     "publicAccess": "Публичный доступ",
     "publicAccessDescription": "Любой, у кого есть ссылка, может просматривать эту страницу",
+    "publicDisabledEncrypted": "Публичный доступ недоступен в зашифрованном рабочем пространстве.",
     "peopleWithAccess": "Люди с доступом",
     "addPeoplePlaceholder": "Введите эл. почту или ID пользователя...",
     "canView": "Просмотр",

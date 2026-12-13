@@ -13,7 +13,7 @@ import { htmlToText } from '../../utils/html-to-text.js';
 import { indexPage, removePage as removePageFromSearch } from '../search/meilisearch.service.js';
 import { TtlCache } from '../../utils/ttl-cache.js';
 import { logger } from '../../lib/logger.js';
-import { assertFitsWorkspace } from '../../utils/content-form.js';
+import { assertEnvelopeWhenEncrypted, assertFitsWorkspace } from '../../utils/content-form.js';
 import { flushLoadedDocument } from '../collaboration/hocuspocus.js';
 import { requestAccessRecheck } from '../collaboration/live-notifier.js';
 import { storeIncomingCopy } from './incoming-copy.service.js';
@@ -531,6 +531,8 @@ export async function updatePage(
 
   const kept = await writeToSyncedBody(page, input, userId, encrypted);
   if (kept) return kept;
+  // A page that is not live: its text is stored as given, so check its form here
+  assertEnvelopeWhenEncrypted(input.htmlContent, encrypted);
 
   await assertSlugFree(pageId, input.publicSlug);
 
@@ -906,6 +908,7 @@ export async function restorePage(orgId: string, pageId: string, userId: string)
   }
 
   const position = await getNextPosition(orgId, parentId);
+  const encrypted = await isOrgEncrypted(orgId);
 
   // Restore the page (but not descendants - they remain in trash)
   const restored = await prisma.page.update({
@@ -914,23 +917,27 @@ export async function restorePage(orgId: string, pageId: string, userId: string)
       trashedAt: null,
       parentId,
       position,
+      // A page trashed before encryption was enabled can still hold a readable copy
+      ...(encrypted && { plainContent: null }),
     },
   });
 
   invalidatePageTreeCache(orgId);
 
-  // Re-index restored page in Meilisearch (fire-and-forget)
-  indexPage({
-    id: restored.id,
-    title: restored.title,
-    plainContent: restored.plainContent ?? '',
-    orgId: orgId,
-    createdById: restored.createdById,
-    createdAt: Math.floor(restored.createdAt.getTime() / 1000),
-    updatedAt: Math.floor(restored.updatedAt.getTime() / 1000),
-  }).catch((err) => {
-    logger.error(err, '[meilisearch] failed to re-index restored page %s', restored.id);
-  });
+  // Re-index restored page in Meilisearch (fire-and-forget). Never for an encrypted workspace
+  if (!encrypted) {
+    indexPage({
+      id: restored.id,
+      title: restored.title,
+      plainContent: restored.plainContent ?? '',
+      orgId: orgId,
+      createdById: restored.createdById,
+      createdAt: Math.floor(restored.createdAt.getTime() / 1000),
+      updatedAt: Math.floor(restored.updatedAt.getTime() / 1000),
+    }).catch((err) => {
+      logger.error(err, '[meilisearch] failed to re-index restored page %s', restored.id);
+    });
+  }
 
   logAudit({
     action: 'PAGE_RESTORED',

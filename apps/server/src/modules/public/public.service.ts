@@ -110,8 +110,26 @@ export async function getPublicPage(slug: string): Promise<PublicPage> {
     throw new Error('PAGE_NOT_PUBLIC');
   }
 
+  await assertServedWorkspace(page.organizationId);
+
   const { organizationId, ...publicPage } = page;
   return { ...publicPage, htmlContent: signUploadUrls(page.htmlContent, organizationId) };
+}
+
+/**
+ * A page of an encrypted workspace is never served without sign-in, also when it
+ * was made public or shared before encryption was enabled (D-4). The answer is the
+ * one for a missing page, so that it tells nothing about the page.
+ * @throws PAGE_NOT_FOUND
+ */
+async function assertServedWorkspace(organizationId: string): Promise<void> {
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: { isEncrypted: true },
+  });
+  if (!org || org.isEncrypted) {
+    throw new Error('PAGE_NOT_FOUND');
+  }
 }
 
 /**
@@ -245,6 +263,8 @@ export async function getPageByShareToken(token: string): Promise<SharedPage> {
   if (!permission.page || permission.page.trashedAt) {
     throw new Error('PAGE_NOT_FOUND');
   }
+
+  await assertServedWorkspace(permission.page.organizationId);
 
   // Track guest access timestamp (fire-and-forget)
   prisma.pagePermission

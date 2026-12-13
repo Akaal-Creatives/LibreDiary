@@ -428,6 +428,7 @@
     "loadingSettings": "Ładowanie ustawień udostępniania...",
     "publicAccess": "Dostęp publiczny",
     "publicAccessDescription": "Każdy, kto ma link, może wyświetlić tę stronę",
+    "publicDisabledEncrypted": "Dostęp publiczny nie jest dostępny w zaszyfrowanym obszarze roboczym.",
     "peopleWithAccess": "Osoby z dostępem",
     "addPeoplePlaceholder": "Wprowadź e-mail lub identyfikator użytkownika...",
     "canView": "Może wyświetlać",

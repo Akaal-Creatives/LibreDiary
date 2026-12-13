@@ -195,7 +195,8 @@ describe('a page body save that is refused', () => {
       status: 409,
     });
     expect(client.orgPatch).toHaveBeenCalledTimes(1);
-    expect(client.orgGet).not.toHaveBeenCalled();
+    // The tool asks the organisation (LD-20.1), but never reads the page again
+    expect(client.orgGet).not.toHaveBeenCalledWith(expect.stringContaining('/pages'));
   });
 
   it('says how to send the revision, and never reads it for the caller', async () => {
@@ -206,7 +207,8 @@ describe('a page body save that is refused', () => {
     expect(result.content[0]!.text).toContain('contentRevision');
     expect(result.content[0]!.text).toContain('Nothing was saved');
     expect(client.orgPatch).toHaveBeenCalledWith('/pages/p1', { htmlContent: '<p>a</p>' });
-    expect(client.orgGet).not.toHaveBeenCalled();
+    // The tool asks the organisation (LD-20.1), but never reads the page again
+    expect(client.orgGet).not.toHaveBeenCalledWith(expect.stringContaining('/pages'));
   });
 });
 
@@ -215,8 +217,8 @@ describe('a write to a page that is open for live editing', () => {
     ['PAGE_NOT_SYNCED', 409, 'the page is not open for live editing under that history'],
     [
       'CONTENT_NOT_ENCRYPTED',
-      400,
-      'the workspace is encrypted; send the text as an envelope. Nothing was saved',
+      422,
+      'the workspace is end-to-end encrypted; MCP tools cannot write page content there. Nothing was saved',
     ],
     [
       'INCOMING_COPY_TOO_LARGE',

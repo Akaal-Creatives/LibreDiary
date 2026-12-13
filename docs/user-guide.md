@@ -405,6 +405,21 @@ A quick capture with body text waits on your device while the workspace stays lo
 
 When you sign out, LibreDiary clears the encryption keys from memory.
 
+## What works in an encrypted workspace
+
+In an encrypted workspace, your browser encrypts the page content before it sends it. The server keeps only the encrypted text. Thus a feature that needs the server to read the page content does not work there.
+
+| Feature                             | In an encrypted workspace                                         |
+| ----------------------------------- | ----------------------------------------------------------------- |
+| Write and edit pages                | Works                                                             |
+| Titles, icons and the page tree     | Works. The server can read them.                                  |
+| Public pages and share links        | Not available. Earlier public pages and share links stop working. |
+| AI write and AI translate           | Not available. The menus do not show.                             |
+| Search in page content              | Not available                                                     |
+| Import from Notion                  | Not available                                                     |
+| Page content through the MCP server | Not available. Other page fields work.                            |
+| Export to Markdown                  | Works. Your browser makes the file.                               |
+
 ---
 
 ## Search

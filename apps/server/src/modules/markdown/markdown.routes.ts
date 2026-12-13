@@ -23,6 +23,22 @@ export async function markdownRoutes(fastify: FastifyInstance) {
   // All routes require authentication and org access
   fastify.addHook('onRequest', requireAuth);
   fastify.addHook('onRequest', requireOrgAccess);
+  // The web app converts in the browser. The server never sees page text of an
+  // encrypted workspace, so it refuses to convert it (LD-20.1)
+  fastify.addHook('onRequest', async (request, reply) => {
+    if (!request.organization) {
+      throw new Error('markdownRoutes: requireOrgAccess did not set the organisation');
+    }
+    if (request.organization.isEncrypted) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: 'ENCRYPTED_ORG',
+          message: 'Markdown conversion is not available in an end-to-end encrypted workspace',
+        },
+      });
+    }
+  });
 
   /**
    * GET /organizations/:orgId/pages/:pageId/markdown

@@ -5,6 +5,7 @@ import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
 import { logAudit } from '../audit/audit.service.js';
+import { TEXT_AI_ERRORS } from './org-ai-access.js';
 
 // ===========================================
 // WRITING ACTIONS
@@ -41,21 +42,7 @@ interface OrgParams {
 // ===========================================
 
 const errorMap: ErrorMap = {
-  AI_DISABLED: {
-    status: 403,
-    code: 'AI_DISABLED',
-    message: 'AI features are disabled for this organisation',
-  },
-  'AI is disabled': {
-    status: 403,
-    code: 'AI_DISABLED',
-    message: 'AI features are disabled',
-  },
-  'No API key configured': {
-    status: 503,
-    code: 'AI_NOT_CONFIGURED',
-    message: 'AI service is not configured',
-  },
+  ...TEXT_AI_ERRORS,
   WRITING_FAILED: {
     status: 503,
     code: 'WRITING_FAILED',

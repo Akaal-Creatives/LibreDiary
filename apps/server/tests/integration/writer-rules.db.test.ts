@@ -470,7 +470,7 @@ describe.skipIf(!databaseUrl)('writers of page content on PostgreSQL', () => {
 
       const response = await patch(payload);
 
-      expect(response.statusCode).toBe(400);
+      expect(response.statusCode).toBe(422);
       expect(response.json().error.code).toBe('CONTENT_NOT_ENCRYPTED');
       expect(await bodyColumns()).toEqual(before);
       expect(await copies()).toEqual([]);

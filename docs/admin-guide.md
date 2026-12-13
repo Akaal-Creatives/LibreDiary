@@ -297,6 +297,31 @@ When a member is at a limit, the server refuses a new device copy. If the copy w
 
 ---
 
+## Encrypted Workspaces
+
+An encrypted workspace is a workspace with end-to-end encryption. The browser encrypts the page content. The server keeps only the encrypted text. The server refuses each feature that must read or show the page content.
+
+| Feature                             | In an encrypted workspace                                                              |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| Public pages and share links        | Refused. Pages that were public before stop working.                                   |
+| AI write and AI translate           | Refused. There is no setting to turn them on.                                          |
+| Page content in the search index    | Not kept                                                                               |
+| Markdown conversion on the server   | Refused. The web app converts in the browser.                                          |
+| Page content through the API or MCP | The API accepts encrypted text only. The MCP tools do not show or change page content. |
+| Backup restore                      | Refused when the backup holds readable pages. A restored page is never public.         |
+| Backup and personal data export     | The content stays encrypted. The file `manifest.json` has a note that tells you this.  |
+
+When an owner or admin enables encryption, LibreDiary does these steps in one operation:
+
+1. It deletes the readable copy of each page, also in the trash.
+2. It deletes the pages of the workspace from Meilisearch.
+
+If Meilisearch does not delete the pages, encryption stays off. Try again when Meilisearch is available.
+
+A search reindex deletes all encrypted workspaces from Meilisearch. It does not add their pages.
+
+---
+
 ## Search Configuration
 
 ### PostgreSQL Full-Text Search (Default)

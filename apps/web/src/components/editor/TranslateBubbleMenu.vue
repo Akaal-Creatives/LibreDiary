@@ -17,7 +17,12 @@ const toast = useToast();
 const showLanguages = ref(false);
 const translating = ref(false);
 
-const aiEnabled = computed(() => authStore.currentOrganization?.aiEnabled ?? false);
+// AI is off in an encrypted workspace: page text must not reach the server (D-3 (a))
+const aiEnabled = computed(
+  () =>
+    (authStore.currentOrganization?.aiEnabled ?? false) &&
+    !authStore.currentOrganization?.isEncrypted
+);
 
 function toggleLanguages() {
   showLanguages.value = !showLanguages.value;

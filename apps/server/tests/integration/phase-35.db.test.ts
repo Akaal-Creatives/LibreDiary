@@ -414,7 +414,7 @@ describe.skipIf(!databaseUrl)('phase 35 on PostgreSQL', () => {
           contentHash: sha(payload),
           deviceLabel: 'x',
         });
-        expect(response.statusCode).toBe(400);
+        expect(response.statusCode).toBe(422);
         expect(response.json().error.code).toBe('CONTENT_NOT_ENCRYPTED');
       }
       expect(await backups()).toEqual([]);
@@ -429,7 +429,7 @@ describe.skipIf(!databaseUrl)('phase 35 on PostgreSQL', () => {
           contentHash: sha('keyed'),
           deviceLabel: 'x',
         });
-        expect(response.statusCode).toBe(400);
+        expect(response.statusCode).toBe(422);
         expect(response.json().error.code).toBe('CONTENT_NOT_ENCRYPTED');
       }
       expect(await backups()).toEqual([]);

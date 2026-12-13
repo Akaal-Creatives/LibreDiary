@@ -1,5 +1,9 @@
 import { prisma } from '../../lib/prisma.js';
-import { bulkIndex, type MeiliPageDocument } from './meilisearch.service.js';
+import {
+  bulkIndex,
+  removeOrganizationsFromIndex,
+  type MeiliPageDocument,
+} from './meilisearch.service.js';
 import { htmlToText } from '../../utils/html-to-text.js';
 import { yjsStateToText } from '../../utils/yjs-to-text.js';
 
@@ -16,6 +20,25 @@ export interface ReindexResult {
 export interface ReindexStatus {
   running: boolean;
   progress: { processed: number; total: number } | null;
+}
+
+/**
+ * The pages that a reindex reads: never a page of an encrypted workspace, whose
+ * content must not reach the index or the readable copy (LD-20.1).
+ */
+export const REINDEX_PAGES_WHERE = { trashedAt: null, organization: { isEncrypted: false } };
+
+/**
+ * Remove every encrypted workspace from the index. A reindex runs this first, so
+ * that it also repairs a removal that failed when encryption was enabled.
+ * @throws SEARCH_INDEX_UNAVAILABLE
+ */
+export async function removeEncryptedWorkspacesFromIndex(): Promise<void> {
+  const encrypted = await prisma.organization.findMany({
+    where: { isEncrypted: true },
+    select: { id: true },
+  });
+  await removeOrganizationsFromIndex(encrypted.map((org) => org.id));
 }
 
 /**
@@ -44,14 +67,16 @@ export async function triggerReindex(): Promise<ReindexResult> {
   let totalIndexed = 0;
 
   try {
-    const totalCount = await prisma.page.count({ where: { trashedAt: null } });
+    await removeEncryptedWorkspacesFromIndex();
+
+    const totalCount = await prisma.page.count({ where: REINDEX_PAGES_WHERE });
     reindexProgress = { processed: 0, total: totalCount };
 
     let cursor: string | undefined;
 
     while (totalIndexed < totalCount) {
       const pages = await prisma.page.findMany({
-        where: { trashedAt: null },
+        where: REINDEX_PAGES_WHERE,
         select: {
           id: true,
           title: true,

@@ -2,6 +2,7 @@ import { readFileSync, rmSync, mkdtempSync, existsSync } from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { prisma } from '../../lib/prisma.js';
+import { assertEnvelopeWhenEncrypted } from '../../utils/content-form.js';
 import type { PropertyType, ViewType, Prisma } from '../../generated/prisma/client.js';
 import { getBackupStorageProvider } from './storage/index.js';
 import { getStorageProvider } from '../files/storage/index.js';
@@ -142,8 +143,15 @@ export async function restoreOrgBackup(
     // Use provided userId or fall back to the organisation ID as a placeholder
     const restoreUserId = userId ?? orgId;
 
+    // An encrypted workspace takes envelopes only. Check every page before the
+    // first write, so that a refused restore leaves nothing behind (LD-20.1)
+    const encrypted = await isWorkspaceEncrypted(orgId);
+    for (const page of manifest.pages) {
+      assertEnvelopeWhenEncrypted(page.htmlContent, encrypted);
+    }
+
     // Restore pages
-    const pagesRestored = await restorePages(manifest.pages, orgId, restoreUserId);
+    const pagesRestored = await restorePages(manifest.pages, orgId, restoreUserId, encrypted);
 
     // Restore databases
     const databasesRestored = await restoreDatabases(manifest.databases, orgId, restoreUserId);
@@ -166,7 +174,21 @@ export async function restoreOrgBackup(
 /**
  * Restores pages, preserving parent-child hierarchy via ID mapping.
  */
-async function restorePages(pages: ManifestPage[], orgId: string, userId: string): Promise<number> {
+async function isWorkspaceEncrypted(orgId: string): Promise<boolean> {
+  const org = await prisma.organization.findUnique({
+    where: { id: orgId },
+    select: { isEncrypted: true },
+  });
+  if (!org) throw new Error(`restoreOrgBackup: organisation ${orgId} not found`);
+  return org.isEncrypted;
+}
+
+async function restorePages(
+  pages: ManifestPage[],
+  orgId: string,
+  userId: string,
+  encrypted: boolean
+): Promise<number> {
   const idMap = new Map<string, string>();
   let restored = 0;
 
@@ -182,7 +204,8 @@ async function restorePages(pages: ManifestPage[], orgId: string, userId: string
         parentId,
         position: page.position,
         htmlContent: page.htmlContent,
-        isPublic: page.isPublic,
+        // A page of an encrypted workspace is never public (D-4)
+        isPublic: encrypted ? false : page.isPublic,
       },
     });
 

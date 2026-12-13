@@ -77,7 +77,10 @@ export function findResource(resources: CapturedResource[], name: string): Captu
  */
 export function createMockClient(): LibreDiaryClient {
   return {
-    orgGet: vi.fn(),
+    // The page tools ask the organisation whether it is encrypted: a plain one by default
+    orgGet: vi.fn(async (path: string) =>
+      path === '' ? { organization: { id: 'org_test', isEncrypted: false } } : undefined
+    ),
     orgPost: vi.fn(),
     orgPatch: vi.fn(),
     orgDelete: vi.fn(),

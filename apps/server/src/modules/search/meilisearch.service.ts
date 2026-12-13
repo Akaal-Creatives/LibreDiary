@@ -66,3 +66,38 @@ export async function bulkIndex(docs: MeiliPageDocument[]): Promise<void> {
     logger.error(err, 'failed to bulk index %d pages', docs.length);
   }
 }
+
+/** How long a removal waits for Meilisearch to finish its task. */
+export const INDEX_REMOVAL_TIMEOUT_MS = 10_000;
+
+/**
+ * Delete every document of the given organisations from the index, and wait until
+ * Meilisearch has done it. Used when page text of a workspace must stop being
+ * searchable (encryption enabled, reindex). Unlike the calls above it does not
+ * swallow errors: the caller must stop when the text is still in the index.
+ * It does not consult the health check, because a stale "down" must not skip it.
+ * @throws SEARCH_INDEX_UNAVAILABLE
+ */
+export async function removeOrganizationsFromIndex(orgIds: readonly string[]): Promise<void> {
+  if (orgIds.length === 0) return;
+
+  // Not configured: nothing was ever indexed
+  const client = getMeilisearchClient();
+  if (!client) return;
+
+  const filter = orgIds.map((id) => `orgId = ${JSON.stringify(id)}`).join(' OR ');
+  let task: { status: string; error?: { code: string } | null };
+  try {
+    task = await client
+      .index(PAGES_INDEX)
+      .deleteDocuments({ filter })
+      .waitTask({ timeout: INDEX_REMOVAL_TIMEOUT_MS });
+  } catch (err) {
+    logger.error(err, 'failed to remove %d organisations from the index', orgIds.length);
+    throw new Error('SEARCH_INDEX_UNAVAILABLE', { cause: err });
+  }
+  // A missing index holds no documents
+  if (task.status === 'succeeded' || task.error?.code === 'index_not_found') return;
+  logger.error({ task }, 'removal of %d organisations from the index failed', orgIds.length);
+  throw new Error('SEARCH_INDEX_UNAVAILABLE');
+}

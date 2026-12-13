@@ -1,5 +1,6 @@
 /**
- * Bulk reindex all non-trashed pages into Meilisearch.
+ * Bulk reindex all non-trashed pages of plain workspaces into Meilisearch, and
+ * remove encrypted workspaces from the index.
  *
  * Usage:
  *   pnpm --filter @librediary/server search:reindex
@@ -8,6 +9,10 @@ import { prisma } from '../lib/prisma.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { initMeilisearch, stopMeilisearchHealthCheck } from '../modules/search/meilisearch.init.js';
 import { bulkIndex, type MeiliPageDocument } from '../modules/search/meilisearch.service.js';
+import {
+  REINDEX_PAGES_WHERE,
+  removeEncryptedWorkspacesFromIndex,
+} from '../modules/search/search-admin.service.js';
 import { htmlToText } from '../utils/html-to-text.js';
 import { yjsStateToText } from '../utils/yjs-to-text.js';
 
@@ -18,7 +23,10 @@ async function main() {
   console.log('[reindex] Initialising Meilisearch connection...');
   await initMeilisearch();
 
-  const totalCount = await prisma.page.count({ where: { trashedAt: null } });
+  // Encrypted workspaces: out of the index, and their pages are never read below
+  await removeEncryptedWorkspacesFromIndex();
+
+  const totalCount = await prisma.page.count({ where: REINDEX_PAGES_WHERE });
   // eslint-disable-next-line no-console
   console.log(`[reindex] Found ${totalCount} non-trashed pages to index`);
 
@@ -27,7 +35,7 @@ async function main() {
 
   while (processed < totalCount) {
     const pages = await prisma.page.findMany({
-      where: { trashedAt: null },
+      where: REINDEX_PAGES_WHERE,
       select: {
         id: true,
         title: true,
@@ -108,7 +116,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  // eslint-disable-next-line no-console
   console.error('[reindex] Fatal error:', err);
   process.exit(1);
 });

@@ -401,6 +401,18 @@ export async function createShareLink(
     throw new Error('PAGE_NOT_FOUND');
   }
 
+  // A share link serves page content without sign-in: never in an encrypted workspace (D-4)
+  const org = await prisma.organization.findUnique({
+    where: { id: page.organizationId },
+    select: { isEncrypted: true },
+  });
+  if (!org) {
+    throw new Error(`createShareLink: organisation of page ${pageId} not found`);
+  }
+  if (org.isEncrypted) {
+    throw new Error('SHARE_LINKS_DISABLED_ENCRYPTED');
+  }
+
   const shareToken = generateShareToken();
 
   const shareLink = await prisma.pagePermission.create({

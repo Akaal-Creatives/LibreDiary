@@ -71,9 +71,65 @@ describe('Page tools', () => {
   });
 
   describe('pages_get', () => {
+    // pages_get asks for the page and the organisation (LD-20.1)
+    const answer = (page: object, isEncrypted: boolean) =>
+      vi
+        .mocked(client.orgGet)
+        .mockImplementation(async (path: string) =>
+          path === '' ? { organization: { id: 'org-1', isEncrypted } } : { page }
+        );
+    const read = async () => {
+      const tool = findTool(server.tools, 'pages_get');
+      const result = (await tool.handler({ pageId: 'p1' }, {})) as {
+        content: Array<{ text: string }>;
+        isError?: boolean;
+      };
+      return { result, parsed: JSON.parse(result.content[0]!.text) };
+    };
+    const stored = {
+      id: 'p1',
+      title: 'Plan',
+      htmlContent: 'AQcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH',
+      plainContent: null,
+      yjsState: { type: 'Buffer', data: [1, 2, 3] },
+    };
+
+    it('shows no page content of an encrypted workspace, and says why', async () => {
+      answer(stored, true);
+
+      const { parsed } = await read();
+
+      expect(parsed.page).toMatchObject({ id: 'p1', title: 'Plan', contentEncrypted: true });
+      for (const field of ['htmlContent', 'plainContent', 'yjsState']) {
+        expect(parsed.page).not.toHaveProperty(field);
+      }
+      expect(parsed.message).toMatch(/end-to-end encrypted/);
+    });
+
+    it('shows the page content of a plain workspace (no change)', async () => {
+      answer({ ...stored, htmlContent: '<p>Hello</p>' }, false);
+
+      const { parsed } = await read();
+
+      expect(parsed.page.htmlContent).toBe('<p>Hello</p>');
+      expect(parsed.page).not.toHaveProperty('contentEncrypted');
+      expect(parsed).not.toHaveProperty('message');
+    });
+
+    it('reports an error when the organisation does not say if it is encrypted', async () => {
+      vi.mocked(client.orgGet).mockImplementation(async (path: string) =>
+        path === '' ? { organization: { id: 'org-1' } } : { page: stored }
+      );
+
+      const { result } = await read();
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).not.toContain(stored.htmlContent);
+    });
+
     it('should call orgGet with correct page ID', async () => {
       const mockPage = { page: { id: 'p1', title: 'Test Page' } };
-      vi.mocked(client.orgGet).mockResolvedValueOnce(mockPage);
+      answer(mockPage.page, false);
 
       const tool = findTool(server.tools, 'pages_get');
       await tool.handler({ pageId: 'p1' }, {});
@@ -83,7 +139,7 @@ describe('Page tools', () => {
 
     it('should return page data as JSON', async () => {
       const mockPage = { page: { id: 'p1', title: 'Test Page' } };
-      vi.mocked(client.orgGet).mockResolvedValueOnce(mockPage);
+      answer(mockPage.page, false);
 
       const tool = findTool(server.tools, 'pages_get');
       const result = (await tool.handler({ pageId: 'p1' }, {})) as {
@@ -124,6 +180,42 @@ describe('Page tools', () => {
   });
 
   describe('pages_update', () => {
+    // pages_update asks the organisation before it writes (LD-20.1)
+    const workspace = (isEncrypted: boolean) =>
+      vi.mocked(client.orgGet).mockResolvedValue({ organization: { id: 'org-1', isEncrypted } });
+    beforeEach(() => workspace(false));
+
+    it('refuses page content in an encrypted workspace and sends nothing', async () => {
+      workspace(true);
+
+      const tool = findTool(server.tools, 'pages_update');
+      const result = (await tool.handler(
+        { pageId: 'p1', htmlContent: '<p>Secret</p>', expectedRevision: 1 },
+        {}
+      )) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0]!.text).error).toBe('CONTENT_NOT_ENCRYPTED');
+      expect(client.orgPatch).not.toHaveBeenCalled();
+    });
+
+    it('changes the title in an encrypted workspace and shows no content', async () => {
+      workspace(true);
+      vi.mocked(client.orgPatch).mockResolvedValueOnce({
+        page: { id: 'p1', title: 'New', htmlContent: 'AQcHBwcH', plainContent: null },
+      });
+
+      const tool = findTool(server.tools, 'pages_update');
+      const result = (await tool.handler({ pageId: 'p1', title: 'New' }, {})) as {
+        content: Array<{ text: string }>;
+      };
+      const parsed = JSON.parse(result.content[0]!.text);
+
+      expect(client.orgPatch).toHaveBeenCalledWith('/pages/p1', { title: 'New' });
+      expect(parsed.page).toMatchObject({ id: 'p1', title: 'New', contentEncrypted: true });
+      expect(parsed.page).not.toHaveProperty('htmlContent');
+    });
+
     it('should PATCH to /pages/:id with body', async () => {
       vi.mocked(client.orgPatch).mockResolvedValueOnce({ page: { id: 'p1' } });
 
