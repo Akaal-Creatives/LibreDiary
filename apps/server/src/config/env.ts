@@ -29,6 +29,10 @@ const baseSchema = z.object({
     .default(true),
   RATE_LIMIT_REQUESTS: z.coerce.number().default(100),
   RATE_LIMIT_WINDOW: z.coerce.number().default(60), // seconds
+  // Recovery with the recovery key: attempts for each client in the window (seconds).
+  // A set variable must be a positive whole number.
+  RATE_LIMIT_E2EE_REKEY_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  RATE_LIMIT_E2EE_REKEY_DECAY_SECONDS: z.coerce.number().int().positive().default(900),
 
   // SMTP
   SMTP_HOST: z.string().default('localhost'),

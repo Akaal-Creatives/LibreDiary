@@ -83,6 +83,33 @@ When an admin enables encryption, the server removes the readable copy (`plainCo
 
 The admin search reindex does not add pages of an encrypted workspace. It removes them from the search index first. If the search index cannot remove them, the reindex fails with `503 SEARCH_INDEX_UNAVAILABLE` and adds no pages.
 
+### Recovery with the recovery key (`POST /encryption/recover`)
+
+A user who forgot the passphrase uses the recovery key to set a new passphrase. The browser opens the private key with the recovery key. Then it encrypts the same private key with a key from the new passphrase. It also makes a new recovery key.
+
+The body has these fields:
+
+| Field                        | Type   | Description                                                   |
+| ---------------------------- | ------ | ------------------------------------------------------------- |
+| `currentRecoveryKeyHash`     | string | SHA-256 value of the current recovery key, in base64          |
+| `encryptedPrivateKey`        | string | The same private key, encrypted with the new master key       |
+| `keySalt`                    | string | Salt for the new passphrase, in base64                        |
+| `keyParams`                  | object | `memoryLimit` and `opsLimit` (numbers) for the new passphrase |
+| `recoveryEncryptedMasterKey` | object | The new master key, encrypted with the new recovery key       |
+| `recoverySalt`               | string | Salt for the new recovery key, in base64                      |
+| `recoveryKeyHash`            | string | SHA-256 value of the new recovery key, in base64              |
+
+The server does not accept `publicKey` or other fields. The public key and the workspace key shares of the user stay the same. After the request, the old passphrase and the old recovery key do not open the private key.
+
+| Condition                                        | Answer                      |
+| ------------------------------------------------ | --------------------------- |
+| The body has a missing field or an unknown field | `400 VALIDATION_ERROR`      |
+| The user has no encryption keys                  | `400 ENCRYPTION_NOT_SET_UP` |
+| `currentRecoveryKeyHash` is not the stored hash  | `403 RECOVERY_KEY_MISMATCH` |
+| Too many requests in the time window             | `429 RATE_LIMIT_EXCEEDED`   |
+
+The limit is `RATE_LIMIT_E2EE_REKEY_ATTEMPTS` requests in `RATE_LIMIT_E2EE_REKEY_DECAY_SECONDS` seconds. The defaults are `5` and `900`. The `429` answer has the header `Retry-After`. The server writes the audit entry `E2EE_RECOVERY_USED`.
+
 ---
 
 ## Auth (`/auth`)
@@ -906,6 +933,8 @@ Rate limit headers are included in responses:
 - `X-RateLimit-Limit`
 - `X-RateLimit-Remaining`
 - `X-RateLimit-Reset`
+
+Two variables set the limit on recovery with the recovery key: `RATE_LIMIT_E2EE_REKEY_ATTEMPTS` and `RATE_LIMIT_E2EE_REKEY_DECAY_SECONDS`. After you change a value, restart the server. The server does not start if a value is not a positive whole number.
 
 ---
 

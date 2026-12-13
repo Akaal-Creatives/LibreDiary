@@ -20,6 +20,7 @@ import {
   type ErrorMap,
 } from '../../utils/errors.js';
 import { logAudit } from '../audit/audit.service.js';
+import { env } from '../../config/index.js';
 import { generateOtp, hashToken, expiresIn, EXPIRATION } from '../../utils/tokens.js';
 import { sendEncryptionChangeOtpEmail } from '../../services/email.service.js';
 
@@ -214,6 +215,16 @@ const otpVerifyRateLimit = {
   },
 };
 
+// Recovery tries a recovery key hash: limit the guesses, from config
+const rekeyRateLimit = {
+  config: {
+    rateLimit: {
+      max: env.RATE_LIMIT_E2EE_REKEY_ATTEMPTS,
+      timeWindow: env.RATE_LIMIT_E2EE_REKEY_DECAY_SECONDS * 1000,
+    },
+  },
+};
+
 // ===========================================
 // ACCESS CONTROL
 // ===========================================
@@ -329,7 +340,7 @@ export async function encryptionRoutes(app: FastifyInstance) {
   });
 
   // POST /encryption/recover — new passphrase after recovery, same key pair
-  app.post('/recover', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/recover', rekeyRateLimit, async (request: FastifyRequest, reply: FastifyReply) => {
     const parsed = recoverKeysSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({
