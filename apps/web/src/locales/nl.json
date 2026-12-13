@@ -428,6 +428,7 @@
     "loadingSettings": "Deelinstellingen laden...",
     "publicAccess": "Openbare toegang",
     "publicAccessDescription": "Iedereen met de koppeling kan deze pagina bekijken",
+    "publicDisabledEncrypted": "Openbare toegang is niet beschikbaar in een versleutelde werkruimte.",
     "peopleWithAccess": "Personen met toegang",
     "addPeoplePlaceholder": "Voer e-mailadres of gebruikers-ID in...",
     "canView": "Kan bekijken",

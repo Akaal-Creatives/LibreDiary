@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { prisma } from '../../lib/prisma.js';
+import { assertOrgTextAiAllowed } from './org-ai-access.js';
 import { chatCompletion } from './ai.service.js';
 import { TtlCache } from '../../utils/ttl-cache.js';
 
@@ -33,14 +33,7 @@ const SYSTEM_PROMPT_TEMPLATE = `You are a professional translator. Translate the
 - Maintain the original tone and register`;
 
 export async function translateText(input: TranslateInput): Promise<TranslateResult> {
-  const org = await prisma.organization.findUnique({
-    where: { id: input.organizationId },
-    select: { aiEnabled: true },
-  });
-
-  if (!org || !org.aiEnabled) {
-    throw new Error('AI_DISABLED');
-  }
+  await assertOrgTextAiAllowed(input.organizationId);
 
   // Check cache first
   const key = cacheKey(input.text, input.targetLanguage);

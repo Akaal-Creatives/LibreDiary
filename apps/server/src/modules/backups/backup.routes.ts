@@ -35,6 +35,12 @@ interface OrgBackupParams extends OrgParams {
 // ===========================================
 
 const errorMap: ErrorMap = {
+  CONTENT_NOT_ENCRYPTED: {
+    status: 422,
+    code: 'CONTENT_NOT_ENCRYPTED',
+    message:
+      'Nothing was restored. The workspace is encrypted and the backup holds readable pages.',
+  },
   BACKUP_NOT_FOUND: {
     status: 404,
     code: 'BACKUP_NOT_FOUND',

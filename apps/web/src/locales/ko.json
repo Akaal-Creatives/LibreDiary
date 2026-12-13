@@ -428,6 +428,7 @@
     "loadingSettings": "공유 설정 로딩 중...",
     "publicAccess": "공개 접근",
     "publicAccessDescription": "링크가 있는 누구나 이 페이지를 볼 수 있습니다",
+    "publicDisabledEncrypted": "암호화된 워크스페이스에서는 공개 액세스를 사용할 수 없습니다.",
     "peopleWithAccess": "접근 권한이 있는 사람",
     "addPeoplePlaceholder": "이메일 또는 사용자 ID를 입력하십시오...",
     "canView": "보기 가능",

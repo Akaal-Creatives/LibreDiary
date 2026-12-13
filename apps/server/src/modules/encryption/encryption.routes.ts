@@ -13,7 +13,12 @@ import { z } from 'zod';
 import * as encryptionService from './encryption.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess, requireOrgRole } from '../organizations/organizations.middleware.js';
-import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
+import {
+  getAuthUser,
+  mapServiceError,
+  SEARCH_INDEX_UNAVAILABLE_ERROR,
+  type ErrorMap,
+} from '../../utils/errors.js';
 import { logAudit } from '../audit/audit.service.js';
 import { generateOtp, hashToken, expiresIn, EXPIRATION } from '../../utils/tokens.js';
 import { sendEncryptionChangeOtpEmail } from '../../services/email.service.js';
@@ -108,6 +113,7 @@ const recoverErrorMap: ErrorMap = {
 };
 
 const workspaceErrorMap: ErrorMap = {
+  SEARCH_INDEX_UNAVAILABLE: SEARCH_INDEX_UNAVAILABLE_ERROR,
   'Organisation not found': {
     status: 404,
     code: 'ORG_NOT_FOUND',

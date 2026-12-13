@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const {
   mockPrisma,
   mockBulkIndex,
+  mockRemoveOrgs,
   mockInitMeilisearch,
   mockIsMeilisearchAvailable,
   mockStopHealthCheck,
@@ -15,11 +16,15 @@ const {
       count: vi.fn(),
       findMany: vi.fn(),
     },
+    organization: {
+      findMany: vi.fn(),
+    },
   };
 
   return {
     mockPrisma,
     mockBulkIndex: vi.fn().mockResolvedValue(undefined),
+    mockRemoveOrgs: vi.fn().mockResolvedValue(undefined),
     mockInitMeilisearch: vi.fn().mockResolvedValue(undefined),
     mockIsMeilisearchAvailable: vi.fn().mockReturnValue(true),
     mockStopHealthCheck: vi.fn(),
@@ -34,6 +39,7 @@ vi.mock('../../../lib/prisma.js', () => ({
 
 vi.mock('../meilisearch.service.js', () => ({
   bulkIndex: mockBulkIndex,
+  removeOrganizationsFromIndex: mockRemoveOrgs,
 }));
 
 vi.mock('../meilisearch.init.js', () => ({
@@ -59,6 +65,8 @@ describe('search-admin.service', () => {
     mockPrisma.page.count.mockReset().mockResolvedValue(0);
     mockPrisma.page.findMany.mockReset().mockResolvedValue([]);
     mockBulkIndex.mockReset().mockResolvedValue(undefined);
+    mockRemoveOrgs.mockReset().mockResolvedValue(undefined);
+    mockPrisma.organization.findMany.mockReset().mockResolvedValue([]);
   });
 
   describe('getReindexStatus', () => {
@@ -220,6 +228,45 @@ describe('search-admin.service', () => {
           updatedAt: Math.floor(new Date('2024-06-16T12:00:00Z').getTime() / 1000),
         },
       ]);
+    });
+  });
+
+  describe('encrypted workspaces (LD-20.1)', () => {
+    it('removes them from the index and reads no page of them', async () => {
+      mockPrisma.organization.findMany.mockResolvedValue([{ id: 'org-enc' }]);
+
+      await triggerReindex();
+
+      expect(mockPrisma.organization.findMany).toHaveBeenCalledWith({
+        where: { isEncrypted: true },
+        select: { id: true },
+      });
+      expect(mockRemoveOrgs).toHaveBeenCalledWith(['org-enc']);
+      const plainOnly = { trashedAt: null, organization: { isEncrypted: false } };
+      expect(mockPrisma.page.count).toHaveBeenCalledWith({ where: plainOnly });
+    });
+
+    it('reads pages of plain workspaces only', async () => {
+      mockPrisma.page.count.mockResolvedValue(1);
+      mockPrisma.page.findMany.mockResolvedValueOnce([]);
+
+      await triggerReindex();
+
+      expect(mockPrisma.page.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { trashedAt: null, organization: { isEncrypted: false } },
+        })
+      );
+    });
+
+    it('fails and indexes nothing when the removal fails', async () => {
+      mockPrisma.organization.findMany.mockResolvedValue([{ id: 'org-enc' }]);
+      mockRemoveOrgs.mockRejectedValue(new Error('SEARCH_INDEX_UNAVAILABLE'));
+      mockPrisma.page.count.mockResolvedValue(1);
+
+      await expect(triggerReindex()).rejects.toThrow('SEARCH_INDEX_UNAVAILABLE');
+      expect(mockBulkIndex).not.toHaveBeenCalled();
+      expect(getReindexStatus().running).toBe(false);
     });
   });
 });

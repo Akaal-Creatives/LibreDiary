@@ -215,6 +215,19 @@ describe('Writing Routes', () => {
     // Service errors
     // ===========================================
 
+    it('should return 403 AI_DISABLED_ENCRYPTED in an encrypted workspace', async () => {
+      mockWriteText.mockRejectedValue(new Error('AI_DISABLED_ENCRYPTED'));
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/ai/write',
+        payload: { action: 'expand', text: 'Hello' },
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.code).toBe('AI_DISABLED_ENCRYPTED');
+    });
+
     it('should return 403 when service throws AI_DISABLED', async () => {
       mockWriteText.mockRejectedValue(new Error('AI_DISABLED'));
 

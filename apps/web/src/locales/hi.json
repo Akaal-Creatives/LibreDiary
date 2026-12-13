@@ -428,6 +428,7 @@
     "loadingSettings": "शेयरिंग सेटिंग्स लोड हो रही हैं...",
     "publicAccess": "सार्वजनिक पहुँच",
     "publicAccessDescription": "लिंक वाला कोई भी व्यक्ति यह पेज देख सकता है",
+    "publicDisabledEncrypted": "एन्क्रिप्टेड वर्कस्पेस में सार्वजनिक पहुँच उपलब्ध नहीं है।",
     "peopleWithAccess": "पहुँच वाले लोग",
     "addPeoplePlaceholder": "ईमेल या यूज़र ID दर्ज करें...",
     "canView": "देख सकते हैं",

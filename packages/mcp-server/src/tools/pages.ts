@@ -4,8 +4,35 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { LibreDiaryClient } from '../client/api-client.js';
+import { LibreDiaryApiError, type LibreDiaryClient } from '../client/api-client.js';
 import { handleToolError } from './index.js';
+
+/** The fields of a page that hold its content (ciphertext in an encrypted workspace). */
+const CONTENT_FIELDS = ['htmlContent', 'plainContent', 'yjsState'] as const;
+
+/**
+ * Whether the organisation is end-to-end encrypted. The API always sends the flag:
+ * without it, the tool cannot know whether the content is ciphertext, so it stops.
+ */
+function isEncryptedWorkspace(org: { organization: { isEncrypted?: unknown } }): boolean {
+  const flag = org.organization.isEncrypted;
+  if (typeof flag !== 'boolean') {
+    throw new Error('The organisation answer has no isEncrypted flag; the page is not shown');
+  }
+  return flag;
+}
+
+/** A page of an encrypted workspace, without its content and with the reason. */
+function withoutContent(data: { page: Record<string, unknown> }) {
+  const page: Record<string, unknown> = { ...data.page, contentEncrypted: true };
+  for (const field of CONTENT_FIELDS) delete page[field];
+  return {
+    ...data,
+    page,
+    message:
+      'the workspace is end-to-end encrypted; the page content can be read only in the LibreDiary app',
+  };
+}
 
 export function registerPageTools(server: McpServer, client: LibreDiaryClient): void {
   // -----------------------------------------------
@@ -27,13 +54,19 @@ export function registerPageTools(server: McpServer, client: LibreDiaryClient): 
   // -----------------------------------------------
   server.tool(
     'pages_get',
-    'Get a single page by ID, including its content',
+    'Get a single page by ID, including its content. In an end-to-end encrypted workspace ' +
+      'the content is not shown: the page has contentEncrypted true, and only its other ' +
+      'fields (title, icon, place in the tree) can be read and changed.',
     { pageId: z.string().describe('The page ID') },
     async ({ pageId }) => {
       try {
-        const data = await client.orgGet(`/pages/${pageId}`);
+        const [data, org] = await Promise.all([
+          client.orgGet<{ page: Record<string, unknown> }>(`/pages/${pageId}`),
+          client.orgGet<{ organization: { isEncrypted?: unknown } }>(''),
+        ]);
+        const shown = isEncryptedWorkspace(org) ? withoutContent(data) : data;
         return {
-          content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify(shown, null, 2) }],
         };
       } catch (error) {
         return handleToolError(error);
@@ -73,7 +106,9 @@ export function registerPageTools(server: McpServer, client: LibreDiaryClient): 
   // -----------------------------------------------
   server.tool(
     'pages_update',
-    'Update an existing page (title, content, icon, visibility, etc.). To change htmlContent, ' +
+    'Update an existing page (title, content, icon, visibility, etc.). In an end-to-end ' +
+      'encrypted workspace htmlContent cannot be changed (CONTENT_NOT_ENCRYPTED) and the page ' +
+      'cannot be made public; the other fields can. To change htmlContent, ' +
       'first read the page with pages_get and send its contentRevision as expectedRevision. ' +
       'If the page is open for live editing, the text is not applied: the answer has the code ' +
       'STORED_AS_INCOMING_COPY and applied false, the text waits for a member to accept it, ' +
@@ -97,10 +132,21 @@ export function registerPageTools(server: McpServer, client: LibreDiaryClient): 
     },
     async ({ pageId, ...body }) => {
       try {
-        const data = await client.orgPatch<{ code?: string; page?: unknown }>(
+        const encrypted = isEncryptedWorkspace(
+          await client.orgGet<{ organization: { isEncrypted?: unknown } }>('')
+        );
+        // The server refuses it too: refuse here, so no page text leaves this process
+        if (encrypted && body.htmlContent !== undefined) {
+          return handleToolError(
+            new LibreDiaryApiError(422, 'CONTENT_NOT_ENCRYPTED', 'Content not encrypted')
+          );
+        }
+        const reply = await client.orgPatch<{ code?: string; page?: Record<string, unknown> }>(
           `/pages/${pageId}`,
           body
         );
+        const data =
+          encrypted && reply.page ? { ...reply, ...withoutContent({ page: reply.page }) } : reply;
         // A page that is open for live editing keeps the text for a member; it is no save
         const shown =
           data.code === 'STORED_AS_INCOMING_COPY'

@@ -428,6 +428,7 @@
     "loadingSettings": "جارٍ تحميل إعدادات المشاركة...",
     "publicAccess": "الوصول العام",
     "publicAccessDescription": "يمكن لأي شخص لديه الرابط عرض هذه الصفحة",
+    "publicDisabledEncrypted": "الوصول العام غير متاح في مساحة عمل مشفرة.",
     "peopleWithAccess": "الأشخاص الذين لديهم صلاحية الوصول",
     "addPeoplePlaceholder": "أدخل البريد الإلكتروني أو معرّف المستخدم...",
     "canView": "يمكنه العرض",

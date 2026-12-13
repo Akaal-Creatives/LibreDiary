@@ -428,6 +428,7 @@
     "loadingSettings": "Laddar delningsinställningar...",
     "publicAccess": "Offentlig åtkomst",
     "publicAccessDescription": "Alla med länken kan visa denna sida",
+    "publicDisabledEncrypted": "Offentlig åtkomst är inte tillgänglig i en krypterad arbetsyta.",
     "peopleWithAccess": "Personer med åtkomst",
     "addPeoplePlaceholder": "Ange e-post eller användar-ID...",
     "canView": "Kan visa",

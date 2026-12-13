@@ -189,6 +189,21 @@ describe('Permissions Routes', () => {
       const body = JSON.parse(response.body);
       expect(body.data.shareLink.shareToken).toBe('abc123token');
     });
+
+    it('should answer 403 in an encrypted workspace', async () => {
+      mockPermissionsService.createShareLink.mockRejectedValue(
+        new Error('SHARE_LINKS_DISABLED_ENCRYPTED')
+      );
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/pages/page-123/permissions/share-link',
+        payload: { level: 'VIEW' },
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.code).toBe('SHARE_LINKS_DISABLED_ENCRYPTED');
+    });
   });
 
   describe('GET /organizations/:orgId/pages/:pageId/permissions/share-links', () => {

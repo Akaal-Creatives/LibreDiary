@@ -17,6 +17,13 @@ export const PAGE_READ_ONLY_ERROR: ErrorMapping = {
   message: 'You can view this page but not change it',
 };
 
+/** The search index could not remove page text that must stop being searchable. */
+export const SEARCH_INDEX_UNAVAILABLE_ERROR: ErrorMapping = {
+  status: 503,
+  code: 'SEARCH_INDEX_UNAVAILABLE',
+  message: 'The search index is not available. Nothing was changed. Try again later.',
+};
+
 /** A body save was made from an older body than the stored one. */
 export class PageContentChangedError extends Error {
   constructor(readonly contentRevision: number) {

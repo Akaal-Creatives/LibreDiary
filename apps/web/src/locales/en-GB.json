@@ -441,6 +441,7 @@
     "loadingSettings": "Loading sharing settings...",
     "publicAccess": "Public Access",
     "publicAccessDescription": "Anyone with the link can view this page",
+    "publicDisabledEncrypted": "Public access is not available in an encrypted workspace.",
     "peopleWithAccess": "People with access",
     "addPeoplePlaceholder": "Enter email or user ID...",
     "canView": "Can view",

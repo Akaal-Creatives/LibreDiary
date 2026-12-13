@@ -18,7 +18,7 @@ const PLAIN_MESSAGES: Partial<Record<string, string>> = {
     'Nothing was saved. Read the page with pages_get, then send its contentRevision as expectedRevision',
   PAGE_NOT_SYNCED: 'the page is not open for live editing under that history',
   CONTENT_NOT_ENCRYPTED:
-    'the workspace is encrypted; send the text as an envelope. Nothing was saved',
+    'the workspace is end-to-end encrypted; MCP tools cannot write page content there. Nothing was saved',
   INCOMING_COPY_TOO_LARGE:
     'the text is too large for a page that is open for live editing. Nothing was saved',
   TOO_MANY_INCOMING_COPIES:

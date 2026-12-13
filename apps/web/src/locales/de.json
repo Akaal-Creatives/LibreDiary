@@ -428,6 +428,7 @@
     "loadingSettings": "Freigabeeinstellungen werden geladen...",
     "publicAccess": "Öffentlicher Zugang",
     "publicAccessDescription": "Jeder mit dem Link kann diese Seite ansehen",
+    "publicDisabledEncrypted": "Öffentlicher Zugriff ist in einem verschlüsselten Arbeitsbereich nicht verfügbar.",
     "peopleWithAccess": "Personen mit Zugriff",
     "addPeoplePlaceholder": "E-Mail oder Benutzer-ID eingeben...",
     "canView": "Kann ansehen",

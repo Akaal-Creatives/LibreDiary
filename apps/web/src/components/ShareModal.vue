@@ -53,6 +53,14 @@ const copied = ref(false);
 let copiedTimeout: ReturnType<typeof setTimeout> | null = null;
 
 const orgId = computed(() => orgStore.currentOrganization?.id);
+// The server never serves a page of an encrypted workspace without sign-in (D-4)
+const publicAccessDisabled = computed(() => !!orgStore.currentOrganization?.isEncrypted);
+const publicAccessText = computed(() =>
+  publicAccessDisabled.value ? 'share.publicDisabledEncrypted' : 'share.publicAccessDescription'
+);
+const showPublicLink = computed(
+  () => !publicAccessDisabled.value && pageInfo.value.isPublic && !!publicUrl.value
+);
 
 const publicUrl = computed(() => {
   if (!pageInfo.value.publicSlug) return '';
@@ -275,9 +283,13 @@ function close() {
                 </div>
                 <div class="section-info">
                   <h3 class="section-title">{{ $t('share.publicAccess') }}</h3>
-                  <p class="section-desc">{{ $t('share.publicAccessDescription') }}</p>
+                  <p class="section-desc">{{ $t(publicAccessText) }}</p>
                 </div>
-                <label class="toggle" :class="{ active: pageInfo.isPublic, saving }">
+                <label
+                  v-if="!publicAccessDisabled"
+                  class="toggle"
+                  :class="{ active: pageInfo.isPublic, saving }"
+                >
                   <input
                     type="checkbox"
                     :checked="pageInfo.isPublic"
@@ -292,7 +304,7 @@ function close() {
 
               <!-- Public Link -->
               <Transition name="slide">
-                <div v-if="pageInfo.isPublic && publicUrl" class="public-link-box">
+                <div v-if="showPublicLink" class="public-link-box">
                   <input type="text" :value="publicUrl" readonly class="link-input" />
                   <button class="copy-btn" :class="{ copied }" @click="copyPublicLink">
                     <svg v-if="!copied" width="16" height="16" viewBox="0 0 16 16" fill="none">

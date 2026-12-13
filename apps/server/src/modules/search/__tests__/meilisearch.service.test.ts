@@ -16,9 +16,12 @@ vi.mock('../../../lib/logger.js', () => ({
 // Mock meilisearch client
 const mockAddDocuments = vi.fn().mockResolvedValue({ taskUid: 1 });
 const mockDeleteDocument = vi.fn().mockResolvedValue({ taskUid: 2 });
+const mockWaitTask = vi.fn();
+const mockDeleteDocuments = vi.fn(() => ({ waitTask: mockWaitTask }));
 const mockIndex = vi.fn(() => ({
   addDocuments: mockAddDocuments,
   deleteDocument: mockDeleteDocument,
+  deleteDocuments: mockDeleteDocuments,
 }));
 
 const { mockAvailable, resetMeilisearchMocks } = vi.hoisted(() => {
@@ -46,6 +49,7 @@ import {
   indexPage,
   removePage,
   bulkIndex,
+  removeOrganizationsFromIndex,
   type MeiliPageDocument,
 } from '../meilisearch.service.js';
 
@@ -124,6 +128,53 @@ describe('meilisearch.service', () => {
       mockAvailable.available = false;
       await bulkIndex([testDoc]);
       expect(mockAddDocuments).not.toHaveBeenCalled();
+    });
+  });
+
+  // A failure here must stop the caller: page text would stay searchable (LD-20.1)
+  describe('removeOrganizationsFromIndex', () => {
+    beforeEach(() => {
+      mockDeleteDocuments.mockClear();
+      mockWaitTask.mockReset().mockResolvedValue({ status: 'succeeded', error: null });
+    });
+
+    it('deletes every document of the organisations and waits for the task', async () => {
+      await removeOrganizationsFromIndex(['org-1', 'org-2']);
+
+      expect(mockDeleteDocuments).toHaveBeenCalledWith({
+        filter: 'orgId = "org-1" OR orgId = "org-2"',
+      });
+      expect(mockWaitTask).toHaveBeenCalled();
+    });
+
+    it('does nothing for an empty list', async () => {
+      await removeOrganizationsFromIndex([]);
+      expect(mockDeleteDocuments).not.toHaveBeenCalled();
+    });
+
+    it('tries also when the health check says Meilisearch is down', async () => {
+      mockAvailable.available = false;
+      await removeOrganizationsFromIndex(['org-1']);
+      expect(mockDeleteDocuments).toHaveBeenCalled();
+    });
+
+    it('throws when the task fails', async () => {
+      mockWaitTask.mockResolvedValue({ status: 'failed', error: { code: 'internal' } });
+      await expect(removeOrganizationsFromIndex(['org-1'])).rejects.toThrow(
+        'SEARCH_INDEX_UNAVAILABLE'
+      );
+    });
+
+    it('throws when Meilisearch cannot be reached', async () => {
+      mockWaitTask.mockRejectedValue(new Error('ECONNREFUSED'));
+      await expect(removeOrganizationsFromIndex(['org-1'])).rejects.toThrow(
+        'SEARCH_INDEX_UNAVAILABLE'
+      );
+    });
+
+    it('accepts a missing index: it holds no documents', async () => {
+      mockWaitTask.mockResolvedValue({ status: 'failed', error: { code: 'index_not_found' } });
+      await expect(removeOrganizationsFromIndex(['org-1'])).resolves.toBeUndefined();
     });
   });
 });

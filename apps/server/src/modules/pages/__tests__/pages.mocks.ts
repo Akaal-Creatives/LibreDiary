@@ -27,6 +27,7 @@ export const mockPrisma = {
   pagePermission: { findFirst: vi.fn(async () => null) },
   organizationMember: { findUnique: vi.fn(async () => ({ role: 'MEMBER' })) },
   favorite: mockPrismaFavorite,
+  organization: { findUnique: vi.fn(async () => ({ isEncrypted: false })) },
   $transaction: vi.fn(),
   $queryRawUnsafe: vi.fn(),
 };

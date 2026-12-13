@@ -34,6 +34,27 @@ describe('Translation Service', () => {
   };
 
   // ===========================================
+  // Encrypted workspace (LD-20.1, D-3 (a))
+  // ===========================================
+
+  it('should refuse an encrypted workspace and send no text to the model', async () => {
+    mockPrisma.organization.findUnique.mockResolvedValue({ aiEnabled: true, isEncrypted: true });
+
+    await expect(translateText(validInput)).rejects.toThrow('AI_DISABLED_ENCRYPTED');
+    expect(mockChatCompletion).not.toHaveBeenCalled();
+  });
+
+  it('should refuse an encrypted workspace before it reads the cache', async () => {
+    // A plain workspace fills the cache with this text (the cache is not per workspace)
+    mockPrisma.organization.findUnique.mockResolvedValue({ aiEnabled: true, isEncrypted: false });
+    mockChatCompletion.mockResolvedValue({ choices: [{ message: { content: 'Hola' } }] });
+    await translateText(validInput);
+
+    mockPrisma.organization.findUnique.mockResolvedValue({ aiEnabled: true, isEncrypted: true });
+    await expect(translateText(validInput)).rejects.toThrow('AI_DISABLED_ENCRYPTED');
+  });
+
+  // ===========================================
   // Successful translation
   // ===========================================
 
@@ -149,7 +170,7 @@ describe('Translation Service', () => {
 
     expect(mockPrisma.organization.findUnique).toHaveBeenCalledWith({
       where: { id: 'org-123' },
-      select: { aiEnabled: true },
+      select: { aiEnabled: true, isEncrypted: true },
     });
   });
 

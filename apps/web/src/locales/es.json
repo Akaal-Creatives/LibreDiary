@@ -428,6 +428,7 @@
     "loadingSettings": "Cargando configuración de uso compartido...",
     "publicAccess": "Acceso público",
     "publicAccessDescription": "Cualquier persona con el enlace puede ver esta página",
+    "publicDisabledEncrypted": "El acceso público no está disponible en un espacio de trabajo cifrado.",
     "peopleWithAccess": "Personas con acceso",
     "addPeoplePlaceholder": "Introduzca correo electrónico o ID de usuario...",
     "canView": "Puede ver",

@@ -33,6 +33,25 @@ describe('Writing Service', () => {
   };
 
   // ===========================================
+  // Encrypted workspace (LD-20.1, D-3 (a))
+  // ===========================================
+
+  it('should refuse an encrypted workspace and send no text to the model', async () => {
+    mockPrisma.organization.findUnique.mockResolvedValue({ aiEnabled: true, isEncrypted: true });
+
+    await expect(writeText(validInput)).rejects.toThrow('AI_DISABLED_ENCRYPTED');
+    expect(mockChatCompletion).not.toHaveBeenCalled();
+  });
+
+  it('should write in a plain workspace (no change)', async () => {
+    mockPrisma.organization.findUnique.mockResolvedValue({ aiEnabled: true, isEncrypted: false });
+    mockChatCompletion.mockResolvedValue({ choices: [{ message: { content: 'More' } }] });
+
+    await expect(writeText(validInput)).resolves.toBeDefined();
+    expect(mockChatCompletion).toHaveBeenCalledTimes(1);
+  });
+
+  // ===========================================
   // Successful writing — system prompt per action
   // ===========================================
 
@@ -193,7 +212,7 @@ describe('Writing Service', () => {
 
     expect(mockPrisma.organization.findUnique).toHaveBeenCalledWith({
       where: { id: 'org-123' },
-      select: { aiEnabled: true },
+      select: { aiEnabled: true, isEncrypted: true },
     });
   });
 

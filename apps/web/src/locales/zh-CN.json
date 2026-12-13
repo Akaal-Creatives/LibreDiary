@@ -428,6 +428,7 @@
     "loadingSettings": "加载分享设置中...",
     "publicAccess": "公开访问",
     "publicAccessDescription": "任何拥有链接的人都可以查看此页面",
+    "publicDisabledEncrypted": "加密工作区不支持公开访问。",
     "peopleWithAccess": "有权访问的人",
     "addPeoplePlaceholder": "输入邮箱或用户 ID...",
     "canView": "可查看",

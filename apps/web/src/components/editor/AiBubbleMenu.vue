@@ -22,7 +22,12 @@ const processing = ref(false);
 const loadingMessage = ref('');
 const generatePrompt = ref('');
 
-const aiEnabled = computed(() => authStore.currentOrganization?.aiEnabled ?? false);
+// AI is off in an encrypted workspace: page text must not reach the server (D-3 (a))
+const aiEnabled = computed(
+  () =>
+    (authStore.currentOrganization?.aiEnabled ?? false) &&
+    !authStore.currentOrganization?.isEncrypted
+);
 
 function toggleMenu() {
   showMenu.value = !showMenu.value;

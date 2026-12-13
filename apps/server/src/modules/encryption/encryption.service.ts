@@ -14,6 +14,13 @@ import { isSealedContent } from '@librediary/shared/utils';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { EXPIRATION } from '../../utils/tokens.js';
 import { GRACE_PERIOD_MS } from './constants.js';
+import {
+  INDEX_REMOVAL_TIMEOUT_MS,
+  removeOrganizationsFromIndex,
+} from '../search/meilisearch.service.js';
+
+/** The enable transaction waits for the search index, so it gets more than the default 5 s. */
+const ENABLE_TRANSACTION_OPTIONS = { timeout: INDEX_REMOVAL_TIMEOUT_MS + 5_000 };
 
 const PURGE_BATCH_SIZE = 200;
 const PURGE_TIMEOUT_MS = 10 * 60 * 1000;
@@ -279,6 +286,13 @@ export async function enableWorkspaceEncryption(input: EnableWorkspaceEncryption
       data: { isEncrypted: true },
     });
 
+    // The server keeps no readable copy of a page of an encrypted workspace, also
+    // not of a page in the trash (LD-20.1)
+    await tx.page.updateMany({
+      where: { organizationId: input.organizationId },
+      data: { plainContent: null },
+    });
+
     await tx.workspaceKeyShare.upsert({
       where: {
         organizationId_userId: {
@@ -300,8 +314,11 @@ export async function enableWorkspaceEncryption(input: EnableWorkspaceEncryption
       },
     });
 
+    // Last: when the index keeps the text, the enable is rolled back and can be repeated
+    await removeOrganizationsFromIndex([input.organizationId]);
+
     return updatedOrg;
-  });
+  }, ENABLE_TRANSACTION_OPTIONS);
 }
 
 /**

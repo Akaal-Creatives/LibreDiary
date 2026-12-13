@@ -428,6 +428,7 @@
     "loadingSettings": "Paylaşım ayarları yükleniyor...",
     "publicAccess": "Herkese Açık Erişim",
     "publicAccessDescription": "Bağlantıya sahip herkes bu sayfayı görüntüleyebilir",
+    "publicDisabledEncrypted": "Şifreli bir çalışma alanında herkese açık erişim kullanılamaz.",
     "peopleWithAccess": "Erişimi olan kişiler",
     "addPeoplePlaceholder": "E-posta veya kullanıcı kimliği girin...",
     "canView": "Görüntüleyebilir",
