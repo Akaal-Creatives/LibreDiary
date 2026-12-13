@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>xwing kat</title>
+<script type="importmap">{"imports":{"libsodium-sumo":"./ls.mjs","libsodium-wrappers-sumo":"./sw.mjs"}}</script>
+<script type="module">
+import s from 'libsodium-wrappers-sumo';
+import * as k from './kat.mjs';
+const j = async (n) => (await fetch(n)).json();
+try {
+  await s.ready;
+  const [xw, kg, ed] = await Promise.all([j('xwing-draft.json'), j('acvp-mlkem768-keygen.json'), j('acvp-mlkem768-encapdecap.json')]);
+  const bad = xw.map((v) => ({ ...v })); bad[0].ss = (bad[0].ss[0] === '0' ? '1' : '0') + bad[0].ss.slice(1);
+  window.__kat = { ua: navigator.userAgent, version: s.SODIUM_VERSION_STRING, primitive: s.crypto_kem_primitive(),
+    results: [k.runXwing(s, xw), k.runMlkemKeygen(s, kg), k.runMlkemEncap(s, ed), k.runMlkemDecap(s, ed)],
+    mutationDetected: k.runXwing(s, bad).failed,
+    timing: k.measureXwing(s, 200, () => performance.now()), keyChecks: k.runKeyChecks(s, ed) };
+} catch (e) { window.__kat = { error: String(e && e.stack || e) }; }
+await fetch('/result', { method: 'POST', body: JSON.stringify(window.__kat) });
+</script>
