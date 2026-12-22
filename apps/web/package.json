@@ -85,7 +85,7 @@
     "markdown-it-sub": "^2.0.0",
     "markdown-it-sup": "^2.0.0",
     "rollup-plugin-visualizer": "^7.3.0",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vite-plugin-compression2": "^2.5.4",
     "vite-plugin-pwa": "^2.0.0",
