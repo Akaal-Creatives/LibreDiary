@@ -68,7 +68,7 @@
     "@librediary/eslint-config": "workspace:*",
     "@librediary/tsconfig": "workspace:*",
     "@types/archiver": "^8.0.0",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
     "@types/turndown": "^5.0.6",
     "@vitest/coverage-v8": "^5.1.2",
