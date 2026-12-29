@@ -356,8 +356,8 @@ importers:
         specifier: ^7.10.1
         version: 7.10.1(@types/node@26.6.11)(@types/react@19.3.3)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
       tar:
-        specifier: ^8.1.2
-        version: 8.1.2
+        specifier: ^8.1.6
+        version: 8.1.6
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -7188,8 +7188,8 @@ packages:
   tar-stream@3.3.0:
     resolution: {integrity: sha512-rQZZfW2Q4YDCFJyP8KFDG+gfMzcOHaMYq0gb9jzH2gsK0P5qXVpu+UoKE1qaZcs3/R6QVkJr2228nlZoM1V5PA==}
 
-  tar@8.1.2:
-    resolution: {integrity: sha512-yzdgDKPqRFlEYBtTJVP91hT2zyTwadRzAALlGccmGhNYucV2iJyShQLTdSAh/YY9efLmjNjkktsvAwhVg6Sifw==}
+  tar@8.1.6:
+    resolution: {integrity: sha512-OVLuLW96E2xmF6Ch6ej2wp8l0weK3i/fqilEyzsk59B3lCIOEXo4UvM4nTJ/Im2n9f+7MnJTzDY3BItdNkt/+Q==}
     engines: {node: '>=22'}
 
   teex@1.0.1:
@@ -14893,7 +14893,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.1.2: {}
+  tar@8.1.6: {}
 
   teex@1.0.1:
     dependencies:
