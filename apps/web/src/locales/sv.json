@@ -69,6 +69,7 @@
     "error": "Fel"
   },
   "auth": {
+    "sessionUnknown": "Servern är upptagen eller går inte att nå, så din session kunde inte kontrolleras. Sidan öppnas av sig själv när kontrollen lyckas.",
     "welcomeBack": "Välkommen tillbaka",
     "signInToContinue": "Logga in för att fortsätta till din arbetsyta",
     "signIn": "Logga in",

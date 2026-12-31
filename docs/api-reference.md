@@ -83,6 +83,33 @@ When an admin enables encryption, the server removes the readable copy (`plainCo
 
 The admin search reindex does not add pages of an encrypted workspace. It removes them from the search index first. If the search index cannot remove them, the reindex fails with `503 SEARCH_INDEX_UNAVAILABLE` and adds no pages.
 
+### Recovery with the recovery key (`POST /encryption/recover`)
+
+A user who forgot the passphrase uses the recovery key to set a new passphrase. The browser opens the private key with the recovery key. Then it encrypts the same private key with a key from the new passphrase. It also makes a new recovery key.
+
+The body has these fields:
+
+| Field                        | Type   | Description                                                   |
+| ---------------------------- | ------ | ------------------------------------------------------------- |
+| `currentRecoveryKeyHash`     | string | SHA-256 value of the current recovery key, in base64          |
+| `encryptedPrivateKey`        | string | The same private key, encrypted with the new master key       |
+| `keySalt`                    | string | Salt for the new passphrase, in base64                        |
+| `keyParams`                  | object | `memoryLimit` and `opsLimit` (numbers) for the new passphrase |
+| `recoveryEncryptedMasterKey` | object | The new master key, encrypted with the new recovery key       |
+| `recoverySalt`               | string | Salt for the new recovery key, in base64                      |
+| `recoveryKeyHash`            | string | SHA-256 value of the new recovery key, in base64              |
+
+The server does not accept `publicKey` or other fields. The public key and the workspace key shares of the user stay the same. After the request, the old passphrase and the old recovery key do not open the private key.
+
+| Condition                                        | Answer                      |
+| ------------------------------------------------ | --------------------------- |
+| The body has a missing field or an unknown field | `400 VALIDATION_ERROR`      |
+| The user has no encryption keys                  | `400 ENCRYPTION_NOT_SET_UP` |
+| `currentRecoveryKeyHash` is not the stored hash  | `403 RECOVERY_KEY_MISMATCH` |
+| Too many requests in the time window             | `429 RATE_LIMIT_EXCEEDED`   |
+
+The limit for each user is `RATE_LIMIT_E2EE_REKEY_ATTEMPTS` requests in `RATE_LIMIT_E2EE_REKEY_DECAY_SECONDS` seconds. The defaults are `5` and `900`. The `429` answer has the header `Retry-After`. The server writes the audit entry `E2EE_RECOVERY_USED`.
+
 ---
 
 ## Auth (`/auth`)
@@ -895,17 +922,53 @@ If the database cannot store an open document, the server keeps the document in 
 
 ## Rate Limiting
 
-All endpoints are rate-limited. Limits vary by endpoint type:
+The server counts requests in a time window. A request over the limit gets the answer `429`.
 
-- **Auth endpoints** (login, register): stricter limits
-- **General API**: standard limits
-- **File uploads**: size-based limits
+| Routes                                                                                                                                                          | Counter                        | Default           | Variables                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----------------- | ----------------------------------------------------------------------- |
+| All routes that are not in a row below                                                                                                                          | One for each client address    | 600 in 60 seconds | `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW`                              |
+| `POST /auth/register`, `/auth/login`, `/auth/verify-email`, `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/accept-invite` | One for each route and address | 10 in 300 seconds | `RATE_LIMIT_AUTH_ATTEMPTS`, `RATE_LIMIT_AUTH_DECAY_SECONDS`             |
+| `/auth/change-password`, `/auth/email`, `GET /auth/invite/:token`                                                                                               | One for each route and address | 10 in 300 seconds | `RATE_LIMIT_AUTH_ATTEMPTS`, `RATE_LIMIT_AUTH_DECAY_SECONDS`             |
+| `/oauth/:provider/callback`, `/oauth/:provider/unlink`                                                                                                          | One for each route and address | 20 in 300 seconds | `RATE_LIMIT_OAUTH_ATTEMPTS`, `RATE_LIMIT_OAUTH_DECAY_SECONDS`           |
+| `POST /setup/complete`                                                                                                                                          | One for each client address    | 5 in 60 seconds   | `RATE_LIMIT_SETUP_ATTEMPTS`, `RATE_LIMIT_SETUP_DECAY_SECONDS`           |
+| `/encryption/workspace/:organizationId/verify-enable`, `/encryption/workspace/:organizationId/verify-disable`                                                   | One for each route and address | 5 in 300 seconds  | `RATE_LIMIT_E2EE_OTP_ATTEMPTS`, `RATE_LIMIT_E2EE_OTP_DECAY_SECONDS`     |
+| `POST /encryption/recover`                                                                                                                                      | One for each user              | 5 in 900 seconds  | `RATE_LIMIT_E2EE_REKEY_ATTEMPTS`, `RATE_LIMIT_E2EE_REKEY_DECAY_SECONDS` |
 
-Rate limit headers are included in responses:
+The first row is the global limit. It includes API token requests, files under `/uploads` and new WebSocket connections. Messages on an open WebSocket do not count. `GET /health` has no limit.
+
+A route in the other rows does not use the global counter. The server does not count a request that it refuses before the limit check. An example is a request without a CSRF token.
+
+Users who share one public address also share the counters for that address.
+
+These headers are in each answer from a route with a limit:
 
 - `X-RateLimit-Limit`
 - `X-RateLimit-Remaining`
-- `X-RateLimit-Reset`
+- `X-RateLimit-Reset` (seconds until the counter starts again)
+
+A `429` answer also has the header `Retry-After`, in seconds. Wait for that time before you send the request again. The body is:
+
+```json
+{
+  "statusCode": 429,
+  "success": false,
+  "error": {
+    "code": "RATE_LIMIT_EXCEEDED",
+    "message": "Too many requests. Please try again in 42 seconds."
+  }
+}
+```
+
+### Change a limit
+
+1. Set the variables in the `.env` file. Each value is a positive whole number.
+2. Restart the server. With Docker, run `docker compose up -d`. The command `docker compose restart` does not read the `.env` file again.
+
+The server reads the values only when it starts. If a value is not a positive whole number, the server does not start. The counters are in the memory of the server, so a restart sets them to zero.
+
+If `RATE_LIMIT_ENABLED` is `false`, the global limit is 10000 requests in 60 seconds. `RATE_LIMIT_DISABLED_REQUESTS` and `RATE_LIMIT_DISABLED_WINDOW` set these two values. The other limits stay active.
+
+The nginx configuration for Docker has a limit of its own for `/api/`: 10 requests each second for each address, with a burst of 20. These variables do not change it.
 
 ---
 

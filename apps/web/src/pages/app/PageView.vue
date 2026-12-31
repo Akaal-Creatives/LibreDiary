@@ -55,6 +55,8 @@ import { currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
 import { localCopyOwner } from '@/composables/localCopyOwner';
 import type { BodyMode } from '@/components/PageBodyNotices.vue';
 import { bodySavesSettled, queueBodySave, saveFromBase, type BodyBase } from '@/services/page-body';
+import { isRateLimited } from '@/services/offline-errors';
+import { retryDelayMs } from '@/services/retry-backoff';
 
 // Lazy-load heavy modals — loaded on-demand when opened
 const ShareModal = defineAsyncComponent(() => import('@/components/ShareModal.vue'));
@@ -172,6 +174,8 @@ interface PendingBody {
 let bodyBase: BodyBase = { revision: 0, stale: false };
 // The user left this view: a refusal can only be reported by a toast
 let left = false;
+/** This view is gone, also when it is mounted again: it must send nothing later. */
+let unmounted = false;
 // The last edit the server does not have yet
 let pending: PendingBody | null = null;
 
@@ -686,8 +690,20 @@ async function savePending() {
     if (isIncomingCopyStored(e)) return useToast().info(t('pageBody.storedForReview'));
     // Never retried: a retry would need the new revision, over the other text
     if (isStaleBodyRefusal(e)) return markChangedElsewhere(edit);
-    if (!pending && edit.pageId === htmlLoadedForPageId.value) pending = edit;
+    keepPending(edit, e);
   }
+}
+
+/**
+ * Keep an edit that was not saved, unless there is a newer one. When the rate limit refused
+ * it, send it once the server allows it. A newer edit replaces both the text and this timer.
+ * The save still names the revision its text was made from.
+ */
+function keepPending(edit: PendingBody, error: unknown) {
+  if (pending || edit.pageId !== htmlLoadedForPageId.value) return;
+  pending = edit;
+  if (unmounted || contentSaveTimeout || !isRateLimited(error)) return;
+  contentSaveTimeout = setTimeout(() => void savePending(), retryDelayMs(error));
 }
 
 // A page whose text exists only as state is converted by the first member who
@@ -747,6 +763,7 @@ onUnmounted(async () => {
   // A remount (after an unlock) shows the same page again: the user did not leave it
   const remounting = viewEpoch.value !== mountedEpoch;
   window.removeEventListener('online', reloadWhenOnline);
+  unmounted = true;
   left = !remounting;
   // Send the pending title and content at once
   const titleSaved = flushTitle();
