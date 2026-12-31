@@ -13,7 +13,7 @@ const REACHES_UPLOAD =
 const filesThat = (pattern: RegExp) =>
   Object.entries(sources)
     .filter(([, text]) => pattern.test(text))
-    .map(([path]) => path.replace('../../', '').replace('../', 'services/'))
+    .map(([path]) => path.replace(/^\.\.\/\.\.\//, '').replace(/^\.\.\//, 'services/'))
     .sort();
 
 describe('the one upload path', () => {
