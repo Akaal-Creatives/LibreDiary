@@ -93,11 +93,13 @@ describe('ImageUploadExtension offline', () => {
     await vi.waitFor(async () => expect(await listUploads('user-1')).toEqual([]));
   });
 
-  it('queues the image when the browser says online but the upload cannot reach the server', async () => {
+  it.each([
+    ['cannot reach the server', 'NETWORK_ERROR'],
+    ['is refused by the rate limit', 'RATE_LIMIT_EXCEEDED'],
+  ])('queues the image when the browser says online but the upload %s', async (_name, code) => {
     online = true;
-    uploadFile.mockRejectedValueOnce(new ApiError('NETWORK_ERROR', 'down'));
-    // The replay that the queue starts at once also finds no server
-    uploadFile.mockRejectedValue(new ApiError('NETWORK_ERROR', 'down'));
+    // Also for the replay that the queue starts at once
+    uploadFile.mockRejectedValue(new ApiError(code, 'no'));
 
     upload(editor, new File(['x'], 'a.png', { type: 'image/png' }));
 

@@ -69,6 +69,7 @@
     "error": "Error"
   },
   "auth": {
+    "sessionUnknown": "El servidor está ocupado o no se puede acceder a él, así que no se ha podido comprobar tu sesión. Esta página se abrirá sola cuando la comprobación funcione.",
     "welcomeBack": "Bienvenido de nuevo",
     "signInToContinue": "Inicie sesión para continuar a su espacio de trabajo",
     "signIn": "Iniciar sesión",

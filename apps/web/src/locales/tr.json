@@ -69,6 +69,7 @@
     "error": "Hata"
   },
   "auth": {
+    "sessionUnknown": "Sunucu meşgul veya ulaşılamıyor, bu yüzden oturumunuz denetlenemedi. Denetim başarılı olduğunda bu sayfa kendiliğinden açılır.",
     "welcomeBack": "Tekrar hoş geldiniz",
     "signInToContinue": "Çalışma alanınıza devam etmek için giriş yapın",
     "signIn": "Giriş Yap",

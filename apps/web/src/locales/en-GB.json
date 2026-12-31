@@ -69,6 +69,7 @@
     "error": "Error"
   },
   "auth": {
+    "sessionUnknown": "The server is busy or cannot be reached, so your session could not be checked. This page opens by itself when the check succeeds.",
     "welcomeBack": "Welcome back",
     "signInToContinue": "Sign in to continue to your workspace",
     "signIn": "Sign In",

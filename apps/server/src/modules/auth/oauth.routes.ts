@@ -4,6 +4,7 @@ import * as oauthService from './oauth.service.js';
 import { requireAuth, setSessionCookie, getClientIp } from './auth.middleware.js';
 import { EXPIRATION } from '../../utils/tokens.js';
 import { env } from '../../config/env.js';
+import { routeRateLimit } from '../../lib/route-rate-limit.js';
 import type { OAuthProvider } from './oauth.service.js';
 import { getAuthUser } from '../../utils/errors.js';
 
@@ -54,14 +55,10 @@ setInterval(
 ); // Every 5 minutes
 
 // Stricter rate limit config for OAuth endpoints
-const oauthRateLimit = {
-  config: {
-    rateLimit: {
-      max: 20,
-      timeWindow: '5 minutes',
-    },
-  },
-};
+const oauthRateLimit = routeRateLimit(
+  env.RATE_LIMIT_OAUTH_ATTEMPTS,
+  env.RATE_LIMIT_OAUTH_DECAY_SECONDS
+);
 
 export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
   /**
@@ -316,7 +313,7 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
   // codeql[js/missing-rate-limiting] Rate limited via @fastify/rate-limit config
   fastify.delete(
     '/:provider/unlink',
-    { preHandler: [requireAuth], config: { rateLimit: { max: 20, timeWindow: '5 minutes' } } },
+    { preHandler: [requireAuth], ...oauthRateLimit },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const params = providerParamSchema.safeParse(request.params);
       if (!params.success) {

@@ -69,6 +69,7 @@
     "error": "Błąd"
   },
   "auth": {
+    "sessionUnknown": "Serwer jest zajęty lub nieosiągalny, dlatego nie udało się sprawdzić sesji. Ta strona otworzy się sama, gdy sprawdzenie się powiedzie.",
     "welcomeBack": "Witaj ponownie",
     "signInToContinue": "Zaloguj się, aby kontynuować pracę",
     "signIn": "Zaloguj się",

@@ -25,6 +25,7 @@ import {
   type PagePatch,
   type PageReplayResult,
 } from '@/services/page-offline';
+import { canSaveLater } from '@/services/offline-errors';
 import { createRetryBackoff } from '@/services/retry-backoff';
 import { useToast } from '@/composables/useToast';
 import { i18n } from '@/i18n';
@@ -502,7 +503,7 @@ export const usePagesStore = defineStore('pages', () => {
     epoch: number;
   }
 
-  /** Send a title or icon change; with no network, keep it for later. */
+  /** Send a title or icon change; with no network or over the rate limit, keep it for later. */
   function saveOrQueuePatch(save: PatchSave, send: () => Promise<Page>): Promise<Page> {
     const { userId, orgId, pageId, patch, epoch } = save;
     const local = pages.value.get(pageId);
@@ -511,7 +512,7 @@ export const usePagesStore = defineStore('pages', () => {
       try {
         saved = await send();
       } catch (error) {
-        if (!isNetworkError(error) || !local) throw error;
+        if (!canSaveLater(error) || !local) throw error;
         if (!(await queuePagePatch(userId, orgId, pageId, patch, epoch))) throw error;
         const changed = { ...(pages.value.get(pageId) ?? local), ...patch };
         // Not in the map: the user is in another workspace now
