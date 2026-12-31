@@ -787,6 +787,8 @@ The personal data export (`/gdpr`) has the file `data/saved-copies.json`. This f
 
 Webhook payloads are signed with HMAC-SHA256 via the `X-Webhook-Signature` header. Failed deliveries are retried automatically.
 
+The webhook URL must have a public address. LibreDiary does not follow a redirect: a reply with a 3xx status is a failed delivery. LibreDiary keeps the first 1,000 characters of a reply.
+
 ---
 
 ## AI
