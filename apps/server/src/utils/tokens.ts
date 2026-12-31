@@ -1,4 +1,4 @@
-import { randomBytes, createHash } from 'crypto';
+import { randomBytes, createHash, createHmac, timingSafeEqual } from 'crypto';
 
 /**
  * Generate a cryptographically secure random token
@@ -79,14 +79,21 @@ export const EXPIRATION = {
 } as const;
 
 /**
+ * Sign the payload of a WebSocket token. The label keeps these signatures apart from
+ * every other HMAC made with the same secret, such as the Yjs encryption keys.
+ */
+function signWsPayload(payload: string, secret: string): string {
+  return createHmac('sha256', secret).update(`librediary:ws-token:${payload}`).digest('base64url');
+}
+
+/**
  * Generate a WebSocket authentication token
  * This is a signed token containing userId and expiration
  */
 export function generateWsToken(userId: string, secret: string): string {
   const expiresAt = Date.now() + EXPIRATION.WS_TOKEN;
   const payload = `${userId}:${expiresAt}`;
-  const signature = createHash('sha256').update(`${payload}:${secret}`).digest('base64url');
-  return Buffer.from(`${payload}:${signature}`).toString('base64url');
+  return Buffer.from(`${payload}:${signWsPayload(payload, secret)}`).toString('base64url');
 }
 
 /**
@@ -94,30 +101,17 @@ export function generateWsToken(userId: string, secret: string): string {
  * Returns userId if valid, null if invalid or expired
  */
 export function validateWsToken(token: string, secret: string): string | null {
-  try {
-    const decoded = Buffer.from(token, 'base64url').toString('utf-8');
-    const [userId, expiresAtStr, signature] = decoded.split(':');
+  const parts = Buffer.from(token, 'base64url').toString('utf-8').split(':');
+  if (parts.length !== 3) return null;
 
-    if (!userId || !expiresAtStr || !signature) {
-      return null;
-    }
+  const [userId, expiresAt, signature] = parts;
+  if (!userId || !expiresAt || !signature) return null;
+  if (!/^\d+$/.test(expiresAt) || Date.now() > Number(expiresAt)) return null;
 
-    const expiresAt = parseInt(expiresAtStr, 10);
-    if (isNaN(expiresAt) || Date.now() > expiresAt) {
-      return null;
-    }
+  const expected = Buffer.from(signWsPayload(`${userId}:${expiresAt}`, secret));
+  const given = Buffer.from(signature);
+  // timingSafeEqual throws when the lengths differ
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
 
-    // Verify signature
-    const expectedSignature = createHash('sha256')
-      .update(`${userId}:${expiresAtStr}:${secret}`)
-      .digest('base64url');
-
-    if (signature !== expectedSignature) {
-      return null;
-    }
-
-    return userId;
-  } catch {
-    return null;
-  }
+  return userId;
 }

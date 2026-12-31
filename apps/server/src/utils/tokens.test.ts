@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   generateToken,
@@ -7,6 +8,8 @@ import {
   hashToken,
   expiresIn,
   isExpired,
+  generateWsToken,
+  validateWsToken,
   EXPIRATION,
 } from './tokens.js';
 
@@ -203,6 +206,83 @@ describe('Token Utilities', () => {
     it('should have correct INVITE duration (7 days)', () => {
       expect(EXPIRATION.INVITE).toBe(7 * 24 * 60 * 60 * 1000);
       expect(EXPIRATION.INVITE).toBe(604800000);
+    });
+  });
+
+  describe('WebSocket token', () => {
+    const SECRET = 'a-signing-secret-for-tests';
+    const USER = 'user-1';
+    const NOW = new Date('2024-01-01T00:00:00.000Z').getTime();
+    const EXPIRY = String(NOW + EXPIRATION.WS_TOKEN);
+
+    const encode = (...parts: string[]) => Buffer.from(parts.join(':')).toString('base64url');
+    const sign = (payload: string, secret = SECRET) =>
+      createHmac('sha256', secret).update(`librediary:ws-token:${payload}`).digest('base64url');
+    const SIGNATURE = sign(`${USER}:${EXPIRY}`);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('is userId:expiresAt:signature in base64url, signed with HMAC-SHA256', () => {
+      expect(generateWsToken(USER, SECRET)).toBe(encode(USER, EXPIRY, SIGNATURE));
+    });
+
+    it('accepts its own token and returns the user id', () => {
+      expect(validateWsToken(generateWsToken(USER, SECRET), SECRET)).toBe(USER);
+    });
+
+    it('accepts the token for 5 minutes and refuses it after that', () => {
+      const token = generateWsToken(USER, SECRET);
+
+      vi.setSystemTime(NOW + 5 * 60 * 1000);
+      expect(validateWsToken(token, SECRET)).toBe(USER);
+      vi.setSystemTime(NOW + 5 * 60 * 1000 + 1);
+      expect(validateWsToken(token, SECRET)).toBeNull();
+    });
+
+    it('refuses a token signed the old way, with a bare SHA-256', () => {
+      const old = createHash('sha256').update(`${USER}:${EXPIRY}:${SECRET}`).digest('base64url');
+      expect(old).toHaveLength(SIGNATURE.length);
+
+      expect(validateWsToken(encode(USER, EXPIRY, old), SECRET)).toBeNull();
+    });
+
+    it('refuses an HMAC of the payload without the label', () => {
+      const unlabelled = createHmac('sha256', SECRET)
+        .update(`${USER}:${EXPIRY}`)
+        .digest('base64url');
+
+      expect(validateWsToken(encode(USER, EXPIRY, unlabelled), SECRET)).toBeNull();
+    });
+
+    it.each([
+      ['another secret', encode(USER, EXPIRY, sign(`${USER}:${EXPIRY}`, 'another-secret'))],
+      ['a changed user id', encode('user-2', EXPIRY, SIGNATURE)],
+      ['a changed expiry', encode(USER, String(Number(EXPIRY) + 60_000), SIGNATURE)],
+      ['a truncated signature', encode(USER, EXPIRY, SIGNATURE.slice(0, -1))],
+      ['a signature that is too long', encode(USER, EXPIRY, `${SIGNATURE}A`)],
+      ['a padded signature', encode(USER, EXPIRY, `${SIGNATURE}=`)],
+      ['an empty signature', encode(USER, EXPIRY, '')],
+      ['no signature', encode(USER, EXPIRY)],
+      ['an extra part at the end', encode(USER, EXPIRY, SIGNATURE, 'extra')],
+      ['an empty extra part', encode(USER, EXPIRY, SIGNATURE, '')],
+      ['an extra part at the start', encode('extra', USER, EXPIRY, SIGNATURE)],
+      ['an empty user id', encode('', EXPIRY, sign(`:${EXPIRY}`))],
+      ['a signed expiry that is not a number', encode(USER, 'soon', sign(`${USER}:soon`))],
+      [
+        'a signed expiry with trailing text',
+        encode(USER, `${EXPIRY}x`, sign(`${USER}:${EXPIRY}x`)),
+      ],
+      ['text that is no token', 'not-a-token'],
+      ['an empty token', ''],
+    ])('refuses %s', (_label, token) => {
+      expect(validateWsToken(token, SECRET)).toBeNull();
     });
   });
 });
