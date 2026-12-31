@@ -11,7 +11,7 @@ import { avatarStyle } from '@/utils/avatarStyle';
 import { useEncryption } from '@/composables/useEncryption';
 import { i18n } from '@/i18n';
 import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
-import { encryptionService } from '@/services/encryption.service';
+import { encryptionService, type EnableWorkspaceInput } from '@/services/encryption.service';
 import SetupPassphraseDialog from '@/components/SetupPassphraseDialog.vue';
 import EncryptionRecoveryModal from '@/components/EncryptionRecoveryModal.vue';
 
@@ -184,28 +184,44 @@ async function handleVerifyOtp() {
   }
 }
 
+/** Seal a new workspace key to the user's own public key. */
+async function newWorkspaceKey(): Promise<EnableWorkspaceInput> {
+  const { generateKey, encryptForRecipient } = await import('@librediary/shared/crypto');
+
+  const workspaceKey = await generateKey();
+  const encData = await encryptionService.getData();
+  const publicKeyBytes = Uint8Array.from(atob(encData.publicKey), (c) => c.charCodeAt(0));
+
+  const ownerPrivateKey = encryption.privateKey.value;
+  if (!ownerPrivateKey) throw new Error('Encryption not unlocked');
+
+  const keyShare = await encryptForRecipient(workspaceKey, ownerPrivateKey, publicKeyBytes);
+  const toBase64 = (arr: Uint8Array) => btoa(String.fromCharCode(...arr));
+  return {
+    encryptedKey: toBase64(keyShare.encryptedKey),
+    nonce: toBase64(keyShare.nonce),
+    sharedByPublicKey: encData.publicKey,
+  };
+}
+
 async function performEnableEncryption() {
   if (!authStore.currentOrganizationId) return;
 
   encryptionEnabling.value = true;
   try {
-    const { generateKey, encryptForRecipient } = await import('@librediary/shared/crypto');
-
-    const workspaceKey = await generateKey();
-    const encData = await encryptionService.getData();
-    const publicKeyBytes = Uint8Array.from(atob(encData.publicKey), (c) => c.charCodeAt(0));
-
-    const ownerPrivateKey = encryption.privateKey.value;
-    if (!ownerPrivateKey) throw new Error('Encryption not unlocked');
-
-    const keyShare = await encryptForRecipient(workspaceKey, ownerPrivateKey, publicKeyBytes);
-    const toBase64 = (arr: Uint8Array) => btoa(String.fromCharCode(...arr));
-
-    await encryptionService.enableWorkspaceEncryption(authStore.currentOrganizationId, {
-      encryptedKey: toBase64(keyShare.encryptedKey),
-      nonce: toBase64(keyShare.nonce),
-      sharedByPublicKey: encData.publicKey,
-    });
+    const orgId = authStore.currentOrganizationId;
+    // Encrypted before, and its files need that key: a new one would lose them
+    const reuseKey = currentOrg.value?.hasFileKeys === true;
+    if (reuseKey && !(await encryption.getWorkspaceKey(orgId))) {
+      toast.error(
+        'You do not hold the key that the files of this workspace need. Ask an owner or admin who can open them to enable encryption.'
+      );
+      return;
+    }
+    await encryptionService.enableWorkspaceEncryption(
+      orgId,
+      reuseKey ? { reuseKey } : await newWorkspaceKey()
+    );
 
     await orgsStore.fetchOrganization();
     toast.success('End-to-end encryption enabled for this workspace.');
@@ -254,7 +270,9 @@ async function performDisableEncryption() {
   try {
     await encryptionService.disableWorkspaceEncryption(authStore.currentOrganizationId);
     await orgsStore.fetchOrganization();
-    toast.success('Encryption disabled. Data will be retained for 7 days.');
+    toast.success(
+      'Encryption disabled. Encrypted page content will be deleted in 7 days. Encrypted files are kept.'
+    );
   } catch (err) {
     if (err instanceof ApiError) {
       toast.error(err.message);
@@ -763,13 +781,14 @@ async function handleDelete() {
               <div>
                 <div class="encryption-status-title">Encryption disabled — grace period active</div>
                 <p class="encryption-status-text">
-                  Encrypted data will be permanently deleted in
+                  Encrypted page content will be permanently deleted in
                   <strong
                     >{{ gracePeriodDaysRemaining }} day{{
                       gracePeriodDaysRemaining !== 1 ? 's' : ''
                     }}</strong
-                  >. New pages are no longer encrypted. You can cancel this to re-enable encryption
-                  and keep all encrypted data.
+                  >. New pages and files are no longer encrypted. Files that are already encrypted
+                  are kept, and members open them with their passphrase. You can cancel this to
+                  re-enable encryption and keep all encrypted data.
                 </p>
               </div>
             </div>
@@ -970,7 +989,8 @@ async function handleDelete() {
                     <li>Members will need encryption keys to view content</li>
                   </ul>
                   <p class="modal-text modal-text--warning">
-                    Disabling encryption later will result in data loss after a 7-day grace period.
+                    If you disable encryption later, encrypted page content is deleted after 7 days.
+                    Files stay encrypted, and members need their passphrase to open them.
                   </p>
                 </div>
 

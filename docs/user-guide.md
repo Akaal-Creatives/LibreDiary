@@ -431,6 +431,12 @@ Your browser encrypts each new file before it sends it. This includes images, pa
 - The workspace logo is not encrypted.
 - Files that you added before you enabled encryption stay readable by the server.
 
+If an owner disables encryption, the files that your browser encrypted stay encrypted. LibreDiary keeps the keys that open these files. To see such a file, select **Unlock** at the file and type your passphrase. Your browser does not encrypt files that you add after that.
+
+A person who gets access after encryption stops does not hold the key. That person sees the message "You do not hold the key that opens this file."
+
+If an owner enables encryption again, LibreDiary uses the same key. The owner must hold this key.
+
 ---
 
 ## Search

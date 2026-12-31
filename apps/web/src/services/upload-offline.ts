@@ -18,7 +18,12 @@ import { useEncryption } from '@/composables/useEncryption';
 import type { WorkspaceKeyState } from '@/composables/useWorkspaceCipher';
 import { ApiError } from './api';
 import { WORKSPACE_REFUSALS } from './offline-errors';
-import { sealForUpload, uploadSealedFile, uploadWorkspaceFile } from './secure-files';
+import {
+  sealForUpload,
+  uploadReadableFile,
+  uploadSealedFile,
+  WorkspaceEncryptedError,
+} from './secure-files';
 import {
   localWriteEpoch,
   openLocalDb,
@@ -235,7 +240,7 @@ async function sendEntry(
 ): Promise<UploadOutcome> {
   const options = entry.pageId ? { pageId: entry.pageId } : {};
   const state = await keys.state(entry.orgId);
-  let sent: Awaited<ReturnType<typeof uploadWorkspaceFile>>;
+  let sent: Awaited<ReturnType<typeof uploadReadableFile>>;
   switch (state.kind) {
     case 'unknown':
       return { kind: 'skip' };
@@ -260,7 +265,7 @@ async function sendEntry(
       // Queued while the workspace was encrypted, and this tab has no key
       if (!blob) return { kind: 'stop' };
       const file = new File([blob], entry.name, { type: entry.type });
-      sent = await uploadWorkspaceFile(entry.orgId, file, options, undefined, entry.id);
+      sent = await uploadReadableFile(entry.orgId, file, options, undefined, entry.id);
       break;
     }
     default: {
@@ -280,8 +285,16 @@ async function uploadEntry(
   epoch: number
 ): Promise<UploadOutcome> {
   try {
-    return await sendEntry(userId, entry, keys, epoch);
+    try {
+      return await sendEntry(userId, entry, keys, epoch);
+    } catch (error) {
+      if (!(error instanceof WorkspaceEncryptedError)) throw error;
+      if ((await keys.state(entry.orgId)).kind === 'plain') return { kind: 'stop' };
+      // The workspace is known to be encrypted now: this seals the image, or waits for the key
+      return await sendEntry(userId, entry, keys, epoch);
+    }
   } catch (error) {
+    if (error instanceof WorkspaceEncryptedError) return { kind: 'stop' };
     if (!(error instanceof ApiError)) throw error;
     return PERMANENT_ERRORS.has(error.code)
       ? { kind: 'refused', code: error.code }

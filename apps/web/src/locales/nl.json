@@ -1311,9 +1311,11 @@
   "secureFiles": {
     "loading": "Bestand wordt geopend…",
     "locked": "Ontgrendel de werkruimte om dit bestand te zien.",
+    "noKey": "Je hebt niet de sleutel die dit bestand opent.",
     "broken": "Dit bestand kan niet worden ontsleuteld.",
     "unavailable": "Dit bestand is niet beschikbaar.",
     "uploadLocked": "Ontgrendel de werkruimte en voeg het bestand dan opnieuw toe.",
+    "nowEncrypted": "Deze werkruimte is nu versleuteld. LibreDiary versleutelt elk nieuw bestand.",
     "imagesLeftOut": "{count} afbeelding staat niet in het geëxporteerde bestand. | {count} afbeeldingen staan niet in het geëxporteerde bestand."
   }
 }

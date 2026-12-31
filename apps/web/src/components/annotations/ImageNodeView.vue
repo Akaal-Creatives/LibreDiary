@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ref, computed, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { NodeViewWrapper } from '@tiptap/vue-3';
 import * as Y from 'yjs';
+import FileStatus from '../FileStatus.vue';
 import AnnotationLayer from './AnnotationLayer.vue';
 import AnnotationToolbar from './AnnotationToolbar.vue';
 import { DEFAULT_TOOL_STATE } from './types';
@@ -59,11 +60,9 @@ watch(
 const uploaded = useDecryptedFile(computed(() => (pendingId.value ? null : props.node.attrs.src)));
 
 const imageSrc = computed(() => (pendingId.value ? previewSrc.value : uploaded.url.value));
-/** The text to show in place of an image that is not there. */
-const waitingText = computed(() =>
-  pendingId.value || uploaded.status.value === 'ready'
-    ? t('offline.uploads.waiting')
-    : t(`secureFiles.${uploaded.status.value}`)
+/** Why an uploaded image is not there; null for a queued image. */
+const fileStatus = computed(() =>
+  pendingId.value || uploaded.status.value === 'ready' ? null : uploaded.status.value
 );
 const imageAlt = computed(() => props.node.attrs.alt ?? '');
 const showLayer = computed(() => annotating.value || annotations.value.length > 0);
@@ -94,13 +93,20 @@ function handleImageLoad() {
 
 let resizeObserver: ResizeObserver | null = null;
 
-onMounted(() => {
-  if (imageRef.value?.complete) handleImageLoad();
-  if (imageRef.value && typeof ResizeObserver !== 'undefined') {
+// Not once at mount: a decrypted or queued image is drawn later, and again after an unlock
+watch(
+  imageRef,
+  (img) => {
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    if (!img) return;
+    if (img.complete) handleImageLoad();
+    if (typeof ResizeObserver === 'undefined') return;
     resizeObserver = new ResizeObserver(measure);
-    resizeObserver.observe(imageRef.value);
-  }
-});
+    resizeObserver.observe(img);
+  },
+  { flush: 'post' }
+);
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
@@ -109,9 +115,15 @@ onBeforeUnmount(() => {
 
 <template>
   <NodeViewWrapper class="image-node-view" data-drag-handle>
-    <div class="image-node-view__image-wrapper" role="img" :aria-label="imageAlt">
+    <!-- The content of an "img" role is hidden from a screen reader: not while it is a message -->
+    <div
+      class="image-node-view__image-wrapper"
+      :role="imageSrc ? 'img' : undefined"
+      :aria-label="imageSrc ? imageAlt : undefined"
+    >
       <div v-if="!imageSrc" class="image-node-view__waiting" data-testid="image-waiting">
-        {{ waitingText }}
+        <FileStatus v-if="fileStatus" :status="fileStatus" />
+        <template v-else>{{ t('offline.uploads.waiting') }}</template>
       </div>
       <img
         v-else

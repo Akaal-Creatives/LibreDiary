@@ -4,7 +4,7 @@ import { FileDownloadError } from '@/services/files.service';
 import { openWorkspaceFile } from '@/services/secure-files';
 import { fileProblem } from '@/composables/useDecryptedFile';
 import { useEncryption } from '@/composables/useEncryption';
-import { isPlainWorkspace } from '@/composables/useWorkspaceCipher';
+import { mayHoldSealedFiles } from '@/composables/useWorkspaceCipher';
 import { openPdf } from './pdfLoader';
 import type { LoadedPdf, PDFDocumentProxy } from './pdfLoader';
 import type { PageBox } from './pdfLayout';
@@ -17,6 +17,7 @@ export type PdfStatus =
   | 'missing'
   | 'not-pdf'
   | 'locked'
+  | 'noKey'
   | 'broken'
   | 'error';
 
@@ -35,8 +36,8 @@ function statusFor(error: unknown): PdfStatus {
 
 /**
  * Load the PDF of a block: download the bytes through the files API (so the
- * org access check applies), decrypt them in an encrypted workspace, parse them with PDF.js, and free the document
- * when the file changes or the block goes away.
+ * org access check applies), decrypt them if they are encrypted, parse them with PDF.js, and
+ * free the document when the file changes or the block goes away.
  */
 export function usePdfDocument(fileId: Ref<string | null>, orgId: Ref<string | null>) {
   const status = ref<PdfStatus>('unconfigured');
@@ -106,7 +107,7 @@ export function usePdfDocument(fileId: Ref<string | null>, orgId: Ref<string | n
 
   // A lock must take the pages away, and an unlock bring them back
   const readable = computed(
-    () => isPlainWorkspace(orgId.value) || useEncryption().isUnlocked.value
+    () => !mayHoldSealedFiles(orgId.value) || useEncryption().isUnlocked.value
   );
   watch([fileId, orgId, readable], load, { immediate: true });
 

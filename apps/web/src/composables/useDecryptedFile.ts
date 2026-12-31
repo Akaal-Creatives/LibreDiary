@@ -10,18 +10,21 @@ import { useEncryption } from './useEncryption';
 import { WorkspaceLockedError } from './useWorkspaceCipher';
 
 /** Why a file does not show. Each one has a text in the `secureFiles` locale group. */
-export type FileProblem = 'locked' | 'broken' | 'unavailable';
+export type FileProblem = 'locked' | 'noKey' | 'broken' | 'unavailable';
 type FileViewStatus = 'loading' | 'ready' | FileProblem;
 
 export function fileProblem(error: unknown): FileProblem {
-  if (error instanceof WorkspaceLockedError) return 'locked';
+  if (error instanceof WorkspaceLockedError) {
+    return useEncryption().isUnlocked.value ? 'noKey' : 'locked';
+  }
   return error instanceof FileUnreadableError ? 'broken' : 'unavailable';
 }
 
 /**
  * The URL to show for an upload URL. In an encrypted workspace that is a blob URL of the
  * decrypted file, which lives as long as the component; the stored URL is never shown, because
- * it gives ciphertext. Every other URL comes back unchanged and at once.
+ * it gives ciphertext. A file that did not come is asked for again when the network is back.
+ * Every other URL comes back unchanged and at once.
  */
 export function useDecryptedFile(src: Ref<string | null>) {
   const url = ref<string | null>(null);
@@ -48,7 +51,8 @@ export function useDecryptedFile(src: Ref<string | null>) {
     } catch (error) {
       if (mine !== turn) return;
       status.value = fileProblem(error);
-      if (status.value !== 'locked') console.error('Failed to open a file:', error);
+      if (status.value !== 'locked' && status.value !== 'noKey')
+        console.error('Failed to open a file:', error);
     }
   }
 
@@ -78,7 +82,16 @@ export function useDecryptedFile(src: Ref<string | null>) {
     { immediate: true }
   );
 
+  /** 'noKey' too: without a network, the key does not come either. */
+  function retry(): void {
+    if (status.value !== 'unavailable' && status.value !== 'noKey') return;
+    const upload = secured();
+    if (upload) void open(upload);
+  }
+  window.addEventListener('online', retry);
+
   onScopeDispose(() => {
+    window.removeEventListener('online', retry);
     turn++;
     release();
   });

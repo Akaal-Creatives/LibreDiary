@@ -1311,9 +1311,11 @@
   "secureFiles": {
     "loading": "Datei wird geöffnet…",
     "locked": "Entsperren Sie den Arbeitsbereich, um diese Datei zu sehen.",
+    "noKey": "Sie haben nicht den Schlüssel, der diese Datei öffnet.",
     "broken": "Diese Datei kann nicht entschlüsselt werden.",
     "unavailable": "Diese Datei ist nicht verfügbar.",
     "uploadLocked": "Entsperren Sie den Arbeitsbereich und fügen Sie die Datei dann erneut hinzu.",
+    "nowEncrypted": "Dieser Arbeitsbereich ist jetzt verschlüsselt. LibreDiary verschlüsselt jede neue Datei.",
     "imagesLeftOut": "{count} Bild fehlt in der exportierten Datei. | {count} Bilder fehlen in der exportierten Datei."
   }
 }

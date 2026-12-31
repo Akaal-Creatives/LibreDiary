@@ -1332,9 +1332,11 @@
   "secureFiles": {
     "loading": "Opening the file…",
     "locked": "Unlock the workspace to see this file.",
+    "noKey": "You do not hold the key that opens this file.",
     "broken": "This file cannot be decrypted.",
     "unavailable": "This file is not available.",
     "uploadLocked": "Unlock the workspace, then add the file again.",
+    "nowEncrypted": "This workspace is encrypted now. LibreDiary encrypts each new file.",
     "imagesLeftOut": "{count} image is not in the exported file. | {count} images are not in the exported file."
   }
 }

@@ -11,12 +11,14 @@
 import type { FileInfo } from '@librediary/shared';
 import { isBlockedUpload, isSealedFile } from '@librediary/shared/utils';
 import { onKeysCleared, useEncryption } from '@/composables/useEncryption';
+import { useToast } from '@/composables/useToast';
 import {
-  isPlainWorkspace,
+  mayHoldSealedFiles,
   WorkspaceLockedError,
   workspaceKeyState,
   workspaceRawKey,
 } from '@/composables/useWorkspaceCipher';
+import { i18n } from '@/i18n';
 import { useAuthStore } from '@/stores/auth';
 import { parseUploadUrl } from '@/utils/uploadUrl';
 import { ApiError, type UploadProgressCallback } from './api';
@@ -101,6 +103,37 @@ export async function uploadSealedFile(
   return filesService.uploadFile(orgId, file, fields, onProgress, idempotencyKey);
 }
 
+/** The server takes no readable file: the workspace is encrypted, and this tab knows it now. */
+export class WorkspaceEncryptedError extends Error {
+  constructor() {
+    super('The workspace is encrypted now');
+    this.name = 'WorkspaceEncryptedError';
+  }
+}
+
+/**
+ * Send a file as it is to a workspace that is not encrypted.
+ * @throws WorkspaceEncryptedError when it is encrypted after all. The caller must ask for the
+ *   state of the workspace again, and never send the readable bytes a second time.
+ */
+export async function uploadReadableFile(
+  orgId: string,
+  file: File,
+  options: { pageId?: string } = {},
+  onProgress?: UploadProgressCallback,
+  idempotencyKey?: string
+): Promise<{ file: FileInfo }> {
+  if ((await workspaceKeyState(orgId)).kind !== 'plain') throw new WorkspaceEncryptedError();
+  try {
+    return await filesService.uploadFile(orgId, file, options, onProgress, idempotencyKey);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== 'FILE_NOT_ENCRYPTED') throw error;
+    await useAuthStore().learnEncrypted(orgId);
+    useToast().info(i18n.global.t('secureFiles.nowEncrypted'));
+    throw new WorkspaceEncryptedError();
+  }
+}
+
 /**
  * Upload a file: encrypted in an encrypted workspace, as it is in a plain one.
  * The workspace logo is never encrypted: people who hold no key see it too.
@@ -113,13 +146,21 @@ export async function uploadWorkspaceFile(
   onProgress?: UploadProgressCallback,
   idempotencyKey?: string
 ): Promise<{ file: FileInfo }> {
-  const state =
-    options.purpose === 'logo' ? { kind: 'plain' as const } : await workspaceKeyState(orgId);
+  if (options.purpose === 'logo') {
+    return filesService.uploadFile(orgId, file, options, onProgress, idempotencyKey);
+  }
+  const state = await workspaceKeyState(orgId);
   switch (state.kind) {
     case 'locked':
       throw new WorkspaceLockedError();
     case 'plain':
-      return filesService.uploadFile(orgId, file, options, onProgress, idempotencyKey);
+      try {
+        return await uploadReadableFile(orgId, file, options, onProgress, idempotencyKey);
+      } catch (error) {
+        if (!(error instanceof WorkspaceEncryptedError)) throw error;
+        // The state is not 'plain' any more, so this encrypts the file or refuses it
+        return uploadWorkspaceFile(orgId, file, options, onProgress, idempotencyKey);
+      }
     case 'key': {
       await assertWithinLimit(orgId, file.size);
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -191,13 +232,13 @@ export interface SecuredUpload {
 }
 
 /**
- * The upload behind an image URL, when its workspace is encrypted: the URL then gives bytes
- * that this module must open. Null for every other URL, and for a workspace that the reader
- * is not in (a public page).
+ * The upload behind an image URL, when its workspace is or was encrypted: the URL may then
+ * give bytes that this module must open. Null for every other URL, and for a workspace that
+ * the reader is not in (a public page).
  */
 export function securedUpload(src: string | null): SecuredUpload | null {
   const upload = parseUploadUrl(src);
-  if (!upload || isPlainWorkspace(upload.orgId)) return null;
+  if (!upload || !mayHoldSealedFiles(upload.orgId)) return null;
   const isMember = useAuthStore().organizations.some(({ id }) => id === upload.orgId);
   return isMember ? upload : null;
 }
@@ -254,7 +295,7 @@ function download(orgId: string, source: FileSource): Promise<Blob> {
  * @throws FileUnreadableError when the key does not open it
  */
 export async function openWorkspaceFile(orgId: string, source: FileSource): Promise<Blob> {
-  if ((await workspaceKeyState(orgId)).kind === 'plain') return download(orgId, source);
+  if (!mayHoldSealedFiles(orgId)) return download(orgId, source);
 
   const id = `${orgId}|${'fileId' in source ? source.fileId : source.path}`;
   const cached = readCache(id);

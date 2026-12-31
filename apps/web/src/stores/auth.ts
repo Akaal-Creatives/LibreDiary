@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import type { User, Organization, OrgRole } from '@librediary/shared';
-import { authService, type OrgMembership } from '@/services';
+import { ApiError, authService, organizationsService, type OrgMembership } from '@/services';
 import { clearWsTokenCache } from '@/composables/useCollaboration';
 import { wipeLocalData } from '@/services/local-wipe';
 import { useEncryption } from '@/composables/useEncryption';
@@ -64,6 +64,25 @@ export const useAuthStore = defineStore('auth', () => {
       if (!currentOrganizationId.value || !currentExists) {
         setCurrentOrganization(orgs[0]!.id);
       }
+    }
+  }
+
+  /**
+   * The server refused readable content: the workspace is encrypted, and this tab did not know.
+   * That holds from now on, also when the reload fails or gives an old cached answer.
+   */
+  async function learnEncrypted(orgId: string): Promise<void> {
+    const merge = (fields: Partial<Organization>) => {
+      organizations.value = organizations.value.map((org) =>
+        org.id === orgId ? { ...org, ...fields, isEncrypted: true, hasFileKeys: true } : org
+      );
+    };
+    merge({});
+    try {
+      merge((await organizationsService.getOrganization(orgId)).organization);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      console.warn('Failed to reload the workspace:', error);
     }
   }
 
@@ -247,6 +266,7 @@ export const useAuthStore = defineStore('auth', () => {
     // Actions
     setUser,
     setOrganizations,
+    learnEncrypted,
     setCurrentOrganization,
     getRoleForOrg,
     initialize,

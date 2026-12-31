@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
+import { createPinia, setActivePinia } from 'pinia';
 import { ApiError } from '../api';
 import { closeLocalDb, invalidateLocalWrites, localWriteEpoch } from '../local-db';
 import { isSealedFile } from '@librediary/shared/utils';
 import { generateKey, openFile } from '@librediary/shared/crypto';
 import { oldEnvelope, PNG } from '@/test/encrypted-workspace';
 import { openLocalDb } from '../local-db';
+import { organizationsService } from '../organizations.service';
 
 const { uploadFile } = vi.hoisted(() => ({ uploadFile: vi.fn() }));
 vi.mock('../files.service', () => ({
@@ -209,10 +211,17 @@ describe('upload-offline', () => {
 
       it('keeps an entry that the server refuses because it is not encrypted', async () => {
         // This tab does not know yet that an admin turned the encryption on
+        setActivePinia(createPinia());
+        vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+        vi.spyOn(organizationsService, 'getOrganization').mockRejectedValueOnce(
+          new ApiError('NETWORK_ERROR', 'offline')
+        );
         await queue('img-00000001');
         uploadFile.mockReset().mockRejectedValueOnce(new ApiError('FILE_NOT_ENCRYPTED', 'no'));
         expect(await replayUploads(USER, plain)).toMatchObject({ stopped: true, dropped: [] });
         expect(await listUploads(USER)).toHaveLength(1);
+        // Not again while the answer is still that the workspace is plain
+        expect(uploadFile).toHaveBeenCalledTimes(1);
       });
 
       it('sends the image readable after an owner turned the encryption off', async () => {

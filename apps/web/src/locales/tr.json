@@ -1311,9 +1311,11 @@
   "secureFiles": {
     "loading": "Dosya açılıyor…",
     "locked": "Bu dosyayı görmek için çalışma alanının kilidini açın.",
+    "noKey": "Bu dosyayı açan anahtar sizde yok.",
     "broken": "Bu dosyanın şifresi çözülemiyor.",
     "unavailable": "Bu dosya kullanılamıyor.",
     "uploadLocked": "Çalışma alanının kilidini açın, ardından dosyayı yeniden ekleyin.",
+    "nowEncrypted": "Bu çalışma alanı artık şifreli. LibreDiary her yeni dosyayı şifreler.",
     "imagesLeftOut": "{count} resim dışa aktarılan dosyada yok."
   }
 }

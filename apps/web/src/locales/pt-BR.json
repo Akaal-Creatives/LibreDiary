@@ -1311,9 +1311,11 @@
   "secureFiles": {
     "loading": "Abrindo o arquivo…",
     "locked": "Desbloqueie o espaço de trabalho para ver este arquivo.",
+    "noKey": "Você não tem a chave que abre este arquivo.",
     "broken": "Este arquivo não pode ser descriptografado.",
     "unavailable": "Este arquivo não está disponível.",
     "uploadLocked": "Desbloqueie o espaço de trabalho e adicione o arquivo novamente.",
+    "nowEncrypted": "Este espaço de trabalho agora está criptografado. O LibreDiary criptografa cada arquivo novo.",
     "imagesLeftOut": "{count} imagem não está no arquivo exportado. | {count} imagens não estão no arquivo exportado."
   }
 }

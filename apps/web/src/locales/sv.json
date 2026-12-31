@@ -1311,9 +1311,11 @@
   "secureFiles": {
     "loading": "Öppnar filen…",
     "locked": "Lås upp arbetsytan för att se den här filen.",
+    "noKey": "Du har inte nyckeln som öppnar den här filen.",
     "broken": "Den här filen kan inte dekrypteras.",
     "unavailable": "Den här filen är inte tillgänglig.",
     "uploadLocked": "Lås upp arbetsytan och lägg sedan till filen igen.",
+    "nowEncrypted": "Den här arbetsytan är nu krypterad. LibreDiary krypterar varje ny fil.",
     "imagesLeftOut": "{count} bild finns inte i den exporterade filen. | {count} bilder finns inte i den exporterade filen."
   }
 }

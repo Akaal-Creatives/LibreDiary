@@ -130,6 +130,8 @@ export interface Organization {
   aiEnabled: boolean;
   isEncrypted: boolean;
   encryptionDisabledAt: string | null;
+  /** Files may be encrypted, also after encryption was turned off: members keep their keys. */
+  hasFileKeys: boolean;
   createdAt: string;
   updatedAt: string;
 }

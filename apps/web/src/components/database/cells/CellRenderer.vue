@@ -7,6 +7,8 @@ import type { DurationConfig } from '@librediary/shared/utils';
 import { useOrganizationsStore } from '@/stores/organizations';
 import { useDatabasesStore } from '@/stores/databases';
 import { useAuthStore } from '@/stores/auth';
+import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
+import { mayHoldSealedFiles } from '@/composables/useWorkspaceCipher';
 import { useFilesStore } from '@/stores/files';
 import { useToast } from '@/composables/useToast';
 import { fileProblem } from '@/composables/useDecryptedFile';
@@ -63,20 +65,26 @@ const filesItems = computed<FilesCellItem[]>(() => {
   return props.value as FilesCellItem[];
 });
 
-const isEncrypted = computed(() => !!useAuthStore().currentOrganization?.isEncrypted);
+const mayBeSealed = computed(() => {
+  // A reader of a public page is in no workspace, and has no key to open a file with
+  const org = useAuthStore().currentOrganization;
+  return !!org && mayHoldSealedFiles(org.id);
+});
 
-/** The link of a file gives ciphertext in an encrypted workspace: open the file here instead. */
+/** The link of an encrypted file gives ciphertext: open the file here instead. */
 async function saveDecrypted(file: FilesCellItem): Promise<void> {
   try {
     saveBlob(file.name, await useFilesStore().downloadFile(file.id));
   } catch (error) {
     console.error('Failed to open the file of a cell:', error);
-    useToast().error(t(`secureFiles.${fileProblem(error)}`));
+    const problem = fileProblem(error);
+    useToast().error(t(`secureFiles.${problem}`));
+    if (problem === 'locked') useUnlockPrompt().request();
   }
 }
 
 function fileLink(file: FilesCellItem) {
-  return isEncrypted.value
+  return mayBeSealed.value
     ? { type: 'button', onClick: () => saveDecrypted(file) }
     : { href: resolveUploadUrl(file.url), target: '_blank', rel: 'noopener' };
 }
@@ -333,7 +341,7 @@ function getSelectColour(val: string): string {
     <!-- Files pills -->
     <template v-else-if="type === 'FILES' && filesItems.length > 0">
       <component
-        :is="isEncrypted ? 'button' : 'a'"
+        :is="mayBeSealed ? 'button' : 'a'"
         v-for="file in filesItems"
         :key="file.id"
         class="file-pill"

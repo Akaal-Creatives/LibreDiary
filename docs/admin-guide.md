@@ -281,7 +281,7 @@ LibreDiary does not delete saved copies automatically. LibreDiary deletes a save
 
 1. An owner or admin deletes the copies made before a date. This writes the audit event `SAVED_COPIES_DELETED`. You cannot undo it. Copies that wait for a member to choose are never deleted.
 2. A member deletes the page from the trash, or the trash clean-up deletes it after the trash period. The saved copies of the page go with it.
-3. An owner turns off encryption for a workspace. 7 days later, LibreDiary deletes the encrypted saved copies, because no key remains to read them.
+3. An owner turns off encryption for a workspace. 7 days later, LibreDiary deletes the encrypted saved copies. LibreDiary keeps encrypted files, and it keeps the keys that open them.
 
 Organisation backups include the saved copies. A personal data export includes the saved copies that the member made.
 

@@ -50,6 +50,14 @@ export function isPlainWorkspace(orgId: string | null): boolean {
   return !!useAuthStore().user && organizationById(orgId)?.isEncrypted === false;
 }
 
+/**
+ * False only when no file of the workspace can be ciphertext. Files stay encrypted after
+ * encryption is turned off, and the server keeps the keys for them: `hasFileKeys` says so.
+ */
+export function mayHoldSealedFiles(orgId: string | null): boolean {
+  return !isPlainWorkspace(orgId) || organizationById(orgId)?.hasFileKeys === true;
+}
+
 /** The cipher for an encrypted workspace's local copies, or null while it is locked. */
 export async function workspaceCipher(orgId: string): Promise<DocCipher | null> {
   const key = await workspaceRawKey(orgId);

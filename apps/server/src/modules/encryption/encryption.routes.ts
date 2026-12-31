@@ -62,11 +62,17 @@ const recoverKeysSchema = z
   })
   .strict();
 
-const enableWorkspaceSchema = z.object({
-  encryptedKey: z.string().min(1),
-  nonce: z.string().min(1),
-  sharedByPublicKey: z.string().min(1),
-});
+const enableWorkspaceSchema = z.union([
+  // The workspace was encrypted before, and the caller holds its kept key
+  z.object({ reuseKey: z.literal(true) }).strict(),
+  z
+    .object({
+      encryptedKey: z.string().min(1),
+      nonce: z.string().min(1),
+      sharedByPublicKey: z.string().min(1),
+    })
+    .strict(),
+]);
 
 const shareKeySchema = z.object({
   targetUserId: z.string().min(1),
@@ -138,6 +144,17 @@ const workspaceErrorMap: ErrorMap = {
     status: 409,
     code: 'KEY_SHARE_EXISTS',
     message: 'This member already has a key share',
+  },
+  'Workspace key exists': {
+    status: 409,
+    code: 'WORKSPACE_KEY_EXISTS',
+    message: 'This workspace has a key that its files need. Enable encryption with that key.',
+  },
+  'You do not hold the key of this workspace': {
+    status: 409,
+    code: 'WORKSPACE_KEY_NOT_HELD',
+    message:
+      'You do not hold the key that the files of this workspace need. Ask an owner or admin who can open them to enable encryption.',
   },
   'Workspace is already encrypted': {
     status: 400,

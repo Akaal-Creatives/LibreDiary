@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { usePagesStore } from '@/stores';
 import { useToast } from '@/composables/useToast';
+import FileStatus from './FileStatus.vue';
 import { uploadWorkspaceFile } from '@/services/secure-files';
 import { useDecryptedFile } from '@/composables/useDecryptedFile';
 import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
@@ -103,9 +104,9 @@ async function removeCover() {
         class="cover-image"
         :style="{ backgroundImage: `url(${cover.url.value})` }"
       ></div>
-      <p v-else class="cover-message" role="status">
-        {{ t(`secureFiles.${cover.status.value}`) }}
-      </p>
+      <div v-else-if="cover.status.value !== 'ready'" class="cover-message" role="status">
+        <FileStatus :status="cover.status.value" />
+      </div>
 
       <!-- Upload progress overlay -->
       <div v-if="uploading" class="cover-upload-progress">
@@ -223,9 +224,6 @@ async function removeCover() {
   align-items: center;
   justify-content: center;
   height: 100%;
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
   background: var(--color-surface-sunken);
 }
 

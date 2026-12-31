@@ -345,6 +345,34 @@ describe('Encryption Routes', () => {
       expect(response.json().data.isEncrypted).toBe(true);
     });
 
+    it.each([
+      ['Workspace key exists', 'WORKSPACE_KEY_EXISTS'],
+      ['You do not hold the key of this workspace', 'WORKSPACE_KEY_NOT_HELD'],
+    ])('should answer 409 when: %s', async (message, code) => {
+      mockEncryptionService.enableWorkspaceEncryption.mockRejectedValue(new Error(message));
+      const response = await app.inject({
+        method: 'POST',
+        url: '/encryption/workspace/org-123/enable',
+        payload: { reuseKey: true },
+      });
+      expect(mockEncryptionService.enableWorkspaceEncryption).toHaveBeenCalledWith({
+        organizationId: 'org-123',
+        userId: 'user-123',
+        reuseKey: true,
+      });
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.code).toBe(code);
+    });
+
+    it('should refuse a new key together with reuseKey', async () => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/encryption/workspace/org-123/enable',
+        payload: { reuseKey: true, encryptedKey: 'k', nonce: 'n', sharedByPublicKey: 'p' },
+      });
+      expect(response.statusCode).toBe(400);
+    });
+
     it('should return 400 for missing fields', async () => {
       const response = await app.inject({
         method: 'POST',

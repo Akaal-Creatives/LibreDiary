@@ -22,8 +22,15 @@ vi.mock('@/composables/useUnlockPrompt', () => ({
 
 const mockGetStatus = vi.hoisted(() => vi.fn());
 
+const mockEncryptionCalls = vi.hoisted(() => ({
+  requestEnableEncryption: vi.fn(),
+  enableWorkspaceEncryption: vi.fn(),
+  getWorkspaceKeyShare: vi.fn(),
+  getData: vi.fn(),
+}));
+
 vi.mock('@/services/encryption.service', () => ({
-  encryptionService: { getStatus: mockGetStatus },
+  encryptionService: { getStatus: mockGetStatus, ...mockEncryptionCalls },
 }));
 
 vi.mock('@/composables/useToast', () => ({
@@ -90,6 +97,7 @@ vi.mock('@/services', () => ({
 
 import OrganizationSettingsPage from '../OrganizationSettingsPage.vue';
 import { i18n } from '@/i18n';
+import { encryptForRecipient, generateKey, generateKeyPair } from '@librediary/shared/crypto';
 import { useEncryption } from '@/composables/useEncryption';
 
 function mountPage() {
@@ -145,6 +153,92 @@ describe('OrganizationSettingsPage', () => {
     expect(mockRequestUnlock).toHaveBeenCalledTimes(1);
     expect(mockToast.error).not.toHaveBeenCalled();
     encryption.isSetUp.value = false;
+  });
+
+  describe('enable encryption again when files need the earlier key', () => {
+    const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+
+    async function confirmEnable(hasFileKeys: boolean) {
+      mockOrgsStore.isOwner = true;
+      mockOrgsStore.canManageSettings = true;
+      mockAuthStore.currentOrganization.hasFileKeys = hasFileKeys;
+      mockEncryptionCalls.requestEnableEncryption.mockResolvedValue({
+        requiresVerification: false,
+      });
+      const pair = await generateKeyPair();
+      const encryption = useEncryption();
+      encryption.isSetUp.value = true;
+      encryption.privateKey.value = pair.privateKey;
+      encryption.isUnlocked.value = true;
+      const share = await encryptForRecipient(await generateKey(), pair.privateKey, pair.publicKey);
+      mockEncryptionCalls.getData.mockResolvedValue({ publicKey: base64(pair.publicKey) });
+      mockEncryptionCalls.getWorkspaceKeyShare.mockResolvedValue({
+        encryptedKey: base64(share.encryptedKey),
+        nonce: base64(share.nonce),
+        sharedByPublicKey: base64(pair.publicKey),
+      });
+      const wrapper = mountPage();
+      await flushPromises();
+      await wrapper.get('.btn--encryption').trigger('click');
+      await flushPromises();
+      return () =>
+        wrapper
+          .findAll('button')
+          .find((button) => button.text() === 'Yes, enable encryption')!
+          .trigger('click');
+    }
+
+    afterEach(() => {
+      useEncryption().clearKeys();
+      useEncryption().isSetUp.value = false;
+    });
+
+    it('goes on with the kept key', async () => {
+      await (
+        await confirmEnable(true)
+      )();
+      await vi.waitFor(() =>
+        expect(mockEncryptionCalls.enableWorkspaceEncryption).toHaveBeenCalledWith('org-1', {
+          reuseKey: true,
+        })
+      );
+    });
+
+    it('enables nothing when this member cannot open the kept key', async () => {
+      const confirm = await confirmEnable(true);
+      mockEncryptionCalls.getWorkspaceKeyShare.mockRejectedValue(new Error('404'));
+      await confirm();
+      await vi.waitFor(() =>
+        expect(mockToast.error).toHaveBeenCalledWith(
+          'You do not hold the key that the files of this workspace need. Ask an owner or admin who can open them to enable encryption.'
+        )
+      );
+      expect(mockEncryptionCalls.enableWorkspaceEncryption).not.toHaveBeenCalled();
+    });
+
+    it('makes a new key for a workspace that has none', async () => {
+      await (
+        await confirmEnable(false)
+      )();
+      await vi.waitFor(() =>
+        expect(mockEncryptionCalls.enableWorkspaceEncryption).toHaveBeenCalledWith(
+          'org-1',
+          expect.objectContaining({ encryptedKey: expect.any(String) })
+        )
+      );
+    });
+  });
+
+  it('says in the grace period that files are kept', async () => {
+    mockOrgsStore.isOwner = true;
+    mockAuthStore.currentOrganization.encryptionDisabledAt = new Date().toISOString();
+    const wrapper = mountPage();
+    await flushPromises();
+    const text = wrapper.get('.encryption-status--warning').text().replace(/\s+/g, ' ');
+    expect(text).toContain('Encrypted page content will be permanently deleted in 7 days');
+    expect(text).toContain(
+      'Files that are already encrypted are kept, and members open them with their passphrase.'
+    );
   });
 
   describe('enable encryption before the status is known', () => {

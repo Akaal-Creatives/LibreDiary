@@ -169,6 +169,8 @@ model Organization {
   // E2EE
   isEncrypted        Boolean   @default(false)
   encryptionDisabledAt DateTime? // Set when E2EE is disabled; triggers 7-day grace period before data purge
+  /// The workspace key shares are kept, so files may be ciphertext, also after E2EE was disabled
+  hasFileKeys        Boolean   @default(false)
 
   // Timestamps
   createdAt DateTime  @default(now())

@@ -1311,9 +1311,11 @@
   "secureFiles": {
     "loading": "Ouverture du fichier…",
     "locked": "Déverrouillez l’espace de travail pour voir ce fichier.",
+    "noKey": "Vous ne détenez pas la clé qui ouvre ce fichier.",
     "broken": "Ce fichier ne peut pas être déchiffré.",
     "unavailable": "Ce fichier n’est pas disponible.",
     "uploadLocked": "Déverrouillez l’espace de travail, puis ajoutez de nouveau le fichier.",
+    "nowEncrypted": "Cet espace de travail est maintenant chiffré. LibreDiary chiffre chaque nouveau fichier.",
     "imagesLeftOut": "{count} image n’est pas dans le fichier exporté. | {count} images ne sont pas dans le fichier exporté."
   }
 }

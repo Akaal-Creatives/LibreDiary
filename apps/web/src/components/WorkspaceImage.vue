@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
+import FileStatus from './FileStatus.vue';
 import { useDecryptedFile } from '@/composables/useDecryptedFile';
 
-/** An image that may be an upload of an encrypted workspace. It draws nothing until it can. */
+/** An image that may be an encrypted upload. Until it opens, it draws nothing or says why. */
 const props = defineProps<{ src: string; alt: string }>();
 const emit = defineEmits<{ error: [] }>();
 
@@ -15,4 +16,5 @@ watch(status, (now) => {
 
 <template>
   <img v-if="url" :src="url" :alt="alt" @error="emit('error')" />
+  <FileStatus v-else-if="status === 'locked' || status === 'noKey'" :status="status" />
 </template>

@@ -423,7 +423,7 @@ To save the text that you made from the state, send a `PATCH` request with `html
 
 A duplicate of a page has the same `type`, `htmlContent`, `yjsState` and `htmlFromYjs` as its source. Its `contentRevision` is `0`. It has the `syncState` of its source, as the section "Pages open for live editing" describes.
 
-When a workspace ends encryption and the grace period ends, the server deletes the ciphertext. It also sets each page to `LEGACY` with `yjsLineage` equal to `null`, and adds 1 to `contentRevision`. It deletes the incoming copies that are ciphertext. It keeps the readable copies.
+When a workspace ends encryption and the grace period ends, the server deletes the ciphertext. It also sets each page to `LEGACY` with `yjsLineage` equal to `null`, and adds 1 to `contentRevision`. It deletes the incoming copies that are ciphertext. It keeps the readable copies. It also keeps all files. If the workspace has a file, the server keeps the key shares of the members, because an encrypted file opens only with that key.
 
 ### Adoption of a page
 
@@ -719,6 +719,17 @@ HKDF-SHA-256 makes the key of each file from the workspace key and the salt. The
 `GET .../files/limits` returns `{ "limits": { "maxFileSize": 10485760 } }`. This is the largest file in bytes, before encryption. A larger file returns `413 FILE_TOO_LARGE`. The server permits 49 more bytes for an encrypted file, because encryption adds that number of bytes.
 
 `GET .../files/:fileId/download` returns the stored bytes. The client must decrypt an encrypted file.
+
+A workspace object has the field `hasFileKeys`. It is `true` while the workspace is encrypted, and stays `true` after encryption stops if the server keeps the key shares. Files of such a workspace can be encrypted, although `isEncrypted` is `false`. The first bytes of a file show its form.
+
+### Enable encryption with the kept key
+
+`POST /encryption/workspace/:orgId/enable` takes one of these bodies:
+
+- A new key: `encryptedKey`, `nonce` and `sharedByPublicKey`
+- The kept key: `{ "reuseKey": true }`
+
+Files of a workspace can need the key from an earlier period of encryption. The text of the pages also needs this key in the grace period. The server then refuses a new key with `409 WORKSPACE_KEY_EXISTS`. Send `reuseKey` as a member who has a key share. The server refuses other members with `409 WORKSPACE_KEY_NOT_HELD`.
 
 ---
 

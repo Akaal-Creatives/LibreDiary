@@ -34,13 +34,24 @@ export function fileOf(bytes: Uint8Array, name = 'photo.png', type = 'image/png'
   return new File([bytes as BlobPart], name, { type });
 }
 
-/** Sign a member in, with one workspace open for each entry (id: encrypted). */
-export function signIn(workspaces: Record<string, boolean> = { [ORG]: true }): void {
+/** What the server says of a workspace after encryption was turned off and it has files. */
+export const TURNED_OFF = { isEncrypted: false, hasFileKeys: true };
+
+/** Sign a member in, with one workspace for each entry (id: encrypted, or its fields). */
+export function signIn(
+  workspaces: Record<string, boolean | Partial<Organization>> = { [ORG]: true }
+): void {
   const auth = useAuthStore();
   auth.setUser({ id: USER, email: 'user@example.com', name: 'User' } as never);
   auth.setOrganizations(
     Object.entries(workspaces).map(
-      ([id, isEncrypted]) => ({ id, name: id, slug: id, isEncrypted }) as Organization
+      ([id, state]) =>
+        ({
+          id,
+          name: id,
+          slug: id,
+          ...(typeof state === 'boolean' ? { isEncrypted: state, hasFileKeys: state } : state),
+        }) as Organization
     ),
     Object.keys(workspaces).map((organizationId) => ({ organizationId, role: 'OWNER' }))
   );

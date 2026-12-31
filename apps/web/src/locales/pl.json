@@ -1311,9 +1311,11 @@
   "secureFiles": {
     "loading": "Otwieranie pliku…",
     "locked": "Odblokuj przestrzeń roboczą, aby zobaczyć ten plik.",
+    "noKey": "Nie masz klucza, który otwiera ten plik.",
     "broken": "Tego pliku nie można odszyfrować.",
     "unavailable": "Ten plik jest niedostępny.",
     "uploadLocked": "Odblokuj przestrzeń roboczą, a potem dodaj plik ponownie.",
+    "nowEncrypted": "Ta przestrzeń robocza jest teraz zaszyfrowana. LibreDiary szyfruje każdy nowy plik.",
     "imagesLeftOut": "Liczba obrazów, których nie ma w wyeksportowanym pliku: {count}."
   }
 }

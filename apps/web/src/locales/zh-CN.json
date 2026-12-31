@@ -1311,9 +1311,11 @@
   "secureFiles": {
     "loading": "正在打开文件…",
     "locked": "解锁工作区以查看此文件。",
+    "noKey": "您没有打开此文件的密钥。",
     "broken": "无法解密此文件。",
     "unavailable": "此文件不可用。",
     "uploadLocked": "请解锁工作区，然后重新添加文件。",
+    "nowEncrypted": "此工作区现已加密。LibreDiary 会加密每个新文件。",
     "imagesLeftOut": "有 {count} 张图片未包含在导出的文件中。"
   }
 }
