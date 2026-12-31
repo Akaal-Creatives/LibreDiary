@@ -96,7 +96,7 @@ Edit `.env` in the project root. The server container reads this file and applie
 | `OPENROUTER_API_KEY`  | -             | OpenRouter API key for AI                |
 | `MINIO_CONSOLE_PORT`  | `9001`        | Host port for MinIO console              |
 | `MEILISEARCH_API_KEY` | `masterkey`   | Meilisearch master key                   |
-| `RATE_LIMIT_REQUESTS` | `100`         | Requests in a window for each address    |
+| `RATE_LIMIT_REQUESTS` | `600`         | Requests in a window for each address    |
 | `RATE_LIMIT_WINDOW`   | `60`          | Length of the window in seconds          |
 
 The other rate limits and the steps to change them are in [Rate Limiting](api-reference.md#rate-limiting).

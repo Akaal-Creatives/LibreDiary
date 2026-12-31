@@ -30,7 +30,7 @@ const baseSchema = z.object({
   // Every limit below is a number of requests in a window of seconds. A set variable must be
   // a positive whole number.
   // All routes together that have no limit of their own, for each client address
-  RATE_LIMIT_REQUESTS: z.coerce.number().int().positive().default(100),
+  RATE_LIMIT_REQUESTS: z.coerce.number().int().positive().default(600),
   RATE_LIMIT_WINDOW: z.coerce.number().int().positive().default(60),
   // The same limit when RATE_LIMIT_ENABLED is false
   RATE_LIMIT_DISABLED_REQUESTS: z.coerce.number().int().positive().default(10_000),

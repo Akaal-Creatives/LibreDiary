@@ -18,7 +18,7 @@ async function load(values: Record<string, string>) {
 }
 
 const DEFAULTS = {
-  RATE_LIMIT_REQUESTS: 100,
+  RATE_LIMIT_REQUESTS: 600,
   RATE_LIMIT_WINDOW: 60,
   RATE_LIMIT_DISABLED_REQUESTS: 10_000,
   RATE_LIMIT_DISABLED_WINDOW: 60,
