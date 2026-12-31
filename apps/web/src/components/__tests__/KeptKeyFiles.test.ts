@@ -14,6 +14,7 @@ import ImageNodeView from '../annotations/ImageNodeView.vue';
 import PdfStateMessage from '../editor/extensions/pdf/PdfStateMessage.vue';
 import { usePdfDocument } from '../editor/extensions/pdf/usePdfDocument';
 import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
+import { ApiError } from '@/services/api';
 import { encryptionService } from '@/services/encryption.service';
 import { FileDownloadError } from '@/services/files.service';
 import { clearFileCache } from '@/services/secure-files';
@@ -188,7 +189,9 @@ describe('files after encryption was turned off', () => {
     const { url } = await sealed(await unlockWith());
     lockWorkspace();
     await unlockWith();
-    vi.mocked(encryptionService.getWorkspaceKeyShare).mockRejectedValue(new Error('404'));
+    vi.mocked(encryptionService.getWorkspaceKeyShare).mockRejectedValue(
+      new ApiError('KEY_SHARE_NOT_FOUND', 'none')
+    );
     const wrapper = show(ImageNodeView, nodeProps(url!));
     await vi.waitFor(() => expect(wrapper.text()).toContain(NO_KEY_TEXT));
     expect(wrapper.find('[data-testid="file-unlock"]').exists()).toBe(false);

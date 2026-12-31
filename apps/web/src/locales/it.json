@@ -1185,7 +1185,9 @@
     "settingUp": "Configurazione in corso…",
     "errorSetup": "Impossibile impostare la passphrase. Riprova.",
     "errorAlreadySetUp": "Hai già una passphrase. Chiudi questa finestra e sblocca lo spazio di lavoro.",
-    "lockedBannerNoAccess": "La passphrase è impostata, ma non hai ancora accesso. Chiedi a un proprietario o amministratore di questo spazio di lavoro di concederlo, poi sblocca di nuovo."
+    "lockedBannerNoAccess": "La passphrase è impostata, ma non hai ancora accesso. Chiedi a un proprietario o amministratore di questo spazio di lavoro di concederlo, poi sblocca di nuovo.",
+    "errorKeyShare": "La tua chiave per questo spazio di lavoro non si è aperta. Ricarica l'app e sblocca di nuovo. Se vedi ancora questo messaggio, avvisa un amministratore.",
+    "lockedBannerKeyError": "La tua chiave per questo spazio di lavoro non si è aperta. Ricarica l'app, poi sblocca di nuovo."
   },
   "pageBody": {
     "readOnly": "Puoi leggere questa pagina. Non puoi modificarla.",
@@ -1318,5 +1320,33 @@
     "uploadLocked": "Sblocca lo spazio di lavoro, poi aggiungi di nuovo il file.",
     "nowEncrypted": "Questo spazio di lavoro ora è crittografato. LibreDiary crittografa ogni nuovo file.",
     "imagesLeftOut": "{count} immagine non è nel file esportato. | {count} immagini non sono nel file esportato."
+  },
+  "keyShares": {
+    "hybrid": "Condivisione della chiave post-quantistica",
+    "classical": "Condivisione della chiave classica (in attesa che il membro sblocchi)",
+    "count": "Condivisioni della chiave post-quantistiche: {hybrid} di {total}",
+    "countHint": "Le altre condivisioni sono classiche. Ognuna cambia quando il suo membro sblocca lo spazio di lavoro.",
+    "enabledClassical": "La crittografia è attiva. La tua condivisione della chiave è classica. Cambia al prossimo sblocco.",
+    "fingerprint": "Impronta della chiave",
+    "memberCompare": "Chiedi al membro di leggerti l'impronta dalle impostazioni del suo account, di persona o al telefono: tutte le cifre devono essere uguali.",
+    "changesOnce": "L'impronta cambia una sola volta, quando l'account riceve la chiave post-quantistica.",
+    "classicalNote": "Questo membro riceve una condivisione della chiave classica. Per averne una post-quantistica deve accedere e sbloccare una volta.",
+    "keyChanged": "La chiave di questo membro è cambiata. Confronta la nuova impronta, poi concedi di nuovo l'accesso.",
+    "keyMissing": "La nuova chiave di questo membro non è presente. Non è stato concesso alcun accesso. Riprova più tardi.",
+    "grantTitle": "Concedi l'accesso a {name}",
+    "grant": "Concedi l'accesso",
+    "granting": "Concessione in corso…",
+    "grantFailed": "L'accesso non è stato concesso. Riprova.",
+    "ownTitle": "Chiave di crittografia",
+    "ownCompare": "Leggi queste cifre all'amministratore che ti concede l'accesso, di persona o al telefono: dovete vedere entrambi le stesse cifre.",
+    "ownLocked": "Sblocca le tue chiavi per vederne l'impronta.",
+    "ownMismatch": "Il server ha una chiave diversa per il tuo account. Non chiedere l'accesso. Avvisa il tuo amministratore.",
+    "ownUnread": "Impossibile leggere l'impronta. Ricarica la pagina per riprovare."
+  },
+  "updateApp": {
+    "title": "Aggiorna l'app",
+    "body": "Questa versione dell'app è troppo vecchia per le tue chiavi di crittografia. I tuoi contenuti sono al sicuro. Aggiorna l'app per continuare.",
+    "action": "Aggiorna ora",
+    "updating": "Aggiornamento…"
   }
 }

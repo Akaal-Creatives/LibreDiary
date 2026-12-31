@@ -65,6 +65,7 @@ export async function unlockWith(key?: Uint8Array): Promise<Uint8Array> {
   const sender = await generateKeyPair();
   const share = await encryptForRecipient(workspaceKey, sender.privateKey, own.publicKey);
   vi.spyOn(encryptionService, 'getWorkspaceKeyShare').mockResolvedValue({
+    version: 1,
     encryptedKey: base64(share.encryptedKey),
     nonce: base64(share.nonce),
     sharedByPublicKey: base64(sender.publicKey),

@@ -5,6 +5,7 @@ import { authService, organizationsService, type OrgMembership } from '@/service
 import { clearWsTokenCache } from '@/composables/useCollaboration';
 import { wipeLocalData } from '@/services/local-wipe';
 import { useEncryption } from '@/composables/useEncryption';
+import { keyHolder, setKeyHolder } from '@/composables/keyHolder';
 import { ApiError } from '@/services/api';
 import { retryDelayMs } from '@/services/retry-backoff';
 
@@ -46,17 +47,15 @@ export const useAuthStore = defineStore('auth', () => {
     return memberships.value.find((m) => m.organizationId === orgId)?.role ?? null;
   }
 
-  // Whose E2EE keys may be in memory. It outlives expireSession().
-  let keyHolderId: string | null = null;
-
   /** Sign a user in. Another user never inherits the keys in memory. */
   function adoptUser(next: User) {
-    if (keyHolderId && next.id !== keyHolderId) {
+    const holder = keyHolder();
+    if (holder && next.id !== holder) {
       const encryption = useEncryption();
       encryption.clearKeys();
       encryption.isSetUp.value = false;
     }
-    keyHolderId = next.id;
+    setKeyHolder(next.id);
     user.value = next;
     initialized.value = true;
   }

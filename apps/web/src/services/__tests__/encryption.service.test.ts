@@ -83,7 +83,7 @@ describe('Encryption Service', () => {
 
       const result = await encryptionService.getData();
 
-      expect(mockApi.get).toHaveBeenCalledWith('/encryption/data');
+      expect(mockApi.get).toHaveBeenCalledWith('/encryption/data?clientVersion=2');
       expect(result.encryptedPrivateKey).toBe('epk');
     });
   });

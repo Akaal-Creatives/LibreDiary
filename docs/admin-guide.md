@@ -324,10 +324,10 @@ A search reindex deletes all encrypted workspaces from Meilisearch. It does not 
 
 Each member who has access holds a key share. A key share is the workspace key, encrypted for that member. There are two formats:
 
-| Format                | Who has it                                                            |
-| --------------------- | --------------------------------------------------------------------- |
-| Version 1 (classical) | A member who did not unlock the workspace after the update            |
-| Version 2 (hybrid)    | A member who unlocked the workspace after the update, or a new member |
+| Format                | Name in the app        | Who has it                                                          |
+| --------------------- | ---------------------- | ------------------------------------------------------------------- |
+| Version 1 (classical) | Classical key share    | A member who did not unlock after the update                        |
+| Version 2 (hybrid)    | Post-quantum key share | A member who unlocked after the update, or a new member with access |
 
 A version 1 share continues to work. You do not have to do a migration, and you do not have to give access again.
 
@@ -335,10 +335,33 @@ To move all members to version 2:
 
 1. Install the update. The database gets new empty columns. The update does not change the stored keys.
 2. Tell each member to reload the app and to unlock the workspace one time. The browser of the member then replaces the share.
+3. Open **Settings > Members**. The page shows the type of key share below the email address of each member.
+4. Open the workspace settings. The section **End-to-End Encryption** shows how many key shares are post-quantum, for example "4 of 5".
+
+A share changes only when its member unlocks. An owner or admin cannot change it for the member.
 
 The workspace key stays the same. An administrator of the server cannot replace a share, because the server cannot open it.
 
-If a member uses an old browser tab after the change, that tab cannot unlock the workspace. The member must reload the app.
+A browser tab that was open before the update runs the old version of the app. After the share changes, that tab can show that the member has no access. It can also show that the workspace could not be unlocked. The member must reload the tab. Do not give access again.
+
+If the app is too old for the keys, it shows the message **Update the app**. The member selects **Update now**. The content of the workspace does not change.
+
+### Give access to a member
+
+A new member sets a passphrase first. The **Members** page then shows **Grant Access** next to the name of the member.
+
+1. Unlock the workspace.
+2. Open **Settings > Members**.
+3. Select **Grant Access** next to the name of the member. A dialog shows the key fingerprint, which is 30 digits that identify the key of the member.
+4. Ask the member to open their account settings and to unlock their keys. The section **Encryption key** shows their fingerprint.
+5. Ask the member to read the digits to you, in person or on a call.
+6. If all digits are the same, select **Grant access**.
+
+If the digits are different, do not give access. The server possibly sent you a key that is not the key of the member. First ask the member to reload the app, to unlock and to read the digits again. Then close the dialog and open it again.
+
+The fingerprint of a member changes one time, when the account gets its post-quantum key. If this occurs while the dialog is open, LibreDiary gives no access. The dialog shows the new fingerprint. Compare the digits again, then select **Grant access** again.
+
+If the member has no post-quantum key yet, the dialog tells you that the member gets a classical key share. You can give access. The share changes when the member unlocks.
 
 ---
 

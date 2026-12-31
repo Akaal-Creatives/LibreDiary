@@ -1185,7 +1185,9 @@
     "settingUp": "Ayarlanıyor…",
     "errorSetup": "Parola ifadesi belirlenemedi. Tekrar deneyin.",
     "errorAlreadySetUp": "Zaten bir parola ifadeniz var. Bu iletişim kutusunu kapatıp çalışma alanının kilidini açın.",
-    "lockedBannerNoAccess": "Parola ifadeniz belirlendi ancak henüz erişiminiz yok. Bu çalışma alanının sahibinden veya bir yöneticisinden erişim vermesini isteyin, ardından kilidi tekrar açın."
+    "lockedBannerNoAccess": "Parola ifadeniz belirlendi ancak henüz erişiminiz yok. Bu çalışma alanının sahibinden veya bir yöneticisinden erişim vermesini isteyin, ardından kilidi tekrar açın.",
+    "errorKeyShare": "Bu çalışma alanına ait anahtarınız açılmadı. Uygulamayı yeniden yükleyip tekrar kilidi açın. Bu mesajı yine görürseniz bir yöneticiye haber verin.",
+    "lockedBannerKeyError": "Bu çalışma alanına ait anahtarınız açılmadı. Uygulamayı yeniden yükleyin, ardından kilidi tekrar açın."
   },
   "pageBody": {
     "readOnly": "Bu sayfayı okuyabilirsiniz. Değiştiremezsiniz.",
@@ -1318,5 +1320,33 @@
     "uploadLocked": "Çalışma alanının kilidini açın, ardından dosyayı yeniden ekleyin.",
     "nowEncrypted": "Bu çalışma alanı artık şifreli. LibreDiary her yeni dosyayı şifreler.",
     "imagesLeftOut": "{count} resim dışa aktarılan dosyada yok."
+  },
+  "keyShares": {
+    "hybrid": "Kuantum sonrası anahtar paylaşımı",
+    "classical": "Klasik anahtar paylaşımı (üyenin kilidi açması bekleniyor)",
+    "count": "Kuantum sonrası anahtar paylaşımları: {hybrid} / {total}",
+    "countHint": "Diğer paylaşımlar klasiktir. Her biri, üyesi çalışma alanının kilidini açtığında değişir.",
+    "enabledClassical": "Şifreleme açık. Kendi anahtar paylaşımınız klasik. Kilidi tekrar açtığınızda değişir.",
+    "fingerprint": "Anahtar parmak izi",
+    "memberCompare": "Üyeden, hesap ayarlarındaki parmak izini size yüz yüze veya telefonda okumasını isteyin: tüm rakamlar aynı olmalıdır.",
+    "changesOnce": "Parmak izi yalnızca bir kez, hesap kuantum sonrası anahtarını aldığında değişir.",
+    "classicalNote": "Bu üye klasik bir anahtar paylaşımı alır. Kuantum sonrası paylaşım için oturum açıp kilidi bir kez açması gerekir.",
+    "keyChanged": "Bu üyenin anahtarı değişti. Yeni parmak izini karşılaştırın, ardından erişimi tekrar verin.",
+    "keyMissing": "Bu üyenin yeni anahtarı eksik. Erişim verilmedi. Daha sonra tekrar deneyin.",
+    "grantTitle": "{name} için erişim ver",
+    "grant": "Erişim ver",
+    "granting": "Veriliyor…",
+    "grantFailed": "Erişim verilmedi. Tekrar deneyin.",
+    "ownTitle": "Şifreleme anahtarı",
+    "ownCompare": "Bu rakamları size erişim veren yöneticiye yüz yüze veya telefonda okuyun: ikiniz de aynı rakamları görmelisiniz.",
+    "ownLocked": "Parmak izini görmek için anahtarlarınızın kilidini açın.",
+    "ownMismatch": "Sunucuda hesabınız için farklı bir anahtar var. Erişim istemeyin. Yöneticinize haber verin.",
+    "ownUnread": "Parmak izi okunamadı. Tekrar denemek için sayfayı yeniden yükleyin."
+  },
+  "updateApp": {
+    "title": "Uygulamayı güncelleyin",
+    "body": "Uygulamanın bu sürümü şifreleme anahtarlarınız için çok eski. İçeriğiniz güvende. Devam etmek için uygulamayı güncelleyin.",
+    "action": "Şimdi güncelle",
+    "updating": "Güncelleniyor…"
   }
 }

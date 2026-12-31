@@ -10,6 +10,7 @@ const mockCrypto = vi.hoisted(() => ({
   wrapKey: vi.fn(),
   unwrapKey: vi.fn(),
   generateKeyPair: vi.fn(),
+  generateHybridKeyPair: vi.fn(),
   encryptForRecipient: vi.fn(),
   decryptFromSender: vi.fn(),
   generateRecoveryKey: vi.fn(),
@@ -108,6 +109,12 @@ describe('useEncryption', () => {
         salt: mockSalt,
       });
       mockCrypto.generateKeyPair.mockResolvedValue(mockKeyPair);
+      const seed = new Uint8Array(32).fill(8);
+      mockCrypto.generateHybridKeyPair.mockResolvedValue({
+        publicKey: new Uint8Array(1216).fill(7),
+        privateKey: seed,
+      });
+      mockCrypto.unwrapKey.mockResolvedValue(seed.slice());
       mockCrypto.wrapKey.mockResolvedValue(mockWrappedPrivateKey);
       mockCrypto.generateRecoveryKey.mockResolvedValue(mockRecovery);
       mockEncryptionService.encryptionService.setup.mockResolvedValue({ id: 'enc-123' });
@@ -119,11 +126,29 @@ describe('useEncryption', () => {
       expect(mockCrypto.generateKeyPair).toHaveBeenCalled();
       expect(mockCrypto.wrapKey).toHaveBeenCalledWith(mockKeyPair.privateKey, mockMasterKey);
       expect(mockCrypto.generateRecoveryKey).toHaveBeenCalledWith(mockMasterKey);
-      expect(mockEncryptionService.encryptionService.setup).toHaveBeenCalled();
+      expect(mockEncryptionService.encryptionService.setup).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pqPublicKey: toBase64(new Uint8Array(1216).fill(7)),
+          encryptedPqPrivateKey: toBase64(mockWrappedPrivateKey),
+        })
+      );
       expect(result.recoveryKey).toBe('ABCD-EFGH-IJKL');
       expect(isUnlocked.value).toBe(true);
       expect(isSetUp.value).toBe(true);
     });
+  });
+
+  it('sets nothing up when the wrapped hybrid key does not open', async () => {
+    mockCrypto.generateHybridKeyPair.mockResolvedValue({
+      publicKey: new Uint8Array(1216),
+      privateKey: new Uint8Array(32).fill(8),
+    });
+    mockCrypto.unwrapKey.mockResolvedValue(new Uint8Array(32).fill(9));
+    const { setupEncryption, clearKeys, isUnlocked } = useEncryption();
+    clearKeys();
+    await expect(setupEncryption('my-passphrase')).rejects.toThrow('does not open');
+    expect(mockEncryptionService.encryptionService.setup).not.toHaveBeenCalled();
+    expect(isUnlocked.value).toBe(false);
   });
 
   describe('unlock', () => {

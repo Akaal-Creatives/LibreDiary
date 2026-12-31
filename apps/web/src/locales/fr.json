@@ -1185,7 +1185,9 @@
     "settingUp": "Configuration…",
     "errorSetup": "Impossible de définir la phrase secrète. Réessayez.",
     "errorAlreadySetUp": "Vous avez déjà une phrase secrète. Fermez cette boîte de dialogue et déverrouillez l’espace de travail.",
-    "lockedBannerNoAccess": "Votre phrase secrète est définie, mais vous n’avez pas encore accès. Demandez à un propriétaire ou à un administrateur de cet espace de travail de vous l’accorder, puis déverrouillez à nouveau."
+    "lockedBannerNoAccess": "Votre phrase secrète est définie, mais vous n’avez pas encore accès. Demandez à un propriétaire ou à un administrateur de cet espace de travail de vous l’accorder, puis déverrouillez à nouveau.",
+    "errorKeyShare": "Votre clé pour cet espace de travail ne s'est pas ouverte. Rechargez l'application et déverrouillez à nouveau. Si ce message revient, prévenez un administrateur.",
+    "lockedBannerKeyError": "Votre clé pour cet espace de travail ne s'est pas ouverte. Rechargez l'application, puis déverrouillez à nouveau."
   },
   "pageBody": {
     "readOnly": "Vous pouvez lire cette page. Vous ne pouvez pas la modifier.",
@@ -1318,5 +1320,33 @@
     "uploadLocked": "Déverrouillez l’espace de travail, puis ajoutez de nouveau le fichier.",
     "nowEncrypted": "Cet espace de travail est maintenant chiffré. LibreDiary chiffre chaque nouveau fichier.",
     "imagesLeftOut": "{count} image n’est pas dans le fichier exporté. | {count} images ne sont pas dans le fichier exporté."
+  },
+  "keyShares": {
+    "hybrid": "Partage de clé post-quantique",
+    "classical": "Partage de clé classique (en attente du déverrouillage par le membre)",
+    "count": "Partages de clé post-quantiques : {hybrid} sur {total}",
+    "countHint": "Les autres partages sont classiques. Chacun change quand son membre déverrouille l'espace de travail.",
+    "enabledClassical": "Le chiffrement est activé. Votre propre partage de clé est classique. Il change à votre prochain déverrouillage.",
+    "fingerprint": "Empreinte de la clé",
+    "memberCompare": "Demandez au membre de vous lire l'empreinte affichée dans les paramètres de son compte, en personne ou par téléphone : tous les chiffres doivent être identiques.",
+    "changesOnce": "L'empreinte change une seule fois, quand le compte reçoit sa clé post-quantique.",
+    "classicalNote": "Ce membre reçoit un partage de clé classique. Il doit se connecter et déverrouiller une fois pour obtenir un partage post-quantique.",
+    "keyChanged": "La clé de ce membre a changé. Comparez la nouvelle empreinte, puis accordez de nouveau l'accès.",
+    "keyMissing": "La nouvelle clé de ce membre est introuvable. Aucun accès n'a été accordé. Réessayez plus tard.",
+    "grantTitle": "Accorder l'accès à {name}",
+    "grant": "Accorder l'accès",
+    "granting": "Accord en cours…",
+    "grantFailed": "L'accès n'a pas été accordé. Réessayez.",
+    "ownTitle": "Clé de chiffrement",
+    "ownCompare": "Lisez ces chiffres à l'administrateur qui vous accorde l'accès, en personne ou par téléphone : vous devez voir tous les deux les mêmes chiffres.",
+    "ownLocked": "Déverrouillez vos clés pour voir leur empreinte.",
+    "ownMismatch": "Le serveur a une autre clé pour votre compte. Ne demandez pas d'accès. Prévenez votre administrateur.",
+    "ownUnread": "L'empreinte n'a pas pu être lue. Rechargez la page pour réessayer."
+  },
+  "updateApp": {
+    "title": "Mettre à jour l'application",
+    "body": "Cette version de l'application est trop ancienne pour vos clés de chiffrement. Votre contenu est en sécurité. Mettez l'application à jour pour continuer.",
+    "action": "Mettre à jour",
+    "updating": "Mise à jour…"
   }
 }

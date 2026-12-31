@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import BaseModal from '@/components/ui/BaseModal.vue';
 import RecoveryKeyModal from '@/components/RecoveryKeyModal.vue';
 import { useEncryption } from '@/composables/useEncryption';
+import { updateRequired } from '@/services/client-version';
 import { useAuthStore } from '@/stores/auth';
 
 const MIN_PASSPHRASE_LENGTH = 8;
@@ -99,7 +100,7 @@ function finish() {
 
 <template>
   <BaseModal
-    :open="open && !recoveryKey"
+    :open="open && !recoveryKey && !updateRequired"
     :close-on-backdrop="false"
     aria-labelledby="setup-modal-title"
     @close="leave"

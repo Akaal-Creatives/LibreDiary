@@ -1,143 +1,203 @@
 /**
- * Recovery with the recovery key, with real crypto. The server is an in-memory
- * fake that keeps the rules of POST /encryption/recover: the old recovery key
- * hash must match, and the public key is never written.
+ * Setup, unlock and recovery with the recovery key, with real crypto against an in-memory
+ * server that has the rules of the real one.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as e2ee from '@librediary/shared/crypto';
+import {
+  ORG,
+  PAGE_TEXT,
+  USER,
+  classicalShare,
+  fakeKeyServer,
+  fromBase64,
+  oldUserKeys,
+  openTab,
+  readPage,
+  sealPage,
+  toBase64,
+  type FakeKeyServer,
+} from '@/test/fake-key-server';
 
-interface Stored {
-  publicKey: string;
-  encryptedPrivateKey: string;
-  keySalt: string;
-  keyParams: { memoryLimit: number; opsLimit: number };
-  recoveryEncryptedMasterKey: Record<string, unknown>;
-  recoverySalt: string;
-  recoveryKeyHash: string;
+// Each unlock runs Argon2id with 64 MiB
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+vi.mock('@/services/local-wipe', () => ({ wipeLocalData: vi.fn() }));
+
+let old: Awaited<ReturnType<typeof oldUserKeys>>;
+let workspaceKey: Uint8Array;
+let page: string;
+let server: FakeKeyServer;
+
+beforeAll(async () => {
+  old = await oldUserKeys('first passphrase');
+  workspaceKey = await e2ee.generateKey();
+  page = await sealPage(workspaceKey);
+});
+
+beforeEach(async () => {
+  server = fakeKeyServer();
+  server.users.set(USER, structuredClone(old.keys));
+  server.setShare(await classicalShare(workspaceKey, old.keys.publicKey));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function unlockedTab(passphrase: string) {
+  const tab = await openTab();
+  await tab.unlock(passphrase);
+  return tab;
 }
 
-interface Share {
-  encryptedKey: string;
-  nonce: string;
-  sharedByPublicKey: string;
-}
+describe('setupEncryption', () => {
+  it('makes both key pairs, and both private keys open after a reload', async () => {
+    server.users.clear();
+    const tab = await openTab();
+    await tab.setupEncryption('first passphrase');
+    const stored = server.users.get(USER)!;
+    const own = await e2ee.wrapKeyForRecipient(workspaceKey, fromBase64(stored.pqPublicKey!), {
+      organizationId: ORG,
+      userId: USER,
+    });
+    server.setShare({ ...own, nonce: '', sharedByPublicKey: '', previousShare: null });
 
-const server = vi.hoisted(() => ({
-  user: null as Stored | null,
-  shares: new Map<string, Share>(),
-}));
+    const reloaded = await unlockedTab('first passphrase');
 
-vi.mock('../../services/local-wipe', () => ({ wipeLocalData: vi.fn() }));
-vi.mock('../../services/encryption.service', () => ({
-  encryptionService: {
-    setup: async (input: Stored) => {
-      if (server.user) throw new Error('Encryption is already set up for this user');
-      server.user = structuredClone(input);
-    },
-    getData: async () => structuredClone(server.user!),
-    recover: async (input: Record<string, unknown>) => {
-      const user = server.user;
-      if (!user) throw new Error('Encryption is not set up for this user');
-      const allowed = [
-        'currentRecoveryKeyHash',
-        'encryptedPrivateKey',
-        'keySalt',
-        'keyParams',
-        'recoveryEncryptedMasterKey',
-        'recoverySalt',
-        'recoveryKeyHash',
-      ];
-      const unknown = Object.keys(input).filter((key) => !allowed.includes(key));
-      if (unknown.length > 0) throw new Error(`Unknown fields: ${unknown.join(', ')}`);
-      if (input.currentRecoveryKeyHash !== user.recoveryKeyHash) {
-        throw new Error('Recovery key does not match');
-      }
-      const { currentRecoveryKeyHash: _proof, ...rest } = input;
-      server.user = { ...user, ...structuredClone(rest) } as Stored;
-    },
-    getWorkspaceKeyShare: async (orgId: string) => {
-      const share = server.shares.get(orgId);
-      if (!share) throw new Error('No key share found for this workspace');
-      return structuredClone(share);
-    },
-  },
-}));
+    expect(reloaded.pqPrivateKey.value).toEqual(tab.pqPrivateKey.value);
+    expect(reloaded.privateKey.value).toEqual(tab.privateKey.value);
+    expect(await readPage(reloaded, page)).toBe(PAGE_TEXT);
+    // Nothing is left for the upgrade to do
+    server.requests.length = 0;
+    await reloaded.upgradeKeyShares([ORG]);
+    expect(server.requests).toEqual(['GET /data', 'GET /key-share']);
+  });
+});
 
-import { useEncryption } from '../useEncryption';
-
-const ORG = 'org-sealed';
-const PAGE_TEXT = '<p>Notes that only members can read</p>';
-
-const b64 = (data: Uint8Array) => btoa(String.fromCharCode(...data));
-const unb64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-
-describe('recoverWithRecoveryKey with real crypto', () => {
-  beforeEach(() => {
-    server.user = null;
-    server.shares.clear();
-    useEncryption().clearKeys();
+describe.each([
+  ['before the upgrade', false],
+  ['after the upgrade', true],
+])('recovery %s', (_when, upgraded) => {
+  beforeEach(async () => {
+    if (!upgraded) return;
+    const tab = await unlockedTab('first passphrase');
+    await tab.upgradeKeyShares([ORG]);
+    expect(server.share()!.version).toBe(2);
   });
 
-  /** A user with keys, a workspace key shared to them, and one encrypted page. */
-  async function encryptedWorkspace() {
-    const enc = useEncryption();
-    const { recoveryKey } = await enc.setupEncryption('first passphrase');
-    const workspaceKey = await e2ee.generateKey();
-    const share = await e2ee.encryptForRecipient(
-      workspaceKey,
-      enc.privateKey.value!,
-      unb64(server.user!.publicKey)
-    );
-    server.shares.set(ORG, {
-      encryptedKey: b64(share.encryptedKey),
-      nonce: b64(share.nonce),
-      sharedByPublicKey: server.user!.publicKey,
-    });
-    const page = await enc.encryptContent(PAGE_TEXT, workspaceKey);
-    enc.clearKeys();
-    return { enc, recoveryKey, workspaceKey: Uint8Array.from(workspaceKey), page };
-  }
+  it('reads a page after recovery and a new unlock', async () => {
+    const before = structuredClone(server.users.get(USER)!);
+    const share = structuredClone(server.share());
+    const tab = await openTab();
+    const { recoveryKey } = await tab.recoverWithRecoveryKey(old.recoveryKey, 'second passphrase');
+    expect(recoveryKey).not.toBe(old.recoveryKey);
+    expect(await readPage(tab, page)).toBe(PAGE_TEXT);
 
-  it('reads a page of the encrypted workspace after recovery and a new unlock', async () => {
-    const { enc, recoveryKey, workspaceKey, page } = await encryptedWorkspace();
+    // The public keys and the share are the same; each private key is wrapped again
+    const after = server.users.get(USER)!;
+    expect(server.share()).toEqual(share);
+    expect(after.publicKey).toBe(before.publicKey);
+    expect(after.pqPublicKey).toBe(before.pqPublicKey);
+    expect(after.encryptedPrivateKey).not.toBe(before.encryptedPrivateKey);
+    if (upgraded) expect(after.encryptedPqPrivateKey).not.toBe(before.encryptedPqPrivateKey);
+    else expect(after.encryptedPqPrivateKey).toBeNull();
 
-    const { recoveryKey: newRecoveryKey } = await enc.recoverWithRecoveryKey(
-      recoveryKey,
-      'second passphrase'
-    );
-    expect(newRecoveryKey).not.toBe(recoveryKey);
-
-    enc.clearKeys();
-    await enc.unlock('second passphrase');
-    const key = await enc.getWorkspaceKey(ORG);
-
-    expect(key).toEqual(workspaceKey);
-    await expect(enc.decryptContent(page, key!)).resolves.toBe(PAGE_TEXT);
-  }, 60_000);
-
-  it('keeps the public key and the key share byte-identical', async () => {
-    const { enc, recoveryKey } = await encryptedWorkspace();
-    const publicKey = server.user!.publicKey;
-    const share = structuredClone(server.shares.get(ORG));
-    const wrapped = server.user!.encryptedPrivateKey;
-
-    await enc.recoverWithRecoveryKey(recoveryKey, 'second passphrase');
-
-    expect(server.user!.publicKey).toBe(publicKey);
-    expect(server.shares.get(ORG)).toEqual(share);
-    expect(server.user!.encryptedPrivateKey).not.toBe(wrapped);
-  }, 60_000);
+    const reloaded = await unlockedTab('second passphrase');
+    expect(await readPage(reloaded, page)).toBe(PAGE_TEXT);
+    await reloaded.upgradeKeyShares([ORG]);
+    expect(server.share()).toMatchObject({ version: 2, previousShare: null });
+    expect(await readPage(await unlockedTab('second passphrase'), page)).toBe(PAGE_TEXT);
+  });
 
   it('stops the old passphrase and the old recovery key', async () => {
-    const { enc, recoveryKey } = await encryptedWorkspace();
+    const tab = await openTab();
+    await tab.recoverWithRecoveryKey(old.recoveryKey, 'second passphrase');
+    tab.clearKeys();
 
-    await enc.recoverWithRecoveryKey(recoveryKey, 'second passphrase');
-    enc.clearKeys();
+    await expect(tab.unlock('first passphrase')).rejects.toThrow();
+    expect(tab.isUnlocked.value).toBe(false);
+    await expect(tab.recoverWithRecoveryKey(old.recoveryKey, 'third passphrase')).rejects.toThrow();
+    expect(tab.isUnlocked.value).toBe(false);
+    await expect(tab.unlock('second passphrase')).resolves.toBeUndefined();
+  });
+});
 
-    await expect(enc.unlock('first passphrase')).rejects.toThrow();
-    expect(enc.isUnlocked.value).toBe(false);
-    await expect(enc.recoverWithRecoveryKey(recoveryKey, 'third passphrase')).rejects.toThrow();
-    expect(enc.isUnlocked.value).toBe(false);
-    await expect(enc.unlock('second passphrase')).resolves.toBeUndefined();
-  }, 60_000);
+describe('recovery while another tab adds the hybrid key', () => {
+  it('reads the new key and wraps both private keys', async () => {
+    const other = await unlockedTab('first passphrase');
+    const tab = await openTab();
+    let raced = false;
+    server.onRequest(async (route) => {
+      if (route !== 'POST /recover' || raced) return;
+      raced = true;
+      await other.upgradeKeyShares([ORG]);
+    });
+
+    await tab.recoverWithRecoveryKey(old.recoveryKey, 'second passphrase');
+
+    expect(server.requests.filter((route) => route === 'POST /recover')).toHaveLength(2);
+    expect(await readPage(tab, page)).toBe(PAGE_TEXT);
+    expect(await readPage(await unlockedTab('second passphrase'), page)).toBe(PAGE_TEXT);
+  });
+
+  it('gives up after one more try, and leaves the keys as they were', async () => {
+    const tab = await openTab();
+    const before = structuredClone(server.users.get(USER));
+    const real = fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      input.endsWith('/recover')
+        ? (server.requests.push('POST /recover'),
+          Promise.resolve(
+            Response.json(
+              { success: false, error: { code: 'HYBRID_KEY_REQUIRED', message: '' } },
+              { status: 409 }
+            )
+          ))
+        : real(input, init)
+    );
+    await expect(
+      tab.recoverWithRecoveryKey(old.recoveryKey, 'second passphrase')
+    ).rejects.toMatchObject({ code: 'HYBRID_KEY_REQUIRED' });
+    expect(server.requests.filter((route) => route === 'POST /recover')).toHaveLength(2);
+    expect(tab.isUnlocked.value).toBe(false);
+    expect(server.users.get(USER)).toEqual(before);
+  });
+});
+
+describe('readWorkspaceKey says why there is no key', () => {
+  let tab: Awaited<ReturnType<typeof openTab>>;
+  beforeEach(async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    tab = await unlockedTab('first passphrase');
+  });
+
+  it('noShare: only when the server has no share for the user', async () => {
+    await expect(tab.readWorkspaceKey('org-other')).resolves.toEqual({ kind: 'noShare' });
+  });
+
+  it('notOpened: the share is there and does not open', async () => {
+    server.setShare({ ...server.share()!, encryptedKey: toBase64(new Uint8Array(48)) });
+    await expect(tab.readWorkspaceKey(ORG)).resolves.toEqual({ kind: 'notOpened' });
+    expect(await tab.getWorkspaceKey(ORG)).toBeNull();
+  });
+
+  it('notOpened: a version that this client does not know', async () => {
+    server.setShare({ ...server.share()!, version: 3 });
+    await expect(tab.readWorkspaceKey(ORG)).resolves.toEqual({ kind: 'notOpened' });
+  });
+
+  it('unread: the server gives no answer, and the next read works', async () => {
+    server.cutAt(1, 'request');
+    await expect(tab.readWorkspaceKey(ORG)).resolves.toEqual({ kind: 'unread' });
+    server.reconnect();
+    await expect(tab.readWorkspaceKey(ORG)).resolves.toMatchObject({ kind: 'key' });
+  });
+
+  it('locked: the keys left during the read, and no key stays behind', async () => {
+    server.onRequest(() => tab.clearKeys());
+    await expect(tab.readWorkspaceKey(ORG)).resolves.toEqual({ kind: 'locked' });
+    server.onRequest(null);
+    expect(await tab.getWorkspaceKey(ORG)).toBeNull();
+  });
 });

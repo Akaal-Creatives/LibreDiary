@@ -5,13 +5,14 @@ import SetupPassphraseDialog from '@/components/SetupPassphraseDialog.vue';
 import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
 
 const { t } = useI18n();
-const { isLocked, needsSetup, noAccess, open, request } = useUnlockPrompt();
+const { isLocked, needsSetup, noAccess, keyFailed, open, request } = useUnlockPrompt();
 
 const settingUp = ref(false);
 const unlockButton = ref<HTMLButtonElement>();
 
 const message = computed(() => {
   if (needsSetup.value) return 'encryption.lockedBannerNoSetup';
+  if (keyFailed.value) return 'encryption.lockedBannerKeyError';
   return noAccess.value ? 'encryption.lockedBannerNoAccess' : 'encryption.lockedBanner';
 });
 

@@ -1198,7 +1198,9 @@
     "settingUp": "Setting up…",
     "errorSetup": "The passphrase could not be set. Try again.",
     "errorAlreadySetUp": "You already have a passphrase. Close this dialog and unlock the workspace.",
-    "lockedBannerNoAccess": "Your passphrase is set, but you do not have access yet. Ask an owner or admin of this workspace to grant it, then unlock again."
+    "lockedBannerNoAccess": "Your passphrase is set, but you do not have access yet. Ask an owner or admin of this workspace to grant it, then unlock again.",
+    "errorKeyShare": "Your key for this workspace did not open. Reload the app and unlock again. If you see this again, tell an admin.",
+    "lockedBannerKeyError": "Your key for this workspace did not open. Reload the app, then unlock again."
   },
   "pageBody": {
     "readOnly": "You can read this page. You cannot change it.",
@@ -1339,5 +1341,33 @@
     "uploadLocked": "Unlock the workspace, then add the file again.",
     "nowEncrypted": "This workspace is encrypted now. LibreDiary encrypts each new file.",
     "imagesLeftOut": "{count} image is not in the exported file. | {count} images are not in the exported file."
+  },
+  "keyShares": {
+    "hybrid": "Post-quantum key share",
+    "classical": "Classical key share (waiting for the member to unlock)",
+    "count": "Post-quantum key shares: {hybrid} of {total}",
+    "countHint": "The other shares are classical. Each one changes when its member unlocks the workspace.",
+    "enabledClassical": "Encryption is on. Your own key share is classical. It changes when you unlock again.",
+    "fingerprint": "Key fingerprint",
+    "memberCompare": "Ask the member to read the fingerprint from their account settings to you, in person or on a call: all digits must be the same.",
+    "changesOnce": "The fingerprint changes once, when the account gets its post-quantum key.",
+    "classicalNote": "This member gets a classical key share. They must sign in and unlock once to get a post-quantum key share.",
+    "keyChanged": "The key of this member changed. Compare the new fingerprint, then grant access again.",
+    "keyMissing": "The new key of this member is missing. No access was granted. Try again later.",
+    "grantTitle": "Grant access to {name}",
+    "grant": "Grant access",
+    "granting": "Granting…",
+    "grantFailed": "Access was not granted. Try again.",
+    "ownTitle": "Encryption key",
+    "ownCompare": "Read these digits to the admin who grants you access, in person or on a call: both of you must see the same digits.",
+    "ownLocked": "Unlock your keys to see their fingerprint.",
+    "ownMismatch": "The server has a different key for your account. Do not ask for access. Tell your administrator.",
+    "ownUnread": "The fingerprint could not be read. Reload the page to try again."
+  },
+  "updateApp": {
+    "title": "Update the app",
+    "body": "This version of the app is too old for your encryption keys. Your content is safe. Update the app to go on.",
+    "action": "Update now",
+    "updating": "Updating…"
   }
 }

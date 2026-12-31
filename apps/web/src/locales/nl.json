@@ -1185,7 +1185,9 @@
     "settingUp": "Bezig met instellen…",
     "errorSetup": "De wachtwoordzin kon niet worden ingesteld. Probeer het opnieuw.",
     "errorAlreadySetUp": "Je hebt al een wachtwoordzin. Sluit dit venster en ontgrendel de werkruimte.",
-    "lockedBannerNoAccess": "Je wachtwoordzin is ingesteld, maar je hebt nog geen toegang. Vraag een eigenaar of beheerder van deze werkruimte om toegang en ontgrendel daarna opnieuw."
+    "lockedBannerNoAccess": "Je wachtwoordzin is ingesteld, maar je hebt nog geen toegang. Vraag een eigenaar of beheerder van deze werkruimte om toegang en ontgrendel daarna opnieuw.",
+    "errorKeyShare": "Uw sleutel voor deze werkruimte ging niet open. Laad de app opnieuw en ontgrendel nogmaals. Ziet u dit weer, meld het dan aan een beheerder.",
+    "lockedBannerKeyError": "Uw sleutel voor deze werkruimte ging niet open. Laad de app opnieuw en ontgrendel daarna nogmaals."
   },
   "pageBody": {
     "readOnly": "Je kunt deze pagina lezen. Je kunt haar niet wijzigen.",
@@ -1318,5 +1320,33 @@
     "uploadLocked": "Ontgrendel de werkruimte en voeg het bestand dan opnieuw toe.",
     "nowEncrypted": "Deze werkruimte is nu versleuteld. LibreDiary versleutelt elk nieuw bestand.",
     "imagesLeftOut": "{count} afbeelding staat niet in het geëxporteerde bestand. | {count} afbeeldingen staan niet in het geëxporteerde bestand."
+  },
+  "keyShares": {
+    "hybrid": "Post-kwantum-sleuteldeling",
+    "classical": "Klassieke sleuteldeling (wacht tot het lid ontgrendelt)",
+    "count": "Post-kwantum-sleuteldelingen: {hybrid} van {total}",
+    "countHint": "De andere delingen zijn klassiek. Elke deling verandert wanneer het lid de werkruimte ontgrendelt.",
+    "enabledClassical": "Versleuteling staat aan. Uw eigen sleuteldeling is klassiek. Die verandert wanneer u opnieuw ontgrendelt.",
+    "fingerprint": "Sleutelvingerafdruk",
+    "memberCompare": "Vraag het lid om de vingerafdruk uit de accountinstellingen aan u voor te lezen, persoonlijk of telefonisch: alle cijfers moeten gelijk zijn.",
+    "changesOnce": "De vingerafdruk verandert één keer, wanneer het account de post-kwantumsleutel krijgt.",
+    "classicalNote": "Dit lid krijgt een klassieke sleuteldeling. Voor een post-kwantum-sleuteldeling moet het lid inloggen en één keer ontgrendelen.",
+    "keyChanged": "De sleutel van dit lid is veranderd. Vergelijk de nieuwe vingerafdruk en verleen daarna opnieuw toegang.",
+    "keyMissing": "De nieuwe sleutel van dit lid ontbreekt. Er is geen toegang verleend. Probeer het later opnieuw.",
+    "grantTitle": "Toegang verlenen aan {name}",
+    "grant": "Toegang verlenen",
+    "granting": "Toegang wordt verleend…",
+    "grantFailed": "Er is geen toegang verleend. Probeer het opnieuw.",
+    "ownTitle": "Versleutelingssleutel",
+    "ownCompare": "Lees deze cijfers voor aan de beheerder die u toegang verleent, persoonlijk of telefonisch: u moet allebei dezelfde cijfers zien.",
+    "ownLocked": "Ontgrendel uw sleutels om de vingerafdruk te zien.",
+    "ownMismatch": "De server heeft een andere sleutel voor uw account. Vraag niet om toegang. Meld dit aan uw beheerder.",
+    "ownUnread": "De vingerafdruk kon niet worden gelezen. Laad de pagina opnieuw om het nogmaals te proberen."
+  },
+  "updateApp": {
+    "title": "Werk de app bij",
+    "body": "Deze versie van de app is te oud voor uw versleutelingssleutels. Uw inhoud is veilig. Werk de app bij om verder te gaan.",
+    "action": "Nu bijwerken",
+    "updating": "Bijwerken…"
   }
 }

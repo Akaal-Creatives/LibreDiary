@@ -10,7 +10,7 @@
 
 import { computed, effectScope, ref, watch, type EffectScope } from 'vue';
 import { useAuthStore } from '@/stores/auth';
-import { useEncryption } from './useEncryption';
+import { useEncryption, type WorkspaceKeyResult } from './useEncryption';
 import { currentWorkspaceKey } from './useWorkspaceCipher';
 import { viewEpoch } from './viewEpoch';
 
@@ -19,8 +19,8 @@ const dismissedOrgIds = ref(new Set<string>());
 // Workspaces whose dialog already opened by itself in this session
 const promptedOrgIds = new Set<string>();
 let openOrgId: string | null = null;
-// Unlocked, but this member holds no key for the current workspace
-const keyMissing = ref(false);
+// Unlocked, but there is no key for the current workspace: why
+const keyIssue = ref<Exclude<WorkspaceKeyResult['kind'], 'key'> | null>(null);
 // The server told us whether this user has set a passphrase
 const statusKnown = ref(false);
 let statusRequest: Promise<void> | null = null;
@@ -34,17 +34,19 @@ function reset(): void {
   openOrgId = null;
   dismissedOrgIds.value.clear();
   promptedOrgIds.clear();
-  keyMissing.value = false;
+  keyIssue.value = null;
   statusKnown.value = false;
   statusRequest = null;
 }
 
 async function refreshKeyState(): Promise<void> {
   const check = ++keyCheck;
-  keyMissing.value = false;
-  if (!useEncryption().isUnlocked.value) return;
-  const state = await currentWorkspaceKey();
-  if (check === keyCheck) keyMissing.value = state.kind === 'locked';
+  keyIssue.value = null;
+  const encryption = useEncryption();
+  const org = boundStore?.currentOrganization;
+  if (!encryption.isUnlocked.value || !org?.isEncrypted) return;
+  const { kind } = await encryption.readWorkspaceKey(org.id);
+  if (check === keyCheck && kind !== 'key') keyIssue.value = kind;
 }
 
 function checkKey(): void {
@@ -82,13 +84,16 @@ export function useUnlockPrompt() {
   const isLocked = computed(
     () =>
       !!authStore.currentOrganization?.isEncrypted &&
-      (!encryption.isUnlocked.value || keyMissing.value)
+      (!encryption.isUnlocked.value || keyIssue.value !== null)
   );
   /** True only once the server confirmed that no passphrase is set. */
   const needsSetup = computed(() => statusKnown.value && !encryption.isSetUp.value);
 
   /** Unlocked, but no owner or admin has shared the workspace key yet. */
-  const noAccess = computed(() => isLocked.value && encryption.isUnlocked.value);
+  const noAccess = computed(() => isLocked.value && keyIssue.value === 'noShare');
+
+  /** Unlocked, and the member's key for this workspace is there but does not open. */
+  const keyFailed = computed(() => isLocked.value && keyIssue.value === 'notOpened');
 
   /** Ask the server once per sign-in. A failure is reported and retried next time. */
   function loadStatus(userId: string): Promise<void> {
@@ -164,6 +169,7 @@ export function useUnlockPrompt() {
     isLocked,
     needsSetup,
     noAccess,
+    keyFailed,
     autoPrompt,
     request,
     dismiss,

@@ -27,7 +27,10 @@ const mockEncryptionCalls = vi.hoisted(() => ({
   enableWorkspaceEncryption: vi.fn(),
   getWorkspaceKeyShare: vi.fn(),
   getData: vi.fn(),
+  listWorkspaceKeyShares: vi.fn(),
 }));
+
+vi.mock('@/composables/keyUpgrade', () => ({ startKeyUpgrade: vi.fn() }));
 
 vi.mock('@/services/encryption.service', () => ({
   encryptionService: { getStatus: mockGetStatus, ...mockEncryptionCalls },
@@ -98,7 +101,10 @@ vi.mock('@/services', () => ({
 import OrganizationSettingsPage from '../OrganizationSettingsPage.vue';
 import { i18n } from '@/i18n';
 import { encryptForRecipient, generateKey, generateKeyPair } from '@librediary/shared/crypto';
+import { setKeyHolder } from '@/composables/keyHolder';
+import { startKeyUpgrade } from '@/composables/keyUpgrade';
 import { useEncryption } from '@/composables/useEncryption';
+import { ApiError } from '@/services/api';
 
 function mountPage() {
   return mount(OrganizationSettingsPage, {
@@ -167,12 +173,16 @@ describe('OrganizationSettingsPage', () => {
       });
       const pair = await generateKeyPair();
       const encryption = useEncryption();
+      setKeyHolder('user-1');
       encryption.isSetUp.value = true;
       encryption.privateKey.value = pair.privateKey;
       encryption.isUnlocked.value = true;
       const share = await encryptForRecipient(await generateKey(), pair.privateKey, pair.publicKey);
-      mockEncryptionCalls.getData.mockResolvedValue({ publicKey: base64(pair.publicKey) });
+      const publicKeys = { publicKey: base64(pair.publicKey), pqPublicKey: null };
+      mockEncryptionCalls.getData.mockResolvedValue(publicKeys);
+      mockGetStatus.mockResolvedValue({ isSetUp: true, ...publicKeys });
       mockEncryptionCalls.getWorkspaceKeyShare.mockResolvedValue({
+        version: 1,
         encryptedKey: base64(share.encryptedKey),
         nonce: base64(share.nonce),
         sharedByPublicKey: base64(pair.publicKey),
@@ -202,11 +212,33 @@ describe('OrganizationSettingsPage', () => {
           reuseKey: true,
         })
       );
+      // The kept share may be classical: it is upgraded, not replaced here
+      await vi.waitFor(() => expect(startKeyUpgrade).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not say "you do not hold the key" when the kept key does not open', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const confirm = await confirmEnable(true);
+      mockEncryptionCalls.getWorkspaceKeyShare.mockResolvedValue({
+        version: 1,
+        encryptedKey: base64(new Uint8Array(48)),
+        nonce: base64(new Uint8Array(24)),
+        sharedByPublicKey: base64(new Uint8Array(32).fill(9)),
+      });
+      await confirm();
+      await vi.waitFor(() =>
+        expect(mockToast.error).toHaveBeenCalledWith(
+          expect.stringContaining('Your key for this workspace did not open.')
+        )
+      );
+      expect(mockEncryptionCalls.enableWorkspaceEncryption).not.toHaveBeenCalled();
     });
 
     it('enables nothing when this member cannot open the kept key', async () => {
       const confirm = await confirmEnable(true);
-      mockEncryptionCalls.getWorkspaceKeyShare.mockRejectedValue(new Error('404'));
+      mockEncryptionCalls.getWorkspaceKeyShare.mockRejectedValue(
+        new ApiError('KEY_SHARE_NOT_FOUND', '404')
+      );
       await confirm();
       await vi.waitFor(() =>
         expect(mockToast.error).toHaveBeenCalledWith(
@@ -226,7 +258,23 @@ describe('OrganizationSettingsPage', () => {
           expect.objectContaining({ encryptedKey: expect.any(String) })
         )
       );
+      // This owner has no hybrid key: the page says what that means
+      await vi.waitFor(() =>
+        expect(mockToast.info).toHaveBeenCalledWith(
+          expect.stringContaining('Your own key share is classical.'),
+          expect.any(Number)
+        )
+      );
     });
+  });
+
+  it('counts the key shares of an encrypted workspace', async () => {
+    mockOrgsStore.isOwner = true;
+    mockAuthStore.currentOrganization.isEncrypted = true;
+    mockEncryptionCalls.listWorkspaceKeyShares.mockResolvedValue([{ version: 2 }, { version: 1 }]);
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="key-share-count"]').text()).toContain('1 of 2');
   });
 
   it('says in the grace period that files are kept', async () => {

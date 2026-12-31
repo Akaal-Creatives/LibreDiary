@@ -1,4 +1,4 @@
-/* Shared by UnlockWorkspaceDialog and SetupPassphraseDialog */
+/* Shared by the encryption dialogs: unlock, set-up, grant access and update */
 .passphrase-modal {
   position: relative;
   font-size: var(--text-sm);

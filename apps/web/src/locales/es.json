@@ -1185,7 +1185,9 @@
     "settingUp": "Configurando…",
     "errorSetup": "No se pudo definir la frase de contraseña. Inténtelo de nuevo.",
     "errorAlreadySetUp": "Ya tiene una frase de contraseña. Cierre este diálogo y desbloquee el espacio de trabajo.",
-    "lockedBannerNoAccess": "Su frase de contraseña está definida, pero todavía no tiene acceso. Pida a un propietario o administrador de este espacio de trabajo que se lo conceda y vuelva a desbloquear."
+    "lockedBannerNoAccess": "Su frase de contraseña está definida, pero todavía no tiene acceso. Pida a un propietario o administrador de este espacio de trabajo que se lo conceda y vuelva a desbloquear.",
+    "errorKeyShare": "Tu clave de este espacio de trabajo no se abrió. Recarga la aplicación y desbloquea de nuevo. Si vuelves a ver este mensaje, avisa a un administrador.",
+    "lockedBannerKeyError": "Tu clave de este espacio de trabajo no se abrió. Recarga la aplicación y desbloquea de nuevo."
   },
   "pageBody": {
     "readOnly": "Puedes leer esta página. No puedes cambiarla.",
@@ -1318,5 +1320,33 @@
     "uploadLocked": "Desbloquee el espacio de trabajo y vuelva a añadir el archivo.",
     "nowEncrypted": "Este espacio de trabajo ahora está cifrado. LibreDiary cifra cada archivo nuevo.",
     "imagesLeftOut": "{count} imagen no está en el archivo exportado. | {count} imágenes no están en el archivo exportado."
+  },
+  "keyShares": {
+    "hybrid": "Clave compartida poscuántica",
+    "classical": "Clave compartida clásica (a la espera de que el miembro desbloquee)",
+    "count": "Claves compartidas poscuánticas: {hybrid} de {total}",
+    "countHint": "Las demás son clásicas. Cada una cambia cuando su miembro desbloquea el espacio de trabajo.",
+    "enabledClassical": "El cifrado está activado. Tu propia clave compartida es clásica. Cambia cuando vuelvas a desbloquear.",
+    "fingerprint": "Huella de la clave",
+    "memberCompare": "Pide al miembro que te lea la huella de los ajustes de su cuenta, en persona o por teléfono: todos los dígitos deben ser iguales.",
+    "changesOnce": "La huella cambia una sola vez, cuando la cuenta recibe su clave poscuántica.",
+    "classicalNote": "Este miembro recibe una clave compartida clásica. Debe iniciar sesión y desbloquear una vez para obtener una poscuántica.",
+    "keyChanged": "La clave de este miembro cambió. Compara la nueva huella y vuelve a conceder el acceso.",
+    "keyMissing": "Falta la nueva clave de este miembro. No se concedió el acceso. Inténtalo más tarde.",
+    "grantTitle": "Conceder acceso a {name}",
+    "grant": "Conceder acceso",
+    "granting": "Concediendo…",
+    "grantFailed": "No se concedió el acceso. Inténtalo de nuevo.",
+    "ownTitle": "Clave de cifrado",
+    "ownCompare": "Lee estos dígitos al administrador que te concede el acceso, en persona o por teléfono: ambos debéis ver los mismos dígitos.",
+    "ownLocked": "Desbloquea tus claves para ver su huella.",
+    "ownMismatch": "El servidor tiene otra clave para tu cuenta. No pidas acceso. Avisa a tu administrador.",
+    "ownUnread": "No se pudo leer la huella. Recarga la página para intentarlo de nuevo."
+  },
+  "updateApp": {
+    "title": "Actualiza la aplicación",
+    "body": "Esta versión de la aplicación es demasiado antigua para tus claves de cifrado. Tu contenido está a salvo. Actualiza la aplicación para continuar.",
+    "action": "Actualizar ahora",
+    "updating": "Actualizando…"
   }
 }

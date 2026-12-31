@@ -3,12 +3,22 @@ import { nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BaseModal from '@/components/ui/BaseModal.vue';
 import { useEncryption } from '@/composables/useEncryption';
+import { startKeyUpgrade } from '@/composables/keyUpgrade';
 import { useToast } from '@/composables/useToast';
 import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
 import { ApiError } from '@/services/api';
+import { updateRequired } from '@/services/client-version';
 import { useAuthStore } from '@/stores/auth';
 
 type UnlockError = 'errorEmpty' | 'errorWrong' | 'errorNetwork' | 'errorFailed';
+
+/** The passphrase was right, and there is still no key for the workspace */
+const KEY_ERRORS = {
+  noShare: 'errorNoAccess',
+  notOpened: 'errorKeyShare',
+  unread: 'errorFailed',
+  locked: 'errorFailed',
+} as const;
 
 const emit = defineEmits<{
   forgot: [];
@@ -86,6 +96,8 @@ async function submit() {
       return;
     }
     passphrase.value = '';
+    // In the background: a slow or failed upgrade must not hold up the unlock
+    startKeyUpgrade();
     await finish(orgId);
   } finally {
     busy.value = false;
@@ -99,13 +111,13 @@ async function finish(orgId: string) {
     open.value = false;
     return;
   }
-  const key = await encryption.getWorkspaceKey(orgId);
+  const result = await encryption.readWorkspaceKey(orgId);
   // The user moved to another workspace meanwhile
   if (authStore.currentOrganizationId !== orgId) return;
-  if (key) {
+  if (result.kind === 'key') {
     completeUnlock();
   } else {
-    toast.error(t('encryption.errorNoAccess'));
+    toast.error(t(`encryption.${KEY_ERRORS[result.kind]}`));
     dismiss();
   }
 }
@@ -117,7 +129,7 @@ function leave() {
 
 <template>
   <BaseModal
-    :open="open"
+    :open="open && !updateRequired"
     :close-on-backdrop="false"
     aria-labelledby="unlock-modal-title"
     @close="leave"

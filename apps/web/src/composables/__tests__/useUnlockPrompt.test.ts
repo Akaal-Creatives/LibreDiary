@@ -11,7 +11,7 @@ vi.mock('@/services/encryption.service', () => ({
   encryptionService: { getStatus: vi.fn(), getWorkspaceKeyShare: vi.fn() },
 }));
 vi.mock('@librediary/shared/crypto', () => ({
-  decryptFromSender: () => new Uint8Array(32).fill(3),
+  openKeyShare: async () => new Uint8Array(32).fill(3),
 }));
 
 const share = { sharedByPublicKey: '', nonce: '', encryptedKey: '' } as never;

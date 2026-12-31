@@ -16,7 +16,7 @@ vi.mock('@/services/encryption.service', () => ({
 }));
 // The crypto module only matters for the workspace key: hand out a fresh one
 vi.mock('@librediary/shared/crypto', () => ({
-  decryptFromSender: () => new Uint8Array(32).fill(3),
+  openKeyShare: async () => new Uint8Array(32).fill(3),
 }));
 
 const user = { id: 'user-1', email: 'a@example.com', name: 'A' } as User;
@@ -25,6 +25,7 @@ describe('logout clears the E2EE keys', () => {
   const encryption = useEncryption();
   let master: Uint8Array;
   let secret: Uint8Array;
+  let seed: Uint8Array;
   let workspaceKey: Uint8Array;
   // What was reachable at the moment the wipe started
   let atWipe: { master: unknown; unlocked: boolean }[];
@@ -43,24 +44,28 @@ describe('logout clears the E2EE keys', () => {
       encryptedKey: '',
     } as never);
 
+    useAuthStore().setUser(user);
     master = new Uint8Array(32).fill(1);
     secret = new Uint8Array(32).fill(2);
+    seed = new Uint8Array(32).fill(4);
     encryption.masterKey.value = master;
     encryption.privateKey.value = secret;
+    encryption.pqPrivateKey.value = seed;
     encryption.isUnlocked.value = true;
     encryption.isSetUp.value = true;
     workspaceKey = (await encryption.getWorkspaceKey('org-1'))!;
     expect(workspaceKey).not.toBeNull();
-    useAuthStore().setUser(user);
   });
 
   async function expectCleared() {
     // The ref wraps the array, so check the original bytes
     expect(master.every((byte) => byte === 0)).toBe(true);
     expect(secret.every((byte) => byte === 0)).toBe(true);
+    expect(seed.every((byte) => byte === 0)).toBe(true);
     expect(workspaceKey.every((byte) => byte === 0)).toBe(true);
     expect(encryption.masterKey.value).toBeNull();
     expect(encryption.privateKey.value).toBeNull();
+    expect(encryption.pqPrivateKey.value).toBeNull();
     expect(encryption.isUnlocked.value).toBe(false);
     expect(encryption.isSetUp.value).toBe(false);
     await expect(encryption.getWorkspaceKey('org-1')).resolves.toBeNull();

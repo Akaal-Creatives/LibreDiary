@@ -1185,7 +1185,9 @@
     "settingUp": "Konfigurerar…",
     "errorSetup": "Det gick inte att ange lösenfrasen. Försök igen.",
     "errorAlreadySetUp": "Du har redan en lösenfras. Stäng dialogrutan och lås upp arbetsytan.",
-    "lockedBannerNoAccess": "Din lösenfras är angiven, men du har inte åtkomst ännu. Be en ägare eller administratör för arbetsytan att ge dig åtkomst och lås sedan upp igen."
+    "lockedBannerNoAccess": "Din lösenfras är angiven, men du har inte åtkomst ännu. Be en ägare eller administratör för arbetsytan att ge dig åtkomst och lås sedan upp igen.",
+    "errorKeyShare": "Din nyckel för den här arbetsytan gick inte att öppna. Ladda om appen och lås upp igen. Om du ser detta igen, meddela en administratör.",
+    "lockedBannerKeyError": "Din nyckel för den här arbetsytan gick inte att öppna. Ladda om appen och lås sedan upp igen."
   },
   "pageBody": {
     "readOnly": "Du kan läsa den här sidan. Du kan inte ändra den.",
@@ -1318,5 +1320,33 @@
     "uploadLocked": "Lås upp arbetsytan och lägg sedan till filen igen.",
     "nowEncrypted": "Den här arbetsytan är nu krypterad. LibreDiary krypterar varje ny fil.",
     "imagesLeftOut": "{count} bild finns inte i den exporterade filen. | {count} bilder finns inte i den exporterade filen."
+  },
+  "keyShares": {
+    "hybrid": "Postkvantnyckeldelning",
+    "classical": "Klassisk nyckeldelning (väntar på att medlemmen låser upp)",
+    "count": "Postkvantnyckeldelningar: {hybrid} av {total}",
+    "countHint": "De andra delningarna är klassiska. Var och en ändras när medlemmen låser upp arbetsytan.",
+    "enabledClassical": "Kryptering är på. Din egen nyckeldelning är klassisk. Den ändras när du låser upp igen.",
+    "fingerprint": "Nyckelns fingeravtryck",
+    "memberCompare": "Be medlemmen läsa upp fingeravtrycket från sina kontoinställningar för dig, personligen eller i telefon: alla siffror måste vara lika.",
+    "changesOnce": "Fingeravtrycket ändras en gång, när kontot får sin postkvantnyckel.",
+    "classicalNote": "Den här medlemmen får en klassisk nyckeldelning. För att få en postkvantdelning måste medlemmen logga in och låsa upp en gång.",
+    "keyChanged": "Medlemmens nyckel har ändrats. Jämför det nya fingeravtrycket och ge sedan åtkomst igen.",
+    "keyMissing": "Medlemmens nya nyckel saknas. Ingen åtkomst gavs. Försök igen senare.",
+    "grantTitle": "Ge {name} åtkomst",
+    "grant": "Ge åtkomst",
+    "granting": "Ger åtkomst…",
+    "grantFailed": "Åtkomst gavs inte. Försök igen.",
+    "ownTitle": "Krypteringsnyckel",
+    "ownCompare": "Läs upp siffrorna för administratören som ger dig åtkomst, personligen eller i telefon: ni måste båda se samma siffror.",
+    "ownLocked": "Lås upp dina nycklar för att se deras fingeravtryck.",
+    "ownMismatch": "Servern har en annan nyckel för ditt konto. Be inte om åtkomst. Meddela din administratör.",
+    "ownUnread": "Fingeravtrycket kunde inte läsas. Ladda om sidan för att försöka igen."
+  },
+  "updateApp": {
+    "title": "Uppdatera appen",
+    "body": "Den här versionen av appen är för gammal för dina krypteringsnycklar. Ditt innehåll är säkert. Uppdatera appen för att fortsätta.",
+    "action": "Uppdatera nu",
+    "updating": "Uppdaterar…"
   }
 }

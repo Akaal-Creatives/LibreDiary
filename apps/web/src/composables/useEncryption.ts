@@ -3,7 +3,8 @@
  *
  * Manages the client-side encryption key hierarchy:
  * - Passphrase → Master Key (Argon2id)
- * - Master Key wraps X25519 private key and workspace keys
+ * - Master Key wraps the X25519 private key and the hybrid (X-Wing) private key
+ * - A key share, sealed to one of these two keys, holds the workspace key
  * - Content encryption/decryption with workspace keys
  *
  * Keys are held in memory only — never persisted to disk.
@@ -13,9 +14,17 @@
  */
 
 import { ref } from 'vue';
-import { encryptionService } from '../services/encryption.service';
+import { KEY_SHARE_VERSION } from '@librediary/shared/utils';
+import {
+  encryptionService,
+  type EncryptionData,
+  type RecoverKeysInput,
+} from '../services/encryption.service';
+import { newHybridKeyPair, openStoredShare } from '../services/key-shares';
 import { wipeLocalData } from '../services/local-wipe';
-import { ApiError } from '../services/api';
+import { ApiError, isApiError } from '../services/api';
+import { fromBase64, toBase64 } from '../utils/bytes';
+import { keyHolder } from './keyHolder';
 
 /**
  * Lazy-load the crypto module on first use.
@@ -36,15 +45,6 @@ function loadCrypto() {
 // =============================================
 // Helpers
 // =============================================
-
-function toBase64(data: Uint8Array): string {
-  return btoa(String.fromCharCode(...data));
-}
-
-function fromBase64(b64: string): Uint8Array {
-  const binary = atob(b64);
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
-}
 
 /** Text sealed to the user's own public key; all fields base64 */
 export interface SealedText {
@@ -83,17 +83,167 @@ async function sha256Base64(text: string): Promise<string> {
   return toBase64(new Uint8Array(digest));
 }
 
+/** The part of a new recovery key that the server stores. The key itself is not in it. */
+async function recoveryFields(recovery: CryptoModuleType.RecoveryKeyData) {
+  const { version, iv, ciphertext } = recovery.encryptedMasterKey;
+  return {
+    recoveryEncryptedMasterKey: { version, iv: toBase64(iv), ciphertext: toBase64(ciphertext) },
+    recoverySalt: toBase64(recovery.salt),
+    recoveryKeyHash: await sha256Base64(recovery.recoveryKey),
+  };
+}
+
 // =============================================
 // State (module-level singleton)
 // =============================================
 
 const masterKey = ref<Uint8Array | null>(null);
 const privateKey = ref<Uint8Array | null>(null);
+/** The seed of the hybrid key. Null while the user has none, or it did not open */
+const pqPrivateKey = ref<Uint8Array | null>(null);
+/** The salt that names the master key in memory */
+let keySalt: string | null = null;
+/** Counts the times that the keys left memory */
+let clearCount = 0;
 const isUnlocked = ref(false);
 const isSetUp = ref(false);
 
 // Cache for decrypted workspace keys: orgId → key
 const workspaceKeys = new Map<string, Uint8Array>();
+
+/** The keys left memory while something worked with them. */
+export class KeysClearedError extends Error {
+  constructor() {
+    super('The encryption keys were cleared');
+    this.name = 'KeysClearedError';
+  }
+}
+
+/** Copies of the keys, for work that waits: a lock zeroes the originals at any moment. */
+export interface BorrowedKeys {
+  userId: string;
+  masterKey: Uint8Array | null;
+  keySalt: string | null;
+  privateKey: Uint8Array;
+  pqPrivateKey: Uint8Array | null;
+  /**
+   * Call it after each wait, before a result is kept or sent.
+   * @throws KeysClearedError after a lock, a sign-out or a change of user
+   */
+  check(): void;
+}
+
+/** Why there is a workspace key or not. Only `noShare` means that the user has no access. */
+export type WorkspaceKeyResult =
+  { kind: 'key'; key: Uint8Array } | { kind: 'locked' | 'noShare' | 'notOpened' | 'unread' };
+
+function holdKeys(next: {
+  masterKey: Uint8Array;
+  keySalt: string;
+  privateKey: Uint8Array;
+  pqPrivateKey: Uint8Array | null;
+}): void {
+  masterKey.value = next.masterKey;
+  keySalt = next.keySalt;
+  privateKey.value = next.privateKey;
+  pqPrivateKey.value = next.pqPrivateKey;
+  isUnlocked.value = true;
+  isSetUp.value = true;
+}
+
+/**
+ * Run work with copies of the keys, and zero the copies after it.
+ * @throws KeysClearedError when the tab is locked
+ */
+export async function withKeys<T>(work: (keys: BorrowedKeys) => Promise<T>): Promise<T> {
+  if (!privateKey.value) throw new KeysClearedError();
+  const userId = keyHolder();
+  if (!userId) throw new Error('Encryption keys without a signed-in user');
+  const started = clearCount;
+  const keys: BorrowedKeys = {
+    userId,
+    masterKey: masterKey.value?.slice() ?? null,
+    keySalt,
+    privateKey: privateKey.value.slice(),
+    pqPrivateKey: pqPrivateKey.value?.slice() ?? null,
+    check() {
+      if (clearCount !== started || keyHolder() !== userId) throw new KeysClearedError();
+    },
+  };
+  try {
+    return await work(keys);
+  } finally {
+    keys.masterKey?.fill(0);
+    keys.privateKey.fill(0);
+    keys.pqPrivateKey?.fill(0);
+  }
+}
+
+/**
+ * Take the hybrid private key from the copy on the server, and keep it in memory. Another
+ * tab or device may have added the key after this tab was unlocked.
+ * @returns the hybrid public key, or null when the user has no hybrid key
+ * @throws when it does not open with the master key in memory
+ */
+export async function loadHybridKey(keys: BorrowedKeys): Promise<string | null> {
+  const data = await encryptionService.getData();
+  keys.check();
+  if (!data.pqPublicKey || !data.encryptedPqPrivateKey) return null;
+  if (!keys.masterKey) throw new Error('The hybrid key needs the master key');
+  const e2ee = await loadCrypto();
+  const seed = await e2ee.unwrapKey(fromBase64(data.encryptedPqPrivateKey), keys.masterKey);
+  keys.pqPrivateKey?.fill(0);
+  keys.pqPrivateKey = seed;
+  keys.check();
+  pqPrivateKey.value = seed.slice();
+  return data.pqPublicKey;
+}
+
+/** The hybrid private key, or null. A damaged one must not stop an unlock. */
+async function unwrapHybridKey(
+  data: EncryptionData,
+  master: Uint8Array
+): Promise<Uint8Array | null> {
+  if (!data.encryptedPqPrivateKey) return null;
+  const e2ee = await loadCrypto();
+  try {
+    return await e2ee.unwrapKey(fromBase64(data.encryptedPqPrivateKey), master);
+  } catch (error) {
+    console.error('The hybrid private key does not open:', error);
+    return null;
+  }
+}
+
+/**
+ * Send a recovery, with the hybrid private key wrapped again when the user has one.
+ * @returns the hybrid private key, or null
+ */
+async function sendRecovery(
+  input: RecoverKeysInput,
+  data: EncryptionData,
+  oldMasterKey: Uint8Array,
+  newMasterKey: Uint8Array
+): Promise<Uint8Array | null> {
+  if (!data.encryptedPqPrivateKey) {
+    await encryptionService.recover(input);
+    return null;
+  }
+  const e2ee = await loadCrypto();
+  // Not unwrapHybridKey(): the server takes no recovery without this key
+  const seed = await e2ee.unwrapKey(fromBase64(data.encryptedPqPrivateKey), oldMasterKey);
+  const encryptedPqPrivateKey = toBase64(await e2ee.wrapKey(seed, newMasterKey));
+  await encryptionService.recover({ ...input, encryptedPqPrivateKey });
+  return seed;
+}
+
+function whyNoKey(error: unknown): Exclude<WorkspaceKeyResult, { kind: 'key' }> {
+  if (error instanceof KeysClearedError) return { kind: 'locked' };
+  if (error instanceof ApiError) {
+    return { kind: error.code === 'KEY_SHARE_NOT_FOUND' ? 'noShare' : 'unread' };
+  }
+  console.error('Failed to open the workspace key:', error);
+  return { kind: 'notOpened' };
+}
 
 const clearListeners = new Set<() => void>();
 
@@ -116,7 +266,7 @@ export function useEncryption() {
   }
 
   /**
-   * Initial E2EE setup: derive master key, generate keypair, create recovery key.
+   * Initial E2EE setup: derive master key, generate both key pairs, create recovery key.
    * Returns the recovery key string for the user to save.
    */
   async function setupEncryption(passphrase: string) {
@@ -131,6 +281,8 @@ export function useEncryption() {
     // 3. Wrap private key with master key for server storage
     const wrappedPrivateKey = await e2ee.wrapKey(keyPair.privateKey, mk);
 
+    const hybrid = await newHybridKeyPair(mk);
+
     // 4. Generate recovery key
     const recovery = await e2ee.generateRecoveryKey(mk);
 
@@ -138,22 +290,20 @@ export function useEncryption() {
     await encryptionService.setup({
       publicKey: toBase64(keyPair.publicKey),
       encryptedPrivateKey: toBase64(wrappedPrivateKey),
+      pqPublicKey: toBase64(hybrid.publicKey),
+      encryptedPqPrivateKey: toBase64(hybrid.wrappedPrivateKey),
       keySalt: toBase64(salt),
       keyParams: { memoryLimit: 65536, opsLimit: 3 },
-      recoveryEncryptedMasterKey: {
-        version: recovery.encryptedMasterKey.version,
-        iv: toBase64(recovery.encryptedMasterKey.iv),
-        ciphertext: toBase64(recovery.encryptedMasterKey.ciphertext),
-      },
-      recoverySalt: toBase64(recovery.salt),
-      recoveryKeyHash: await sha256Base64(recovery.recoveryKey),
+      ...(await recoveryFields(recovery)),
     });
 
     // 6. Store keys in memory
-    masterKey.value = mk;
-    privateKey.value = keyPair.privateKey;
-    isUnlocked.value = true;
-    isSetUp.value = true;
+    holdKeys({
+      masterKey: mk,
+      keySalt: toBase64(salt),
+      privateKey: keyPair.privateKey,
+      pqPrivateKey: hybrid.privateKey,
+    });
 
     return { recoveryKey: recovery.recoveryKey };
   }
@@ -171,15 +321,13 @@ export function useEncryption() {
     const salt = fromBase64(data.keySalt);
     const mk = await e2ee.deriveKeyFromPassphraseWithSalt(passphrase, salt);
 
-    // 3. Unwrap private key
+    // 3. Unwrap the private keys
     const encryptedPk = fromBase64(data.encryptedPrivateKey);
     const pk = await e2ee.unwrapKey(encryptedPk, mk);
+    const pqPk = await unwrapHybridKey(data, mk);
 
     // 4. Store in memory
-    masterKey.value = mk;
-    privateKey.value = pk;
-    isUnlocked.value = true;
-    isSetUp.value = true;
+    holdKeys({ masterKey: mk, keySalt: data.keySalt, privateKey: pk, pqPrivateKey: pqPk });
   }
 
   /** Zero and drop every key held in memory. Synchronous. */
@@ -187,10 +335,14 @@ export function useEncryption() {
     // Zero out key data before releasing
     if (masterKey.value) masterKey.value.fill(0);
     if (privateKey.value) privateKey.value.fill(0);
+    if (pqPrivateKey.value) pqPrivateKey.value.fill(0);
     workspaceKeys.forEach((key) => key.fill(0));
 
+    clearCount++;
     masterKey.value = null;
     privateKey.value = null;
+    pqPrivateKey.value = null;
+    keySalt = null;
     isUnlocked.value = false;
     workspaceKeys.clear();
     clearListeners.forEach((listener) => listener());
@@ -266,35 +418,50 @@ export function useEncryption() {
   }
 
   /**
-   * Get or fetch a decrypted workspace key for an organisation.
+   * The key of a workspace, or why there is none.
    */
-  async function getWorkspaceKey(orgId: string): Promise<Uint8Array | null> {
-    // Return cached key if available
-    if (workspaceKeys.has(orgId)) {
-      return workspaceKeys.get(orgId)!;
-    }
-
-    if (!privateKey.value) return null;
+  async function readWorkspaceKey(orgId: string): Promise<WorkspaceKeyResult> {
+    const cached = workspaceKeys.get(orgId);
+    if (cached) return { kind: 'key', key: cached };
 
     try {
-      const keyShare = await encryptionService.getWorkspaceKeyShare(orgId);
-      const senderPublicKey = fromBase64(keyShare.sharedByPublicKey);
-      const nonce = fromBase64(keyShare.nonce);
-      const encryptedKey = fromBase64(keyShare.encryptedKey);
-
-      // Reconstruct the EncryptedKeyShare format
-      const e2ee = await loadCrypto();
-      const workspaceKey = e2ee.decryptFromSender(
-        { nonce, encryptedKey },
-        privateKey.value,
-        senderPublicKey
-      );
-
-      workspaceKeys.set(orgId, workspaceKey);
-      return workspaceKey;
-    } catch {
-      return null;
+      return await withKeys(async (keys) => {
+        const share = await encryptionService.getWorkspaceKeyShare(orgId);
+        keys.check();
+        if (share.version === KEY_SHARE_VERSION.HYBRID && !keys.pqPrivateKey) {
+          try {
+            await loadHybridKey(keys);
+          } catch (error) {
+            // The replaced share needs no hybrid key
+            if (!share.previousShare) throw error;
+          }
+        }
+        const context = { organizationId: orgId, userId: keys.userId };
+        const { key } = await openStoredShare(share, keys, context);
+        try {
+          keys.check();
+        } catch (error) {
+          key.fill(0);
+          throw error;
+        }
+        const first = workspaceKeys.get(orgId);
+        if (first) {
+          // Another read was faster, and others may use its key
+          key.fill(0);
+          return { kind: 'key', key: first };
+        }
+        workspaceKeys.set(orgId, key);
+        return { kind: 'key', key };
+      });
+    } catch (error) {
+      return whyNoKey(error);
     }
+  }
+
+  /** The key of a workspace, or null. readWorkspaceKey() says why there is none. */
+  async function getWorkspaceKey(orgId: string): Promise<Uint8Array | null> {
+    const result = await readWorkspaceKey(orgId);
+    return result.kind === 'key' ? result.key : null;
   }
 
   /**
@@ -389,52 +556,56 @@ export function useEncryption() {
     const e2ee = await loadCrypto();
     const recoveredMk = await e2ee.recoverMasterKey(recoveryKey, encryptedMasterKey, recoverySalt);
 
-    // 4. Open the EXISTING private key. Keeping the key pair keeps every
-    //    workspace key share (sealed to the public key) readable.
-    let existingPrivateKey: Uint8Array;
     try {
-      existingPrivateKey = await e2ee.unwrapKey(fromBase64(data.encryptedPrivateKey), recoveredMk);
+      // 4. Open the EXISTING private keys. Keeping the key pairs keeps every
+      //    workspace key share (sealed to a public key) readable.
+      const existingPrivateKey = await e2ee.unwrapKey(
+        fromBase64(data.encryptedPrivateKey),
+        recoveredMk
+      );
+
+      // 5. Derive new key from new passphrase
+      const { key: newKey, salt: newSalt } = await e2ee.deriveKeyFromPassphrase(newPassphrase);
+
+      // 6. Rewrap the same private key with the new master key
+      const wrappedPrivateKey = await e2ee.wrapKey(existingPrivateKey, newKey);
+
+      // 7. Generate new recovery key
+      const recovery = await e2ee.generateRecoveryKey(newKey);
+
+      // 8. Update server; the old recovery key hash proves the user holds it
+      const input = {
+        currentRecoveryKeyHash: await sha256Base64(recoveryKey),
+        encryptedPrivateKey: toBase64(wrappedPrivateKey),
+        keySalt: toBase64(newSalt),
+        keyParams: { memoryLimit: 65536, opsLimit: 3 },
+        ...(await recoveryFields(recovery)),
+      };
+      const recoverWith = (keys: EncryptionData) => sendRecovery(input, keys, recoveredMk, newKey);
+      const existingPqKey = await recoverWith(data).catch(async (error: unknown) => {
+        // Another tab added the hybrid key since the read. Once only: the server limits the tries
+        if (!isApiError(error, 'HYBRID_KEY_REQUIRED')) throw error;
+        return recoverWith(await encryptionService.getData());
+      });
+
+      // 9. Store keys in memory
+      holdKeys({
+        masterKey: newKey,
+        keySalt: toBase64(newSalt),
+        privateKey: existingPrivateKey,
+        pqPrivateKey: existingPqKey,
+      });
+      return { recoveryKey: recovery.recoveryKey };
     } finally {
       recoveredMk.fill(0);
     }
-
-    // 5. Derive new key from new passphrase
-    const { key: newKey, salt: newSalt } = await e2ee.deriveKeyFromPassphrase(newPassphrase);
-
-    // 6. Rewrap the same private key with the new master key
-    const wrappedPrivateKey = await e2ee.wrapKey(existingPrivateKey, newKey);
-
-    // 7. Generate new recovery key
-    const recovery = await e2ee.generateRecoveryKey(newKey);
-
-    // 8. Update server; the old recovery key hash proves the user holds it
-    await encryptionService.recover({
-      currentRecoveryKeyHash: await sha256Base64(recoveryKey),
-      encryptedPrivateKey: toBase64(wrappedPrivateKey),
-      keySalt: toBase64(newSalt),
-      keyParams: { memoryLimit: 65536, opsLimit: 3 },
-      recoveryEncryptedMasterKey: {
-        version: recovery.encryptedMasterKey.version,
-        iv: toBase64(recovery.encryptedMasterKey.iv),
-        ciphertext: toBase64(recovery.encryptedMasterKey.ciphertext),
-      },
-      recoverySalt: toBase64(recovery.salt),
-      recoveryKeyHash: await sha256Base64(recovery.recoveryKey),
-    });
-
-    // 9. Store keys in memory
-    masterKey.value = newKey;
-    privateKey.value = existingPrivateKey;
-    isUnlocked.value = true;
-    isSetUp.value = true;
-
-    return { recoveryKey: recovery.recoveryKey };
   }
 
   return {
     // State
     masterKey,
     privateKey,
+    pqPrivateKey,
     isUnlocked,
     isSetUp,
 
@@ -450,6 +621,7 @@ export function useEncryption() {
     decryptBinary,
     sealFile,
     openFile,
+    readWorkspaceKey,
     getWorkspaceKey,
     recoverWithRecoveryKey,
     prefetchOwnPublicKey,

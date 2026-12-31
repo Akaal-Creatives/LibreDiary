@@ -1185,7 +1185,9 @@
     "settingUp": "Wird eingerichtet…",
     "errorSetup": "Die Passphrase konnte nicht festgelegt werden. Versuchen Sie es erneut.",
     "errorAlreadySetUp": "Sie haben bereits eine Passphrase. Schließen Sie diesen Dialog und entsperren Sie den Arbeitsbereich.",
-    "lockedBannerNoAccess": "Ihre Passphrase ist festgelegt, aber Sie haben noch keinen Zugriff. Bitten Sie einen Eigentümer oder Administrator dieses Arbeitsbereichs um Zugriff und entsperren Sie dann erneut."
+    "lockedBannerNoAccess": "Ihre Passphrase ist festgelegt, aber Sie haben noch keinen Zugriff. Bitten Sie einen Eigentümer oder Administrator dieses Arbeitsbereichs um Zugriff und entsperren Sie dann erneut.",
+    "errorKeyShare": "Ihr Schlüssel für diesen Arbeitsbereich ließ sich nicht öffnen. Laden Sie die App neu und entsperren Sie erneut. Erscheint die Meldung wieder, informieren Sie einen Admin.",
+    "lockedBannerKeyError": "Ihr Schlüssel für diesen Arbeitsbereich ließ sich nicht öffnen. Laden Sie die App neu und entsperren Sie dann erneut."
   },
   "pageBody": {
     "readOnly": "Du kannst diese Seite lesen. Du kannst sie nicht ändern.",
@@ -1318,5 +1320,33 @@
     "uploadLocked": "Entsperren Sie den Arbeitsbereich und fügen Sie die Datei dann erneut hinzu.",
     "nowEncrypted": "Dieser Arbeitsbereich ist jetzt verschlüsselt. LibreDiary verschlüsselt jede neue Datei.",
     "imagesLeftOut": "{count} Bild fehlt in der exportierten Datei. | {count} Bilder fehlen in der exportierten Datei."
+  },
+  "keyShares": {
+    "hybrid": "Post-Quanten-Schlüsselfreigabe",
+    "classical": "Klassische Schlüsselfreigabe (wartet auf das Entsperren durch das Mitglied)",
+    "count": "Post-Quanten-Schlüsselfreigaben: {hybrid} von {total}",
+    "countHint": "Die übrigen Freigaben sind klassisch. Jede ändert sich, wenn ihr Mitglied den Arbeitsbereich entsperrt.",
+    "enabledClassical": "Die Verschlüsselung ist aktiv. Ihre eigene Schlüsselfreigabe ist klassisch. Sie ändert sich beim nächsten Entsperren.",
+    "fingerprint": "Schlüssel-Fingerabdruck",
+    "memberCompare": "Bitten Sie das Mitglied, Ihnen den Fingerabdruck aus den Kontoeinstellungen persönlich oder am Telefon vorzulesen: Alle Ziffern müssen gleich sein.",
+    "changesOnce": "Der Fingerabdruck ändert sich einmal, wenn das Konto seinen Post-Quanten-Schlüssel erhält.",
+    "classicalNote": "Dieses Mitglied erhält eine klassische Schlüsselfreigabe. Für eine Post-Quanten-Freigabe muss es sich anmelden und einmal entsperren.",
+    "keyChanged": "Der Schlüssel dieses Mitglieds hat sich geändert. Vergleichen Sie den neuen Fingerabdruck und gewähren Sie den Zugriff dann erneut.",
+    "keyMissing": "Der neue Schlüssel dieses Mitglieds fehlt. Es wurde kein Zugriff gewährt. Versuchen Sie es später erneut.",
+    "grantTitle": "{name} Zugriff gewähren",
+    "grant": "Zugriff gewähren",
+    "granting": "Wird gewährt…",
+    "grantFailed": "Der Zugriff wurde nicht gewährt. Versuchen Sie es erneut.",
+    "ownTitle": "Verschlüsselungsschlüssel",
+    "ownCompare": "Lesen Sie diese Ziffern dem Admin, der Ihnen Zugriff gewährt, persönlich oder am Telefon vor: Sie müssen beide dieselben Ziffern sehen.",
+    "ownLocked": "Entsperren Sie Ihre Schlüssel, um den Fingerabdruck zu sehen.",
+    "ownMismatch": "Der Server hat einen anderen Schlüssel für Ihr Konto. Bitten Sie nicht um Zugriff. Informieren Sie Ihren Administrator.",
+    "ownUnread": "Der Fingerabdruck konnte nicht gelesen werden. Laden Sie die Seite neu, um es erneut zu versuchen."
+  },
+  "updateApp": {
+    "title": "App aktualisieren",
+    "body": "Diese Version der App ist zu alt für Ihre Schlüssel. Ihre Inhalte sind sicher. Aktualisieren Sie die App, um fortzufahren.",
+    "action": "Jetzt aktualisieren",
+    "updating": "Wird aktualisiert…"
   }
 }
