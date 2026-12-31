@@ -1,5 +1,5 @@
 import { URL } from 'node:url';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import dns from 'node:dns/promises';
 
 /**
@@ -14,56 +14,61 @@ const BLOCKED_HOSTNAMES = new Set([
   'kubernetes.default.svc', // Kubernetes
 ]);
 
-/** Check if an IPv4 address belongs to a private/internal range. */
-function isPrivateIPv4(ip: string): boolean {
-  const parts = ip.split('.').map(Number);
-  if (parts.length !== 4) return false;
+export const PRIVATE_ADDRESS_REASON = 'URL must not target private or internal IP addresses';
+export const PRIVATE_RESOLVED_REASON = 'URL must not resolve to private or internal IP addresses';
 
-  const [a, b] = parts;
-
-  // 10.0.0.0/8
-  if (a === 10) return true;
-  // 172.16.0.0/12
-  if (a === 172 && b! >= 16 && b! <= 31) return true;
-  // 192.168.0.0/16
-  if (a === 192 && b === 168) return true;
-  // 127.0.0.0/8 (loopback)
-  if (a === 127) return true;
-  // 169.254.0.0/16 (link-local / AWS metadata)
-  if (a === 169 && b === 254) return true;
-  // 0.0.0.0/8
-  if (a === 0) return true;
-
-  return false;
+/** The IPv4 ranges that are not public (IANA special-purpose registry, multicast, reserved) */
+const NOT_PUBLIC_IPV4 = new BlockList();
+for (const [network, prefix] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10], // Shared address space, also used by Tailscale
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16], // Link-local, cloud metadata
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.0.2.0', 24],
+  ['192.88.99.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['198.51.100.0', 24],
+  ['203.0.113.0', 24],
+  ['224.0.0.0', 4],
+  ['240.0.0.0', 4],
+] as const) {
+  NOT_PUBLIC_IPV4.addSubnet(network, prefix, 'ipv4');
 }
 
-/** Check if an IPv6 address is loopback or link-local. */
-function isPrivateIPv6(ip: string): boolean {
-  const normalised = ip.toLowerCase();
+/** All public IPv6 addresses are in this range. Loopback, local and IPv4-mapped ones are not */
+const GLOBAL_IPV6 = new BlockList();
+GLOBAL_IPV6.addSubnet('2000::', 3, 'ipv6');
 
-  // ::1 loopback
-  if (normalised === '::1' || normalised === '0000:0000:0000:0000:0000:0000:0000:0001') {
-    return true;
-  }
-  // fe80::/10 link-local
-  if (normalised.startsWith('fe80:')) return true;
-  // fc00::/7 unique local
-  if (normalised.startsWith('fc') || normalised.startsWith('fd')) return true;
-  // ::ffff:127.0.0.1 (IPv4-mapped loopback)
-  if (normalised.startsWith('::ffff:')) {
-    const ipv4Part = normalised.slice(7);
-    if (isIP(ipv4Part) === 4) return isPrivateIPv4(ipv4Part);
-  }
-
-  return false;
+/** The parts of the global range that are not public, or that carry an IPv4 address */
+const NOT_PUBLIC_IPV6 = new BlockList();
+for (const [network, prefix] of [
+  ['2001::', 23],
+  ['2001:db8::', 32],
+  ['2002::', 16],
+  ['3fff::', 20],
+] as const) {
+  NOT_PUBLIC_IPV6.addSubnet(network, prefix, 'ipv6');
 }
 
-/** Check if a resolved IP address is private/internal. */
-function isPrivateIP(ip: string): boolean {
-  const version = isIP(ip);
-  if (version === 4) return isPrivateIPv4(ip);
-  if (version === 6) return isPrivateIPv6(ip);
-  return false;
+/** True only for an IP address on the public internet. Anything else is refused. */
+export function isPublicAddress(address: string): boolean {
+  switch (isIP(address)) {
+    case 4:
+      return !NOT_PUBLIC_IPV4.check(address, 'ipv4');
+    case 6:
+      return GLOBAL_IPV6.check(address, 'ipv6') && !NOT_PUBLIC_IPV6.check(address, 'ipv6');
+    default:
+      return false;
+  }
+}
+
+/** The host of a URL, without the brackets of an IPv6 address */
+export function hostOf(url: URL): string {
+  return url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
 }
 
 export interface UrlValidationResult {
@@ -77,7 +82,10 @@ export interface UrlValidationResult {
  * Checks:
  * 1. Must be http or https
  * 2. Must not target a blocked hostname
- * 3. Resolved IP must not be in a private/internal range
+ * 3. Every resolved IP must be public
+ *
+ * This gives an early answer. The name can have another address later, so the delivery
+ * checks again when it connects: see webhook-request.ts.
  */
 export async function validateWebhookUrl(url: string): Promise<UrlValidationResult> {
   let parsed: URL;
@@ -93,15 +101,15 @@ export async function validateWebhookUrl(url: string): Promise<UrlValidationResu
   }
 
   // Block known internal hostnames
-  const hostname = parsed.hostname.toLowerCase();
+  const hostname = hostOf(parsed);
   if (BLOCKED_HOSTNAMES.has(hostname)) {
     return { valid: false, reason: 'URL must not target internal hostnames' };
   }
 
   // If the hostname is already an IP, check it directly
   if (isIP(hostname)) {
-    if (isPrivateIP(hostname)) {
-      return { valid: false, reason: 'URL must not target private or internal IP addresses' };
+    if (!isPublicAddress(hostname)) {
+      return { valid: false, reason: PRIVATE_ADDRESS_REASON };
     }
     return { valid: true };
   }
@@ -117,8 +125,8 @@ export async function validateWebhookUrl(url: string): Promise<UrlValidationResu
     }
 
     for (const addr of allAddresses) {
-      if (isPrivateIP(addr)) {
-        return { valid: false, reason: 'URL must not resolve to private or internal IP addresses' };
+      if (!isPublicAddress(addr)) {
+        return { valid: false, reason: PRIVATE_RESOLVED_REASON };
       }
     }
   } catch {

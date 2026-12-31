@@ -3,6 +3,7 @@ import { prisma } from '../../lib/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { validateWebhookUrl } from '../../utils/url-validation.js';
 import { logger } from '../../lib/logger.js';
+import { postWebhook } from './webhook-request.js';
 
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAYS_MS = [0, 5 * 60 * 1000, 30 * 60 * 1000]; // immediate, 5min, 30min
@@ -54,7 +55,7 @@ export async function executeDelivery(deliveryId: string) {
 
   if (!delivery || !delivery.webhook) return;
 
-  // Re-validate URL at delivery time to defend against DNS rebinding
+  // The rules or the name may have changed since the webhook was saved
   const urlCheck = await validateWebhookUrl(delivery.webhook.url);
   if (!urlCheck.valid) {
     await handleFailure(
@@ -72,39 +73,37 @@ export async function executeDelivery(deliveryId: string) {
   const attempt = delivery.attempts + 1;
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
-
-    const response = await fetch(delivery.webhook.url, {
-      method: 'POST',
-      headers: {
+    const reply = await postWebhook(
+      delivery.webhook.url,
+      {
         'Content-Type': 'application/json',
         'X-LibreDiary-Signature': signature,
         'X-LibreDiary-Event': delivery.event,
         'X-LibreDiary-Delivery': delivery.id,
       },
-      body: payloadStr,
-      signal: controller.signal,
-    });
+      payloadStr
+    );
 
-    clearTimeout(timeoutId);
-
-    const responseBody = await response.text().catch(() => '');
-
-    if (response.ok) {
+    if (reply.status >= 200 && reply.status < 300) {
       await prisma.webhookDelivery.update({
         where: { id: deliveryId },
         data: {
           status: 'SUCCESS',
-          statusCode: response.status,
-          responseBody: responseBody.substring(0, 1000), // Limit stored response
+          statusCode: reply.status,
+          responseBody: reply.body.substring(0, 1000), // Limit stored response
           attempts: attempt,
           completedAt: new Date(),
           nextRetryAt: null,
         },
       });
     } else {
-      await handleFailure(deliveryId, attempt, response.status, responseBody);
+      const isRedirect = reply.status >= 300 && reply.status < 400;
+      await handleFailure(
+        deliveryId,
+        attempt,
+        reply.status,
+        isRedirect ? 'LibreDiary does not follow a redirect. Use the final URL.' : reply.body
+      );
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
