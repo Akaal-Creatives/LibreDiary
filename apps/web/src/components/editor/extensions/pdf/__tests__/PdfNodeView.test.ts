@@ -109,7 +109,10 @@ afterAll(() => {
 
 beforeEach(() => {
   setActivePinia(createPinia());
-  useAuthStore().currentOrganizationId = 'org1';
+  const auth = useAuthStore();
+  auth.user = { id: 'u1' } as never;
+  auth.organizations = [{ id: 'org1', isEncrypted: false }] as never;
+  auth.currentOrganizationId = 'org1';
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
     cb(0);
@@ -319,7 +322,7 @@ describe('PdfNodeView', () => {
       await input.trigger('change');
       await flushPromises();
 
-      expect(uploadFile).toHaveBeenCalledWith('org1', file);
+      expect(uploadFile).toHaveBeenCalledWith('org1', file, {}, undefined, undefined);
       expect(updateAttributes).toHaveBeenCalledWith({ fileId: 'file-9', fileName: 'Plan.pdf' });
     });
 

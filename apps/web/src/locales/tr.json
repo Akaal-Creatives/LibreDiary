@@ -1307,5 +1307,13 @@
     "added": "Çevrimdışı yaptığınız değişiklikler artık sayfada.",
     "unreadable": "Bu cihazdaki değişiklikleriniz sayfayla karşılaştırılamadı. Bu cihazda güvenle saklanıyor.",
     "otherWindow": "Bu sayfa başka bir pencerede açık. O pencereyi kapatın, sonra çevrimdışı değişiklikleriniz kontrol edilebilir."
+  },
+  "secureFiles": {
+    "loading": "Dosya açılıyor…",
+    "locked": "Bu dosyayı görmek için çalışma alanının kilidini açın.",
+    "broken": "Bu dosyanın şifresi çözülemiyor.",
+    "unavailable": "Bu dosya kullanılamıyor.",
+    "uploadLocked": "Çalışma alanının kilidini açın, ardından dosyayı yeniden ekleyin.",
+    "imagesLeftOut": "{count} resim dışa aktarılan dosyada yok."
   }
 }

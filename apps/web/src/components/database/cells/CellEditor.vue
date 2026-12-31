@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { PropertyType, FilesCellItem, RecurrenceStatus } from '@librediary/shared';
 import {
   formatDuration,
@@ -12,12 +13,16 @@ import { useOrganizationsStore } from '@/stores/organizations';
 import { useDatabasesStore } from '@/stores/databases';
 import { useFilesStore } from '@/stores/files';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import { useToast } from '@/composables/useToast';
 
 const props = defineProps<{
   value: unknown;
   type: PropertyType;
   config?: Record<string, unknown> | null;
 }>();
+
+const { t } = useI18n();
 
 const emit = defineEmits<{
   save: [value: unknown];
@@ -127,11 +132,13 @@ async function handleFileUpload(event: Event) {
       name: fileInfo.originalName,
       url: fileInfo.url ?? fileInfo.storagePath,
       mimeType: fileInfo.mimeType,
-      size: fileInfo.size,
+      // The server counts the encrypted bytes
+      size: file.size,
     };
     emit('save', [...currentFiles.value, newItem]);
   } catch (err) {
     console.error('File upload failed:', err instanceof Error ? err.message : String(err));
+    if (err instanceof WorkspaceLockedError) useToast().error(t('secureFiles.uploadLocked'));
   } finally {
     localUploading.value = false;
     localUploadProgress.value = 0;

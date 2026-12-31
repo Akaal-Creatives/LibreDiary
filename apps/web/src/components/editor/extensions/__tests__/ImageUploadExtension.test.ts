@@ -5,10 +5,16 @@ import { ImageUploadExtension } from '../ImageUploadExtension';
 
 const uploadFile = vi.fn();
 
-vi.mock('@/services', () => ({
+vi.mock('@/services/files.service', () => ({
   filesService: {
     uploadFile: (...args: unknown[]) => uploadFile(...args),
   },
+}));
+vi.mock('@/stores/auth', () => ({
+  useAuthStore: () => ({
+    user: { id: 'user-1' },
+    organizations: ['org1', 'org2'].map((id) => ({ id, isEncrypted: false })),
+  }),
 }));
 
 // The node view is not under test here; render a plain element instead.
@@ -50,7 +56,7 @@ describe('ImageUploadExtension.uploadImage', () => {
     expect(commands.uploadImage(file)).toBe(true);
     await vi.waitFor(() => expect(imageSrcs(editor)).toEqual(['/uploads/org1/a.png']));
 
-    expect(uploadFile).toHaveBeenCalledWith('org1', file);
+    expect(uploadFile).toHaveBeenCalledWith('org1', file, {}, undefined, undefined);
   });
 
   it('uses the orgId argument over the configured one', async () => {
@@ -62,7 +68,7 @@ describe('ImageUploadExtension.uploadImage', () => {
       'org2'
     );
     await vi.waitFor(() => expect(imageSrcs(editor)).toEqual(['/uploads/org2/b.png']));
-    expect(uploadFile).toHaveBeenCalledWith('org2', file);
+    expect(uploadFile).toHaveBeenCalledWith('org2', file, {}, undefined, undefined);
   });
 
   it('inserts nothing and logs when the upload fails', async () => {

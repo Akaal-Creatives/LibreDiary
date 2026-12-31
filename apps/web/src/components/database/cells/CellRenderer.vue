@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { PropertyType, FilesCellItem, RecurrenceStatus } from '@librediary/shared';
 import { formatDuration } from '@librediary/shared/utils';
 import type { DurationConfig } from '@librediary/shared/utils';
 import { useOrganizationsStore } from '@/stores/organizations';
 import { useDatabasesStore } from '@/stores/databases';
+import { useAuthStore } from '@/stores/auth';
+import { useFilesStore } from '@/stores/files';
+import { useToast } from '@/composables/useToast';
+import { fileProblem } from '@/composables/useDecryptedFile';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
+import { saveBlob } from '@/utils/saveTextFile';
 
 const props = defineProps<{
   value: unknown;
@@ -14,6 +20,7 @@ const props = defineProps<{
   rowCells?: Record<string, unknown> | null;
 }>();
 
+const { t } = useI18n();
 const organizationsStore = useOrganizationsStore();
 const databasesStore = useDatabasesStore();
 
@@ -55,6 +62,24 @@ const filesItems = computed<FilesCellItem[]>(() => {
   if (props.type !== 'FILES' || !Array.isArray(props.value) || props.value.length === 0) return [];
   return props.value as FilesCellItem[];
 });
+
+const isEncrypted = computed(() => !!useAuthStore().currentOrganization?.isEncrypted);
+
+/** The link of a file gives ciphertext in an encrypted workspace: open the file here instead. */
+async function saveDecrypted(file: FilesCellItem): Promise<void> {
+  try {
+    saveBlob(file.name, await useFilesStore().downloadFile(file.id));
+  } catch (error) {
+    console.error('Failed to open the file of a cell:', error);
+    useToast().error(t(`secureFiles.${fileProblem(error)}`));
+  }
+}
+
+function fileLink(file: FilesCellItem) {
+  return isEncrypted.value
+    ? { type: 'button', onClick: () => saveDecrypted(file) }
+    : { href: resolveUploadUrl(file.url), target: '_blank', rel: 'noopener' };
+}
 
 function getFileIconType(mimeType: string): string {
   return mimeType.startsWith('image/') ? 'image' : 'file';
@@ -307,13 +332,12 @@ function getSelectColour(val: string): string {
 
     <!-- Files pills -->
     <template v-else-if="type === 'FILES' && filesItems.length > 0">
-      <a
+      <component
+        :is="isEncrypted ? 'button' : 'a'"
         v-for="file in filesItems"
         :key="file.id"
         class="file-pill"
-        :href="resolveUploadUrl(file.url)"
-        target="_blank"
-        rel="noopener"
+        v-bind="fileLink(file)"
         :title="`${file.name} (${formatFileSize(file.size)})`"
         @click.stop
       >
@@ -359,7 +383,7 @@ function getSelectColour(val: string): string {
           </svg>
         </span>
         <span class="file-pill-name">{{ file.name }}</span>
-      </a>
+      </component>
     </template>
 
     <!-- Recurrence -->
@@ -524,6 +548,13 @@ function getSelectColour(val: string): string {
 .file-pill:hover {
   background: color-mix(in srgb, var(--color-accent) 16%, transparent);
   color: var(--color-accent);
+}
+
+/* The same pill as a button, in an encrypted workspace */
+button.file-pill {
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
 }
 
 .file-icon {

@@ -22,3 +22,19 @@ export function resolveUploadUrl(path: string | null | undefined): string {
     return path;
   }
 }
+
+const UPLOAD_PATH = /^\/uploads\/([A-Za-z0-9_-]+)\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9]+)?$/;
+
+/**
+ * The workspace and path of an upload URL, or null for any other URL. A page keeps
+ * the host that it was written on, so the host does not count: read the path from
+ * this server, and never send a request with credentials to the host in the URL.
+ */
+export function parseUploadUrl(
+  src: string | null | undefined
+): { orgId: string; path: string } | null {
+  if (!src || !URL.canParse(src, window.location.origin)) return null;
+  const { pathname, protocol } = new URL(src, window.location.origin);
+  const match = protocol.startsWith('http') ? UPLOAD_PATH.exec(pathname) : null;
+  return match ? { orgId: match[1]!, path: pathname } : null;
+}

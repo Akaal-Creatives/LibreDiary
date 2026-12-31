@@ -506,6 +506,9 @@ importers:
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
+      file-type:
+        specifier: ^22.3.0
+        version: 22.3.0(supports-color@7.2.0)
       idb:
         specifier: ^8.0.4
         version: 8.0.4

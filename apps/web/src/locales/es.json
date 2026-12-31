@@ -1307,5 +1307,13 @@
     "added": "Tus cambios sin conexión ya están en la página.",
     "unreadable": "No se pudieron comparar con la página los cambios de este dispositivo. Están a salvo en este dispositivo.",
     "otherWindow": "Esta página está abierta en otra ventana. Cierra esa ventana y entonces se podrán revisar tus cambios sin conexión."
+  },
+  "secureFiles": {
+    "loading": "Abriendo el archivo…",
+    "locked": "Desbloquee el espacio de trabajo para ver este archivo.",
+    "broken": "Este archivo no se puede descifrar.",
+    "unavailable": "Este archivo no está disponible.",
+    "uploadLocked": "Desbloquee el espacio de trabajo y vuelva a añadir el archivo.",
+    "imagesLeftOut": "{count} imagen no está en el archivo exportado. | {count} imágenes no están en el archivo exportado."
   }
 }

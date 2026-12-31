@@ -5,8 +5,11 @@ import { watch, type Component, type WatchStopHandle } from 'vue';
 import { getActivePinia } from 'pinia';
 import type * as Y from 'yjs';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
-import { filesService } from '@/services';
 import { ApiError } from '@/services/api';
+import { uploadWorkspaceFile } from '@/services/secure-files';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import { useToast } from '@/composables/useToast';
+import { i18n } from '@/i18n';
 import { pendingUploadId, pendingUploadSrc } from '@/services/upload-offline';
 import { useUploadsStore } from '@/stores/uploads';
 import ImageNodeView from '@/components/annotations/ImageNodeView.vue';
@@ -144,7 +147,7 @@ export const ImageUploadExtension = Image.extend<
             .then((id) => insertImage(this.editor, pendingUploadSrc(id), file.name));
 
         const upload = navigator.onLine
-          ? filesService.uploadFile(effectiveOrgId, file).then(
+          ? uploadWorkspaceFile(effectiveOrgId, file).then(
               ({ file: uploaded }) => {
                 if (!uploaded.url) {
                   throw new Error(`Uploaded file ${uploaded.id} has no URL`);
@@ -161,6 +164,9 @@ export const ImageUploadExtension = Image.extend<
 
         upload.catch((err: unknown) => {
           console.error('Image upload failed:', err);
+          if (err instanceof WorkspaceLockedError) {
+            useToast().error(i18n.global.t('secureFiles.uploadLocked'));
+          }
         });
         return true;
       },

@@ -1307,5 +1307,13 @@
     "added": "Twoje zmiany bez połączenia są teraz na stronie.",
     "unreadable": "Nie udało się porównać zmian z tego urządzenia ze stroną. Są bezpiecznie zachowane na tym urządzeniu.",
     "otherWindow": "Ta strona jest otwarta w innym oknie. Zamknij to okno, a wtedy Twoje zmiany bez połączenia będzie można sprawdzić."
+  },
+  "secureFiles": {
+    "loading": "Otwieranie pliku…",
+    "locked": "Odblokuj przestrzeń roboczą, aby zobaczyć ten plik.",
+    "broken": "Tego pliku nie można odszyfrować.",
+    "unavailable": "Ten plik jest niedostępny.",
+    "uploadLocked": "Odblokuj przestrzeń roboczą, a potem dodaj plik ponownie.",
+    "imagesLeftOut": "Liczba obrazów, których nie ma w wyeksportowanym pliku: {count}."
   }
 }

@@ -12,6 +12,7 @@ const { mockPrisma, mockStorageProvider, mockIdempotency, resetMocks } = vi.hois
 
   const mockPrisma = {
     file: mockPrismaFile,
+    organization: { findUnique: vi.fn(async () => ({ isEncrypted: false })) },
     page: { findFirst: vi.fn(async (): Promise<{ id: string } | null> => ({ id: 'page-1' })) },
     pagePermission: { findFirst: vi.fn(async () => null) },
     organizationMember: { findUnique: vi.fn(async () => ({ role: 'MEMBER' })) },
@@ -39,6 +40,8 @@ const { mockPrisma, mockStorageProvider, mockIdempotency, resetMocks } = vi.hois
     Object.values(mockStorageProvider).forEach((m) => m.mockReset());
     Object.values(mockIdempotency).forEach((m) => m.mockReset());
     mockPrisma.$transaction.mockReset();
+    mockPrisma.organization.findUnique.mockReset();
+    mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: false });
     mockPrisma.page.findFirst.mockReset();
     mockPrisma.page.findFirst.mockResolvedValue({ id: 'page-1' });
   }
@@ -64,6 +67,8 @@ vi.mock('../../../config/index.js', () => ({
   },
 }));
 
+import { FILE_ENVELOPE_OVERHEAD } from '@librediary/shared/utils';
+import { generateKey, sealFile } from '@librediary/shared/crypto';
 import {
   uploadFile,
   uploadFileOnce,
@@ -83,6 +88,102 @@ describe('Files Service', () => {
   // ===========================================
   // UPLOAD FILE
   // ===========================================
+
+  describe('files of an encrypted workspace', () => {
+    // A whole image of one pixel: the type detection reads the first chunk too
+    const PNG = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64'
+    );
+    const LIMIT = 10485760;
+
+    function upload(buffer: Buffer, originalName = 'photo.png', mimeType = 'image/png') {
+      return { buffer, originalName, mimeType, size: buffer.length };
+    }
+    async function sealed(bytes: Uint8Array = PNG) {
+      return Buffer.from(await sealFile(bytes, await generateKey(), 'org-1'));
+    }
+
+    beforeEach(() => {
+      mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true });
+      mockStorageProvider.upload.mockResolvedValue('org-1/x.png');
+      mockStorageProvider.getUrl.mockResolvedValue('/uploads/org-1/x.png');
+      mockPrisma.file.create.mockImplementation(async ({ data }) => data);
+    });
+
+    it('stores a sealed file with the flag and the type that the client gave', async () => {
+      const data = upload(await sealed());
+      const file = await uploadFile('org-1', 'user-1', data, { encrypted: true });
+
+      expect(file).toMatchObject({ encrypted: true, mimeType: 'image/png', size: data.size });
+      const stored = mockStorageProvider.upload.mock.calls[0]![1] as Buffer;
+      expect(stored).toEqual(data.buffer);
+      expect(stored.subarray(0, 4)).not.toEqual(PNG.subarray(0, 4));
+    });
+
+    it.each([
+      ['a readable file', undefined],
+      ['a readable file with encrypted=false', { encrypted: false }],
+      ['a readable file that claims to be encrypted', { encrypted: true }],
+    ])('refuses %s and stores nothing', async (_name, options) => {
+      await expect(uploadFile('org-1', 'user-1', upload(PNG), options)).rejects.toThrow(
+        'FILE_NOT_ENCRYPTED'
+      );
+      expect(mockStorageProvider.upload).not.toHaveBeenCalled();
+      expect(mockPrisma.file.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a readable file with an Idempotency-Key and claims no key', async () => {
+      await expect(
+        uploadFileOnce('org-1', 'user-1', upload(PNG), 'upload-key-0001')
+      ).rejects.toThrow('FILE_NOT_ENCRYPTED');
+      expect(mockIdempotency.claimIdempotencyKey).not.toHaveBeenCalled();
+    });
+
+    it('takes the workspace logo as a readable image', async () => {
+      const file = await uploadFile('org-1', 'user-1', upload(PNG), { logo: true });
+      expect(file).toMatchObject({ encrypted: false, mimeType: 'image/png' });
+    });
+
+    it('does not take another file, or a file of a page, as the logo', async () => {
+      const text = upload(Buffer.from('secret notes'), 'notes.png', 'image/png');
+      await expect(uploadFile('org-1', 'user-1', text, { logo: true })).rejects.toThrow(
+        'FILE_NOT_ENCRYPTED'
+      );
+      await expect(
+        uploadFile('org-1', 'user-1', upload(PNG), { logo: true, pageId: 'page-1' })
+      ).rejects.toThrow('FILE_NOT_ENCRYPTED');
+    });
+
+    it('still blocks a dangerous name or claimed type of a sealed file', async () => {
+      const bytes = await sealed();
+      for (const data of [upload(bytes, 'run.sh'), upload(bytes, 'a.png', 'text/html')]) {
+        await expect(uploadFile('org-1', 'user-1', data, { encrypted: true })).rejects.toThrow(
+          'FILE_TYPE_NOT_ALLOWED'
+        );
+      }
+    });
+
+    it('allows for the envelope in the size limit, and for no more', async () => {
+      const largest = await sealed(new Uint8Array(LIMIT));
+      expect(largest.length).toBe(LIMIT + FILE_ENVELOPE_OVERHEAD);
+      await expect(
+        uploadFile('org-1', 'user-1', upload(largest), { encrypted: true })
+      ).resolves.toBeDefined();
+
+      const over = await sealed(new Uint8Array(LIMIT + 1));
+      await expect(
+        uploadFile('org-1', 'user-1', upload(over), { encrypted: true })
+      ).rejects.toThrow('FILE_TOO_LARGE');
+    });
+
+    it('gives a plain workspace no part of that allowance', async () => {
+      mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: false });
+      await expect(uploadFile('org-1', 'user-1', upload(Buffer.alloc(LIMIT + 1)))).rejects.toThrow(
+        'FILE_TOO_LARGE'
+      );
+    });
+  });
 
   describe('uploadFileOnce', () => {
     const png = {

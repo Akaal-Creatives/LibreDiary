@@ -173,7 +173,8 @@ describe('PageCoverImage', () => {
         'org-1',
         testFile,
         {},
-        expect.any(Function)
+        expect.any(Function),
+        undefined
       );
     });
 

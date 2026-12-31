@@ -3,10 +3,21 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { ApiError } from '../api';
 import { closeLocalDb, invalidateLocalWrites, localWriteEpoch } from '../local-db';
-import type { DocCipher } from '../local-ydoc';
+import { isSealedFile } from '@librediary/shared/utils';
+import { generateKey, openFile } from '@librediary/shared/crypto';
+import { oldEnvelope, PNG } from '@/test/encrypted-workspace';
+import { openLocalDb } from '../local-db';
 
 const { uploadFile } = vi.hoisted(() => ({ uploadFile: vi.fn() }));
-vi.mock('../files.service', () => ({ filesService: { uploadFile } }));
+vi.mock('../files.service', () => ({
+  FileDownloadError: class extends Error {},
+  filesService: { uploadFile },
+}));
+// secure-files knows the workspace only through this: here every workspace is plain
+vi.mock('@/composables/useWorkspaceCipher', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  workspaceKeyState: async () => ({ kind: 'plain' }),
+}));
 
 import {
   listUploads,
@@ -16,23 +27,26 @@ import {
   queueUpload,
   removeUpload,
   replayUploads,
+  type QueueKeys,
 } from '../upload-offline';
 
 const USER = 'user-1';
 
-/** A cipher that flips every byte: easy to see that stored bytes are not the plain ones. */
-const flip: DocCipher = {
-  encrypt: async (data) => data.map((b) => b ^ 0xff),
-  decrypt: async (data) => data.map((b) => b ^ 0xff),
-};
-const noCipher = async () => null;
+const noKey = async () => null;
+/** A plain workspace. */
+const plain: QueueKeys = { state: async () => ({ kind: 'plain' }), key: noKey };
+const locked: QueueKeys = { state: async () => ({ kind: 'locked' }), key: noKey };
+const unlocked = (key: Uint8Array): QueueKeys => ({
+  state: async () => ({ kind: 'key', key }),
+  key: async () => key,
+});
 
 function image(name = 'a.png', text = 'png-bytes'): File {
   return new File([text], name, { type: 'image/png' });
 }
 
-async function queue(id: string, cipher: DocCipher | null = null, file = image()) {
-  return queueUpload(USER, { id, orgId: 'org-1', pageId: null, file, cipher });
+async function queue(id: string, key: Uint8Array | null = null, file = image()) {
+  return queueUpload(USER, { id, orgId: 'org-1', pageId: null, file, key });
 }
 
 describe('upload-offline', () => {
@@ -55,22 +69,34 @@ describe('upload-offline', () => {
 
   it('keeps the bytes and gives them back as an image', async () => {
     await queue('img-00000001');
-    const blob = await loadUploadBlob(USER, 'img-00000001', noCipher);
+    const blob = await loadUploadBlob(USER, 'img-00000001', noKey);
     expect(blob?.type).toBe('image/png');
     expect(await blob!.text()).toBe('png-bytes');
-    expect(await loadUploadBlob(USER, 'not-queued', noCipher)).toBeNull();
+    expect(await loadUploadBlob(USER, 'not-queued', noKey)).toBeNull();
   });
 
-  it('stores the bytes of an encrypted workspace encrypted, and reads them only when unlocked', async () => {
-    await queue('img-00000001', flip);
+  it('stores the ciphertext of an encrypted workspace, and shows it only when unlocked', async () => {
+    const key = await generateKey();
+    await queue('img-00000001', key);
 
     const [entry] = await listUploads(USER);
     expect(entry!.encrypted).toBe(true);
-    expect(new TextDecoder().decode(entry!.data)).not.toBe('png-bytes');
+    expect(isSealedFile(entry!.data)).toBe(true);
 
-    expect(await loadUploadBlob(USER, 'img-00000001', noCipher)).toBeNull();
-    const blob = await loadUploadBlob(USER, 'img-00000001', async () => flip);
+    expect(await loadUploadBlob(USER, 'img-00000001', noKey)).toBeNull();
+    const blob = await loadUploadBlob(USER, 'img-00000001', async () => key);
     expect(await blob!.text()).toBe('png-bytes');
+  });
+
+  it('refuses a blocked type of an encrypted workspace, which the server cannot see', async () => {
+    const program = new File(
+      [Uint8Array.from([0x4d, 0x5a, ...new Array<number>(80).fill(0)])],
+      'a.png'
+    );
+    await expect(queue('img-00000001', await generateKey(), program)).rejects.toMatchObject({
+      code: 'FILE_TYPE_NOT_ALLOWED',
+    });
+    expect(await listUploads(USER)).toEqual([]);
   });
 
   it('refuses to queue after a wipe started', async () => {
@@ -79,7 +105,7 @@ describe('upload-offline', () => {
     expect(
       await queueUpload(
         USER,
-        { id: 'img-00000001', orgId: 'org-1', pageId: null, file: image(), cipher: null },
+        { id: 'img-00000001', orgId: 'org-1', pageId: null, file: image(), key: null },
         epoch
       )
     ).toBe(false);
@@ -94,7 +120,7 @@ describe('upload-offline', () => {
         .mockResolvedValueOnce({ file: { id: 'f1', url: '/uploads/org-1/first.png' } })
         .mockResolvedValueOnce({ file: { id: 'f2', url: '/uploads/org-1/second.png' } });
 
-      const result = await replayUploads(USER, noCipher);
+      const result = await replayUploads(USER, plain);
 
       expect(uploadFile.mock.calls.map((c) => [c[1].name, c[4]])).toEqual([
         ['first.png', 'img-00000001'],
@@ -107,22 +133,121 @@ describe('upload-offline', () => {
       ]);
     });
 
-    it('sends the plain bytes of an encrypted entry', async () => {
-      await queue('img-00000001', flip);
-      uploadFile.mockResolvedValue({ file: { id: 'f1', url: '/uploads/org-1/a.png' } });
+    describe('of an encrypted workspace', () => {
+      let key: Uint8Array;
+      const sentBytes = (call: number) =>
+        (uploadFile.mock.calls[call]![1] as File).arrayBuffer().then((b) => new Uint8Array(b));
 
-      await replayUploads(USER, async () => flip);
+      beforeEach(async () => {
+        key = await generateKey();
+        uploadFile.mockResolvedValue({ file: { id: 'f1', url: '/uploads/org-1/a.png' } });
+      });
 
-      expect(await (uploadFile.mock.calls[0]![1] as File).text()).toBe('png-bytes');
+      /** Store an entry in the form of an earlier release. */
+      async function queueOld(data: Uint8Array, encrypted: boolean) {
+        const db = await openLocalDb(USER);
+        await db.add('uploadOutbox', {
+          id: 'img-00000001',
+          orgId: 'org-1',
+          pageId: null,
+          name: 'a.png',
+          type: 'image/png',
+          data,
+          encrypted,
+          queuedAt: '2026-12-01T10:00:00.000Z',
+        });
+      }
+
+      /** Lose the first answer, then try again; returns the bytes of both requests. */
+      async function sendTwice() {
+        uploadFile.mockRejectedValueOnce(new ApiError('NETWORK_ERROR', 'down'));
+        expect((await replayUploads(USER, unlocked(key))).stopped).toBe(true);
+        expect((await replayUploads(USER, unlocked(key))).uploaded).toHaveLength(1);
+        expect(uploadFile).toHaveBeenCalledTimes(2);
+        return [await sentBytes(0), await sentBytes(1)] as const;
+      }
+
+      it('sends the stored ciphertext, the same on a retry, with the same key', async () => {
+        await queue('img-00000001', key);
+        const [entry] = await listUploads(USER);
+        const [first, second] = await sendTwice();
+
+        expect(first).toEqual(entry!.data);
+        expect(second).toEqual(first);
+        expect(new TextDecoder().decode(await openFile(first, key, 'org-1'))).toBe('png-bytes');
+        expect(uploadFile.mock.calls.map((c) => [c[2], c[4]])).toEqual([
+          [{ encrypted: true }, 'img-00000001-sealed'],
+          [{ encrypted: true }, 'img-00000001-sealed'],
+        ]);
+      });
+
+      it.each([
+        ['an entry that an earlier release encrypted', true],
+        ['a readable entry from before the workspace was encrypted', false],
+      ])('seals %s one time and stores that before the first send', async (_name, encrypted) => {
+        await queueOld(encrypted ? await oldEnvelope(PNG, key) : PNG, encrypted);
+        let storedAtSend: Uint8Array | undefined;
+        uploadFile.mockImplementationOnce(async () => {
+          storedAtSend = (await listUploads(USER))[0]!.data;
+          throw new ApiError('NETWORK_ERROR', 'down');
+        });
+        await replayUploads(USER, unlocked(key));
+        await replayUploads(USER, unlocked(key));
+
+        const first = await sentBytes(0);
+        expect(isSealedFile(first)).toBe(true);
+        expect(storedAtSend).toEqual(first);
+        expect(await sentBytes(1)).toEqual(first);
+        expect(await openFile(first, key, 'org-1')).toEqual(PNG);
+      });
+
+      it('shows the preview of an entry of an earlier release', async () => {
+        await queueOld(await oldEnvelope(PNG, key), true);
+        const blob = await loadUploadBlob(USER, 'img-00000001', async () => key);
+        expect(new Uint8Array(await blob!.arrayBuffer())).toEqual(PNG);
+      });
+
+      it('keeps an entry that the server refuses because it is not encrypted', async () => {
+        // This tab does not know yet that an admin turned the encryption on
+        await queue('img-00000001');
+        uploadFile.mockReset().mockRejectedValueOnce(new ApiError('FILE_NOT_ENCRYPTED', 'no'));
+        expect(await replayUploads(USER, plain)).toMatchObject({ stopped: true, dropped: [] });
+        expect(await listUploads(USER)).toHaveLength(1);
+      });
+
+      it('sends the image readable after an owner turned the encryption off', async () => {
+        await queue('img-00000001', key);
+        await replayUploads(USER, { ...plain, key: async () => key });
+        expect(new TextDecoder().decode(await sentBytes(0))).toBe('png-bytes');
+        expect(uploadFile.mock.calls[0]![2]).toEqual({});
+      });
+
+      it('waits when the encryption is off and this tab has no key', async () => {
+        await queue('img-00000001', key);
+        expect((await replayUploads(USER, plain)).stopped).toBe(true);
+        expect(uploadFile).not.toHaveBeenCalled();
+      });
+
+      it('sends nothing to a workspace that this tab does not know, and goes on', async () => {
+        await queue('img-00000001');
+        await queue('img-00000002');
+        let calls = 0;
+        const result = await replayUploads(USER, {
+          key: noKey,
+          state: async () => (calls++ === 0 ? { kind: 'unknown' } : { kind: 'plain' }),
+        });
+        expect(result.uploaded.map(({ id }) => id)).toEqual(['img-00000002']);
+        expect(await listUploads(USER)).toHaveLength(2);
+      });
     });
 
     it('retries with the same key after a lost response, so the server stores one file', async () => {
       await queue('img-00000001');
       uploadFile.mockRejectedValueOnce(new ApiError('NETWORK_ERROR', 'down'));
 
-      expect((await replayUploads(USER, noCipher)).stopped).toBe(true);
+      expect((await replayUploads(USER, plain)).stopped).toBe(true);
       uploadFile.mockResolvedValue({ file: { id: 'f1', url: '/uploads/org-1/a.png' } });
-      await replayUploads(USER, noCipher);
+      await replayUploads(USER, plain);
 
       expect(uploadFile.mock.calls.map((c) => c[4])).toEqual(['img-00000001', 'img-00000001']);
     });
@@ -131,8 +256,8 @@ describe('upload-offline', () => {
       await queue('img-00000001');
       uploadFile.mockResolvedValue({ file: { id: 'f1', url: '/uploads/org-1/a.png' } });
 
-      await replayUploads(USER, noCipher);
-      await replayUploads(USER, noCipher);
+      await replayUploads(USER, plain);
+      await replayUploads(USER, plain);
 
       expect(uploadFile).toHaveBeenCalledTimes(1);
     });
@@ -144,7 +269,7 @@ describe('upload-offline', () => {
         .mockRejectedValueOnce(new ApiError('FILE_TYPE_NOT_ALLOWED', 'no'))
         .mockResolvedValueOnce({ file: { id: 'f2', url: '/uploads/org-1/good.png' } });
 
-      const result = await replayUploads(USER, noCipher);
+      const result = await replayUploads(USER, plain);
 
       expect(result.dropped).toEqual([
         { entry: expect.objectContaining({ id: 'img-00000001' }), code: 'FILE_TYPE_NOT_ALLOWED' },
@@ -157,7 +282,7 @@ describe('upload-offline', () => {
       await queue('img-00000002');
       uploadFile.mockRejectedValueOnce(new ApiError('INTERNAL_ERROR', 'boom'));
 
-      const result = await replayUploads(USER, noCipher);
+      const result = await replayUploads(USER, plain);
 
       expect(result.stopped).toBe(true);
       expect(uploadFile).toHaveBeenCalledTimes(1);
@@ -179,7 +304,7 @@ describe('upload-offline', () => {
         .mockRejectedValueOnce(new ApiError(code, 'no'))
         .mockResolvedValueOnce({ file: { id: 'f2', url: '/uploads/org-1/a.png' } });
 
-      const result = await replayUploads(USER, noCipher);
+      const result = await replayUploads(USER, plain);
 
       expect(result.dropped.map((d) => d.code)).toEqual([code]);
       expect(result.uploaded.map((e) => e.id)).toEqual(['img-00000002']);
@@ -192,7 +317,7 @@ describe('upload-offline', () => {
         await queue('img-00000001');
         uploadFile.mockRejectedValueOnce(new ApiError(code, 'later'));
 
-        const result = await replayUploads(USER, noCipher);
+        const result = await replayUploads(USER, plain);
 
         expect(result).toMatchObject({ stopped: true, dropped: [] });
         expect(await listUploads(USER)).toHaveLength(1);
@@ -200,9 +325,9 @@ describe('upload-offline', () => {
     );
 
     it('stops without sending while an encrypted workspace is locked', async () => {
-      await queue('img-00000001', flip);
+      await queue('img-00000001', await generateKey());
 
-      const result = await replayUploads(USER, noCipher);
+      const result = await replayUploads(USER, locked);
 
       expect(result.stopped).toBe(true);
       expect(uploadFile).not.toHaveBeenCalled();
@@ -211,7 +336,7 @@ describe('upload-offline', () => {
     it('does not treat a programmer error as a server answer', async () => {
       await queue('img-00000001');
       uploadFile.mockRejectedValueOnce(new TypeError('bug'));
-      await expect(replayUploads(USER, noCipher)).rejects.toThrow('bug');
+      await expect(replayUploads(USER, plain)).rejects.toThrow('bug');
       expect(await listUploads(USER)).toHaveLength(1);
     });
 
@@ -221,7 +346,7 @@ describe('upload-offline', () => {
       await queue('img-00000001');
       uploadFile.mockResolvedValue({ file: { id: 'f1', url: '/uploads/org-1/a.png' } });
 
-      await replayUploads(USER, noCipher);
+      await replayUploads(USER, plain);
 
       expect(request).toHaveBeenCalledWith('librediary:upload-outbox:user-1', expect.any(Function));
     });
@@ -231,7 +356,7 @@ describe('upload-offline', () => {
       const epoch = localWriteEpoch();
       invalidateLocalWrites();
 
-      expect((await replayUploads(USER, noCipher, epoch)).stopped).toBe(true);
+      expect((await replayUploads(USER, plain, epoch)).stopped).toBe(true);
       expect(uploadFile).not.toHaveBeenCalled();
     });
   });

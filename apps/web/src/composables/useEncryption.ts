@@ -95,6 +95,13 @@ const isSetUp = ref(false);
 // Cache for decrypted workspace keys: orgId → key
 const workspaceKeys = new Map<string, Uint8Array>();
 
+const clearListeners = new Set<() => void>();
+
+/** Run `listener` each time the keys leave memory: what they opened must go too. */
+export function onKeysCleared(listener: () => void): void {
+  clearListeners.add(listener);
+}
+
 // =============================================
 // Composable
 // =============================================
@@ -186,6 +193,7 @@ export function useEncryption() {
     privateKey.value = null;
     isUnlocked.value = false;
     workspaceKeys.clear();
+    clearListeners.forEach((listener) => listener());
   }
 
   /**
@@ -240,6 +248,21 @@ export function useEncryption() {
     const e2ee = await loadCrypto();
     const envelope = e2ee.deserialise(data);
     return e2ee.decrypt(envelope, key);
+  }
+
+  /** Encrypt a file for upload, under a key of its own (see file-envelope.ts). */
+  async function sealFile(data: Uint8Array, key: Uint8Array, orgId: string): Promise<Uint8Array> {
+    const e2ee = await loadCrypto();
+    return e2ee.sealFile(data, key, orgId);
+  }
+
+  /**
+   * Open a file sealed by sealFile.
+   * @throws when the key or the workspace is another one, or the bytes are damaged
+   */
+  async function openFile(data: Uint8Array, key: Uint8Array, orgId: string): Promise<Uint8Array> {
+    const e2ee = await loadCrypto();
+    return e2ee.openFile(data, key, orgId);
   }
 
   /**
@@ -425,6 +448,8 @@ export function useEncryption() {
     decryptContent,
     encryptBinary,
     decryptBinary,
+    sealFile,
+    openFile,
     getWorkspaceKey,
     recoverWithRecoveryKey,
     prefetchOwnPublicKey,

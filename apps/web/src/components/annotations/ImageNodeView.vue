@@ -10,6 +10,7 @@ import type { AnnotationToolState } from './types';
 import { useAnnotationSync } from './useAnnotationSync';
 import { pendingUploadId } from '@/services/upload-offline';
 import { useUploadsStore } from '@/stores/uploads';
+import { useDecryptedFile } from '@/composables/useDecryptedFile';
 
 const props = defineProps<{
   node: { attrs: { src: string; alt?: string | null; title?: string | null } };
@@ -54,7 +55,16 @@ watch(
   { immediate: true }
 );
 
-const imageSrc = computed(() => (pendingId.value ? previewSrc.value : props.node.attrs.src));
+/** The uploaded image: decrypted in an encrypted workspace, else the src itself. */
+const uploaded = useDecryptedFile(computed(() => (pendingId.value ? null : props.node.attrs.src)));
+
+const imageSrc = computed(() => (pendingId.value ? previewSrc.value : uploaded.url.value));
+/** The text to show in place of an image that is not there. */
+const waitingText = computed(() =>
+  pendingId.value || uploaded.status.value === 'ready'
+    ? t('offline.uploads.waiting')
+    : t(`secureFiles.${uploaded.status.value}`)
+);
 const imageAlt = computed(() => props.node.attrs.alt ?? '');
 const showLayer = computed(() => annotating.value || annotations.value.length > 0);
 
@@ -101,7 +111,7 @@ onBeforeUnmount(() => {
   <NodeViewWrapper class="image-node-view" data-drag-handle>
     <div class="image-node-view__image-wrapper" role="img" :aria-label="imageAlt">
       <div v-if="!imageSrc" class="image-node-view__waiting" data-testid="image-waiting">
-        {{ t('offline.uploads.waiting') }}
+        {{ waitingText }}
       </div>
       <img
         v-else
@@ -115,7 +125,7 @@ onBeforeUnmount(() => {
 
       <!-- Annotate button (visible on hover) -->
       <button
-        v-if="!annotating && editor.isEditable && !pendingId"
+        v-if="!annotating && editor.isEditable && !pendingId && imageSrc"
         data-testid="annotate-btn"
         class="image-node-view__annotate-btn"
         aria-label="Annotate image"

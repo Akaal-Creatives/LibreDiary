@@ -518,8 +518,10 @@ describe('OrganizationSettingsPage', () => {
       expect(mockFilesService.uploadFile).toHaveBeenCalledWith(
         'org-1',
         testFile,
-        {},
-        expect.any(Function)
+        // The logo is the one file that an encrypted workspace takes unencrypted
+        { purpose: 'logo' },
+        expect.any(Function),
+        undefined
       );
     });
 

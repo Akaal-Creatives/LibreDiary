@@ -23,6 +23,7 @@ vi.mock('@/composables/useWorkspaceCipher', () => ({
   currentWorkspaceKey: cipher.currentWorkspaceKey,
 }));
 vi.mock('@/composables/useEncryption', () => ({
+  onKeysCleared: vi.fn(),
   useEncryption: () => ({ encryptContent: cipher.encryptContent }),
 }));
 

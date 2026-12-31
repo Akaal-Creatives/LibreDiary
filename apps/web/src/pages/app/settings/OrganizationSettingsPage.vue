@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores';
 import { useOrganizationsStore } from '@/stores/organizations';
 import { ApiError } from '@/services';
-import { filesService } from '@/services/files.service';
+import { uploadWorkspaceFile } from '@/services/secure-files';
 import { useToast } from '@/composables/useToast';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
 import { avatarStyle } from '@/utils/avatarStyle';
@@ -370,10 +370,11 @@ async function handleLogoSelect(event: Event) {
   logoProgress.value = 0;
 
   try {
-    const result = await filesService.uploadFile(
+    const result = await uploadWorkspaceFile(
       authStore.currentOrganizationId,
       file,
-      {},
+      // It stays readable, also in an encrypted workspace
+      { purpose: 'logo' },
       (loaded, total) => {
         logoProgress.value = Math.round((loaded / total) * 100);
       }

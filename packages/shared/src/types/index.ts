@@ -396,8 +396,16 @@ export interface FileInfo {
   storageType: StorageType;
   storagePath: string;
   url: string | null;
+  /** The browser encrypted the content: `size` is that of the encrypted bytes. */
+  encrypted: boolean;
   uploadedById: string;
   createdAt: string;
+}
+
+/** The upload limits of this server. */
+export interface FileLimits {
+  /** The largest file in bytes, before encryption. */
+  maxFileSize: number;
 }
 
 export interface FilesCellItem {

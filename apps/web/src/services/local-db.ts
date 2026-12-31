@@ -89,7 +89,7 @@ export interface UploadOutboxEntry {
   pageId: string | null;
   name: string;
   type: string;
-  /** The file bytes; encrypted with the workspace key when `encrypted`. */
+  /** The file bytes; when `encrypted`, the ciphertext that the queue sends (upload-offline.ts). */
   data: Uint8Array;
   encrypted: boolean;
   /** ISO 8601 UTC. */

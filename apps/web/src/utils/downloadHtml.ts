@@ -1,9 +1,7 @@
-/** Save a page of HTML as a file, through the download of the browser. */
-export function downloadHtml(name: string, html: string): void {
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
+import { inlineHtmlImages } from '@/services/inline-images';
+import { saveExport } from './saveTextFile';
+
+/** Save a page of HTML as a file, with its images when the workspace is encrypted. */
+export function downloadHtml(name: string, html: string): Promise<void> {
+  return saveExport(name, 'text/html;charset=utf-8', html, inlineHtmlImages(html));
 }

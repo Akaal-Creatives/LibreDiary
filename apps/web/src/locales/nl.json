@@ -1307,5 +1307,13 @@
     "added": "Je wijzigingen offline staan nu op de pagina.",
     "unreadable": "Je wijzigingen van dit apparaat konden niet met de pagina worden vergeleken. Ze worden veilig bewaard op dit apparaat.",
     "otherWindow": "Deze pagina is open in een ander venster. Sluit dat venster, dan kunnen je wijzigingen offline worden gecontroleerd."
+  },
+  "secureFiles": {
+    "loading": "Bestand wordt geopend…",
+    "locked": "Ontgrendel de werkruimte om dit bestand te zien.",
+    "broken": "Dit bestand kan niet worden ontsleuteld.",
+    "unavailable": "Dit bestand is niet beschikbaar.",
+    "uploadLocked": "Ontgrendel de werkruimte en voeg het bestand dan opnieuw toe.",
+    "imagesLeftOut": "{count} afbeelding staat niet in het geëxporteerde bestand. | {count} afbeeldingen staan niet in het geëxporteerde bestand."
   }
 }

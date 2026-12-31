@@ -1307,5 +1307,13 @@
     "added": "Deine Änderungen offline stehen jetzt auf der Seite.",
     "unreadable": "Deine Änderungen von diesem Gerät ließen sich nicht mit der Seite vergleichen. Sie bleiben sicher auf diesem Gerät.",
     "otherWindow": "Diese Seite ist in einem anderen Fenster offen. Schließe dieses Fenster, dann können deine Änderungen offline geprüft werden."
+  },
+  "secureFiles": {
+    "loading": "Datei wird geöffnet…",
+    "locked": "Entsperren Sie den Arbeitsbereich, um diese Datei zu sehen.",
+    "broken": "Diese Datei kann nicht entschlüsselt werden.",
+    "unavailable": "Diese Datei ist nicht verfügbar.",
+    "uploadLocked": "Entsperren Sie den Arbeitsbereich und fügen Sie die Datei dann erneut hinzu.",
+    "imagesLeftOut": "{count} Bild fehlt in der exportierten Datei. | {count} Bilder fehlen in der exportierten Datei."
   }
 }

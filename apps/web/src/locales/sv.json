@@ -1307,5 +1307,13 @@
     "added": "Dina ändringar offline finns nu på sidan.",
     "unreadable": "Dina ändringar från den här enheten kunde inte jämföras med sidan. De sparas säkert på den här enheten.",
     "otherWindow": "Den här sidan är öppen i ett annat fönster. Stäng det fönstret, så kan dina ändringar offline kontrolleras."
+  },
+  "secureFiles": {
+    "loading": "Öppnar filen…",
+    "locked": "Lås upp arbetsytan för att se den här filen.",
+    "broken": "Den här filen kan inte dekrypteras.",
+    "unavailable": "Den här filen är inte tillgänglig.",
+    "uploadLocked": "Lås upp arbetsytan och lägg sedan till filen igen.",
+    "imagesLeftOut": "{count} bild finns inte i den exporterade filen. | {count} bilder finns inte i den exporterade filen."
   }
 }

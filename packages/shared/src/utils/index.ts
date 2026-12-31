@@ -335,6 +335,8 @@ export * from './recurrence-rule.js';
 export * from './database-view.js';
 export * from './chart.js';
 export * from './gantt.js';
+export * from './file-envelope.js';
+export * from './upload-rules.js';
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const ENVELOPE_VERSION = 1;

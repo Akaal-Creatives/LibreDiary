@@ -3,8 +3,7 @@ import { ref } from 'vue';
 import type { FileInfo, StorageInfo } from '@librediary/shared';
 import { filesService } from '@/services/files.service';
 import { useAuthStore } from './auth';
-import { useEncryption } from '@/composables/useEncryption';
-import { currentWorkspaceKey, WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import { openWorkspaceFile, uploadWorkspaceFile } from '@/services/secure-files';
 
 export const useFilesStore = defineStore('files', () => {
   // ===========================================
@@ -41,20 +40,7 @@ export const useFilesStore = defineStore('files', () => {
     error.value = null;
 
     try {
-      // Encrypt file content if workspace is encrypted
-      let fileToUpload = file;
-      const state = await currentWorkspaceKey();
-      if (state.kind === 'locked') throw new WorkspaceLockedError();
-      if (state.kind === 'key') {
-        const { encryptBinary } = useEncryption();
-        const plainBytes = new Uint8Array(await file.arrayBuffer());
-        const encryptedBytes = await encryptBinary(plainBytes, state.key);
-        fileToUpload = new File([encryptedBytes.buffer as ArrayBuffer], file.name, {
-          type: file.type,
-        });
-      }
-
-      const data = await filesService.uploadFile(orgId, fileToUpload, options, (loaded, total) => {
+      const data = await uploadWorkspaceFile(orgId, file, options, (loaded, total) => {
         uploadProgress.value = Math.round((loaded / total) * 100);
       });
       files.value.unshift(data.file);
@@ -68,20 +54,9 @@ export const useFilesStore = defineStore('files', () => {
     }
   }
 
+  /** The file as its uploader saw it: decrypted in an encrypted workspace. */
   async function downloadFile(fileId: string): Promise<Blob> {
-    const orgId = getOrgId();
-    const blob = await filesService.downloadFile(orgId, fileId);
-
-    // Decrypt file content if workspace is encrypted
-    const state = await currentWorkspaceKey();
-    if (state.kind === 'key') {
-      const { decryptBinary } = useEncryption();
-      const encryptedBytes = new Uint8Array(await blob.arrayBuffer());
-      const decryptedBytes = await decryptBinary(encryptedBytes, state.key);
-      return new Blob([decryptedBytes.buffer as ArrayBuffer], { type: blob.type });
-    }
-
-    return blob;
+    return openWorkspaceFile(getOrgId(), { fileId });
   }
 
   async function fetchFiles(options?: { pageId?: string }): Promise<void> {

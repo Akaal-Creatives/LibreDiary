@@ -684,11 +684,41 @@ A template can have `htmlContent` from before you changed the encryption of the 
 | ------ | ---------------------------- | ------ | ----------------------- |
 | POST   | `.../files`                  | Member | Upload file (multipart) |
 | GET    | `.../files`                  | Member | List files              |
+| GET    | `.../files/limits`           | Member | Get the upload limits   |
 | GET    | `.../files/:fileId`          | Member | Get file metadata       |
 | GET    | `.../files/:fileId/download` | Member | Download file           |
 | DELETE | `.../files/:fileId`          | Member | Delete file             |
 
 `POST .../files` takes an optional `Idempotency-Key` header with 8 to 128 letters, digits, `-` or `_`. The web app sends it for an image that it added offline. A second request with the same key and the same file returns the first response and stores no second file. The same key with a different file returns `422 IDEMPOTENCY_KEY_REUSED`. A request while the first one runs returns `409 FILE_UPLOAD_IN_PROGRESS`. A key with other characters returns `400 INVALID_IDEMPOTENCY_KEY`.
+
+`POST .../files` takes these multipart fields. Send the other fields before `file`.
+
+| Field       | Required | Value                                                               |
+| ----------- | -------- | ------------------------------------------------------------------- |
+| `file`      | Yes      | The file                                                            |
+| `pageId`    | No       | The page that the file belongs to                                   |
+| `encrypted` | No       | `true` if the client encrypted the file, or `false` (the default)   |
+| `purpose`   | No       | `logo` for the workspace logo. The server refuses all other values. |
+
+The server refuses other values in `encrypted` and `purpose` with `400 VALIDATION_ERROR`.
+
+Each file object has the field `encrypted`. If it is `true`, `size` is the size of the encrypted file. The server cannot read the type of an encrypted file. Thus `mimeType` is the type that the client sent.
+
+An encrypted workspace takes encrypted files only. A file with `encrypted` set to `false` returns `422 FILE_NOT_ENCRYPTED`. The server also returns this code if `encrypted` is `true` and the file does not have the encrypted form. There is one exception. An owner or admin can send the workspace logo with no encryption. The logo must be an image, `purpose` must be `logo`, and there must be no `pageId`.
+
+An encrypted file has this form:
+
+1. The four letters `LDFE`
+2. One version byte with the value 1
+3. A random salt of 16 bytes
+4. A random initialisation vector of 12 bytes
+5. The AES-256-GCM ciphertext, with a tag of 16 bytes at the end
+
+HKDF-SHA-256 makes the key of each file from the workspace key and the salt. The `info` value is `librediary/e2ee/file/v1`. The additional data is the first five bytes of the file, then `|org:` and the workspace ID.
+
+`GET .../files/limits` returns `{ "limits": { "maxFileSize": 10485760 } }`. This is the largest file in bytes, before encryption. A larger file returns `413 FILE_TOO_LARGE`. The server permits 49 more bytes for an encrypted file, because encryption adds that number of bytes.
+
+`GET .../files/:fileId/download` returns the stored bytes. The client must decrypt an encrypted file.
 
 ---
 

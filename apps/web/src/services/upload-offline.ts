@@ -1,8 +1,9 @@
 /**
  * Images added to a page while offline.
  *
- * - The bytes wait in the `uploadOutbox` store. In an encrypted workspace they
- *   are encrypted with the workspace key, like the local copy of the page.
+ * - The bytes wait in the `uploadOutbox` store. In an encrypted workspace the
+ *   entry holds the ciphertext that the queue will send: every retry sends the
+ *   same bytes, as the Idempotency-Key requires. The preview decrypts them.
  * - The page holds the image with the src `pending-upload:{id}`. The editor
  *   shows the local bytes; other people see a placeholder until the upload.
  * - On reconnect the queue uploads oldest first with the entry id as the
@@ -12,10 +13,12 @@
  * Every write takes an epoch (localWriteEpoch()) so nothing lands after a wipe.
  */
 
-import type { DocCipher } from './local-ydoc';
+import { isSealedFile } from '@librediary/shared/utils';
+import { useEncryption } from '@/composables/useEncryption';
+import type { WorkspaceKeyState } from '@/composables/useWorkspaceCipher';
 import { ApiError } from './api';
 import { WORKSPACE_REFUSALS } from './offline-errors';
-import { filesService } from './files.service';
+import { sealForUpload, uploadSealedFile, uploadWorkspaceFile } from './secure-files';
 import {
   localWriteEpoch,
   openLocalDb,
@@ -39,16 +42,21 @@ export function pendingUploadId(src: unknown): string | null {
   return id.length > 0 ? id : null;
 }
 
-/** Returns the workspace cipher, or null while the workspace is locked. */
-export type CipherFor = (orgId: string) => Promise<DocCipher | null>;
+/** What the queue asks about a workspace. */
+export interface QueueKeys {
+  /** 'unknown': the member is not in that workspace, as far as this tab knows. */
+  state: (orgId: string) => Promise<WorkspaceKeyState | { kind: 'unknown' }>;
+  /** The key, also of a workspace whose encryption was turned off; null while locked. */
+  key: (orgId: string) => Promise<Uint8Array | null>;
+}
 
 export interface QueueUploadInput {
   id: string;
   orgId: string;
   pageId: string | null;
   file: File;
-  /** The workspace cipher in an encrypted workspace; null otherwise. */
-  cipher: DocCipher | null;
+  /** The workspace key in an encrypted workspace; null in a plain one. */
+  key: Uint8Array | null;
 }
 
 /** Queue an image. Resolves false when a wipe ran since `epoch`. */
@@ -57,18 +65,21 @@ export async function queueUpload(
   input: QueueUploadInput,
   epoch: number = localWriteEpoch()
 ): Promise<boolean> {
-  const plain = new Uint8Array(await input.file.arrayBuffer());
-  const data = input.cipher ? await input.cipher.encrypt(plain) : plain;
+  const { file, key, orgId } = input;
+  const plain = new Uint8Array(await file.arrayBuffer());
+  const { bytes: data, type } = key
+    ? await sealForUpload(orgId, { name: file.name, type: file.type, bytes: plain }, key)
+    : { bytes: plain, type: file.type };
   const db = await openLocalDbForWrite(userId, epoch);
   if (!db) return false;
   await db.add('uploadOutbox', {
     id: input.id,
-    orgId: input.orgId,
+    orgId,
     pageId: input.pageId,
-    name: input.file.name,
-    type: input.file.type,
+    name: file.name,
+    type,
     data,
-    encrypted: input.cipher !== null,
+    encrypted: key !== null,
     queuedAt: new Date().toISOString(),
   });
   return true;
@@ -82,22 +93,33 @@ export async function listUploads(userId: string): Promise<UploadOutboxEntry[]> 
 }
 
 /**
+ * The image bytes of an entry. An entry of an earlier release holds the form that local
+ * copies have, not the form of an upload.
+ */
+async function plainBytes(entry: UploadOutboxEntry, key: Uint8Array): Promise<Uint8Array> {
+  const encryption = useEncryption();
+  return isSealedFile(entry.data)
+    ? encryption.openFile(entry.data, key, entry.orgId)
+    : encryption.decryptBinary(entry.data, key);
+}
+
+/**
  * The image bytes of a queued entry, decrypted. Null when there is no such
  * entry (another person's image) or the workspace is locked.
  */
 export async function loadUploadBlob(
   userId: string,
   id: string,
-  cipherFor: CipherFor
+  keyFor: QueueKeys['key']
 ): Promise<Blob | null> {
   const db = await openLocalDb(userId);
   const entry = await db.get('uploadOutbox', id);
   if (!entry) return null;
   let bytes = entry.data;
   if (entry.encrypted) {
-    const cipher = await cipherFor(entry.orgId);
-    if (!cipher) return null;
-    bytes = await cipher.decrypt(bytes);
+    const key = await keyFor(entry.orgId);
+    if (!key) return null;
+    bytes = await plainBytes(entry, key);
   }
   return new Blob([bytes as BlobPart], { type: entry.type });
 }
@@ -113,14 +135,21 @@ export async function removeUpload(
   await db.delete('uploadOutbox', id);
 }
 
-async function markUploaded(userId: string, id: string, url: string, epoch: number) {
+/** Change a stored entry. Resolves false when it, or the right to write, is gone. */
+async function updateEntry(
+  userId: string,
+  id: string,
+  change: Partial<UploadOutboxEntry>,
+  epoch: number
+): Promise<boolean> {
   const db = await openLocalDbForWrite(userId, epoch);
-  if (!db) return;
+  if (!db) return false;
   const tx = db.transaction('uploadOutbox', 'readwrite');
   const entry = await tx.store.get(id);
-  // Removed meanwhile (another tab swapped it): nothing to mark
-  if (entry) await tx.store.put({ ...entry, url });
+  // Removed meanwhile (another tab swapped it): nothing to change
+  if (entry) await tx.store.put({ ...entry, ...change });
   await tx.done;
+  return entry !== undefined;
 }
 
 /**
@@ -159,31 +188,99 @@ export interface UploadReplayResult {
  */
 export async function replayUploads(
   userId: string,
-  cipherFor: CipherFor,
+  keys: QueueKeys,
   epoch: number = localWriteEpoch()
 ): Promise<UploadReplayResult> {
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-  const run = () => replayUnlocked(userId, cipherFor, epoch);
+  const run = () => replayUnlocked(userId, keys, epoch);
   if (!locks) return run();
   return locks.request(`librediary:upload-outbox:${userId}`, run);
 }
 
 type UploadOutcome =
-  { kind: 'stored'; url: string } | { kind: 'refused'; code: string } | { kind: 'stop' };
+  | { kind: 'stored'; url: string }
+  | { kind: 'refused'; code: string }
+  | { kind: 'stop' }
+  | { kind: 'skip' };
+
+/**
+ * An entry of an encrypted workspace with the ciphertext to send. An entry without it (queued
+ * by an earlier release, or before the workspace was encrypted) is sealed one time, and that
+ * is stored before the first send: new ciphertext on a retry would be another file to the
+ * server, which would refuse it. Null when the entry can no longer be stored.
+ */
+async function sealedEntry(
+  userId: string,
+  entry: UploadOutboxEntry,
+  key: Uint8Array,
+  epoch: number
+): Promise<UploadOutboxEntry | null> {
+  if (isSealedFile(entry.data)) return entry;
+  const bytes = entry.encrypted ? await plainBytes(entry, key) : entry.data;
+  const { bytes: data, type } = await sealForUpload(
+    entry.orgId,
+    { name: entry.name, type: entry.type, bytes },
+    key
+  );
+  const change = { data, type, encrypted: true };
+  return (await updateEntry(userId, entry.id, change, epoch)) ? { ...entry, ...change } : null;
+}
+
+/** Send the bytes of one entry in the form that its workspace takes. */
+async function sendEntry(
+  userId: string,
+  entry: UploadOutboxEntry,
+  keys: QueueKeys,
+  epoch: number
+): Promise<UploadOutcome> {
+  const options = entry.pageId ? { pageId: entry.pageId } : {};
+  const state = await keys.state(entry.orgId);
+  let sent: Awaited<ReturnType<typeof uploadWorkspaceFile>>;
+  switch (state.kind) {
+    case 'unknown':
+      return { kind: 'skip' };
+    case 'locked':
+      return { kind: 'stop' };
+    case 'key': {
+      const sealed = await sealedEntry(userId, entry, state.key, epoch);
+      if (!sealed) return { kind: 'stop' };
+      sent = await uploadSealedFile(
+        entry.orgId,
+        entry.name,
+        { bytes: sealed.data, type: sealed.type },
+        options,
+        undefined,
+        // Not the plain id: an earlier release may have sent the readable image under it
+        `${entry.id}-sealed`
+      );
+      break;
+    }
+    case 'plain': {
+      const blob = await loadUploadBlob(userId, entry.id, keys.key);
+      // Queued while the workspace was encrypted, and this tab has no key
+      if (!blob) return { kind: 'stop' };
+      const file = new File([blob], entry.name, { type: entry.type });
+      sent = await uploadWorkspaceFile(entry.orgId, file, options, undefined, entry.id);
+      break;
+    }
+    default: {
+      const unknown: never = state;
+      throw new Error(`Unknown workspace state: ${JSON.stringify(unknown)}`);
+    }
+  }
+  if (!sent.file.url) throw new Error(`Uploaded file ${sent.file.id} has no URL`);
+  return { kind: 'stored', url: sent.file.url };
+}
 
 /** Send one queued image. A programmer error (not an ApiError) is thrown. */
-async function uploadEntry(entry: UploadOutboxEntry, blob: Blob): Promise<UploadOutcome> {
-  const file = new File([blob], entry.name, { type: entry.type });
+async function uploadEntry(
+  userId: string,
+  entry: UploadOutboxEntry,
+  keys: QueueKeys,
+  epoch: number
+): Promise<UploadOutcome> {
   try {
-    const { file: stored } = await filesService.uploadFile(
-      entry.orgId,
-      file,
-      entry.pageId ? { pageId: entry.pageId } : undefined,
-      undefined,
-      entry.id
-    );
-    if (!stored.url) throw new Error(`Uploaded file ${stored.id} has no URL`);
-    return { kind: 'stored', url: stored.url };
+    return await sendEntry(userId, entry, keys, epoch);
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     return PERMANENT_ERRORS.has(error.code)
@@ -194,7 +291,7 @@ async function uploadEntry(entry: UploadOutboxEntry, blob: Blob): Promise<Upload
 
 async function replayUnlocked(
   userId: string,
-  cipherFor: CipherFor,
+  keys: QueueKeys,
   epoch: number
 ): Promise<UploadReplayResult> {
   const result: UploadReplayResult = { uploaded: [], dropped: [], stopped: false };
@@ -204,13 +301,8 @@ async function replayUnlocked(
       result.stopped = true;
       break;
     }
-    const blob = await loadUploadBlob(userId, entry.id, cipherFor);
-    if (!blob) {
-      // The workspace is locked: the bytes cannot be read now
-      result.stopped = true;
-      break;
-    }
-    const outcome = await uploadEntry(entry, blob);
+    const outcome = await uploadEntry(userId, entry, keys, epoch);
+    if (outcome.kind === 'skip') continue;
     if (outcome.kind === 'stop') {
       result.stopped = true;
       break;
@@ -221,7 +313,7 @@ async function replayUnlocked(
       continue;
     }
     const { url } = outcome;
-    await markUploaded(userId, entry.id, url, epoch);
+    await updateEntry(userId, entry.id, { url }, epoch);
     result.uploaded.push({ ...entry, url });
   }
   return result;

@@ -1,6 +1,12 @@
 import { api, API_BASE } from './api';
+import { resolveUploadUrl } from '@/utils/uploadUrl';
 import type { UploadProgressCallback } from './api';
-import type { FileInfo, StorageInfo, StorageConnectionResult } from '@librediary/shared';
+import type {
+  FileInfo,
+  FileLimits,
+  StorageInfo,
+  StorageConnectionResult,
+} from '@librediary/shared';
 
 /** A file download that the server refused or could not serve. */
 export class FileDownloadError extends Error {
@@ -10,24 +16,40 @@ export class FileDownloadError extends Error {
   }
 }
 
+export interface UploadFields {
+  pageId?: string;
+  /** The bytes are sealed for an encrypted workspace. */
+  encrypted?: boolean;
+  /** The workspace logo: the one file that an encrypted workspace takes unsealed. */
+  purpose?: 'logo';
+}
+
+async function readBlob(url: string): Promise<Blob> {
+  const response = await fetch(url, { credentials: 'include' });
+  if (!response.ok) throw new FileDownloadError(response.status);
+  return response.blob();
+}
+
 // ===========================================
 // SERVICE
 // ===========================================
 
 export const filesService = {
+  /** Only services/secure-files.ts may call this: it encrypts where that is necessary. */
   async uploadFile(
     orgId: string,
     file: File,
-    options?: { pageId?: string },
+    options?: UploadFields,
     onProgress?: UploadProgressCallback,
     /** With a key, a retried upload returns the first file and stores no second one. */
     idempotencyKey?: string
   ): Promise<{ file: FileInfo }> {
     const formData = new FormData();
+    // The server reads the fields that come before the file
+    if (options?.pageId) formData.append('pageId', options.pageId);
+    if (options?.encrypted) formData.append('encrypted', 'true');
+    if (options?.purpose) formData.append('purpose', options.purpose);
     formData.append('file', file);
-    if (options?.pageId) {
-      formData.append('pageId', options.pageId);
-    }
     return api.upload<{ file: FileInfo }>(
       `/organizations/${orgId}/files`,
       formData,
@@ -48,14 +70,17 @@ export const filesService = {
     return api.get<{ files: FileInfo[] }>(url);
   },
 
+  async getLimits(orgId: string): Promise<{ limits: FileLimits }> {
+    return api.get<{ limits: FileLimits }>(`/organizations/${orgId}/files/limits`);
+  },
+
   async downloadFile(orgId: string, fileId: string): Promise<Blob> {
-    const response = await fetch(`${API_BASE}/organizations/${orgId}/files/${fileId}/download`, {
-      credentials: 'include',
-    });
-    if (!response.ok) {
-      throw new FileDownloadError(response.status);
-    }
-    return response.blob();
+    return readBlob(`${API_BASE}/organizations/${orgId}/files/${fileId}/download`);
+  },
+
+  /** The stored bytes behind an upload path (/uploads/...). Only a member gets them. */
+  async downloadUpload(path: string): Promise<Blob> {
+    return readBlob(resolveUploadUrl(path));
   },
 
   async deleteFile(orgId: string, fileId: string): Promise<{ message: string }> {

@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue';
 import { useDatabasesStore } from '@/stores';
 import { CellRenderer } from './cells';
+import WorkspaceImage from '@/components/WorkspaceImage.vue';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
 
 const databasesStore = useDatabasesStore();
@@ -134,7 +135,7 @@ async function setCardSize(size: string) {
       <div v-for="row in rows" :key="row.id" class="gallery-card">
         <!-- Cover image -->
         <div v-if="coverPropertyId" class="gallery-card-cover">
-          <img
+          <WorkspaceImage
             v-if="getCoverUrl(row)"
             :src="resolveUploadUrl(getCoverUrl(row)!)"
             :alt="String(getCellValue(row, titleProperty?.id ?? '') ?? '')"

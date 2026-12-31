@@ -807,6 +807,8 @@ model File {
   storageType    StorageType
   storagePath    String
   url            String?
+  /// The browser encrypted the content; mimeType is then what the client sent
+  encrypted      Boolean     @default(false)
   uploadedById   String
 
   // Timestamps

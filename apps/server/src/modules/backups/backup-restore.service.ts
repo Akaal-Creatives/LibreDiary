@@ -1,6 +1,7 @@
 import { readFileSync, rmSync, mkdtempSync, existsSync } from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { isSealedFile } from '@librediary/shared/utils';
 import { prisma } from '../../lib/prisma.js';
 import { assertEnvelopeWhenEncrypted } from '../../utils/content-form.js';
 import type { PropertyType, ViewType, Prisma } from '../../generated/prisma/client.js';
@@ -319,6 +320,7 @@ async function restoreFiles(
         storagePath,
         storageType: 'LOCAL',
         url,
+        encrypted: isSealedFile(fileData),
       },
     });
 
