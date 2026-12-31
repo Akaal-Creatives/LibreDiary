@@ -148,46 +148,9 @@ function changeAutoSync(event: Event) {
   </section>
 </template>
 
+<style scoped src="./settings-section.css"></style>
+
 <style scoped>
-.settings-section {
-  margin-bottom: var(--space-6);
-  overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-}
-
-.section-header {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-5) var(--space-6);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.section-icon {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  color: var(--color-accent);
-  background: var(--color-accent-subtle);
-  border-radius: var(--radius-md);
-}
-
-.section-title {
-  margin: 0;
-  font-size: var(--text-base);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.section-content {
-  padding: var(--space-5) var(--space-6) var(--space-6);
-}
-
 .form-hint {
   margin: 0 0 var(--space-4);
   font-size: var(--text-xs);

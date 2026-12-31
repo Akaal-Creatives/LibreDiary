@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useEncryption } from '@/composables/useEncryption';
+import { startKeyUpgrade } from '@/composables/keyUpgrade';
+import { updateRequired } from '@/services/client-version';
 import { useToast } from '@/composables/useToast';
 import RecoveryKeyModal from './RecoveryKeyModal.vue';
 
@@ -73,6 +75,7 @@ async function handleRecover() {
       recoveryKeyInput.value.trim(),
       newPassphrase.value
     );
+    startKeyUpgrade();
     // Show new recovery key
     newRecoveryKeyValue.value = result.recoveryKey;
     showNewRecoveryKey.value = true;
@@ -102,7 +105,7 @@ function close() {
   <Teleport to="body">
     <Transition name="modal">
       <div
-        v-if="open"
+        v-if="open && !updateRequired"
         class="recovery-flow-modal"
         role="dialog"
         aria-modal="true"

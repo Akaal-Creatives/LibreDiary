@@ -2,6 +2,7 @@
 import { RouterView } from 'vue-router';
 import ToastContainer from '@/components/ui/ToastContainer.vue';
 import SessionCheckNotice from '@/components/SessionCheckNotice.vue';
+import UpdateRequiredDialog from '@/components/UpdateRequiredDialog.vue';
 import { useAuthStore } from '@/stores/auth';
 
 const authStore = useAuthStore();
@@ -10,6 +11,7 @@ const authStore = useAuthStore();
 <template>
   <RouterView />
   <SessionCheckNotice v-if="authStore.waitingForSession" />
+  <UpdateRequiredDialog />
   <ToastContainer />
 </template>
 

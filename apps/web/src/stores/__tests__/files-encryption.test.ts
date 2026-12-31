@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { isSealedFile } from '@librediary/shared/utils';
 import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import { ApiError } from '@/services/api';
 import { clearFileCache, resetUploadLimit } from '@/services/secure-files';
 import {
   fakeFileServer,
@@ -69,7 +70,9 @@ describe('Files Store — E2EE integration', () => {
       async () => {
         await unlockWith();
         const { encryptionService } = await import('@/services/encryption.service');
-        vi.mocked(encryptionService.getWorkspaceKeyShare).mockRejectedValue(new Error('404'));
+        vi.mocked(encryptionService.getWorkspaceKeyShare).mockRejectedValue(
+          new ApiError('KEY_SHARE_NOT_FOUND', 'none')
+        );
       },
     ],
   ])('refuses to upload while the workspace %s', async (_name, prepare) => {

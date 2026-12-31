@@ -83,7 +83,7 @@ describe('Encryption Service', () => {
 
       const result = await encryptionService.getData();
 
-      expect(mockApi.get).toHaveBeenCalledWith('/encryption/data');
+      expect(mockApi.get).toHaveBeenCalledWith('/encryption/data?clientVersion=2');
       expect(result.encryptedPrivateKey).toBe('epk');
     });
   });
@@ -138,6 +138,14 @@ describe('Encryption Service', () => {
 
       expect(mockApi.get).toHaveBeenCalledWith('/encryption/workspace/org-123/key-share');
       expect(result.encryptedKey).toBe('base64-key');
+      // A server from before the hybrid shares names no version
+      expect(result.version).toBe(1);
+    });
+
+    it('keeps the version that the server names', async () => {
+      mockApi.get.mockResolvedValue({ version: 2, encryptedKey: 'base64-key' });
+      const result = await encryptionService.getWorkspaceKeyShare('org-123');
+      expect(result.version).toBe(2);
     });
   });
 

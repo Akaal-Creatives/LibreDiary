@@ -174,6 +174,7 @@ describe('Encryption Service', () => {
 
       expect(result).toEqual({
         isSetUp: false,
+        minClientVersion: 2,
       });
     });
 
@@ -182,6 +183,7 @@ describe('Encryption Service', () => {
         id: 'enc-123',
         userId: 'user-123',
         publicKey: 'base64-public-key',
+        pqPublicKey: null,
         keySalt: 'base64-salt',
         keyParams: { memoryLimit: 65536, opsLimit: 3 },
         recoveryKeyHash: 'base64-hash',
@@ -192,7 +194,10 @@ describe('Encryption Service', () => {
 
       expect(result).toEqual({
         isSetUp: true,
+        minClientVersion: 2,
+        keyVersion: 1,
         publicKey: 'base64-public-key',
+        pqPublicKey: null,
         keySalt: 'base64-salt',
         keyParams: { memoryLimit: 65536, opsLimit: 3 },
         hasRecoveryKey: true,
@@ -235,15 +240,15 @@ describe('Encryption Service', () => {
       };
       mockPrisma.userEncryption.findUnique.mockResolvedValue(mockData);
 
-      const result = await encryptionService.getEncryptionData('user-123');
+      const result = await encryptionService.getEncryptionData('user-123', 2);
 
-      expect(result).toEqual(mockData);
+      expect(result).toEqual({ ...mockData, keyVersion: 1 });
     });
 
     it('should return null when no encryption record exists', async () => {
       mockPrisma.userEncryption.findUnique.mockResolvedValue(null);
 
-      const result = await encryptionService.getEncryptionData('user-123');
+      const result = await encryptionService.getEncryptionData('user-123', 2);
 
       expect(result).toBeNull();
     });
@@ -501,10 +506,16 @@ describe('Encryption Service', () => {
         data: {
           organizationId: 'org-123',
           userId: 'collab-456',
+          version: 1,
           encryptedKey: 'base64-key-for-collab',
           nonce: 'base64-nonce',
           sharedByPublicKey: 'base64-sharer-pk',
+          kemCiphertext: null,
+          previousEncryptedKey: null,
+          previousNonce: null,
+          previousSharedByPublicKey: null,
         },
+        omit: expect.any(Object),
       });
       expect(result.id).toBe('share-456');
     });
@@ -582,7 +593,7 @@ describe('Encryption Service', () => {
 
       const result = await encryptionService.getWorkspaceKeyShare('org-123', 'user-123');
 
-      expect(result).toEqual(mockShare);
+      expect(result).toEqual({ ...mockShare, previousShare: null });
       expect(mockPrisma.workspaceKeyShare.findUnique).toHaveBeenCalledWith({
         where: {
           organizationId_userId: {
@@ -617,7 +628,11 @@ describe('Encryption Service', () => {
 
       expect(result).toEqual(mockShares);
       expect(mockPrisma.workspaceKeyShare.findMany).toHaveBeenCalledWith({
-        where: { organizationId: 'org-123' },
+        where: {
+          organizationId: 'org-123',
+          user: { memberships: { some: { organizationId: 'org-123' } } },
+        },
+        omit: expect.any(Object),
       });
     });
   });

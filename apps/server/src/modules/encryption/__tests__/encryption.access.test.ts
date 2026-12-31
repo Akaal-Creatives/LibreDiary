@@ -66,6 +66,8 @@ interface Route {
 const ROUTES: Route[] = [
   { method: 'POST', path: 'enable', adminOnly: true, body: keyBody },
   { method: 'GET', path: 'key-share', adminOnly: false },
+  { method: 'POST', path: 'key-share/upgrade', adminOnly: false },
+  { method: 'POST', path: 'key-share/confirm', adminOnly: false },
   {
     method: 'POST',
     path: 'key-shares',
@@ -109,7 +111,7 @@ describe('workspace encryption route access', () => {
     app = Fastify();
     app.addHook('onRoute', (route) => {
       if (route.url.includes('/workspace/') && route.method !== 'HEAD') {
-        registered.push(`${String(route.method)} ${route.url.split('/').pop()}`);
+        registered.push(`${String(route.method)} ${route.url.split('/:organizationId/').pop()}`);
       }
     });
     await app.register(encryptionRoutes, { prefix: '/encryption' });
@@ -203,7 +205,7 @@ describe('workspace encryption route access', () => {
     expect(list.json().data).toEqual([
       expect.objectContaining({ publicKey: 'new-key', hasEncryptionSetup: true }),
     ]);
-    const grant = await call(ROUTES[2]!);
+    const grant = await call(ROUTES.find((r) => r.method === 'POST' && r.path === 'key-shares')!);
     expect(grant.statusCode).toBe(201);
   });
 });

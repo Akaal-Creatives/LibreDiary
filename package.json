@@ -28,6 +28,7 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,vue,md,json,yaml}\"",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:crypto-browser": "node scripts/crypto-browser-check.mjs",
     "clean": "turbo run clean && rm -rf node_modules .turbo",
     "db:generate": "pnpm --filter @librediary/server db:generate",
     "db:migrate": "pnpm --filter @librediary/server db:migrate",
@@ -49,7 +50,8 @@
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "semantic-release": "^26.0.3",
-    "turbo": "^2.11.17"
+    "turbo": "^2.11.17",
+    "typescript": "^6.0.3"
   },
   "lint-staged": {
     "*.{ts,tsx,vue}": [

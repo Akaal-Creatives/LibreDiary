@@ -275,8 +275,14 @@ class EncryptedDocPersistence implements LocalDocPersistence {
 
   private async save(state: Uint8Array): Promise<void> {
     if (this.stopped) return;
-    const sealed = await this.cipher.encrypt(state);
-    // A lock zeroes the key while encrypt() runs: never write that result.
+    let sealed: Uint8Array;
+    try {
+      sealed = await this.cipher.encrypt(state);
+    } catch (error) {
+      // A lock took the key while encrypt() ran: there is nothing left to save
+      if (this.stopped) return;
+      throw error;
+    }
     if (this.stopped) return;
     const db = await openLocalDb(this.userId);
     if (this.stopped) return;

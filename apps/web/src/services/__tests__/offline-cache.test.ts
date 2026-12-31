@@ -303,7 +303,8 @@ describe('offline-cache', () => {
       await enforceCacheLimit(USER);
       expect(await cachedIds()).toEqual(['page-a']);
 
-      await cachePage('page-c', 3000);
+      // Shorter than page-a, so that it fits whatever client ids the two copies get
+      await cachePage('page-c', 3000, 900);
       await setPageKept(USER, ORG, 'page-a', false);
 
       expect(await cachedIds()).toEqual(['page-c']);

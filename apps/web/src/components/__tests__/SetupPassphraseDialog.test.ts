@@ -10,6 +10,7 @@ import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
 import { useEncryption } from '@/composables/useEncryption';
 import { useAuthStore } from '@/stores/auth';
 import { viewEpoch } from '@/composables/viewEpoch';
+import { ApiError } from '@/services/api';
 import { encryptionService } from '@/services/encryption.service';
 
 vi.mock('@/services/encryption.service', () => ({
@@ -20,6 +21,7 @@ vi.mock('@/services/encryption.service', () => ({
     setup: vi.fn(),
   },
 }));
+vi.mock('@/composables/keyUpgrade', () => ({ startKeyUpgrade: vi.fn() }));
 vi.mock('@/services/local-wipe', () => ({ wipeLocalData: vi.fn() }));
 vi.mock('@librediary/shared/crypto', () => ({
   deriveKeyFromPassphrase: async () => ({ key: new Uint8Array(32), salt: new Uint8Array(16) }),
@@ -35,7 +37,11 @@ vi.mock('@librediary/shared/crypto', () => ({
     salt: new Uint8Array(16),
     encryptedMasterKey: { version: 1, iv: new Uint8Array(12), ciphertext: new Uint8Array(48) },
   }),
-  decryptFromSender: () => new Uint8Array(32).fill(3),
+  generateHybridKeyPair: async () => ({
+    publicKey: new Uint8Array(1216),
+    privateKey: new Uint8Array(32),
+  }),
+  openKeyShare: async () => new Uint8Array(32).fill(3),
 }));
 
 const messages = i18n.global.messages.value['en-GB'].encryption;
@@ -87,7 +93,9 @@ describe('passphrase set-up from the locked banner', () => {
       keySalt: '',
       encryptedPrivateKey: '',
     } as never);
-    vi.mocked(encryptionService.getWorkspaceKeyShare).mockRejectedValue(new Error('none'));
+    vi.mocked(encryptionService.getWorkspaceKeyShare).mockRejectedValue(
+      new ApiError('KEY_SHARE_NOT_FOUND', 'none')
+    );
   });
 
   afterEach(() => {

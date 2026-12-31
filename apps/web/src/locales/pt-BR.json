@@ -1185,7 +1185,9 @@
     "settingUp": "Configurando…",
     "errorSetup": "Não foi possível definir a frase secreta. Tente novamente.",
     "errorAlreadySetUp": "Você já tem uma frase secreta. Feche esta caixa de diálogo e desbloqueie o espaço de trabalho.",
-    "lockedBannerNoAccess": "Sua frase secreta está definida, mas você ainda não tem acesso. Peça a um proprietário ou administrador deste espaço de trabalho para concedê-lo e desbloqueie novamente."
+    "lockedBannerNoAccess": "Sua frase secreta está definida, mas você ainda não tem acesso. Peça a um proprietário ou administrador deste espaço de trabalho para concedê-lo e desbloqueie novamente.",
+    "errorKeyShare": "Sua chave deste espaço de trabalho não abriu. Recarregue o aplicativo e desbloqueie novamente. Se esta mensagem voltar, avise um administrador.",
+    "lockedBannerKeyError": "Sua chave deste espaço de trabalho não abriu. Recarregue o aplicativo e desbloqueie novamente."
   },
   "pageBody": {
     "readOnly": "Você pode ler esta página. Não pode alterá-la.",
@@ -1318,5 +1320,33 @@
     "uploadLocked": "Desbloqueie o espaço de trabalho e adicione o arquivo novamente.",
     "nowEncrypted": "Este espaço de trabalho agora está criptografado. O LibreDiary criptografa cada arquivo novo.",
     "imagesLeftOut": "{count} imagem não está no arquivo exportado. | {count} imagens não estão no arquivo exportado."
+  },
+  "keyShares": {
+    "hybrid": "Compartilhamento de chave pós-quântico",
+    "classical": "Compartilhamento de chave clássico (aguardando o membro desbloquear)",
+    "count": "Compartilhamentos de chave pós-quânticos: {hybrid} de {total}",
+    "countHint": "Os outros compartilhamentos são clássicos. Cada um muda quando o membro desbloqueia o espaço de trabalho.",
+    "enabledClassical": "A criptografia está ativada. Seu próprio compartilhamento de chave é clássico. Ele muda quando você desbloquear novamente.",
+    "fingerprint": "Impressão digital da chave",
+    "memberCompare": "Peça ao membro que leia para você a impressão digital nas configurações da conta dele, pessoalmente ou por telefone: todos os dígitos devem ser iguais.",
+    "changesOnce": "A impressão digital muda uma única vez, quando a conta recebe a chave pós-quântica.",
+    "classicalNote": "Este membro recebe um compartilhamento de chave clássico. Ele precisa entrar e desbloquear uma vez para receber um pós-quântico.",
+    "keyChanged": "A chave deste membro mudou. Compare a nova impressão digital e conceda o acesso novamente.",
+    "keyMissing": "A nova chave deste membro não foi encontrada. Nenhum acesso foi concedido. Tente mais tarde.",
+    "grantTitle": "Conceder acesso a {name}",
+    "grant": "Conceder acesso",
+    "granting": "Concedendo…",
+    "grantFailed": "O acesso não foi concedido. Tente novamente.",
+    "ownTitle": "Chave de criptografia",
+    "ownCompare": "Leia estes dígitos para o administrador que concede o acesso, pessoalmente ou por telefone: vocês dois devem ver os mesmos dígitos.",
+    "ownLocked": "Desbloqueie suas chaves para ver a impressão digital.",
+    "ownMismatch": "O servidor tem outra chave para a sua conta. Não peça acesso. Avise o administrador.",
+    "ownUnread": "Não foi possível ler a impressão digital. Recarregue a página para tentar novamente."
+  },
+  "updateApp": {
+    "title": "Atualize o aplicativo",
+    "body": "Esta versão do aplicativo é antiga demais para suas chaves de criptografia. Seu conteúdo está seguro. Atualize o aplicativo para continuar.",
+    "action": "Atualizar agora",
+    "updating": "Atualizando…"
   }
 }

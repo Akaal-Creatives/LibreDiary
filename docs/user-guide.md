@@ -379,12 +379,19 @@ A new member of an encrypted workspace needs a passphrase and access. An owner o
 8. Select **Continue**.
 9. Ask an owner or admin to unlock the workspace.
 10. Ask that person to open the **Members** page.
-11. Ask that person to select **Grant Access** next to your name.
-12. Select **Unlock** in the banner.
-13. Type your passphrase.
-14. Select **Unlock**.
+11. Ask that person to select **Grant Access** next to your name. A dialog shows them your key fingerprint, which is 30 digits that identify your key.
+12. Open your account settings. The section **Encryption key** shows the same fingerprint. If your keys are locked, select **Unlock** first.
+13. Read the digits to that person, in person or on a call. All digits must be the same.
+14. Ask that person to select **Grant access** in the dialog.
+15. Select **Unlock** in the banner.
+16. Type your passphrase.
+17. Select **Unlock**.
 
-Until step 11 is complete, the banner tells you that you do not have access.
+Until step 14 is complete, the banner tells you that you do not have access.
+
+If the digits are different, reload the app and unlock again. Then ask that person to open the dialog again. If the digits stay different, do not ask for access. Tell your administrator.
+
+Your fingerprint changes one time, when your account gets its post-quantum key.
 
 ## Unlock an encrypted workspace
 
@@ -399,7 +406,9 @@ To continue while the workspace stays locked, select **Not now** or press Escape
 
 - You cannot unlock before you set a passphrase. Refer to **Join an encrypted workspace**.
 - If you forgot your passphrase, select **Forgot passphrase?** and use your recovery key. After a recovery, an administrator may need to give you access again.
-- If LibreDiary tells you that you have no access, ask an administrator of the workspace to grant it.
+- If LibreDiary tells you that you have no access, reload the page first. A tab that was open before an update can show this message although you have access. If the message stays, ask an administrator of the workspace to grant access.
+- If LibreDiary tells you that your key did not open, reload the app and unlock again. If the message stays, tell an administrator.
+- If LibreDiary shows **Update the app**, select **Update now**. Your content does not change.
 
 A quick capture with body text waits on your device while the workspace stays locked. LibreDiary creates the page after you unlock the workspace. If you sign out first, LibreDiary deletes the capture.
 

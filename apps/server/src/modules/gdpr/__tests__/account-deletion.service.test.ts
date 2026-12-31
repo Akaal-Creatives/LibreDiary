@@ -23,6 +23,7 @@ const { mockPrisma, mockFs, resetMocks } = vi.hoisted(() => {
       findMany: vi.fn(),
       deleteMany: vi.fn(),
     },
+    workspaceKeyShare: { updateMany: vi.fn() },
     dataExport: {
       findMany: vi.fn(),
       deleteMany: vi.fn(),
@@ -531,6 +532,7 @@ describe('Account Deletion Service', () => {
       const txMock = {
         page: { updateMany: vi.fn().mockResolvedValue({}) },
         organizationMember: { deleteMany: vi.fn().mockResolvedValue({}) },
+        workspaceKeyShare: { updateMany: vi.fn() },
         session: { deleteMany: vi.fn().mockResolvedValue({}) },
         account: { deleteMany: vi.fn().mockResolvedValue({}) },
         favorite: { deleteMany: vi.fn().mockResolvedValue({}) },
@@ -605,6 +607,10 @@ describe('Account Deletion Service', () => {
       });
       expect(txMock.organizationMember.deleteMany).toHaveBeenCalledWith({
         where: { userId: 'user-1' },
+      });
+      expect(txMock.workspaceKeyShare.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1', previousEncryptedKey: { not: null } },
+        data: { previousEncryptedKey: null, previousNonce: null, previousSharedByPublicKey: null },
       });
       expect(txMock.session.deleteMany).toHaveBeenCalledWith({
         where: { userId: 'user-1' },

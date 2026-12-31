@@ -83,30 +83,157 @@ When an admin enables encryption, the server removes the readable copy (`plainCo
 
 The admin search reindex does not add pages of an encrypted workspace. It removes them from the search index first. If the search index cannot remove them, the reindex fails with `503 SEARCH_INDEX_UNAVAILABLE` and adds no pages.
 
+### Encryption keys and key shares
+
+Each member has one or two key pairs. The browser makes the keys. The server keeps the public keys, and it keeps the private keys in encrypted form only.
+
+- The **classical key** is an X25519 key pair. Each member with a passphrase has one.
+- The **hybrid key** is an X-Wing key pair. X-Wing uses X25519 and ML-KEM-768 together. A member who has only a classical key adds the hybrid key later.
+
+A **key share** is the workspace key, encrypted for one member. It has one of these forms:
+
+| Field               | Version 1 (classical)           | Version 2 (hybrid)                                |
+| ------------------- | ------------------------------- | ------------------------------------------------- |
+| `version`           | `1`                             | `2`                                               |
+| `encryptedKey`      | The X25519 box                  | 60 bytes: the IV (12), the ciphertext and the tag |
+| `nonce`             | The nonce of the box            | An empty string                                   |
+| `sharedByPublicKey` | The classical key of the sender | An empty string                                   |
+| `kemCiphertext`     | `null`                          | 1,120 bytes: the X-Wing ciphertext                |
+
+All values are standard base64 with padding. HKDF-SHA-256 makes the AES-256-GCM key of a version 2 share from the X-Wing shared secret. The `info` value is `librediary-wks-v2`, then the context. The additional data is the context. The context has these parts, in this order:
+
+1. The workspace ID, with its length in front as a 32-bit big-endian number
+2. The user ID of the member who gets the share, with its length in front
+3. The SHA-256 value of the hybrid public key of that member
+
+| Method | Path                                             | Auth   | Description                                 |
+| ------ | ------------------------------------------------ | ------ | ------------------------------------------- |
+| POST   | `/encryption/setup`                              | Yes    | Store the first keys of the user            |
+| GET    | `/encryption/status`                             | Yes    | Get the public data of the user's keys      |
+| GET    | `/encryption/data`                               | Yes    | Get the encrypted keys of the user          |
+| POST   | `/encryption/pq-keys`                            | Yes    | Add the hybrid key                          |
+| GET    | `/encryption/workspace/:orgId/key-share`         | Member | Get the member's own key share              |
+| POST   | `/encryption/workspace/:orgId/key-share/upgrade` | Member | Replace the member's own version 1 share    |
+| POST   | `/encryption/workspace/:orgId/key-share/confirm` | Member | Delete the kept copy of the version 1 share |
+| GET    | `/encryption/workspace/:orgId/key-shares`        | Admin  | List the key shares of the current members  |
+| POST   | `/encryption/workspace/:orgId/key-shares`        | Admin  | Give a member a key share                   |
+| GET    | `/encryption/workspace/:orgId/pending-members`   | Admin  | List the members who have no key share      |
+
+#### Status and data
+
+The status response and the data response have these fields:
+
+| Field                   | In     | Description                                                              |
+| ----------------------- | ------ | ------------------------------------------------------------------------ |
+| `keyVersion`            | Both   | `2` if the user has a hybrid key, or `1`                                 |
+| `pqPublicKey`           | Both   | The hybrid public key, or `null`                                         |
+| `encryptedPqPrivateKey` | Data   | The hybrid private key, encrypted with the master key, or `null`         |
+| `minClientVersion`      | Status | The lowest client version that can use all key formats. At present, `2`. |
+
+`minClientVersion` is a number for key formats. It is not a release number. The status response always has it, also for a user with no keys. A client with a lower number must tell the user to update the app.
+
+Send the number of the client as `GET /encryption/data?clientVersion=2`. Without this parameter, the server uses `1`. If the user has a key share that this client cannot open, the server returns `409 CLIENT_TOO_OLD`. A value that is not a whole number above zero returns `400 VALIDATION_ERROR`.
+
+#### Add the hybrid key
+
+`POST /encryption/setup` takes `pqPublicKey` and `encryptedPqPrivateKey`. Send the two fields together, or send neither.
+
+A user who already has a classical key sends `POST /encryption/pq-keys`:
+
+| Field                   | Type   | Description                                                     |
+| ----------------------- | ------ | --------------------------------------------------------------- |
+| `pqPublicKey`           | string | The hybrid public key, 1,216 bytes                              |
+| `encryptedPqPrivateKey` | string | The hybrid private key, encrypted with the master key, 40 bytes |
+| `keySalt`               | string | The `keySalt` from which the client made that master key        |
+
+The server returns `201`. It adds the hybrid key one time and never replaces a key.
+
+| Condition                                                | Answer                      |
+| -------------------------------------------------------- | --------------------------- |
+| A field is missing, unknown or has a different size      | `400 VALIDATION_ERROR`      |
+| The user has no encryption keys                          | `400 ENCRYPTION_NOT_SET_UP` |
+| The user already has a hybrid key                        | `409 HYBRID_KEY_EXISTS`     |
+| `keySalt` is not the stored salt: the passphrase changed | `409 PASSPHRASE_CHANGED`    |
+
+After `409 HYBRID_KEY_EXISTS`, delete the new key pair. Read the stored key with `GET /encryption/data`.
+
+#### Give a member a key share
+
+`POST .../key-shares` takes `targetUserId` and the fields of one version. For version 1, the fields are `encryptedKey`, `nonce` and `sharedByPublicKey`. For version 2, the fields are `version`, `encryptedKey`, `kemCiphertext` and `recipientKeyHash`. The field `recipientKeyHash` is the SHA-256 value of the hybrid public key that the client used.
+
+`POST .../enable` takes the same fields for the share of the caller, without `targetUserId`.
+
+The column "Request" shows which of the two requests can return the answer:
+
+| Condition                                                             | Request      | Answer                          |
+| --------------------------------------------------------------------- | ------------ | ------------------------------- |
+| The share is version 1 and the member has a hybrid key                | Both         | `409 KEY_SHARE_VERSION_TOO_OLD` |
+| `recipientKeyHash` is not for the stored key, or there is no such key | Both         | `409 RECIPIENT_KEY_MISMATCH`    |
+| The member already has a key share                                    | `key-shares` | `409 KEY_SHARE_EXISTS`          |
+| `sharedByPublicKey` is not the key of the caller                      | `key-shares` | `400 SENDER_KEY_MISMATCH`       |
+| The caller has no encryption keys                                     | `key-shares` | `400 SENDER_KEY_MISMATCH`       |
+
+Each entry of `GET .../key-shares` has the `version` of the share. A member with version 1 must unlock the workspace one time in a current client. Each entry of `GET .../pending-members` has `pqPublicKey`, or `null` if the member has no hybrid key.
+
+#### Upgrade the member's own share
+
+A member who has a hybrid key replaces their own version 1 share. The request has no user ID, and it changes only the share of the caller. The workspace key stays the same. The request also works after encryption stops, if the server keeps the key shares.
+
+`POST .../key-share/upgrade` has this body:
+
+| Field                 | Type   | Description                                            |
+| --------------------- | ------ | ------------------------------------------------------ |
+| `currentEncryptedKey` | string | The `encryptedKey` of the share that the client opened |
+| `version`             | number | `2`                                                    |
+| `encryptedKey`        | string | The `encryptedKey` of the new version 2 share          |
+| `kemCiphertext`       | string | The `kemCiphertext` of the new share                   |
+| `recipientKeyHash`    | string | The SHA-256 value of the member's hybrid public key    |
+
+The server keeps a copy of the replaced version 1 share. `GET .../key-share` returns this copy in `previousShare`, with `encryptedKey`, `nonce` and `sharedByPublicKey`. If there is no copy, `previousShare` is `null`. If the new share does not open, use the copy. You can then send a new upgrade, with the `encryptedKey` of the damaged share in `currentEncryptedKey`.
+
+When the new share opens, send `POST .../key-share/confirm` with its `encryptedKey`. The server then deletes the copy. You can send this request again.
+
+| Condition                                                  | Answer                           |
+| ---------------------------------------------------------- | -------------------------------- |
+| A field is missing, unknown or has a different size        | `400 VALIDATION_ERROR`           |
+| The member has no key share                                | `404 KEY_SHARE_NOT_FOUND`        |
+| The stored share is a different one                        | `409 KEY_SHARE_CHANGED`          |
+| The share is version 2 and there is no copy                | `409 KEY_SHARE_ALREADY_UPGRADED` |
+| `recipientKeyHash` is not for the stored key of the member | `409 RECIPIENT_KEY_MISMATCH`     |
+
+After each `409`, read the key share again.
+
+The server also deletes the copy when it deletes the share, when the workspace gets a new key, and when the member leaves the workspace.
+
 ### Recovery with the recovery key (`POST /encryption/recover`)
 
 A user who forgot the passphrase uses the recovery key to set a new passphrase. The browser opens the private key with the recovery key. Then it encrypts the same private key with a key from the new passphrase. It also makes a new recovery key.
 
 The body has these fields:
 
-| Field                        | Type   | Description                                                   |
-| ---------------------------- | ------ | ------------------------------------------------------------- |
-| `currentRecoveryKeyHash`     | string | SHA-256 value of the current recovery key, in base64          |
-| `encryptedPrivateKey`        | string | The same private key, encrypted with the new master key       |
-| `keySalt`                    | string | Salt for the new passphrase, in base64                        |
-| `keyParams`                  | object | `memoryLimit` and `opsLimit` (numbers) for the new passphrase |
-| `recoveryEncryptedMasterKey` | object | The new master key, encrypted with the new recovery key       |
-| `recoverySalt`               | string | Salt for the new recovery key, in base64                      |
-| `recoveryKeyHash`            | string | SHA-256 value of the new recovery key, in base64              |
+| Field                        | Type   | Description                                                                                           |
+| ---------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
+| `currentRecoveryKeyHash`     | string | SHA-256 value of the current recovery key, in base64                                                  |
+| `encryptedPrivateKey`        | string | The same private key, encrypted with the new master key                                               |
+| `encryptedPqPrivateKey`      | string | The same hybrid private key, encrypted with the new master key. Required if the user has a hybrid key |
+| `keySalt`                    | string | Salt for the new passphrase, in base64                                                                |
+| `keyParams`                  | object | `memoryLimit` and `opsLimit` (numbers) for the new passphrase                                         |
+| `recoveryEncryptedMasterKey` | object | The new master key, encrypted with the new recovery key                                               |
+| `recoverySalt`               | string | Salt for the new recovery key, in base64                                                              |
+| `recoveryKeyHash`            | string | SHA-256 value of the new recovery key, in base64                                                      |
 
-The server does not accept `publicKey` or other fields. The public key and the workspace key shares of the user stay the same. After the request, the old passphrase and the old recovery key do not open the private key.
+The server does not accept `publicKey`, `pqPublicKey` or other fields. The public keys and the workspace key shares of the user stay the same. After the request, the old passphrase and the old recovery key do not open the private keys.
 
-| Condition                                        | Answer                      |
-| ------------------------------------------------ | --------------------------- |
-| The body has a missing field or an unknown field | `400 VALIDATION_ERROR`      |
-| The user has no encryption keys                  | `400 ENCRYPTION_NOT_SET_UP` |
-| `currentRecoveryKeyHash` is not the stored hash  | `403 RECOVERY_KEY_MISMATCH` |
-| Too many requests in the time window             | `429 RATE_LIMIT_EXCEEDED`   |
+The two private keys always change together. If they did not, the new passphrase could not open the hybrid private key. Thus the server refuses a request without `encryptedPqPrivateKey` for a user who has a hybrid key. A refused request changes nothing, and the recovery key continues to work. After `409`, read `GET /encryption/data` again and make a new request.
+
+| Condition                                                              | Answer                      |
+| ---------------------------------------------------------------------- | --------------------------- |
+| The body has a missing field or an unknown field                       | `400 VALIDATION_ERROR`      |
+| The user has no encryption keys                                        | `400 ENCRYPTION_NOT_SET_UP` |
+| `currentRecoveryKeyHash` is not the stored hash                        | `403 RECOVERY_KEY_MISMATCH` |
+| The user has a hybrid key, and the body has no `encryptedPqPrivateKey` | `409 HYBRID_KEY_REQUIRED`   |
+| The body has `encryptedPqPrivateKey`, and the user has no hybrid key   | `409 HYBRID_KEY_NOT_SET_UP` |
+| Too many requests in the time window                                   | `429 RATE_LIMIT_EXCEEDED`   |
 
 The limit for each user is `RATE_LIMIT_E2EE_REKEY_ATTEMPTS` requests in `RATE_LIMIT_E2EE_REKEY_DECAY_SECONDS` seconds. The defaults are `5` and `900`. The `429` answer has the header `Retry-After`. The server writes the audit entry `E2EE_RECOVERY_USED`.
 
@@ -753,7 +880,7 @@ A workspace object has the field `hasFileKeys`. It is `true` while the workspace
 
 `POST /encryption/workspace/:orgId/enable` takes one of these bodies:
 
-- A new key: `encryptedKey`, `nonce` and `sharedByPublicKey`
+- A new key: the fields of a key share. Refer to the section "Give a member a key share".
 - The kept key: `{ "reuseKey": true }`
 
 Files of a workspace can need the key from an earlier period of encryption. The text of the pages also needs this key in the grace period. The server then refuses a new key with `409 WORKSPACE_KEY_EXISTS`. Send `reuseKey` as a member who has a key share. The server refuses other members with `409 WORKSPACE_KEY_NOT_HELD`.

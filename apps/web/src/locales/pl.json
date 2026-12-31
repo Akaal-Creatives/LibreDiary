@@ -1185,7 +1185,9 @@
     "settingUp": "Konfigurowanie…",
     "errorSetup": "Nie udało się ustawić hasła. Spróbuj ponownie.",
     "errorAlreadySetUp": "Masz już hasło. Zamknij to okno i odblokuj przestrzeń roboczą.",
-    "lockedBannerNoAccess": "Hasło jest ustawione, ale nie masz jeszcze dostępu. Poproś właściciela lub administratora tej przestrzeni roboczej o przyznanie dostępu, a potem odblokuj ponownie."
+    "lockedBannerNoAccess": "Hasło jest ustawione, ale nie masz jeszcze dostępu. Poproś właściciela lub administratora tej przestrzeni roboczej o przyznanie dostępu, a potem odblokuj ponownie.",
+    "errorKeyShare": "Twój klucz do tego obszaru roboczego nie otworzył się. Odśwież aplikację i odblokuj ponownie. Jeśli komunikat się powtórzy, powiadom administratora.",
+    "lockedBannerKeyError": "Twój klucz do tego obszaru roboczego nie otworzył się. Odśwież aplikację, a potem odblokuj ponownie."
   },
   "pageBody": {
     "readOnly": "Możesz czytać tę stronę. Nie możesz jej zmieniać.",
@@ -1318,5 +1320,33 @@
     "uploadLocked": "Odblokuj przestrzeń roboczą, a potem dodaj plik ponownie.",
     "nowEncrypted": "Ta przestrzeń robocza jest teraz zaszyfrowana. LibreDiary szyfruje każdy nowy plik.",
     "imagesLeftOut": "Liczba obrazów, których nie ma w wyeksportowanym pliku: {count}."
+  },
+  "keyShares": {
+    "hybrid": "Postkwantowy udział klucza",
+    "classical": "Klasyczny udział klucza (czeka, aż członek odblokuje)",
+    "count": "Postkwantowe udziały klucza: {hybrid} z {total}",
+    "countHint": "Pozostałe udziały są klasyczne. Każdy zmienia się, gdy jego członek odblokuje obszar roboczy.",
+    "enabledClassical": "Szyfrowanie jest włączone. Twój własny udział klucza jest klasyczny. Zmieni się przy następnym odblokowaniu.",
+    "fingerprint": "Odcisk klucza",
+    "memberCompare": "Poproś członka, aby osobiście lub przez telefon odczytał Ci odcisk z ustawień swojego konta: wszystkie cyfry muszą być takie same.",
+    "changesOnce": "Odcisk zmienia się tylko raz, gdy konto otrzymuje klucz postkwantowy.",
+    "classicalNote": "Ten członek otrzyma klasyczny udział klucza. Aby otrzymać postkwantowy, musi się zalogować i raz odblokować obszar.",
+    "keyChanged": "Klucz tego członka się zmienił. Porównaj nowy odcisk, a potem ponownie przyznaj dostęp.",
+    "keyMissing": "Brakuje nowego klucza tego członka. Nie przyznano dostępu. Spróbuj ponownie później.",
+    "grantTitle": "Przyznaj dostęp: {name}",
+    "grant": "Przyznaj dostęp",
+    "granting": "Przyznawanie…",
+    "grantFailed": "Nie przyznano dostępu. Spróbuj ponownie.",
+    "ownTitle": "Klucz szyfrowania",
+    "ownCompare": "Odczytaj te cyfry administratorowi, który przyznaje Ci dostęp, osobiście lub przez telefon: oboje musicie widzieć te same cyfry.",
+    "ownLocked": "Odblokuj swoje klucze, aby zobaczyć ich odcisk.",
+    "ownMismatch": "Serwer ma inny klucz dla Twojego konta. Nie proś o dostęp. Powiadom administratora.",
+    "ownUnread": "Nie udało się odczytać odcisku. Odśwież stronę, aby spróbować ponownie."
+  },
+  "updateApp": {
+    "title": "Zaktualizuj aplikację",
+    "body": "Ta wersja aplikacji jest zbyt stara dla Twoich kluczy szyfrowania. Twoje treści są bezpieczne. Zaktualizuj aplikację, aby kontynuować.",
+    "action": "Zaktualizuj teraz",
+    "updating": "Aktualizowanie…"
   }
 }

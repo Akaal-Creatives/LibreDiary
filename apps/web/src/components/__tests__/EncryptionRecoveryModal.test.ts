@@ -10,6 +10,9 @@ vi.mock('@/composables/useEncryption', () => ({
   }),
 }));
 
+const mockStartKeyUpgrade = vi.hoisted(() => vi.fn());
+vi.mock('@/composables/keyUpgrade', () => ({ startKeyUpgrade: mockStartKeyUpgrade }));
+
 // Mock useToast
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
@@ -106,6 +109,8 @@ describe('EncryptionRecoveryModal', () => {
     await flushPromises();
 
     expect(mockRecoverWithRecoveryKey).toHaveBeenCalledWith('ABCD-EFGH-IJKL-MNOP', 'password123');
+    // The user is unlocked now: the same follow-up as after an unlock
+    expect(mockStartKeyUpgrade).toHaveBeenCalledTimes(1);
   });
 
   it('should emit close event', () => {

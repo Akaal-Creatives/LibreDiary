@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountKeySection from '@/components/AccountKeySection.vue';
 import OfflineSettingsSection from '@/components/OfflineSettingsSection.vue';
 import { ref, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -406,9 +407,12 @@ async function savePassword() {
       </div>
     </section>
 
+    <AccountKeySection />
     <OfflineSettingsSection />
   </div>
 </template>
+
+<style scoped src="@/components/settings-section.css"></style>
 
 <style scoped>
 .account-page {
@@ -433,46 +437,6 @@ async function savePassword() {
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
   line-height: var(--leading-relaxed);
-}
-
-/* Section Cards */
-.settings-section {
-  margin-bottom: var(--space-6);
-  overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-}
-
-.section-header {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-5) var(--space-6);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.section-icon {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  color: var(--color-accent);
-  background: var(--color-accent-subtle);
-  border-radius: var(--radius-md);
-}
-
-.section-title {
-  margin: 0;
-  font-size: var(--text-base);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.section-content {
-  padding: var(--space-5) var(--space-6) var(--space-6);
 }
 
 /* Profile Layout */

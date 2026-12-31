@@ -45,6 +45,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether the server refused a request with one of these codes. */
+export function isApiError(error: unknown, ...codes: string[]): error is ApiError {
+  return error instanceof ApiError && codes.includes(error.code);
+}
+
 function answerInfo({ status, headers }: Response): AnswerInfo {
   // Only the form in seconds: this server sends no date
   const seconds = headers.get('Retry-After');

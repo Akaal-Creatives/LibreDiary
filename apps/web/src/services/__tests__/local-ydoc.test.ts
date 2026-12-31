@@ -203,6 +203,31 @@ describe('local-ydoc', () => {
       const db = await openLocalDb('user-1');
       expect(await db.get('encryptedDocs', 'org-1/page-1')).toBeUndefined();
     });
+
+    it.each([
+      ['a lock stops the copy during a save: the close does not fail', true],
+      ['a save fails for another reason: the close reports it', false],
+    ])('when %s', async (_name, locked) => {
+      const doc = new Y.Doc();
+      let started!: () => void;
+      const encrypting = new Promise<void>((resolve) => (started = resolve));
+      let refuse!: (error: Error) => void;
+      const cipher = {
+        ...(await cipherFor(key)),
+        encrypt: () => {
+          started();
+          return new Promise<Uint8Array>((_resolve, reject) => (refuse = reject));
+        },
+      };
+      const persistence = await openLocalDoc(doc, { ...plain(), cipher });
+      doc.getText('t').insert(0, 'typed just before lock');
+      const closing = persistence.destroy();
+      await encrypting;
+      if (locked) void persistence.stop();
+      refuse(new Error('The encryption keys were cleared'));
+      if (locked) await expect(closing).resolves.toBeUndefined();
+      else await expect(closing).rejects.toThrow('cleared');
+    });
   });
 
   describe('wipe', () => {

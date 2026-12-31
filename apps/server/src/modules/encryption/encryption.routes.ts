@@ -10,12 +10,14 @@
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { HYBRID_KEY_BYTES, KEY_SHARE_VERSION, isBase64OfSize } from '@librediary/shared/utils';
 import * as encryptionService from './encryption.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess, requireOrgRole } from '../organizations/organizations.middleware.js';
 import {
   getAuthUser,
   mapServiceError,
+  sendValidationError,
   SEARCH_INDEX_UNAVAILABLE_ERROR,
   type ErrorMap,
 } from '../../utils/errors.js';
@@ -29,17 +31,39 @@ import { sendEncryptionChangeOtpEmail } from '../../services/email.service.js';
 // REQUEST SCHEMAS
 // ===========================================
 
-const setupEncryptionSchema = z.object({
-  publicKey: z.string().min(1),
-  encryptedPrivateKey: z.string().min(1),
-  keySalt: z.string().min(1),
-  keyParams: z.object({
-    memoryLimit: z.number(),
-    opsLimit: z.number(),
-  }),
-  recoveryEncryptedMasterKey: z.any().optional(),
-  recoverySalt: z.string().optional(),
-  recoveryKeyHash: z.string().optional(),
+const base64Of = (bytes: number) =>
+  z.string().refine((text) => isBase64OfSize(text, bytes), `Must be base64 of ${bytes} bytes`);
+
+const hybridKeyFields = {
+  pqPublicKey: base64Of(HYBRID_KEY_BYTES.PUBLIC_KEY),
+  encryptedPqPrivateKey: base64Of(HYBRID_KEY_BYTES.WRAPPED_PRIVATE_KEY),
+};
+
+const setupEncryptionSchema = z
+  .object({
+    publicKey: z.string().min(1),
+    encryptedPrivateKey: z.string().min(1),
+    pqPublicKey: hybridKeyFields.pqPublicKey.optional(),
+    encryptedPqPrivateKey: hybridKeyFields.encryptedPqPrivateKey.optional(),
+    keySalt: z.string().min(1),
+    keyParams: z.object({
+      memoryLimit: z.number(),
+      opsLimit: z.number(),
+    }),
+    recoveryEncryptedMasterKey: z.any().optional(),
+    recoverySalt: z.string().optional(),
+    recoveryKeyHash: z.string().optional(),
+  })
+  .refine((body) => !body.pqPublicKey === !body.encryptedPqPrivateKey, {
+    message: 'Send both parts of the hybrid key, or neither',
+    path: ['pqPublicKey'],
+  });
+
+const addHybridKeySchema = z.object({ ...hybridKeyFields, keySalt: z.string().min(1) }).strict();
+
+const encryptionDataQuerySchema = z.object({
+  // Releases before version 2 send no number
+  clientVersion: z.coerce.number().int().min(1).default(KEY_SHARE_VERSION.CLASSICAL),
 });
 
 const updateRecoverySchema = z.object({
@@ -53,6 +77,7 @@ const recoverKeysSchema = z
   .object({
     currentRecoveryKeyHash: z.string().min(1),
     encryptedPrivateKey: z.string().min(1),
+    encryptedPqPrivateKey: hybridKeyFields.encryptedPqPrivateKey.optional(),
     keySalt: z.string().min(1),
     keyParams: z.object({
       memoryLimit: z.number(),
@@ -64,24 +89,41 @@ const recoverKeysSchema = z
   })
   .strict();
 
-const enableWorkspaceSchema = z.union([
-  // The workspace was encrypted before, and the caller holds its kept key
-  z.object({ reuseKey: z.literal(true) }).strict(),
-  z
-    .object({
-      encryptedKey: z.string().min(1),
-      nonce: z.string().min(1),
-      sharedByPublicKey: z.string().min(1),
-    })
-    .strict(),
-]);
-
-const shareKeySchema = z.object({
-  targetUserId: z.string().min(1),
+const classicalShareFields = {
+  version: z.literal(KEY_SHARE_VERSION.CLASSICAL).optional(),
   encryptedKey: z.string().min(1),
   nonce: z.string().min(1),
   sharedByPublicKey: z.string().min(1),
-});
+};
+
+const hybridShareFields = {
+  encryptedKey: base64Of(HYBRID_KEY_BYTES.SEALED_WORKSPACE_KEY),
+  kemCiphertext: base64Of(HYBRID_KEY_BYTES.KEM_CIPHERTEXT),
+  recipientKeyHash: base64Of(HYBRID_KEY_BYTES.RECIPIENT_KEY_HASH),
+};
+
+const hybridVersion = { version: z.literal(KEY_SHARE_VERSION.HYBRID) };
+
+const enableWorkspaceSchema = z.union([
+  // The workspace was encrypted before, and the caller holds its kept key
+  z.object({ reuseKey: z.literal(true) }).strict(),
+  z.object(classicalShareFields).strict(),
+  z.object({ ...hybridVersion, ...hybridShareFields }).strict(),
+]);
+
+const targetUser = { targetUserId: z.string().min(1) };
+
+const shareKeySchema = z.union([
+  z.object({ ...targetUser, ...classicalShareFields }),
+  z.object({ ...targetUser, ...hybridVersion, ...hybridShareFields }).strict(),
+]);
+
+// Strict: a member can name no other user here
+const upgradeKeyShareSchema = z
+  .object({ currentEncryptedKey: z.string().min(1), ...hybridVersion, ...hybridShareFields })
+  .strict();
+
+const confirmKeyShareSchema = z.object({ encryptedKey: hybridShareFields.encryptedKey }).strict();
 
 const requestChangeSchema = z.object({
   workspaceName: z.string().min(1),
@@ -111,8 +153,40 @@ const recoveryErrorMap: ErrorMap = {
   },
 };
 
+const hybridKeyErrorMap: ErrorMap = {
+  ...recoveryErrorMap,
+  'Hybrid key already exists': {
+    status: 409,
+    code: 'HYBRID_KEY_EXISTS',
+    message: 'You already have a hybrid key',
+  },
+  'Passphrase changed': {
+    status: 409,
+    code: 'PASSPHRASE_CHANGED',
+    message: 'Your passphrase changed. Unlock again with the new one.',
+  },
+};
+
+const dataErrorMap: ErrorMap = {
+  'Client too old': {
+    status: 409,
+    code: 'CLIENT_TOO_OLD',
+    message: 'This version of the app is too old for your keys. Reload the app to update it.',
+  },
+};
+
 const recoverErrorMap: ErrorMap = {
   ...recoveryErrorMap,
+  'Hybrid key required': {
+    status: 409,
+    code: 'HYBRID_KEY_REQUIRED',
+    message: 'Your account has a newer key. Reload the app to update it, then try again.',
+  },
+  'Hybrid key is not set up': {
+    status: 409,
+    code: 'HYBRID_KEY_NOT_SET_UP',
+    message: 'You have no hybrid key',
+  },
   'Recovery key does not match': {
     status: 403,
     code: 'RECOVERY_KEY_MISMATCH',
@@ -120,7 +194,42 @@ const recoverErrorMap: ErrorMap = {
   },
 };
 
+const RECIPIENT_KEY_ERROR = {
+  'The key share is not for the stored key': {
+    status: 409,
+    code: 'RECIPIENT_KEY_MISMATCH',
+    message: 'The key share was made for a key that this member does not have',
+  },
+} satisfies ErrorMap;
+
+const KEY_SHARE_NOT_FOUND_ERROR = {
+  status: 404,
+  code: 'KEY_SHARE_NOT_FOUND',
+  message: 'No key share found for this workspace',
+};
+
+const ownShareErrorMap: ErrorMap = {
+  ...RECIPIENT_KEY_ERROR,
+  'No key share': KEY_SHARE_NOT_FOUND_ERROR,
+  'Key share changed': {
+    status: 409,
+    code: 'KEY_SHARE_CHANGED',
+    message: 'Your key share changed. Read it again.',
+  },
+  'Key share already upgraded': {
+    status: 409,
+    code: 'KEY_SHARE_ALREADY_UPGRADED',
+    message: 'Your key share already has the new format',
+  },
+};
+
 const workspaceErrorMap: ErrorMap = {
+  ...RECIPIENT_KEY_ERROR,
+  'Key share version too old': {
+    status: 409,
+    code: 'KEY_SHARE_VERSION_TOO_OLD',
+    message: 'This member has a newer key. Reload the app to update it, then try again.',
+  },
   SEARCH_INDEX_UNAVAILABLE: SEARCH_INDEX_UNAVAILABLE_ERROR,
   'Organisation not found': {
     status: 404,
@@ -311,20 +420,42 @@ export async function encryptionRoutes(app: FastifyInstance) {
 
   // GET /encryption/data
   app.get('/data', async (request: FastifyRequest, reply: FastifyReply) => {
-    const user = getAuthUser(request);
-    const result = await encryptionService.getEncryptionData(user.id);
+    const parsed = encryptionDataQuerySchema.safeParse(request.query);
+    if (!parsed.success) return sendValidationError(reply, parsed.error);
 
-    if (!result) {
-      return reply.status(404).send({
-        success: false,
-        error: {
-          code: 'ENCRYPTION_NOT_SET_UP',
-          message: 'Encryption is not set up for this user',
-        },
-      });
+    try {
+      const user = getAuthUser(request);
+      const result = await encryptionService.getEncryptionData(user.id, parsed.data.clientVersion);
+
+      if (!result) {
+        return reply.status(404).send({
+          success: false,
+          error: {
+            code: 'ENCRYPTION_NOT_SET_UP',
+            message: 'Encryption is not set up for this user',
+          },
+        });
+      }
+
+      return reply.send({ success: true, data: result });
+    } catch (error) {
+      return mapServiceError(error, reply, dataErrorMap);
     }
+  });
 
-    return reply.send({ success: true, data: result });
+  // POST /encryption/pq-keys — the hybrid key of a user who set up without one
+  app.post('/pq-keys', async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsed = addHybridKeySchema.safeParse(request.body);
+    if (!parsed.success) return sendValidationError(reply, parsed.error);
+
+    try {
+      await encryptionService.addHybridKey(getAuthUser(request).id, parsed.data);
+      return reply
+        .status(201)
+        .send({ success: true, data: { pqPublicKey: parsed.data.pqPublicKey } });
+    } catch (error) {
+      return mapServiceError(error, reply, hybridKeyErrorMap);
+    }
   });
 
   // POST /encryption/recovery
@@ -431,13 +562,61 @@ export async function encryptionRoutes(app: FastifyInstance) {
         return reply.status(404).send({
           success: false,
           error: {
-            code: 'KEY_SHARE_NOT_FOUND',
-            message: 'No key share found for this workspace',
+            code: KEY_SHARE_NOT_FOUND_ERROR.code,
+            message: KEY_SHARE_NOT_FOUND_ERROR.message,
           },
         });
       }
 
       return reply.send({ success: true, data: result });
+    }
+  );
+
+  // POST /encryption/workspace/:organizationId/key-share/upgrade — only the caller's own share
+  app.post(
+    '/workspace/:organizationId/key-share/upgrade',
+    anyMember,
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string } }>,
+      reply: FastifyReply
+    ) => {
+      const parsed = upgradeKeyShareSchema.safeParse(request.body);
+      if (!parsed.success) return sendValidationError(reply, parsed.error);
+
+      try {
+        await encryptionService.upgradeKeyShare({
+          ...parsed.data,
+          organizationId: request.params.organizationId,
+          userId: getAuthUser(request).id,
+        });
+        return reply.send({ success: true });
+      } catch (error) {
+        return mapServiceError(error, reply, ownShareErrorMap);
+      }
+    }
+  );
+
+  // POST /encryption/workspace/:organizationId/key-share/confirm
+  app.post(
+    '/workspace/:organizationId/key-share/confirm',
+    anyMember,
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string } }>,
+      reply: FastifyReply
+    ) => {
+      const parsed = confirmKeyShareSchema.safeParse(request.body);
+      if (!parsed.success) return sendValidationError(reply, parsed.error);
+
+      try {
+        await encryptionService.confirmKeyShare(
+          request.params.organizationId,
+          getAuthUser(request).id,
+          parsed.data.encryptedKey
+        );
+        return reply.send({ success: true });
+      } catch (error) {
+        return mapServiceError(error, reply, ownShareErrorMap);
+      }
     }
   );
 

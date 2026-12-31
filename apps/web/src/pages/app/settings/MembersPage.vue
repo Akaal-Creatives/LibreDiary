@@ -7,18 +7,11 @@ import { encryptionService } from '@/services/encryption.service';
 import type { PendingMember } from '@/services/encryption.service';
 import { useEncryption } from '@/composables/useEncryption';
 import type { OrgRole } from '@librediary/shared';
+import { KEY_SHARE_VERSION } from '@librediary/shared/utils';
 import MemberRoleBadge from '@/components/MemberRoleBadge.vue';
 import InviteMemberModal from '@/components/InviteMemberModal.vue';
+import GrantAccessDialog from '@/components/GrantAccessDialog.vue';
 import SettingsListSkeleton from '@/components/skeletons/SettingsListSkeleton.vue';
-
-function toBase64(data: Uint8Array): string {
-  return btoa(String.fromCharCode(...data));
-}
-
-function fromBase64(b64: string): Uint8Array {
-  const binary = atob(b64);
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
-}
 
 const authStore = useAuthStore();
 const orgsStore = useOrganizationsStore();
@@ -37,9 +30,62 @@ const actionLoading = ref(false);
 const inviteActionLoading = ref<string | null>(null);
 
 // Encryption
-const { isUnlocked, privateKey, getWorkspaceKey } = useEncryption();
+const { isUnlocked } = useEncryption();
 const pendingEncryptionMembers = ref<PendingMember[]>([]);
-const grantingAccessFor = ref<string | null>(null);
+const grantingTo = ref<PendingMember | null>(null);
+/** The key share version of each member who has a share, by user id */
+const keyShareVersions = ref(new Map<string, number>());
+
+async function readPendingMembers(orgId: string): Promise<PendingMember[]> {
+  if (!authStore.currentOrganization?.isEncrypted) return [];
+  try {
+    return await encryptionService.getPendingMembers(orgId);
+  } catch (err) {
+    // The page works without the banner
+    console.error('Failed to read the members without encryption access:', err);
+    return [];
+  }
+}
+
+async function readKeyShareVersions(orgId: string): Promise<Map<string, number>> {
+  const org = authStore.currentOrganization;
+  // A workspace that is no longer encrypted keeps the key shares for its files
+  if (!org?.isEncrypted && !org?.hasFileKeys) return new Map();
+  try {
+    const shares = await encryptionService.listWorkspaceKeyShares(orgId);
+    return new Map(shares.map((share) => [share.userId, share.version]));
+  } catch (err) {
+    console.error('Failed to read the key shares:', err);
+    return new Map();
+  }
+}
+
+async function loadEncryption() {
+  const orgId = authStore.currentOrganizationId;
+  if (!orgId || !orgsStore.canManageMembers) {
+    pendingEncryptionMembers.value = [];
+    keyShareVersions.value = new Map();
+    return;
+  }
+  const [pending, versions] = await Promise.all([
+    readPendingMembers(orgId),
+    readKeyShareVersions(orgId),
+  ]);
+  if (authStore.currentOrganizationId !== orgId) return;
+  pendingEncryptionMembers.value = pending;
+  keyShareVersions.value = versions;
+}
+
+function keyShareLabel(userId: string): string | null {
+  const version = keyShareVersions.value.get(userId);
+  if (version === undefined) return null;
+  return version >= KEY_SHARE_VERSION.HYBRID ? 'keyShares.hybrid' : 'keyShares.classical';
+}
+
+async function handleGranted() {
+  grantingTo.value = null;
+  await loadEncryption();
+}
 
 // Load members and invites
 async function loadData() {
@@ -52,17 +98,7 @@ async function loadData() {
       orgsStore.canManageInvites ? orgsStore.fetchInvites() : Promise.resolve(),
     ]);
 
-    // Fetch pending encryption members if workspace is encrypted and user can manage
-    if (authStore.currentOrganization?.isEncrypted && orgsStore.canManageMembers) {
-      try {
-        pendingEncryptionMembers.value = await encryptionService.getPendingMembers(
-          authStore.currentOrganizationId!
-        );
-      } catch {
-        // Silently fail — encryption banner is non-critical
-        pendingEncryptionMembers.value = [];
-      }
-    }
+    await loadEncryption();
   } catch (err) {
     if (err instanceof ApiError) {
       error.value = err.message;
@@ -78,6 +114,7 @@ async function loadData() {
 watch(
   () => authStore.currentOrganizationId,
   () => {
+    grantingTo.value = null;
     loadData();
   }
 );
@@ -228,46 +265,6 @@ function formatRelativeTime(dateString: string): string {
   return date.toLocaleDateString();
 }
 
-// Handle granting encryption access to a pending member
-async function handleGrantAccess(member: PendingMember) {
-  if (!privateKey.value || !member.publicKey) return;
-
-  grantingAccessFor.value = member.userId;
-  error.value = null;
-
-  try {
-    const orgId = authStore.currentOrganizationId!;
-    const workspaceKey = await getWorkspaceKey(orgId);
-    if (!workspaceKey) throw new Error('Could not retrieve workspace key');
-
-    const status = await encryptionService.getStatus();
-    const recipientPublicKey = fromBase64(member.publicKey);
-
-    const { encryptForRecipient } = await import('@librediary/shared/crypto');
-    const encrypted = await encryptForRecipient(workspaceKey, privateKey.value, recipientPublicKey);
-
-    await encryptionService.shareWorkspaceKey(orgId, {
-      targetUserId: member.userId,
-      encryptedKey: toBase64(encrypted.encryptedKey),
-      nonce: toBase64(encrypted.nonce),
-      sharedByPublicKey: status.publicKey!,
-    });
-
-    // Remove from pending list
-    pendingEncryptionMembers.value = pendingEncryptionMembers.value.filter(
-      (m) => m.userId !== member.userId
-    );
-  } catch (err) {
-    if (err instanceof Error) {
-      error.value = err.message;
-    } else {
-      error.value = 'Failed to grant encryption access';
-    }
-  } finally {
-    grantingAccessFor.value = null;
-  }
-}
-
 // Check if invite is expiring soon (within 2 days)
 function isExpiringSoon(expiresAt: string): boolean {
   const expiry = new Date(expiresAt);
@@ -347,10 +344,9 @@ function isExpiringSoon(expiresAt: string): boolean {
             v-if="member.hasEncryptionSetup && member.publicKey"
             data-testid="grant-access-btn"
             class="btn btn-sm btn-primary"
-            :disabled="grantingAccessFor === member.userId"
-            @click="handleGrantAccess(member)"
+            @click="grantingTo = member"
           >
-            {{ grantingAccessFor === member.userId ? 'Granting...' : 'Grant Access' }}
+            Grant Access
           </button>
           <span v-else class="pending-member-no-setup">Setup required</span>
         </div>
@@ -519,6 +515,13 @@ function isExpiringSoon(expiresAt: string): boolean {
                 }}</span>
               </div>
               <div class="member-email">{{ member.user.email }}</div>
+              <div
+                v-if="keyShareLabel(member.userId)"
+                class="member-key-share"
+                data-testid="member-key-share"
+              >
+                {{ $t(keyShareLabel(member.userId)!) }}
+              </div>
             </div>
             <MemberRoleBadge :role="member.role" />
             <div v-if="canModifyMember(member.role, member.userId)" class="member-actions">
@@ -561,6 +564,14 @@ function isExpiringSoon(expiresAt: string): boolean {
         </div>
       </section>
     </template>
+
+    <GrantAccessDialog
+      v-if="authStore.currentOrganizationId"
+      :member="grantingTo"
+      :organization-id="authStore.currentOrganizationId"
+      @close="grantingTo = null"
+      @granted="handleGranted"
+    />
 
     <!-- Invite Modal -->
     <InviteMemberModal
@@ -980,6 +991,12 @@ function isExpiringSoon(expiresAt: string): boolean {
 .member-email {
   font-size: var(--text-sm);
   color: var(--color-text-tertiary);
+}
+
+.member-key-share {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
 }
 
 .member-actions {

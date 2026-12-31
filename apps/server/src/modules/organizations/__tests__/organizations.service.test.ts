@@ -30,6 +30,7 @@ const { mockPrisma, mockSendInviteEmail, mockGenerateInviteToken, mockExpiresIn,
         findMany: vi.fn(),
       },
       user: { findUnique: vi.fn() },
+      workspaceKeyShare: { updateMany: vi.fn() },
       $transaction: vi.fn(),
     },
     mockSendInviteEmail: vi.fn(),
@@ -107,6 +108,9 @@ function resetMocks() {
 describe('Organisations Service', () => {
   beforeEach(() => {
     resetMocks();
+    mockPrisma.$transaction.mockImplementation(async (run: unknown) =>
+      typeof run === 'function' ? run(mockPrisma) : run
+    );
   });
 
   // -----------------------------------------
@@ -458,6 +462,15 @@ describe('Organisations Service', () => {
       expect(mockPrisma.organizationMember.delete).toHaveBeenCalledWith({
         where: { id: 'mem-2' },
       });
+      // No copy of a replaced key share stays behind
+      expect(mockPrisma.workspaceKeyShare.updateMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: 'org-1',
+          userId: 'user-2',
+          previousEncryptedKey: { not: null },
+        },
+        data: { previousEncryptedKey: null, previousNonce: null, previousSharedByPublicKey: null },
+      });
     });
 
     it('should throw MEMBER_NOT_FOUND when target does not exist', async () => {
@@ -531,6 +544,15 @@ describe('Organisations Service', () => {
 
       expect(mockPrisma.organizationMember.delete).toHaveBeenCalledWith({
         where: { id: 'mem-1' },
+      });
+      // No copy of a replaced key share stays behind
+      expect(mockPrisma.workspaceKeyShare.updateMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: 'org-1',
+          userId: 'user-1',
+          previousEncryptedKey: { not: null },
+        },
+        data: { previousEncryptedKey: null, previousNonce: null, previousSharedByPublicKey: null },
       });
     });
 

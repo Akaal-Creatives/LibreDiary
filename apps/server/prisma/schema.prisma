@@ -1047,6 +1047,12 @@ model UserEncryption {
   // X25519 private key encrypted with master key (Base64-encoded)
   encryptedPrivateKey String
 
+  // Hybrid X-Wing public key (Base64, 1216 bytes raw). Null until the user has one. Never replaced
+  pqPublicKey String?
+
+  // X-Wing private key seed, encrypted with the same master key (Base64)
+  encryptedPqPrivateKey String?
+
   // Salt used for Argon2id key derivation (Base64-encoded, 16 bytes)
   keySalt String
 
@@ -1077,14 +1083,26 @@ model WorkspaceKeyShare {
   organizationId String
   userId         String
 
-  // Workspace key encrypted for this user (Base64-encoded, X25519 box)
+  // Format of this share: 1 = X25519 box, 2 = X-Wing with AES-256-GCM
+  version Int @default(1)
+
+  // Workspace key encrypted for this user (Base64-encoded)
   encryptedKey String
 
-  // Nonce used for the X25519 box encryption (Base64-encoded)
+  // Version 1: nonce of the X25519 box (Base64-encoded). Version 2: empty
   nonce String
 
-  // Public key of the user who shared the key (for decryption)
+  // Version 1: public key of the user who shared the key. Version 2: empty
   sharedByPublicKey String
+
+  // Version 2: X-Wing ciphertext (Base64-encoded)
+  kemCiphertext String?
+
+  // The version 1 share that the member's own upgrade replaced, until the member confirms
+  // that version 2 opens. On this row, so that it never outlives the share
+  previousEncryptedKey      String?
+  previousNonce             String?
+  previousSharedByPublicKey String?
 
   // Timestamps
   createdAt DateTime @default(now())

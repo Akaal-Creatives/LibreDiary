@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import { dropPreviousShares } from '../encryption/key-share.js';
 import { prisma } from '../../lib/prisma.js';
 import { logger } from '../../lib/logger.js';
 
@@ -157,6 +158,7 @@ export async function permanentlyDeleteUser(userId: string): Promise<void> {
 
     // 3. Remove user from all organisations
     await tx.organizationMember.deleteMany({ where: { userId } });
+    await dropPreviousShares(tx, { userId, previousEncryptedKey: { not: null } });
 
     // 4. Delete personal data that cascades (sessions, accounts, favourites,
     //    mentions, notifications, api tokens, page permissions for this user)

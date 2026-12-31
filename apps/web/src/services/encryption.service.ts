@@ -8,7 +8,10 @@
  * https://www.akaalcreatives.com
  */
 
+import type { HybridKeyShare } from '@librediary/shared/crypto';
+import { E2EE_CLIENT_VERSION, KEY_SHARE_VERSION } from '@librediary/shared/utils';
 import { api } from './api';
+import { checkKeyFormats, noteRefusedClient } from './client-version';
 
 // =============================================
 // Types
@@ -17,6 +20,8 @@ import { api } from './api';
 export interface EncryptionSetupInput {
   publicKey: string;
   encryptedPrivateKey: string;
+  pqPublicKey: string;
+  encryptedPqPrivateKey: string;
   keySalt: string;
   keyParams: { memoryLimit: number; opsLimit: number };
   recoveryEncryptedMasterKey?: Record<string, unknown>;
@@ -24,9 +29,20 @@ export interface EncryptionSetupInput {
   recoveryKeyHash?: string;
 }
 
+/** The hybrid key of a user who set up without one. */
+export interface AddHybridKeyInput {
+  pqPublicKey: string;
+  encryptedPqPrivateKey: string;
+  /** The salt of the master key that wraps the private key */
+  keySalt: string;
+}
+
 export interface EncryptionStatus {
   isSetUp: boolean;
+  /** The lowest E2EE_CLIENT_VERSION that can use the stored keys */
+  minClientVersion?: number;
   publicKey?: string;
+  pqPublicKey?: string | null;
   keySalt?: string;
   keyParams?: { memoryLimit: number; opsLimit: number };
   hasRecoveryKey?: boolean;
@@ -36,6 +52,8 @@ export interface EncryptionStatus {
 export interface EncryptionData {
   publicKey: string;
   encryptedPrivateKey: string;
+  pqPublicKey: string | null;
+  encryptedPqPrivateKey: string | null;
   keySalt: string;
   keyParams: { memoryLimit: number; opsLimit: number };
   recoveryEncryptedMasterKey?: Record<string, unknown>;
@@ -53,35 +71,50 @@ export interface RecoveryUpdateInput {
 export interface RecoverKeysInput extends RecoveryUpdateInput {
   currentRecoveryKeyHash: string;
   encryptedPrivateKey: string;
+  /** Needed when the user has a hybrid key, refused when not */
+  encryptedPqPrivateKey?: string;
   keySalt: string;
   keyParams: { memoryLimit: number; opsLimit: number };
 }
 
+interface ClassicalShareInput {
+  encryptedKey: string;
+  nonce: string;
+  sharedByPublicKey: string;
+}
+
+/** A new key share: version 2 for a member with a hybrid key, else version 1. */
+export type KeyShareInput = ClassicalShareInput | HybridKeyShare;
+
 /** A new workspace key, or the kept one that the files of the workspace need. */
-export type EnableWorkspaceInput =
-  { encryptedKey: string; nonce: string; sharedByPublicKey: string } | { reuseKey: true };
+export type EnableWorkspaceInput = KeyShareInput | { reuseKey: true };
 
 export interface WorkspaceKeyShare {
   id: string;
   organizationId: string;
   userId: string;
+  version: number;
   encryptedKey: string;
   nonce: string;
   sharedByPublicKey: string;
+  kemCiphertext: string | null;
+  /** The version 1 share that an upgrade replaced, until it is confirmed. Own share only */
+  previousShare?: ClassicalShareInput | null;
 }
 
-export interface ShareKeyInput {
-  targetUserId: string;
-  encryptedKey: string;
-  nonce: string;
-  sharedByPublicKey: string;
-}
+export type UpgradeKeyShareInput = HybridKeyShare & {
+  /** The `encryptedKey` of the share that this one replaces */
+  currentEncryptedKey: string;
+};
+
+export type ShareKeyInput = KeyShareInput & { targetUserId: string };
 
 export interface PendingMember {
   userId: string;
   email: string;
   name: string | null;
   publicKey: string | null;
+  pqPublicKey: string | null;
   hasEncryptionSetup: boolean;
 }
 
@@ -96,13 +129,25 @@ export const encryptionService = {
   },
 
   /** Get encryption status for current user */
-  getStatus() {
-    return api.get<EncryptionStatus>('/encryption/status');
+  async getStatus() {
+    const status = await api.get<EncryptionStatus>('/encryption/status');
+    checkKeyFormats(status.minClientVersion);
+    return status;
   },
 
   /** Get full encryption data (for key derivation) */
-  getData() {
-    return api.get<EncryptionData>('/encryption/data');
+  async getData() {
+    try {
+      return await api.get<EncryptionData>(`/encryption/data?clientVersion=${E2EE_CLIENT_VERSION}`);
+    } catch (error) {
+      noteRefusedClient(error);
+      throw error;
+    }
+  },
+
+  /** Add the hybrid key of a user who has none. The server never replaces one */
+  addHybridKey(input: AddHybridKeyInput) {
+    return api.post('/encryption/pq-keys', input);
   },
 
   /** Update recovery key data */
@@ -121,8 +166,22 @@ export const encryptionService = {
   },
 
   /** Get current user's key share for a workspace */
-  getWorkspaceKeyShare(orgId: string) {
-    return api.get<WorkspaceKeyShare>(`/encryption/workspace/${orgId}/key-share`);
+  async getWorkspaceKeyShare(orgId: string): Promise<WorkspaceKeyShare> {
+    const share = await api.get<Omit<WorkspaceKeyShare, 'version'> & { version?: number }>(
+      `/encryption/workspace/${orgId}/key-share`
+    );
+    // A server from before the hybrid shares has only version 1, and does not name it
+    return { ...share, version: share.version ?? KEY_SHARE_VERSION.CLASSICAL };
+  },
+
+  /** Replace the user's own version 1 share, or a damaged version 2 share */
+  upgradeKeyShare(orgId: string, input: UpgradeKeyShareInput) {
+    return api.post(`/encryption/workspace/${orgId}/key-share/upgrade`, input);
+  },
+
+  /** The user's own version 2 share opened: the server deletes the replaced one */
+  confirmKeyShare(orgId: string, encryptedKey: string) {
+    return api.post(`/encryption/workspace/${orgId}/key-share/confirm`, { encryptedKey });
   },
 
   /** Share workspace key with a collaborator */

@@ -3,49 +3,39 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
 
 // Hoist mocks so they are available before module imports
-const {
-  mockAuthStore,
-  mockOrgsStore,
-  mockEncryptionService,
-  mockUseEncryption,
-  mockEncryptForRecipient,
-} = vi.hoisted(() => ({
-  mockAuthStore: {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    user: { id: 'user-1', name: 'Test User', email: 'test@example.com' } as any,
-    currentOrganizationId: 'org-1',
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    currentOrganization: { id: 'org-1', name: 'Test Org', isEncrypted: false } as any,
-  },
-  mockOrgsStore: {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    members: [] as any[],
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    invites: [] as any[],
-    isOwner: false,
-    isAdmin: false,
-    canManageMembers: false,
-    canManageInvites: false,
-    fetchOrganization: vi.fn(),
-    fetchMembers: vi.fn(),
-    fetchInvites: vi.fn(),
-    updateMemberRole: vi.fn(),
-    removeMember: vi.fn(),
-    cancelInvite: vi.fn(),
-    resendInvite: vi.fn(),
-  },
-  mockEncryptionService: {
-    getPendingMembers: vi.fn(),
-    shareWorkspaceKey: vi.fn(),
-    getStatus: vi.fn(),
-  },
-  mockUseEncryption: {
-    isUnlocked: { value: false },
-    privateKey: { value: null },
-    getWorkspaceKey: vi.fn(),
-  },
-  mockEncryptForRecipient: vi.fn(),
-}));
+const { mockAuthStore, mockOrgsStore, mockEncryptionService, mockUseEncryption } = vi.hoisted(
+  () => ({
+    mockAuthStore: {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      user: { id: 'user-1', name: 'Test User', email: 'test@example.com' } as any,
+      currentOrganizationId: 'org-1',
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      currentOrganization: { id: 'org-1', name: 'Test Org', isEncrypted: false } as any,
+    },
+    mockOrgsStore: {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      members: [] as any[],
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      invites: [] as any[],
+      isOwner: false,
+      isAdmin: false,
+      canManageMembers: false,
+      canManageInvites: false,
+      fetchOrganization: vi.fn(),
+      fetchMembers: vi.fn(),
+      fetchInvites: vi.fn(),
+      updateMemberRole: vi.fn(),
+      removeMember: vi.fn(),
+      cancelInvite: vi.fn(),
+      resendInvite: vi.fn(),
+    },
+    mockEncryptionService: {
+      getPendingMembers: vi.fn(),
+      listWorkspaceKeyShares: vi.fn(),
+    },
+    mockUseEncryption: { isUnlocked: { value: false } },
+  })
+);
 
 vi.mock('@/stores', () => ({
   useAuthStore: () => mockAuthStore,
@@ -75,8 +65,13 @@ vi.mock('@/composables/useEncryption', () => ({
   useEncryption: () => mockUseEncryption,
 }));
 
-vi.mock('@librediary/shared/crypto', () => ({
-  encryptForRecipient: mockEncryptForRecipient,
+vi.mock('@/components/GrantAccessDialog.vue', () => ({
+  default: {
+    name: 'GrantAccessDialog',
+    template: '<div />',
+    props: ['member', 'organizationId'],
+    emits: ['close', 'granted'],
+  },
 }));
 
 vi.mock('@/components/MemberRoleBadge.vue', () => ({
@@ -139,16 +134,9 @@ describe('MembersPage', () => {
     mockOrgsStore.resendInvite.mockResolvedValue(undefined);
 
     mockEncryptionService.getPendingMembers.mockResolvedValue([]);
-    mockEncryptionService.shareWorkspaceKey.mockResolvedValue(undefined);
-    mockEncryptionService.getStatus.mockResolvedValue({ isSetUp: true, publicKey: 'my-pk' });
+    mockEncryptionService.listWorkspaceKeyShares.mockResolvedValue([]);
 
     mockUseEncryption.isUnlocked = { value: false };
-    mockUseEncryption.privateKey = { value: null };
-    mockUseEncryption.getWorkspaceKey.mockResolvedValue(null);
-    mockEncryptForRecipient.mockResolvedValue({
-      encryptedKey: new Uint8Array([1, 2, 3]),
-      nonce: new Uint8Array([4, 5, 6]),
-    });
   });
 
   // ---- Page Header ----
@@ -515,42 +503,80 @@ describe('MembersPage', () => {
       expect(wrapper.text()).toContain('Setup required');
     });
 
-    it('calls shareWorkspaceKey when "Grant Access" is clicked', async () => {
-      const validBase64Key = btoa('test-public-key-data');
-      const membersWithValidKeys = [
-        {
-          userId: 'user-2',
-          email: 'bob@test.com',
-          name: 'Bob',
-          publicKey: validBase64Key,
-          hasEncryptionSetup: true,
-        },
-      ];
-
+    it('grants access in the dialog, then reads the lists again', async () => {
       mockAuthStore.currentOrganization = { id: 'org-1', name: 'Test Org', isEncrypted: true };
       mockOrgsStore.canManageMembers = true;
       mockUseEncryption.isUnlocked = { value: true };
-      mockUseEncryption.privateKey = { value: new Uint8Array([10, 20, 30]) };
-      mockUseEncryption.getWorkspaceKey.mockResolvedValue(new Uint8Array([7, 8, 9]));
-      mockEncryptionService.getStatus.mockResolvedValue({
-        isSetUp: true,
-        publicKey: validBase64Key,
-      });
-      mockEncryptionService.getPendingMembers.mockResolvedValue(membersWithValidKeys);
+      mockEncryptionService.getPendingMembers.mockResolvedValueOnce(pendingMembers);
 
       const wrapper = mountPage();
       await flushPromises();
+      const dialog = wrapper.getComponent({ name: 'GrantAccessDialog' });
+      expect(dialog.props('member')).toBeNull();
 
-      const grantBtn = wrapper.find('[data-testid="grant-access-btn"]');
-      await grantBtn.trigger('click');
+      await wrapper.find('[data-testid="grant-access-btn"]').trigger('click');
+      expect(dialog.props()).toMatchObject({ member: pendingMembers[0], organizationId: 'org-1' });
+
+      dialog.vm.$emit('granted');
       await flushPromises();
+      expect(dialog.props('member')).toBeNull();
+      expect(wrapper.find('.encryption-pending-banner').exists()).toBe(false);
+      expect(mockEncryptionService.listWorkspaceKeyShares).toHaveBeenCalledTimes(2);
+    });
+  });
 
-      expect(mockEncryptionService.shareWorkspaceKey).toHaveBeenCalledWith(
-        'org-1',
-        expect.objectContaining({
-          targetUserId: 'user-2',
-        })
-      );
+  describe('key share of each member', () => {
+    const labels = (wrapper: ReturnType<typeof mountPage>) =>
+      wrapper
+        .findAll('.member-card')
+        .map((card) => card.find('[data-testid="member-key-share"]'))
+        .map((label) => (label.exists() ? label.text() : null));
+
+    beforeEach(() => {
+      mockOrgsStore.members = ['user-1', 'user-2', 'user-3'].map((userId) => ({
+        id: `member-${userId}`,
+        userId,
+        role: 'MEMBER',
+        user: { name: userId, email: `${userId}@example.com` },
+      }));
+      mockOrgsStore.canManageMembers = true;
+      mockEncryptionService.listWorkspaceKeyShares.mockResolvedValue([
+        { userId: 'user-1', version: 2 },
+        { userId: 'user-2', version: 1 },
+      ]);
+    });
+
+    it.each([
+      ['an encrypted workspace', { isEncrypted: true }],
+      ['a workspace that keeps keys for its files', { isEncrypted: false, hasFileKeys: true }],
+    ])('names the kind in %s', async (_name, state) => {
+      mockAuthStore.currentOrganization = { id: 'org-1', name: 'Test Org', ...state };
+      const wrapper = mountPage();
+      await flushPromises();
+      expect(labels(wrapper)).toEqual([
+        'Post-quantum key share',
+        'Classical key share (waiting for the member to unlock)',
+        null,
+      ]);
+    });
+
+    it('asks for nothing as a member who cannot manage members', async () => {
+      mockAuthStore.currentOrganization = { id: 'org-1', name: 'Test Org', isEncrypted: true };
+      mockOrgsStore.canManageMembers = false;
+      const wrapper = mountPage();
+      await flushPromises();
+      expect(mockEncryptionService.listWorkspaceKeyShares).not.toHaveBeenCalled();
+      expect(labels(wrapper)).toEqual([null, null, null]);
+    });
+
+    it('still shows the members when the key shares cannot be read', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockAuthStore.currentOrganization = { id: 'org-1', name: 'Test Org', isEncrypted: true };
+      mockEncryptionService.listWorkspaceKeyShares.mockRejectedValue(new Error('offline'));
+      const wrapper = mountPage();
+      await flushPromises();
+      expect(labels(wrapper)).toEqual([null, null, null]);
+      expect(wrapper.find('.alert-error').exists()).toBe(false);
     });
   });
 });

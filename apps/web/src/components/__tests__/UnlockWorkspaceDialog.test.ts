@@ -12,6 +12,8 @@ import { useToast } from '@/composables/useToast';
 import { useAuthStore } from '@/stores/auth';
 import { usePagesStore } from '@/stores/pages';
 import { ApiError } from '@/services/api';
+import { updateRequired } from '@/services/client-version';
+import { startKeyUpgrade } from '@/composables/keyUpgrade';
 import { encryptionService } from '@/services/encryption.service';
 import { pagesService } from '@/services/pages.service';
 
@@ -20,6 +22,7 @@ vi.mock('@/services/encryption.service', () => ({
 }));
 vi.mock('@/services/pages.service', () => ({ pagesService: { updatePage: vi.fn() } }));
 vi.mock('@/services/auth.service', () => ({ authService: { logout: vi.fn() } }));
+vi.mock('@/composables/keyUpgrade', () => ({ startKeyUpgrade: vi.fn() }));
 vi.mock('@/services/local-wipe', () => ({ wipeLocalData: vi.fn() }));
 vi.mock('@librediary/shared/crypto', () => ({
   deriveKeyFromPassphraseWithSalt: async () => new Uint8Array(32).fill(1),
@@ -27,12 +30,16 @@ vi.mock('@librediary/shared/crypto', () => ({
     if (!passphraseIsRight) throw new Error('wrong key');
     return new Uint8Array(32).fill(2);
   },
-  decryptFromSender: () => new Uint8Array(32).fill(3),
+  openKeyShare: async () => {
+    if (!shareOpens) throw new Error('damaged');
+    return new Uint8Array(32).fill(3);
+  },
   encrypt: async () => ({}),
   serialise: () => new TextEncoder().encode('CIPHER'),
 }));
 
 let passphraseIsRight = true;
+let shareOpens = true;
 
 const messages = i18n.global.messages.value['en-GB'].encryption;
 
@@ -62,6 +69,8 @@ describe('UnlockWorkspaceDialog', () => {
     encryption.clearKeys();
     encryption.isSetUp.value = false;
     passphraseIsRight = true;
+    shareOpens = true;
+    updateRequired.value = false;
     for (const t of [...toast.toasts.value]) toast.removeToast(t.id);
     vi.mocked(encryptionService.getStatus).mockResolvedValue({ isSetUp: true });
     vi.mocked(encryptionService.getData).mockResolvedValue({
@@ -168,8 +177,62 @@ describe('UnlockWorkspaceDialog', () => {
     errorSpy.mockRestore();
   });
 
+  it('starts the key upgrade after an unlock, and does not wait for it', async () => {
+    const release = new Promise<void>(() => undefined);
+    vi.mocked(startKeyUpgrade).mockReturnValue(release as never);
+    useUnlockPrompt().request();
+    await nextTick();
+    await submit('right');
+    expect(startKeyUpgrade).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeNull();
+  });
+
+  it('starts no key upgrade with a wrong passphrase', async () => {
+    passphraseIsRight = false;
+    useUnlockPrompt().request();
+    await nextTick();
+    await submit('wrong');
+    expect(startKeyUpgrade).not.toHaveBeenCalled();
+  });
+
+  it('never says "no access" when the key share does not open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    shareOpens = false;
+    useUnlockPrompt().request();
+    await nextTick();
+    await submit('right');
+    expect(toast.toasts.value.map((t) => t.message)).toEqual([messages.errorKeyShare]);
+    expect(useUnlockPrompt().noAccess.value).toBe(false);
+    expect(useUnlockPrompt().keyFailed.value).toBe(true);
+  });
+
+  it('never says "no access" when the key share cannot be read', async () => {
+    vi.mocked(encryptionService.getWorkspaceKeyShare).mockRejectedValue(
+      new ApiError('NETWORK_ERROR', 'x')
+    );
+    useUnlockPrompt().request();
+    await nextTick();
+    await submit('right');
+    expect(toast.toasts.value.map((t) => t.message)).toEqual([messages.errorFailed]);
+    expect(useUnlockPrompt().noAccess.value).toBe(false);
+  });
+
+  it('makes room for the update notice when this app is too old', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.mocked(encryptionService.getData).mockImplementation(async () => {
+      updateRequired.value = true;
+      throw new ApiError('CLIENT_TOO_OLD', 'x');
+    });
+    useUnlockPrompt().request();
+    await nextTick();
+    await submit('right');
+    expect(dialog()).toBeNull();
+  });
+
   it('closes with a message when the user has no key share yet', async () => {
-    vi.mocked(encryptionService.getWorkspaceKeyShare).mockRejectedValue(new Error('none'));
+    vi.mocked(encryptionService.getWorkspaceKeyShare).mockRejectedValue(
+      new ApiError('KEY_SHARE_NOT_FOUND', 'none')
+    );
     await openDialog();
     await submit('secret');
 

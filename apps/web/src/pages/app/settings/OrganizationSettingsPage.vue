@@ -11,9 +11,15 @@ import { avatarStyle } from '@/utils/avatarStyle';
 import { useEncryption } from '@/composables/useEncryption';
 import { i18n } from '@/i18n';
 import { useUnlockPrompt } from '@/composables/useUnlockPrompt';
-import { encryptionService, type EnableWorkspaceInput } from '@/services/encryption.service';
+import { startKeyUpgrade } from '@/composables/keyUpgrade';
+import { enableWithNewKey } from '@/composables/keySharing';
+import { encryptionService } from '@/services/encryption.service';
+import KeyShareCount from '@/components/KeyShareCount.vue';
 import SetupPassphraseDialog from '@/components/SetupPassphraseDialog.vue';
 import EncryptionRecoveryModal from '@/components/EncryptionRecoveryModal.vue';
+
+/** Longer than other toasts: it is a sentence with something to do */
+const CLASSICAL_NOTE_MS = 12_000;
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -184,24 +190,22 @@ async function handleVerifyOtp() {
   }
 }
 
-/** Seal a new workspace key to the user's own public key. */
-async function newWorkspaceKey(): Promise<EnableWorkspaceInput> {
-  const { generateKey, encryptForRecipient } = await import('@librediary/shared/crypto');
-
-  const workspaceKey = await generateKey();
-  const encData = await encryptionService.getData();
-  const publicKeyBytes = Uint8Array.from(atob(encData.publicKey), (c) => c.charCodeAt(0));
-
-  const ownerPrivateKey = encryption.privateKey.value;
-  if (!ownerPrivateKey) throw new Error('Encryption not unlocked');
-
-  const keyShare = await encryptForRecipient(workspaceKey, ownerPrivateKey, publicKeyBytes);
-  const toBase64 = (arr: Uint8Array) => btoa(String.fromCharCode(...arr));
-  return {
-    encryptedKey: toBase64(keyShare.encryptedKey),
-    nonce: toBase64(keyShare.nonce),
-    sharedByPublicKey: encData.publicKey,
-  };
+/**
+ * Go on with the key that the files of the workspace need. A new one would lose them.
+ * @returns false when the user cannot open that key
+ */
+async function enableWithKeptKey(orgId: string): Promise<boolean> {
+  const { kind } = await encryption.readWorkspaceKey(orgId, { fresh: true });
+  if (kind === 'key') {
+    await encryptionService.enableWorkspaceEncryption(orgId, { reuseKey: true });
+    return true;
+  }
+  toast.error(
+    kind === 'noShare'
+      ? 'You do not hold the key that the files of this workspace need. Ask an owner or admin who can open them to enable encryption.'
+      : i18n.global.t(kind === 'notOpened' ? 'encryption.errorKeyShare' : 'encryption.errorFailed')
+  );
+  return false;
 }
 
 async function performEnableEncryption() {
@@ -210,21 +214,16 @@ async function performEnableEncryption() {
   encryptionEnabling.value = true;
   try {
     const orgId = authStore.currentOrganizationId;
-    // Encrypted before, and its files need that key: a new one would lose them
-    const reuseKey = currentOrg.value?.hasFileKeys === true;
-    if (reuseKey && !(await encryption.getWorkspaceKey(orgId))) {
-      toast.error(
-        'You do not hold the key that the files of this workspace need. Ask an owner or admin who can open them to enable encryption.'
-      );
-      return;
+    if (currentOrg.value?.hasFileKeys) {
+      if (!(await enableWithKeptKey(orgId))) return;
+    } else if ((await enableWithNewKey(orgId)) === 'classical') {
+      toast.info(i18n.global.t('keyShares.enabledClassical'), CLASSICAL_NOTE_MS);
     }
-    await encryptionService.enableWorkspaceEncryption(
-      orgId,
-      reuseKey ? { reuseKey } : await newWorkspaceKey()
-    );
 
     await orgsStore.fetchOrganization();
     toast.success('End-to-end encryption enabled for this workspace.');
+    // A kept key share, or one made with no hybrid key, may still be classical
+    startKeyUpgrade();
     showEncryptConfirm.value = false;
   } catch (err) {
     if (err instanceof ApiError) {
@@ -743,6 +742,7 @@ async function handleDelete() {
                 </p>
               </div>
             </div>
+            <KeyShareCount v-if="isOrgEncrypted && currentOrg" :organization-id="currentOrg.id" />
             <div v-if="isOrgEncrypted && !isInGracePeriod" class="encryption-disable-section">
               <button
                 type="button"

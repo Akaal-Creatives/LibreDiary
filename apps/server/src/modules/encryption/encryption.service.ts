@@ -10,10 +10,20 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import { prisma } from '../../lib/prisma.js';
-import { isSealedContent } from '@librediary/shared/utils';
+import { E2EE_CLIENT_VERSION, KEY_SHARE_VERSION, isSealedContent } from '@librediary/shared/utils';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { EXPIRATION } from '../../utils/tokens.js';
 import { GRACE_PERIOD_MS } from './constants.js';
+import {
+  WITHOUT_PREVIOUS_SHARE,
+  assertMadeForKey,
+  dropPreviousShares,
+  hybridShareColumns,
+  newShareColumns,
+  ownShareView,
+  type HybridShareFields,
+  type KeyShareInput,
+} from './key-share.js';
 import {
   INDEX_REMOVAL_TIMEOUT_MS,
   removeOrganizationsFromIndex,
@@ -33,6 +43,8 @@ interface SetupEncryptionInput {
   userId: string;
   publicKey: string;
   encryptedPrivateKey: string;
+  pqPublicKey?: string;
+  encryptedPqPrivateKey?: string;
   keySalt: string;
   keyParams: Record<string, unknown>;
   recoveryEncryptedMasterKey?: Record<string, unknown>;
@@ -40,22 +52,32 @@ interface SetupEncryptionInput {
   recoveryKeyHash?: string;
 }
 
+interface AddHybridKeyInput {
+  pqPublicKey: string;
+  encryptedPqPrivateKey: string;
+  /** The salt of the master key that wraps the private key */
+  keySalt: string;
+}
+
 /** A new workspace key for the caller, or the one that the caller's kept share already has. */
-export type EnableWorkspaceKey =
-  { encryptedKey: string; nonce: string; sharedByPublicKey: string } | { reuseKey: true };
+export type EnableWorkspaceKey = KeyShareInput | { reuseKey: true };
 
 type EnableWorkspaceEncryptionInput = {
   organizationId: string;
   userId: string;
 } & EnableWorkspaceKey;
 
-interface ShareWorkspaceKeyInput {
+type ShareWorkspaceKeyInput = {
   organizationId: string;
   userId: string;
   targetUserId: string;
-  encryptedKey: string;
-  nonce: string;
-  sharedByPublicKey: string;
+} & KeyShareInput;
+
+interface UpgradeKeyShareInput extends HybridShareFields {
+  organizationId: string;
+  userId: string;
+  /** The share that the client opened: another one must not be replaced */
+  currentEncryptedKey: string;
 }
 
 interface UpdateRecoveryKeyInput {
@@ -68,6 +90,8 @@ interface RecoverKeysInput {
   /** SHA-256 of the recovery key the user typed; proves they hold it */
   currentRecoveryKeyHash: string;
   encryptedPrivateKey: string;
+  /** Needed when the user has a hybrid key, refused when not */
+  encryptedPqPrivateKey?: string;
   keySalt: string;
   keyParams: Record<string, unknown>;
   recoveryEncryptedMasterKey: Record<string, unknown>;
@@ -121,6 +145,8 @@ export async function setupEncryption(input: SetupEncryptionInput) {
       userId: input.userId,
       publicKey: input.publicKey,
       encryptedPrivateKey: input.encryptedPrivateKey,
+      pqPublicKey: input.pqPublicKey,
+      encryptedPqPrivateKey: input.encryptedPqPrivateKey,
       keySalt: input.keySalt,
       keyParams: input.keyParams as Prisma.InputJsonValue,
       recoveryEncryptedMasterKey: (input.recoveryEncryptedMasterKey ?? undefined) as
@@ -132,6 +158,30 @@ export async function setupEncryption(input: SetupEncryptionInput) {
 }
 
 /**
+ * Give a user the hybrid key pair that they do not have yet. It never replaces a key.
+ */
+export async function addHybridKey(userId: string, input: AddHybridKeyInput): Promise<void> {
+  // One statement. The salt names the master key: a private key wrapped before a recovery
+  // in another tab would not open with the new passphrase
+  const { count } = await prisma.userEncryption.updateMany({
+    where: { userId, keySalt: input.keySalt, pqPublicKey: null },
+    data: {
+      pqPublicKey: input.pqPublicKey,
+      encryptedPqPrivateKey: input.encryptedPqPrivateKey,
+    },
+  });
+  if (count === 1) return;
+
+  const existing = await prisma.userEncryption.findUnique({ where: { userId } });
+  if (!existing) throw new Error('Encryption is not set up for this user');
+  if (existing.pqPublicKey) throw new Error('Hybrid key already exists');
+  throw new Error('Passphrase changed');
+}
+
+const keyVersionOf = (keys: { pqPublicKey: string | null }) =>
+  keys.pqPublicKey ? KEY_SHARE_VERSION.HYBRID : KEY_SHARE_VERSION.CLASSICAL;
+
+/**
  * Get encryption status for a user (public info only).
  */
 export async function getEncryptionStatus(userId: string) {
@@ -140,12 +190,15 @@ export async function getEncryptionStatus(userId: string) {
   });
 
   if (!record) {
-    return { isSetUp: false };
+    return { isSetUp: false, minClientVersion: E2EE_CLIENT_VERSION };
   }
 
   return {
     isSetUp: true,
+    minClientVersion: E2EE_CLIENT_VERSION,
+    keyVersion: keyVersionOf(record),
     publicKey: record.publicKey,
+    pqPublicKey: record.pqPublicKey,
     keySalt: record.keySalt,
     keyParams: record.keyParams,
     hasRecoveryKey: record.recoveryKeyHash !== null,
@@ -155,11 +208,22 @@ export async function getEncryptionStatus(userId: string) {
 
 /**
  * Get full encryption data for a user (needed for key derivation on client).
+ *
+ * Refused when the user has a share that this client cannot open: releases before
+ * version 2 would unlock, fail to open the share, and tell the user "no access".
  */
-export async function getEncryptionData(userId: string) {
-  return prisma.userEncryption.findUnique({
+export async function getEncryptionData(userId: string, clientVersion: number) {
+  const record = await prisma.userEncryption.findUnique({
     where: { userId },
   });
+  if (!record) return null;
+
+  const tooNew = await prisma.workspaceKeyShare.count({
+    where: { userId, version: { gt: clientVersion } },
+  });
+  if (tooNew > 0) throw new Error('Client too old');
+
+  return { ...record, keyVersion: keyVersionOf(record) };
 }
 
 /**
@@ -189,6 +253,9 @@ export async function updateRecoveryKey(userId: string, input: UpdateRecoveryKey
  * The client rewraps the SAME private key under a new passphrase, so the
  * public key, and every workspace key share sealed to it, stays valid.
  * The public key is never written here.
+ *
+ * Both private keys change together: one left under the old master key could not be opened
+ * with the new passphrase.
  */
 export async function recoverKeys(userId: string, input: RecoverKeysInput): Promise<void> {
   const existing = await prisma.userEncryption.findUnique({ where: { userId } });
@@ -202,11 +269,22 @@ export async function recoverKeys(userId: string, input: RecoverKeysInput): Prom
     throw new Error('Recovery key does not match');
   }
 
-  // Matching on the old hash makes the swap atomic: a racing recovery finds no row
+  if (existing.pqPublicKey && !input.encryptedPqPrivateKey) throw new Error('Hybrid key required');
+  if (!existing.pqPublicKey && input.encryptedPqPrivateKey) {
+    throw new Error('Hybrid key is not set up');
+  }
+
+  // Matching on the old hash makes the swap atomic: a racing recovery finds no row. On the
+  // hybrid key too: another tab may have added it since the read
   const result = await prisma.userEncryption.updateMany({
-    where: { userId, recoveryKeyHash: existing.recoveryKeyHash },
+    where: {
+      userId,
+      recoveryKeyHash: existing.recoveryKeyHash,
+      pqPublicKey: existing.pqPublicKey,
+    },
     data: {
       encryptedPrivateKey: input.encryptedPrivateKey,
+      encryptedPqPrivateKey: input.encryptedPqPrivateKey,
       keySalt: input.keySalt,
       keyParams: input.keyParams as Prisma.InputJsonValue,
       recoveryEncryptedMasterKey: input.recoveryEncryptedMasterKey as Prisma.InputJsonValue,
@@ -215,6 +293,8 @@ export async function recoverKeys(userId: string, input: RecoverKeysInput): Prom
     },
   });
   if (result.count !== 1) {
+    const current = await prisma.userEncryption.findUnique({ where: { userId } });
+    if (current?.pqPublicKey && !existing.pqPublicKey) throw new Error('Hybrid key required');
     throw new Error('Recovery key does not match');
   }
 }
@@ -252,16 +332,13 @@ async function setWorkspaceKey(
   if (kept > 0 && (inGracePeriod || (await tx.file.count({ where: { organizationId } })) > 0)) {
     throw new Error('Workspace key exists');
   }
+  const caller = await tx.userEncryption.findUnique({ where: { userId: input.userId } });
+  const columns = newShareColumns(input, caller?.pqPublicKey ?? null);
+
   // Shares that open nothing any more must not stand beside the new key
   await tx.workspaceKeyShare.deleteMany({ where: { organizationId } });
   await tx.workspaceKeyShare.create({
-    data: {
-      organizationId,
-      userId: input.userId,
-      encryptedKey: input.encryptedKey,
-      nonce: input.nonce,
-      sharedByPublicKey: input.sharedByPublicKey,
-    },
+    data: { organizationId, userId: input.userId, ...columns },
   });
 }
 
@@ -349,7 +426,8 @@ export async function enableWorkspaceEncryption(input: EnableWorkspaceEncryption
 
 /**
  * Share a workspace key with a collaborator.
- * The key is encrypted for the target user's X25519 public key.
+ * The key is encrypted for the target user's hybrid key, or for the X25519 key of a user who
+ * has no hybrid key yet.
  *
  * An existing share is replaced only when the target's keypair is newer than the
  * share, because the target can then no longer open it.
@@ -380,9 +458,17 @@ export async function shareWorkspaceKey(input: ShareWorkspaceKeyInput) {
     where: { userId: input.userId },
   });
 
-  if (!sender || sender.publicKey !== input.sharedByPublicKey) {
+  if (
+    !sender ||
+    (input.version !== KEY_SHARE_VERSION.HYBRID && sender.publicKey !== input.sharedByPublicKey)
+  ) {
     throw new Error('Sender public key does not match your own');
   }
+
+  const target = await prisma.userEncryption.findUnique({
+    where: { userId: input.targetUserId },
+  });
+  const data = newShareColumns(input, target?.pqPublicKey ?? null);
 
   const where = {
     organizationId_userId: {
@@ -390,30 +476,22 @@ export async function shareWorkspaceKey(input: ShareWorkspaceKeyInput) {
       userId: input.targetUserId,
     },
   };
-  const data = {
-    encryptedKey: input.encryptedKey,
-    nonce: input.nonce,
-    sharedByPublicKey: input.sharedByPublicKey,
-  };
 
   const existing = await prisma.workspaceKeyShare.findUnique({ where });
 
   if (existing) {
-    const target = await prisma.userEncryption.findUnique({
-      where: { userId: input.targetUserId },
-    });
-
     // createdAt, not updatedAt: a new recovery key moves updatedAt only
     if (!target || target.createdAt <= existing.updatedAt) {
       throw new Error('Key share already exists');
     }
 
-    return prisma.workspaceKeyShare.update({ where, data });
+    return prisma.workspaceKeyShare.update({ where, data, omit: WITHOUT_PREVIOUS_SHARE });
   }
 
   try {
     return await prisma.workspaceKeyShare.create({
       data: { organizationId: input.organizationId, userId: input.targetUserId, ...data },
+      omit: WITHOUT_PREVIOUS_SHARE,
     });
   } catch (error) {
     // Another grant for the same member won the race
@@ -428,22 +506,93 @@ export async function shareWorkspaceKey(input: ShareWorkspaceKeyInput) {
  * Get a user's key share for a workspace.
  */
 export async function getWorkspaceKeyShare(organizationId: string, userId: string) {
-  return prisma.workspaceKeyShare.findUnique({
-    where: {
-      organizationId_userId: {
-        organizationId,
-        userId,
-      },
-    },
+  const share = await prisma.workspaceKeyShare.findUnique({
+    where: { organizationId_userId: { organizationId, userId } },
   });
+  return share && ownShareView(share);
 }
 
 /**
- * List all key shares for a workspace.
+ * Replace the caller's own version 1 share with a version 2 share of the same workspace key.
+ * The old share stays on the row until confirmKeyShare(). A version 2 share that was not
+ * confirmed can be replaced too: it may be damaged.
+ */
+export async function upgradeKeyShare(input: UpgradeKeyShareInput): Promise<void> {
+  const { organizationId, userId, currentEncryptedKey } = input;
+  const existing = await prisma.workspaceKeyShare.findUnique({
+    where: { organizationId_userId: { organizationId, userId } },
+  });
+  if (!existing) throw new Error('No key share');
+  if (existing.encryptedKey !== currentEncryptedKey) throw new Error('Key share changed');
+
+  const isClassical = existing.version === KEY_SHARE_VERSION.CLASSICAL;
+  if (!isClassical && !existing.previousEncryptedKey) {
+    throw new Error('Key share already upgraded');
+  }
+
+  const keys = await prisma.userEncryption.findUnique({ where: { userId } });
+  assertMadeForKey(input, keys?.pqPublicKey ?? null);
+
+  const count = await prisma.$transaction(async (tx) => {
+    // No copy may stay for a member who leaves now. The lock waits for a removal that is not
+    // committed, and a removal waits for this transaction and then deletes the copy. A
+    // condition on the membership in the update would not do: PostgreSQL does not read it
+    // again after a wait for the share. Order of the locks: membership, then share, as in
+    // deleteMembership() and permanentlyDeleteUser()
+    const membership = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "OrganizationMember"
+      WHERE "organizationId" = ${organizationId} AND "userId" = ${userId}
+      FOR KEY SHARE`;
+    if (membership.length === 0) return 0;
+
+    // By the old values: a new workspace key, another tab or a confirmation may have come first
+    const updated = await tx.workspaceKeyShare.updateMany({
+      where: {
+        organizationId,
+        userId,
+        version: existing.version,
+        encryptedKey: currentEncryptedKey,
+        previousEncryptedKey: existing.previousEncryptedKey,
+      },
+      data: {
+        ...hybridShareColumns(input),
+        ...(isClassical && {
+          previousEncryptedKey: existing.encryptedKey,
+          previousNonce: existing.nonce,
+          previousSharedByPublicKey: existing.sharedByPublicKey,
+        }),
+      },
+    });
+    return updated.count;
+  });
+  if (count !== 1) throw new Error('Key share changed');
+}
+
+/** The member opened this version 2 share: delete the version 1 share that it replaced. */
+export async function confirmKeyShare(
+  organizationId: string,
+  userId: string,
+  encryptedKey: string
+): Promise<void> {
+  const { count } = await dropPreviousShares(prisma, {
+    organizationId,
+    userId,
+    version: KEY_SHARE_VERSION.HYBRID,
+    encryptedKey,
+  });
+  if (count === 1) return;
+  const held = await prisma.workspaceKeyShare.count({ where: { organizationId, userId } });
+  throw new Error(held === 0 ? 'No key share' : 'Key share changed');
+}
+
+/**
+ * List the key shares of the members of a workspace. A person who left keeps a row, but
+ * has no access and is not listed.
  */
 export async function listWorkspaceKeyShares(organizationId: string) {
   return prisma.workspaceKeyShare.findMany({
-    where: { organizationId },
+    where: { organizationId, user: { memberships: { some: { organizationId } } } },
+    omit: WITHOUT_PREVIOUS_SHARE,
   });
 }
 
@@ -683,7 +832,7 @@ export async function getMembersWithoutKeyShare(organizationId: string) {
           email: true,
           name: true,
           encryption: {
-            select: { publicKey: true },
+            select: { publicKey: true, pqPublicKey: true },
           },
         },
       },
@@ -706,6 +855,7 @@ export async function getMembersWithoutKeyShare(organizationId: string) {
       email: m.user.email,
       name: m.user.name,
       publicKey: m.user.encryption?.publicKey ?? null,
+      pqPublicKey: m.user.encryption?.pqPublicKey ?? null,
       hasEncryptionSetup: !!m.user.encryption,
     }));
 }
