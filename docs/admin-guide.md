@@ -433,6 +433,8 @@ Organisations can configure webhooks to receive HTTP notifications when events o
 - LibreDiary signs payloads with HMAC-SHA256.
 - LibreDiary retries failed deliveries automatically.
 - You can view delivery logs for each webhook.
+- The webhook URL must have a public address. LibreDiary refuses private, internal and shared addresses, such as `100.64.0.0/10`, which Tailscale uses.
+- LibreDiary does not follow a redirect. If the receiver redirects, the delivery fails. Enter the final URL.
 
 ---
 
