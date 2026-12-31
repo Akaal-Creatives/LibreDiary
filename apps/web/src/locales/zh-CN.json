@@ -69,6 +69,7 @@
     "error": "错误"
   },
   "auth": {
+    "sessionUnknown": "服务器繁忙或无法连接，因此无法检查您的会话。检查成功后，此页面会自动打开。",
     "welcomeBack": "欢迎回来",
     "signInToContinue": "登录以继续访问您的工作区",
     "signIn": "登录",

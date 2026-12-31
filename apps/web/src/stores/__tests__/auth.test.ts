@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useAuthStore } from '../auth';
 import { authService } from '@/services';
+import { ApiError } from '@/services/api';
 import type { User, Organization } from '@librediary/shared';
 import type { OrgMembership } from '@/services/auth.service';
 
@@ -56,6 +57,18 @@ const mockMembership: OrgMembership = {
   organizationId: 'org-1',
   role: 'OWNER',
 };
+
+const refused = (status: number, retryAfterMs?: number) =>
+  new ApiError('REFUSED', 'no', undefined, { status, retryAfterMs });
+/** Answers that do not tell whether the session is valid. */
+const UNKNOWN: [string, Error][] = [
+  ['a 429', refused(429, 30_000)],
+  ['a 500', refused(500)],
+  ['a 503', refused(503)],
+  ['no network', new ApiError('NETWORK_ERROR', 'Unable to reach the server')],
+  ['a 404', refused(404)],
+  ['a 403', refused(403)],
+];
 
 describe('Auth Store', () => {
   beforeEach(() => {
@@ -181,8 +194,8 @@ describe('Auth Store', () => {
       expect(store.loading).toBe(false);
     });
 
-    it('should set null user on failure', async () => {
-      vi.mocked(authService.getCurrentUser).mockRejectedValue(new Error('Network error'));
+    it('should set null user when the server says the session is not valid', async () => {
+      vi.mocked(authService.getCurrentUser).mockRejectedValue(refused(401));
       const store = useAuthStore();
 
       await store.initialize();
@@ -335,6 +348,111 @@ describe('Auth Store', () => {
     });
   });
 
+  describe('a session check with no answer', () => {
+    const answer = { user: mockUser, organizations: [mockOrg], memberships: [mockMembership] };
+    const check = vi.mocked(authService.getCurrentUser);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      check.mockReset();
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it.each(UNKNOWN)('leaves the session unknown after %s', async (_name, error) => {
+      check.mockRejectedValue(error);
+      const store = useAuthStore();
+
+      await store.initialize();
+
+      expect(store.initialized).toBe(false);
+      expect(store.isAuthenticated).toBe(false);
+      expect(store.loading).toBe(false);
+    });
+
+    it('checks again after Retry-After and not before', async () => {
+      check.mockRejectedValueOnce(refused(429, 42_000)).mockResolvedValue(answer);
+      const store = useAuthStore();
+
+      const ready = store.ensureSession();
+      await vi.advanceTimersByTimeAsync(41_999);
+      expect(check).toHaveBeenCalledTimes(1);
+      expect(store.waitingForSession).toBe(true);
+      expect(store.isAuthenticated).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      await ready;
+      expect(check).toHaveBeenCalledTimes(2);
+      expect(store.isAuthenticated).toBe(true);
+      expect(store.waitingForSession).toBe(false);
+    });
+
+    it('waits longer each time when the server names no time', async () => {
+      check.mockRejectedValue(refused(503));
+      const store = useAuthStore();
+
+      void store.ensureSession();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(check).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(check).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(check).toHaveBeenCalledTimes(3);
+
+      check.mockResolvedValue(answer);
+      store.checkSessionNow();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    it.each([
+      [
+        'the person asks for it',
+        (store: ReturnType<typeof useAuthStore>) => store.checkSessionNow(),
+      ],
+      ['the network is back', () => window.dispatchEvent(new Event('online'))],
+    ])('checks at once when %s, with one loop for every caller', async (_name, wake) => {
+      check.mockRejectedValueOnce(refused(429, 60_000)).mockResolvedValue(answer);
+      const store = useAuthStore();
+      const ready = Promise.all([store.ensureSession(), store.ensureSession()]);
+      await vi.advanceTimersByTimeAsync(0);
+
+      wake(store);
+      await ready;
+
+      expect(check).toHaveBeenCalledTimes(2);
+      expect(store.isAuthenticated).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stops with no user when the later answer is 401', async () => {
+      check.mockRejectedValueOnce(refused(429, 1_000)).mockRejectedValue(refused(401));
+      const store = useAuthStore();
+
+      const ready = store.ensureSession();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await ready;
+
+      expect(store.initialized).toBe(true);
+      expect(store.isAuthenticated).toBe(false);
+    });
+
+    it('needs no further check after a sign-in', async () => {
+      check.mockRejectedValue(refused(429, 60_000));
+      vi.mocked(authService.login).mockResolvedValue(answer);
+      const store = useAuthStore();
+      await store.initialize();
+
+      await store.login('test@example.com', 'secret');
+      await store.ensureSession();
+
+      expect(check).toHaveBeenCalledTimes(1);
+      expect(store.isAuthenticated).toBe(true);
+    });
+  });
+
   describe('refreshUser', () => {
     it('should refresh user data', async () => {
       const updatedUser = { ...mockUser, name: 'Updated Name' };
@@ -351,8 +469,22 @@ describe('Auth Store', () => {
       expect(store.user!.name).toBe('Updated Name');
     });
 
-    it('should clear state if refresh fails', async () => {
-      vi.mocked(authService.getCurrentUser).mockRejectedValue(new Error('Expired'));
+    it.each(UNKNOWN)('keeps the user signed in after %s', async (_name, error) => {
+      vi.mocked(authService.getCurrentUser).mockRejectedValue(error);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const store = useAuthStore();
+      store.setUser(mockUser);
+      store.setOrganizations([mockOrg], [mockMembership]);
+
+      await store.refreshUser();
+
+      expect(store.user).toEqual(mockUser);
+      expect(store.organizations).toEqual([mockOrg]);
+      expect(store.memberships).toEqual([mockMembership]);
+    });
+
+    it('should clear state when the server says the session is not valid', async () => {
+      vi.mocked(authService.getCurrentUser).mockRejectedValue(refused(401));
       const store = useAuthStore();
       store.setUser(mockUser);
 

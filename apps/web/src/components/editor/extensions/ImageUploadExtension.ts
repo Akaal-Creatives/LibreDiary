@@ -5,11 +5,11 @@ import { watch, type Component, type WatchStopHandle } from 'vue';
 import { getActivePinia } from 'pinia';
 import type * as Y from 'yjs';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
-import { ApiError } from '@/services/api';
 import { uploadWorkspaceFile } from '@/services/secure-files';
 import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 import { useToast } from '@/composables/useToast';
 import { i18n } from '@/i18n';
+import { canSaveLater } from '@/services/offline-errors';
 import { pendingUploadId, pendingUploadSrc } from '@/services/upload-offline';
 import { useUploadsStore } from '@/stores/uploads';
 import ImageNodeView from '@/components/annotations/ImageNodeView.vue';
@@ -155,8 +155,8 @@ export const ImageUploadExtension = Image.extend<
                 insertImage(this.editor, resolveUploadUrl(uploaded.url), file.name);
               },
               (error: unknown) => {
-                // No network after all: keep the image for later
-                if (error instanceof ApiError && error.code === 'NETWORK_ERROR') return queue();
+                // No network after all, or too many requests: keep the image for later
+                if (canSaveLater(error)) return queue();
                 throw error;
               }
             )

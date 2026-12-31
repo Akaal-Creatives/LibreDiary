@@ -69,6 +69,7 @@
     "error": "Fout"
   },
   "auth": {
+    "sessionUnknown": "De server is bezet of niet bereikbaar, dus je sessie kon niet worden gecontroleerd. Deze pagina opent vanzelf zodra de controle lukt.",
     "welcomeBack": "Welkom terug",
     "signInToContinue": "Meld u aan om door te gaan naar uw werkruimte",
     "signIn": "Aanmelden",

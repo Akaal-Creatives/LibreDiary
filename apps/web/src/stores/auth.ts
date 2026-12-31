@@ -1,10 +1,20 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import type { User, Organization, OrgRole } from '@librediary/shared';
-import { ApiError, authService, organizationsService, type OrgMembership } from '@/services';
+import { authService, organizationsService, type OrgMembership } from '@/services';
 import { clearWsTokenCache } from '@/composables/useCollaboration';
 import { wipeLocalData } from '@/services/local-wipe';
 import { useEncryption } from '@/composables/useEncryption';
+import { ApiError } from '@/services/api';
+import { retryDelayMs } from '@/services/retry-backoff';
+
+/**
+ * Whether the server says that the session is not valid. Any other error (429, 5xx, no
+ * network) tells nothing about the session.
+ */
+function isSessionInvalid(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
 
 export const useAuthStore = defineStore('auth', () => {
   // State
@@ -13,7 +23,10 @@ export const useAuthStore = defineStore('auth', () => {
   const memberships = ref<OrgMembership[]>([]);
   const currentOrganizationId = ref<string | null>(localStorage.getItem('currentOrganizationId'));
   const loading = ref(false);
+  /** The server said who is signed in, or that nobody is. False: the session is unknown. */
   const initialized = ref(false);
+  /** A page waits for the answer about the session, and the last check had none. */
+  const waitingForSession = ref(false);
 
   // Getters
   const isAuthenticated = computed(() => !!user.value);
@@ -45,6 +58,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
     keyHolderId = next.id;
     user.value = next;
+    initialized.value = true;
   }
 
   // Actions
@@ -92,25 +106,84 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * Initialize auth state by checking current session
+   * Ask the server who is signed in. Returns the error when the answer does not tell:
+   * the state then stays as it is.
    */
-  async function initialize(): Promise<void> {
-    if (initialized.value) return;
-
-    loading.value = true;
+  async function readSession(): Promise<unknown> {
     try {
       const data = await authService.getCurrentUser();
       adoptUser(data.user);
       setOrganizations(data.organizations, data.memberships);
-    } catch {
-      // Not authenticated or session expired
+      return null;
+    } catch (error) {
+      if (!isSessionInvalid(error)) {
+        console.warn('The session could not be checked:', error);
+        return error;
+      }
       user.value = null;
       organizations.value = [];
       memberships.value = [];
-    } finally {
-      loading.value = false;
       initialized.value = true;
+      return null;
     }
+  }
+
+  let sessionCheck: Promise<unknown> | null = null;
+
+  /**
+   * Check the current session once; calls at the same time share one check. With no clear
+   * answer `initialized` stays false and nobody counts as signed in. Returns the error of
+   * such a check.
+   */
+  function initialize(): Promise<unknown> {
+    if (initialized.value) return Promise.resolve(null);
+    if (!sessionCheck) {
+      loading.value = true;
+      sessionCheck = readSession().finally(() => {
+        loading.value = false;
+        sessionCheck = null;
+      });
+    }
+    return sessionCheck;
+  }
+
+  let sessionWait: Promise<void> | null = null;
+  let wakeSessionWait: (() => void) | null = null;
+
+  /** Wait, or until checkSessionNow() or the network comes back. */
+  async function pauseSessionCheck(ms: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await new Promise<void>((resolve) => {
+      wakeSessionWait = resolve;
+      timer = setTimeout(resolve, ms);
+      window.addEventListener('online', checkSessionNow);
+    });
+    clearTimeout(timer);
+    window.removeEventListener('online', checkSessionNow);
+    wakeSessionWait = null;
+  }
+
+  async function checkUntilKnown(): Promise<void> {
+    for (let tries = 0; ; tries++) {
+      const error = await initialize();
+      if (initialized.value) break;
+      waitingForSession.value = true;
+      await pauseSessionCheck(retryDelayMs(error, tries));
+    }
+    waitingForSession.value = false;
+  }
+
+  /** Resolves when the server has said whether somebody is signed in; checks until then. */
+  function ensureSession(): Promise<void> {
+    sessionWait ??= checkUntilKnown().finally(() => {
+      sessionWait = null;
+    });
+    return sessionWait;
+  }
+
+  /** End the wait of ensureSession() and check again at once. */
+  function checkSessionNow(): void {
+    wakeSessionWait?.();
   }
 
   /**
@@ -231,20 +304,9 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /**
-   * Refresh user data
-   */
+  /** Refresh user data. A check with no clear answer keeps the data that is shown. */
   async function refreshUser(): Promise<void> {
-    try {
-      const data = await authService.getCurrentUser();
-      adoptUser(data.user);
-      setOrganizations(data.organizations, data.memberships);
-    } catch {
-      // Session may have expired
-      user.value = null;
-      organizations.value = [];
-      memberships.value = [];
-    }
+    await readSession();
   }
 
   return {
@@ -255,6 +317,7 @@ export const useAuthStore = defineStore('auth', () => {
     currentOrganizationId,
     loading,
     initialized,
+    waitingForSession,
     // Getters
     isAuthenticated,
     currentOrganization,
@@ -270,6 +333,8 @@ export const useAuthStore = defineStore('auth', () => {
     setCurrentOrganization,
     getRoleForOrg,
     initialize,
+    ensureSession,
+    checkSessionNow,
     login,
     register,
     acceptInvite,

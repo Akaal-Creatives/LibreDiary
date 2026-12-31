@@ -69,6 +69,7 @@
     "error": "Erreur"
   },
   "auth": {
+    "sessionUnknown": "Le serveur est occupé ou injoignable. Votre session n'a donc pas pu être vérifiée. Cette page s'ouvrira d'elle-même dès que la vérification aura réussi.",
     "welcomeBack": "Bon retour",
     "signInToContinue": "Connectez-vous pour accéder à votre espace de travail",
     "signIn": "Se connecter",

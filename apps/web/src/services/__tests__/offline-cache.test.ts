@@ -296,7 +296,10 @@ describe('offline-cache', () => {
       await cachePage('page-a', 1000);
       await cachePage('page-b', 2000);
       await setPageKept(USER, ORG, 'page-a', true);
-      setLimit(totalBytes(await listCachedPages(USER)) - 1);
+      // Room for page-a only. A limit near the size of two pages is not stable: the
+      // random Yjs client id makes the size of a copy differ by a few bytes.
+      const a = (await listCachedPages(USER)).find((r) => r.pageId === 'page-a')!;
+      setLimit(totalBytes([a]));
       await enforceCacheLimit(USER);
       expect(await cachedIds()).toEqual(['page-a']);
 

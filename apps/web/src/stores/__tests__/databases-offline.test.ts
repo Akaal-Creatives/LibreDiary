@@ -156,6 +156,54 @@ describe('databases store offline editing', () => {
     expect(store.rows.map((r) => r.id)).toEqual(['r1', created.id]);
   });
 
+  it('keeps the changes that the rate limit refused and sends them on a timer', async () => {
+    mockService.getDatabase.mockResolvedValue({
+      database: database([row('r1', { t: 'A' }), row('r2', { t: 'X' })]),
+    });
+    const store = reload();
+    await store.fetchDatabase(DB);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const limited = new ApiError('RATE_LIMIT_EXCEEDED', 'Too many requests');
+    for (const fn of [mockService.createRow, mockService.updateRow, mockService.deleteRow]) {
+      fn.mockRejectedValue(limited);
+    }
+
+    await store.updateRowCell('r1', 't', 'B');
+    await drain();
+    const created = await store.createRow({ cells: { t: 'N' } });
+    await store.deleteRow('r2');
+    await drain();
+
+    expect(store.rows.map((r) => [r.id, r.cells])).toEqual([
+      ['r1', { t: 'B' }],
+      [created.id, { t: 'N' }],
+    ]);
+    expect(await listOutbox(USER)).toHaveLength(3);
+
+    mockService.updateRow.mockResolvedValue({ row: row('r1', { t: 'B' }, 1), conflicts: [] });
+    mockService.createRow.mockResolvedValue({ row: row(created.id, { t: 'N' }, 1) });
+    mockService.deleteRow.mockResolvedValue(undefined);
+    await vi.advanceTimersByTimeAsync(OUTBOX_RETRY_BASE_MS);
+    await drain();
+
+    expect(await listOutbox(USER)).toEqual([]);
+  });
+
+  it.each(['createRow', 'deleteRow'] as const)(
+    'queues a refused %s with nothing queued before it',
+    async (method) => {
+      mockService.getDatabase.mockResolvedValue({ database: database([row('r1', { t: 'A' })]) });
+      const store = reload();
+      await store.fetchDatabase(DB);
+      mockService[method].mockRejectedValue(new ApiError('RATE_LIMIT_EXCEEDED', 'Too many'));
+
+      if (method === 'createRow') await store.createRow({ cells: { t: 'N' } });
+      else await store.deleteRow('r1');
+
+      expect(await listOutbox(USER)).toHaveLength(1);
+    }
+  );
+
   it('queues later changes behind earlier ones, even when online again', async () => {
     mockService.getDatabase.mockResolvedValue({ database: database([row('r1', { t: 'A' })]) });
     const store = reload();

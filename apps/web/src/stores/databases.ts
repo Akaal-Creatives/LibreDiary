@@ -28,6 +28,7 @@ import {
   type NewDbOutboxEntry,
   type ReplayResult,
 } from '@/services/database-offline';
+import { canSaveLater } from '@/services/offline-errors';
 import { getTemplate } from '@/components/database/databaseTemplates';
 import type {
   CreateDatabaseServiceInput,
@@ -447,7 +448,7 @@ export const useDatabasesStore = defineStore('databases', () => {
   /**
    * Create a row. The row id and the Idempotency-Key are made here, so a
    * retry of a request that reached the server makes no second row. With no
-   * network, or when changes are already queued, the row is queued and shows
+   * network, over the rate limit, or when changes are already queued, the row is queued and shows
    * at once.
    */
   async function createRow(input?: CreateRowServiceInput): Promise<DatabaseRow> {
@@ -462,7 +463,7 @@ export const useDatabasesStore = defineStore('databases', () => {
         rows.value.push(data.row);
         return data.row;
       } catch (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!canSaveLater(error)) throw error;
       }
     }
     const now = new Date().toISOString();
@@ -531,7 +532,7 @@ export const useDatabasesStore = defineStore('databases', () => {
     try {
       data = await databasesService.updateRow(orgId, dbId, rowId, input);
     } catch (error) {
-      if (!isNetworkError(error) || !before) throw error;
+      if (!canSaveLater(error) || !before) throw error;
       return queueRowUpdate(orgId, dbId, before, cells);
     }
     await applySavedRow(dbId, before, data.row);
@@ -604,7 +605,7 @@ export const useDatabasesStore = defineStore('databases', () => {
       try {
         await databasesService.deleteRow(orgId, dbId, rowId);
       } catch (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!canSaveLater(error)) throw error;
         queue = true;
       }
     }

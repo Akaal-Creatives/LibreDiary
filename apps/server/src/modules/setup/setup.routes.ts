@@ -1,5 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { env } from '../../config/index.js';
+import { routeRateLimit } from '../../lib/route-rate-limit.js';
 import * as setupService from './setup.service.js';
 
 // Validation schemas
@@ -55,14 +57,7 @@ export async function setupRoutes(fastify: FastifyInstance): Promise<void> {
    */
   fastify.post(
     '/complete',
-    {
-      config: {
-        rateLimit: {
-          max: 5,
-          timeWindow: 60 * 1000, // 5 attempts per minute
-        },
-      },
-    },
+    routeRateLimit(env.RATE_LIMIT_SETUP_ATTEMPTS, env.RATE_LIMIT_SETUP_DECAY_SECONDS),
     async (request: FastifyRequest, reply: FastifyReply) => {
       const body = setupCompleteSchema.safeParse(request.body);
 

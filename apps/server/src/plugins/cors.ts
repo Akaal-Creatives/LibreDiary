@@ -53,7 +53,7 @@ export const corsPlugin = fp(
         'X-CSRF-Token',
         'Idempotency-Key',
       ],
-      exposedHeaders: ['X-CSRF-Token'],
+      exposedHeaders: ['X-CSRF-Token', 'Retry-After'],
     });
   },
   { name: 'cors-plugin' }
