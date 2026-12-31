@@ -30,9 +30,12 @@ vi.mock('../../../lib/prisma.js', () => ({
   prisma: mockPrisma,
 }));
 
-// Mock global fetch
-const mockFetch = vi.fn();
-vi.stubGlobal('fetch', mockFetch);
+// The request itself is tested in webhook-request.test.ts
+const mockPost = vi.hoisted(() => vi.fn());
+vi.mock('../webhook-request.js', () => ({ postWebhook: mockPost }));
+vi.mock('../../../utils/url-validation.js', () => ({
+  validateWebhookUrl: async () => ({ valid: true }),
+}));
 
 import {
   generateSignature,
@@ -46,7 +49,7 @@ import {
 describe('Webhook Delivery Service', () => {
   beforeEach(() => {
     resetMocks();
-    mockFetch.mockReset();
+    mockPost.mockReset();
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -131,25 +134,19 @@ describe('Webhook Delivery Service', () => {
       };
       mockPrisma.webhookDelivery.findUnique.mockResolvedValue(delivery);
       mockPrisma.webhookDelivery.update.mockResolvedValue({});
-      mockFetch.mockResolvedValue({
-        ok: true,
-        status: 200,
-        text: () => Promise.resolve('OK'),
-      });
+      mockPost.mockResolvedValue({ status: 200, body: 'OK' });
 
       await executeDelivery('del-1');
 
-      expect(mockFetch).toHaveBeenCalledWith(
+      expect(mockPost).toHaveBeenCalledWith(
         'https://example.com/hook',
         expect.objectContaining({
-          method: 'POST',
-          headers: expect.objectContaining({
-            'Content-Type': 'application/json',
-            'X-LibreDiary-Signature': expect.stringMatching(/^sha256=/),
-            'X-LibreDiary-Event': 'page.created',
-            'X-LibreDiary-Delivery': 'del-1',
-          }),
-        })
+          'Content-Type': 'application/json',
+          'X-LibreDiary-Signature': expect.stringMatching(/^sha256=/),
+          'X-LibreDiary-Event': 'page.created',
+          'X-LibreDiary-Delivery': 'del-1',
+        }),
+        JSON.stringify(delivery.payload)
       );
 
       expect(mockPrisma.webhookDelivery.update).toHaveBeenCalledWith({
@@ -178,11 +175,7 @@ describe('Webhook Delivery Service', () => {
       };
       mockPrisma.webhookDelivery.findUnique.mockResolvedValue(delivery);
       mockPrisma.webhookDelivery.update.mockResolvedValue({});
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 500,
-        text: () => Promise.resolve('Internal Server Error'),
-      });
+      mockPost.mockResolvedValue({ status: 500, body: 'Internal Server Error' });
 
       await executeDelivery('del-1');
 
@@ -212,11 +205,7 @@ describe('Webhook Delivery Service', () => {
       };
       mockPrisma.webhookDelivery.findUnique.mockResolvedValue(delivery);
       mockPrisma.webhookDelivery.update.mockResolvedValue({});
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 503,
-        text: () => Promise.resolve('Service Unavailable'),
-      });
+      mockPost.mockResolvedValue({ status: 503, body: 'Service Unavailable' });
 
       await executeDelivery('del-1');
 
@@ -246,7 +235,7 @@ describe('Webhook Delivery Service', () => {
       };
       mockPrisma.webhookDelivery.findUnique.mockResolvedValue(delivery);
       mockPrisma.webhookDelivery.update.mockResolvedValue({});
-      mockFetch.mockRejectedValue(new Error('Network error'));
+      mockPost.mockRejectedValue(new Error('Network error'));
 
       await executeDelivery('del-1');
 
@@ -266,7 +255,7 @@ describe('Webhook Delivery Service', () => {
 
       await executeDelivery('del-nonexistent');
 
-      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockPost).not.toHaveBeenCalled();
     });
   });
 
@@ -365,11 +354,7 @@ describe('Webhook Delivery Service', () => {
         ...delivery,
         status: 'SUCCESS',
       });
-      mockFetch.mockResolvedValue({
-        ok: true,
-        status: 200,
-        text: () => Promise.resolve('OK'),
-      });
+      mockPost.mockResolvedValue({ status: 200, body: 'OK' });
 
       const result = await testWebhook('wh-1', 'org-1');
 
