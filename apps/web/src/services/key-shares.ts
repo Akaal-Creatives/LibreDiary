@@ -96,6 +96,10 @@ export async function sealKeyShare(
 /**
  * sealKeyShare() for the user's own keys, opened again before it is sent: a share that the
  * user cannot open would lock them out.
+ *
+ * For version 2 this proves that the public key is the user's own. For version 1 it does so
+ * only when `sender` is another key pair: a box that the user's own private key made for ANY
+ * public key opens again with that same private key and public key.
  * @throws KeyShareMismatchError, or the error of the open
  */
 export async function sealOwnKeyShare(

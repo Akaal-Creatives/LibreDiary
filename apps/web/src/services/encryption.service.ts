@@ -9,7 +9,7 @@
  */
 
 import type { HybridKeyShare } from '@librediary/shared/crypto';
-import { E2EE_CLIENT_VERSION } from '@librediary/shared/utils';
+import { E2EE_CLIENT_VERSION, KEY_SHARE_VERSION } from '@librediary/shared/utils';
 import { api } from './api';
 import { checkKeyFormats, noteRefusedClient } from './client-version';
 
@@ -166,8 +166,12 @@ export const encryptionService = {
   },
 
   /** Get current user's key share for a workspace */
-  getWorkspaceKeyShare(orgId: string) {
-    return api.get<WorkspaceKeyShare>(`/encryption/workspace/${orgId}/key-share`);
+  async getWorkspaceKeyShare(orgId: string): Promise<WorkspaceKeyShare> {
+    const share = await api.get<Omit<WorkspaceKeyShare, 'version'> & { version?: number }>(
+      `/encryption/workspace/${orgId}/key-share`
+    );
+    // A server from before the hybrid shares has only version 1, and does not name it
+    return { ...share, version: share.version ?? KEY_SHARE_VERSION.CLASSICAL };
   },
 
   /** Replace the user's own version 1 share, or a damaged version 2 share */

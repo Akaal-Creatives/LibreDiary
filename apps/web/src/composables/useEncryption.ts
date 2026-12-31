@@ -23,7 +23,7 @@ import {
 import { newHybridKeyPair, openStoredShare } from '../services/key-shares';
 import { wipeLocalData } from '../services/local-wipe';
 import { ApiError, isApiError } from '../services/api';
-import { fromBase64, toBase64 } from '../utils/bytes';
+import { fromBase64, sameBytes, toBase64 } from '../utils/bytes';
 import { keyHolder } from './keyHolder';
 
 /**
@@ -108,8 +108,16 @@ let clearCount = 0;
 const isUnlocked = ref(false);
 const isSetUp = ref(false);
 
-// Cache for decrypted workspace keys: orgId → key
-const workspaceKeys = new Map<string, Uint8Array>();
+/**
+ * How long a workspace key is used before the server is asked again. A workspace can get a new
+ * key only after the purge, 7 days after encryption was turned off (GRACE_PERIOD_MS in
+ * apps/server). This must stay shorter: a tab that is open for so long would else go on
+ * sealing content with a key that nobody has any more.
+ */
+const KEY_RECHECK_MS = 24 * 60 * 60 * 1000;
+
+// Cache for decrypted workspace keys, by workspace. `readAt`: when the server had this key
+const workspaceKeys = new Map<string, { key: Uint8Array; readAt: number }>();
 
 /** The keys left memory while something worked with them. */
 export class KeysClearedError extends Error {
@@ -117,6 +125,35 @@ export class KeysClearedError extends Error {
     super('The encryption keys were cleared');
     this.name = 'KeysClearedError';
   }
+}
+
+/** Zero and drop the key of one workspace: the next use reads the share from the server. */
+export function dropWorkspaceKey(orgId: string): void {
+  workspaceKeys.get(orgId)?.key.fill(0);
+  workspaceKeys.delete(orgId);
+}
+
+/** Keep a key that the server's share just gave. Returns the array to use. */
+function holdWorkspaceKey(orgId: string, key: Uint8Array): Uint8Array {
+  const held = workspaceKeys.get(orgId);
+  if (held && sameBytes(held.key, key)) {
+    // Others may use that array
+    key.fill(0);
+    held.readAt = Date.now();
+    return held.key;
+  }
+  dropWorkspaceKey(orgId);
+  workspaceKeys.set(orgId, { key, readAt: Date.now() });
+  return key;
+}
+
+/**
+ * Call it after a key was used to seal something, before the result leaves. A key is zeroed in
+ * place, at any moment: what was sealed with zeroes, everybody could open.
+ * @throws KeysClearedError
+ */
+export function assertNotZeroed(key: Uint8Array): void {
+  if (key.every((byte) => byte === 0)) throw new KeysClearedError();
 }
 
 /** Copies of the keys, for work that waits: a lock zeroes the originals at any moment. */
@@ -336,7 +373,7 @@ export function useEncryption() {
     if (masterKey.value) masterKey.value.fill(0);
     if (privateKey.value) privateKey.value.fill(0);
     if (pqPrivateKey.value) pqPrivateKey.value.fill(0);
-    workspaceKeys.forEach((key) => key.fill(0));
+    workspaceKeys.forEach(({ key }) => key.fill(0));
 
     clearCount++;
     masterKey.value = null;
@@ -366,6 +403,7 @@ export function useEncryption() {
     const e2ee = await loadCrypto();
     const plaintext = new TextEncoder().encode(content);
     const encrypted = await e2ee.encrypt(plaintext, key);
+    assertNotZeroed(key);
     const buffer = e2ee.serialise(encrypted);
     return toBase64(buffer);
   }
@@ -389,6 +427,7 @@ export function useEncryption() {
   async function encryptBinary(data: Uint8Array, key: Uint8Array): Promise<Uint8Array> {
     const e2ee = await loadCrypto();
     const encrypted = await e2ee.encrypt(data, key);
+    assertNotZeroed(key);
     return e2ee.serialise(encrypted);
   }
 
@@ -417,13 +456,8 @@ export function useEncryption() {
     return e2ee.openFile(data, key, orgId);
   }
 
-  /**
-   * The key of a workspace, or why there is none.
-   */
-  async function readWorkspaceKey(orgId: string): Promise<WorkspaceKeyResult> {
-    const cached = workspaceKeys.get(orgId);
-    if (cached) return { kind: 'key', key: cached };
-
+  /** Open the share that the server has now, and keep its key. */
+  async function fetchWorkspaceKey(orgId: string): Promise<WorkspaceKeyResult> {
     try {
       return await withKeys(async (keys) => {
         const share = await encryptionService.getWorkspaceKeyShare(orgId);
@@ -444,18 +478,34 @@ export function useEncryption() {
           key.fill(0);
           throw error;
         }
-        const first = workspaceKeys.get(orgId);
-        if (first) {
-          // Another read was faster, and others may use its key
-          key.fill(0);
-          return { kind: 'key', key: first };
-        }
-        workspaceKeys.set(orgId, key);
-        return { kind: 'key', key };
+        return { kind: 'key', key: holdWorkspaceKey(orgId, key) };
       });
     } catch (error) {
       return whyNoKey(error);
     }
+  }
+
+  /**
+   * The key of a workspace, or why there is none. A key in memory is used for a day, and
+   * longer while the server gives no answer.
+   * @param fresh ask the server in any case, and use nothing else
+   */
+  async function readWorkspaceKey(
+    orgId: string,
+    { fresh = false } = {}
+  ): Promise<WorkspaceKeyResult> {
+    const held = workspaceKeys.get(orgId);
+    const isRecent = held && Math.abs(Date.now() - held.readAt) < KEY_RECHECK_MS;
+    if (isRecent && !fresh) return { kind: 'key', key: held.key };
+
+    const result = await fetchWorkspaceKey(orgId);
+    if (result.kind === 'unread' && !fresh) {
+      const still = workspaceKeys.get(orgId);
+      return still ? { kind: 'key', key: still.key } : result;
+    }
+    // The user has no share, or not one of the key in memory
+    if (result.kind === 'noShare' || result.kind === 'notOpened') dropWorkspaceKey(orgId);
+    return result;
   }
 
   /** The key of a workspace, or null. readWorkspaceKey() says why there is none. */

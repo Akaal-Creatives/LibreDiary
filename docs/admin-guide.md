@@ -340,7 +340,7 @@ To move all members to version 2:
 
 A share changes only when its member unlocks. An owner or admin cannot change it for the member.
 
-The workspace key stays the same. An administrator of the server cannot replace a share, because the server cannot open it.
+The workspace key stays the same. The server stores the shares, but it cannot open them. Thus an administrator of the server cannot read the workspace key.
 
 A browser tab that was open before the update runs the old version of the app. After the share changes, that tab can show that the member has no access. It can also show that the workspace could not be unlocked. The member must reload the tab. Do not give access again.
 

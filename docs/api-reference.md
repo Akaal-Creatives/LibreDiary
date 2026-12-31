@@ -163,13 +163,15 @@ After `409 HYBRID_KEY_EXISTS`, delete the new key pair. Read the stored key with
 
 `POST .../enable` takes the same fields for the share of the caller, without `targetUserId`.
 
-| Condition                                                             | Answer                          |
-| --------------------------------------------------------------------- | ------------------------------- |
-| The share is version 1 and the member has a hybrid key                | `409 KEY_SHARE_VERSION_TOO_OLD` |
-| `recipientKeyHash` is not for the stored key, or there is no such key | `409 RECIPIENT_KEY_MISMATCH`    |
-| The member already has a key share                                    | `409 KEY_SHARE_EXISTS`          |
-| `sharedByPublicKey` is not the key of the caller                      | `400 SENDER_KEY_MISMATCH`       |
-| The caller of `key-shares` has no encryption keys                     | `400 SENDER_KEY_MISMATCH`       |
+The column "Request" shows which of the two requests can return the answer:
+
+| Condition                                                             | Request      | Answer                          |
+| --------------------------------------------------------------------- | ------------ | ------------------------------- |
+| The share is version 1 and the member has a hybrid key                | Both         | `409 KEY_SHARE_VERSION_TOO_OLD` |
+| `recipientKeyHash` is not for the stored key, or there is no such key | Both         | `409 RECIPIENT_KEY_MISMATCH`    |
+| The member already has a key share                                    | `key-shares` | `409 KEY_SHARE_EXISTS`          |
+| `sharedByPublicKey` is not the key of the caller                      | `key-shares` | `400 SENDER_KEY_MISMATCH`       |
+| The caller has no encryption keys                                     | `key-shares` | `400 SENDER_KEY_MISMATCH`       |
 
 Each entry of `GET .../key-shares` has the `version` of the share. A member with version 1 must unlock the workspace one time in a current client. Each entry of `GET .../pending-members` has `pqPublicKey`, or `null` if the member has no hybrid key.
 

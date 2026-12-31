@@ -8,6 +8,8 @@ import { sealKeyShare, sealOwnKeyShare, type MemberKeys } from '@/services/key-s
 import { fromBase64, toBase64 } from '@/utils/bytes';
 import {
   KeysClearedError,
+  assertNotZeroed,
+  dropWorkspaceKey,
   loadHybridKey,
   useEncryption,
   withKeys,
@@ -35,17 +37,46 @@ async function ownPublicKeys(): Promise<MemberKeys> {
 }
 
 /**
+ * Whether these public keys, from the server, belong to the private keys in memory. They do
+ * not when another person signed in from a second tab: the session is theirs then.
+ * @throws OtherKeyError
+ */
+async function assertOwnKeys(publicKeys: MemberKeys, keys: BorrowedKeys): Promise<void> {
+  const { generateKey, generateKeyPair } = await import('@librediary/shared/crypto');
+  const context = { organizationId: 'own-key-check', userId: keys.userId };
+  const secret = await generateKey();
+  // From another key pair: a box made with the user's own private key opens with that key,
+  // whatever the public key is
+  const sender = await generateKeyPair();
+  const from = { publicKey: toBase64(sender.publicKey), privateKey: sender.privateKey };
+  const { publicKey, pqPublicKey } = publicKeys;
+  try {
+    await sealOwnKeyShare(secret, { publicKey, pqPublicKey: null }, keys, context, from);
+    if (pqPublicKey) await sealOwnKeyShare(secret, publicKeys, keys, context, from);
+  } catch (error) {
+    console.error('The own public keys did not pass the check:', error);
+    throw new OtherKeyError();
+  }
+}
+
+/**
  * Share the workspace key with a member, sealed to exactly these keys.
- * @throws an error for which isKeyChange() is true when the member has other keys now
+ * @throws an error for which isKeyChange() is true when the member has other keys now, and
+ *   OtherKeyError when the keys in memory are not the ones of the signed-in user
  */
 export async function grantAccess(
   orgId: string,
   member: MemberKeys & { userId: string }
 ): Promise<void> {
-  const workspaceKey = await useEncryption().getWorkspaceKey(orgId);
-  if (!workspaceKey) throw new KeysClearedError();
+  // Not the key in memory: the workspace may have a new one since this tab read it
+  const result = await useEncryption().readWorkspaceKey(orgId, { fresh: true });
+  if (result.kind === 'locked') throw new KeysClearedError();
+  if (result.kind !== 'key') throw new Error(`No workspace key to share: ${result.kind}`);
+  const workspaceKey = result.key;
   await withKeys(async (keys) => {
     const { publicKey } = await ownPublicKeys();
+    // Version 1 names its maker, and the member opens it with that public key
+    if (!member.pqPublicKey) await assertOwnKeys({ publicKey, pqPublicKey: null }, keys);
     keys.check();
     const share = await sealKeyShare(
       workspaceKey,
@@ -55,6 +86,7 @@ export async function grantAccess(
     );
     // After a lock the workspace key is zeroed: such a share must not leave
     keys.check();
+    assertNotZeroed(workspaceKey);
     await encryptionService.shareWorkspaceKey(orgId, { targetUserId: member.userId, ...share });
   });
 }
@@ -62,6 +94,8 @@ export async function grantAccess(
 async function tryEnable(orgId: string, workspaceKey: Uint8Array, keys: BorrowedKeys) {
   const pqPublicKey = await loadHybridKey(keys);
   const { publicKey } = await ownPublicKeys();
+  // sealOwnKeyShare() proves the hybrid key only
+  await assertOwnKeys({ publicKey, pqPublicKey: null }, keys);
   const share = await sealOwnKeyShare(
     workspaceKey,
     { publicKey, pqPublicKey },
@@ -93,6 +127,9 @@ export async function enableWithNewKey(orgId: string): Promise<'hybrid' | 'class
     });
   } finally {
     workspaceKey.fill(0);
+    // A key from before the purge may still be in memory. Also after an error: the answer
+    // may be lost although the server did it
+    dropWorkspaceKey(orgId);
   }
 }
 
@@ -102,19 +139,6 @@ export async function memberFingerprint(member: MemberKeys): Promise<string> {
     fromBase64(member.publicKey),
     member.pqPublicKey ? fromBase64(member.pqPublicKey) : null
   );
-}
-
-/** @throws when a secret sealed to these public keys does not open with the user's own keys */
-async function assertOwnKeys(publicKeys: MemberKeys, keys: BorrowedKeys): Promise<void> {
-  const { generateKey, generateKeyPair } = await import('@librediary/shared/crypto');
-  const context = { organizationId: 'own-key-check', userId: keys.userId };
-  const secret = await generateKey();
-  // From another key pair: a box between the user's own two keys opens in any case
-  const sender = await generateKeyPair();
-  const from = { publicKey: toBase64(sender.publicKey), privateKey: sender.privateKey };
-  const { publicKey, pqPublicKey } = publicKeys;
-  await sealOwnKeyShare(secret, { publicKey, pqPublicKey: null }, keys, context, from);
-  if (pqPublicKey) await sealOwnKeyShare(secret, publicKeys, keys, context, from);
 }
 
 /**
@@ -129,12 +153,7 @@ export async function ownFingerprint(): Promise<string> {
     keys.check();
     if (publicKeys.pqPublicKey && !keys.pqPrivateKey) await loadHybridKey(keys);
     if (!publicKeys.pqPublicKey && keys.pqPrivateKey) throw new OtherKeyError();
-    try {
-      await assertOwnKeys(publicKeys, keys);
-    } catch (error) {
-      console.error('The own public keys did not pass the check:', error);
-      throw new OtherKeyError();
-    }
+    await assertOwnKeys(publicKeys, keys);
     keys.check();
     return memberFingerprint(publicKeys);
   });

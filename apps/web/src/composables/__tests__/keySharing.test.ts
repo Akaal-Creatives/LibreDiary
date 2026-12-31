@@ -31,10 +31,10 @@ beforeAll(async () => {
   admin = await oldUserKeys('admin passphrase');
   member = await oldUserKeys('member passphrase');
   workspaceKey = await e2ee.generateKey();
-  page = await sealPage(workspaceKey);
 });
 
 beforeEach(async () => {
+  page = await sealPage(workspaceKey);
   server = fakeKeyServer();
   server.users.set(USER, structuredClone(admin.keys));
   server.users.set(MEMBER, structuredClone(member.keys));
@@ -101,6 +101,14 @@ describe('grantAccess', () => {
     expect(server.share(ORG, MEMBER)).toBeUndefined();
   });
 
+  it('sends no version 1 share when the server has another X25519 key for the user', async () => {
+    const tab = await adminTab();
+    const other = await e2ee.generateKeyPair();
+    server.users.get(USER)!.publicKey = toBase64(other.publicKey);
+    await expect(tab.grantAccess(ORG, pendingKeys())).rejects.toBeInstanceOf(tab.OtherKeyError);
+    expect(server.requests).not.toContain('POST /key-shares');
+  });
+
   it('sends nothing after a lock', async () => {
     const tab = await adminTab();
     await tab.getWorkspaceKey(ORG);
@@ -112,8 +120,80 @@ describe('grantAccess', () => {
   });
 });
 
+describe('a workspace that got a new key after the purge', () => {
+  /** Encryption ended and the purge deleted the shares; this tab still holds the old key. */
+  async function tabWithPurgedKey() {
+    const tab = await adminTab();
+    expect(await readPage(tab, page)).toBe(PAGE_TEXT);
+    server.shares.clear();
+    server.encrypted.delete(ORG);
+    return tab;
+  }
+
+  /** Someone else enabled encryption again, and gave the admin a share of the new key. */
+  async function enabledElsewhere() {
+    const newKey = await e2ee.generateKey();
+    server.setShare(await classicalShare(newKey, admin.keys.publicKey));
+    server.encrypted.add(ORG);
+    return sealPage(newKey);
+  }
+
+  it('seals with the new key in the tab that enabled it, also after a reload', async () => {
+    const tab = await tabWithPurgedKey();
+    const old = (await tab.getWorkspaceKey(ORG))!;
+    await tab.enableWithNewKey(ORG);
+    expect(old.every((byte) => byte === 0)).toBe(true);
+    const text = await tab.encryptContent('new text', (await tab.getWorkspaceKey(ORG))!);
+
+    const reloaded = await openTab();
+    await reloaded.unlock('admin passphrase');
+    const key = (await reloaded.getWorkspaceKey(ORG))!;
+    await expect(reloaded.decryptContent(text, key)).resolves.toBe('new text');
+  });
+
+  it('drops the old key also when the answer to the enable is lost', async () => {
+    const tab = await tabWithPurgedKey();
+    const old = (await tab.getWorkspaceKey(ORG))!;
+    server.onRequest((route) => {
+      if (route === 'POST /enable') server.cutAt(1, 'answer');
+    });
+    await expect(tab.enableWithNewKey(ORG)).rejects.toThrow();
+    server.onRequest(null);
+    server.reconnect();
+    expect(server.encrypted.has(ORG)).toBe(true);
+    const key = (await tab.getWorkspaceKey(ORG))!;
+    expect(key).not.toEqual(old);
+    expect(key.some((byte) => byte !== 0)).toBe(true);
+  });
+
+  it('grants the present key from another tab that still holds the old one', async () => {
+    const tab = await tabWithPurgedKey();
+    page = await enabledElsewhere();
+    await tab.grantAccess(ORG, pendingKeys());
+    expect(await memberReads()).toBe(PAGE_TEXT);
+  });
+
+  it('grants nothing when the present share cannot be read', async () => {
+    const tab = await adminTab();
+    await tab.getWorkspaceKey(ORG);
+    server.onRequest((route) => {
+      if (route === 'GET /key-share') throw new TypeError('Failed to fetch');
+    });
+    await expect(tab.grantAccess(ORG, pendingKeys())).rejects.toThrow();
+    expect(server.requests).not.toContain('POST /key-shares');
+  });
+});
+
 describe('enableWithNewKey', () => {
   const NEW_ORG = 'org-new';
+
+  it('enables nothing when the server has another X25519 key for the user', async () => {
+    const tab = await adminTab();
+    // Another person signed in from a second tab: the cookie is theirs, the keys here are not
+    server.signIn(MEMBER);
+    await expect(tab.enableWithNewKey(NEW_ORG)).rejects.toBeInstanceOf(tab.OtherKeyError);
+    expect(server.requests).not.toContain('POST /enable');
+  });
 
   async function readsOwnNewWorkspace() {
     const reloaded = await openTab();

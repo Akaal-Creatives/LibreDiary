@@ -201,3 +201,84 @@ describe('readWorkspaceKey says why there is no key', () => {
     expect(await tab.getWorkspaceKey(ORG)).toBeNull();
   });
 });
+
+describe('a workspace key in memory is checked again after a day', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  let tab: Awaited<ReturnType<typeof openTab>>;
+  let start: number;
+  let held: Uint8Array;
+
+  beforeEach(async () => {
+    tab = await unlockedTab('first passphrase');
+    start = Date.now();
+    held = (await tab.getWorkspaceKey(ORG))!;
+    server.requests.length = 0;
+  });
+
+  const later = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(start + ms);
+
+  it('asks nothing before that', async () => {
+    later(DAY / 2);
+    expect(await tab.getWorkspaceKey(ORG)).toBe(held);
+    expect(server.requests).toEqual([]);
+  });
+
+  it('keeps the same key, and asks once', async () => {
+    later(DAY + 60_000);
+    expect(await tab.getWorkspaceKey(ORG)).toBe(held);
+    expect(await tab.getWorkspaceKey(ORG)).toBe(held);
+    expect(await readPage(tab, page)).toBe(PAGE_TEXT);
+    expect(server.requests).toEqual(['GET /key-share']);
+  });
+
+  it('seals with the new key when the workspace got one, and zeroes the old', async () => {
+    const newKey = await e2ee.generateKey();
+    server.setShare(await classicalShare(newKey, old.keys.publicKey));
+    later(8 * DAY);
+    const reads = await Promise.all([tab.getWorkspaceKey(ORG), tab.getWorkspaceKey(ORG)]);
+    expect(reads).toEqual([newKey, newKey]);
+    expect(held.every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('gives an open page the new key too, and nothing after a lock', async () => {
+    const { workspaceCipher } = await import('../useWorkspaceCipher');
+    const cipher = (await workspaceCipher(ORG))!;
+    const newKey = await e2ee.generateKey();
+    server.setShare(await classicalShare(newKey, old.keys.publicKey));
+    later(8 * DAY);
+    const sealed = await cipher.encrypt(new Uint8Array([1, 2]));
+    expect(await tab.decryptBinary(sealed, newKey)).toEqual(new Uint8Array([1, 2]));
+    expect(await cipher.decrypt(sealed)).toEqual(new Uint8Array([1, 2]));
+    tab.clearKeys();
+    await expect(cipher.encrypt(new Uint8Array([1]))).rejects.toThrow('locked');
+  });
+
+  it('holds no key any more when the purge deleted the share', async () => {
+    server.shares.clear();
+    later(8 * DAY);
+    await expect(tab.readWorkspaceKey(ORG)).resolves.toEqual({ kind: 'noShare' });
+    expect(held.every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('keeps the key while the server gives no answer: offline work goes on', async () => {
+    server.cutAt(1, 'request');
+    later(8 * DAY);
+    expect(await tab.getWorkspaceKey(ORG)).toBe(held);
+    server.reconnect();
+    server.shares.clear();
+    await expect(tab.readWorkspaceKey(ORG)).resolves.toEqual({ kind: 'noShare' });
+  });
+});
+
+it('never gives out content sealed with a key that was zeroed meanwhile', async () => {
+  const tab = await unlockedTab('first passphrase');
+  const key = (await tab.getWorkspaceKey(ORG))!;
+  const sealing = [
+    () => tab.encryptContent('text', key),
+    () => tab.encryptBinary(new Uint8Array([1]), key),
+    () => tab.sealFile(new Uint8Array([1]), key, ORG),
+  ];
+  for (const seal of sealing) await expect(seal()).resolves.toBeDefined();
+  tab.clearKeys();
+  for (const seal of sealing) await expect(seal()).rejects.toThrow(/cleared/);
+});

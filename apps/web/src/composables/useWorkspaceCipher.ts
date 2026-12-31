@@ -58,13 +58,20 @@ export function mayHoldSealedFiles(orgId: string | null): boolean {
   return !isPlainWorkspace(orgId) || organizationById(orgId)?.hasFileKeys === true;
 }
 
-/** The cipher for an encrypted workspace's local copies, or null while it is locked. */
+/**
+ * The cipher for an encrypted workspace's local copies, or null while it is locked. A page can
+ * stay open for days, so each use takes the key that the workspace has then.
+ */
 export async function workspaceCipher(orgId: string): Promise<DocCipher | null> {
-  const key = await workspaceRawKey(orgId);
-  if (!key) return null;
+  if (!(await workspaceRawKey(orgId))) return null;
   const encryption = useEncryption();
+  const presentKey = async () => {
+    const key = await workspaceRawKey(orgId);
+    if (!key) throw new WorkspaceLockedError();
+    return key;
+  };
   return {
-    encrypt: (data) => encryption.encryptBinary(data, key),
-    decrypt: (data) => encryption.decryptBinary(data, key),
+    encrypt: async (data) => encryption.encryptBinary(data, await presentKey()),
+    decrypt: async (data) => encryption.decryptBinary(data, await presentKey()),
   };
 }

@@ -464,7 +464,11 @@ describe('Organisations Service', () => {
       });
       // No copy of a replaced key share stays behind
       expect(mockPrisma.workspaceKeyShare.updateMany).toHaveBeenCalledWith({
-        where: { organizationId: 'org-1', userId: 'user-2' },
+        where: {
+          organizationId: 'org-1',
+          userId: 'user-2',
+          previousEncryptedKey: { not: null },
+        },
         data: { previousEncryptedKey: null, previousNonce: null, previousSharedByPublicKey: null },
       });
     });
@@ -543,7 +547,11 @@ describe('Organisations Service', () => {
       });
       // No copy of a replaced key share stays behind
       expect(mockPrisma.workspaceKeyShare.updateMany).toHaveBeenCalledWith({
-        where: { organizationId: 'org-1', userId: 'user-1' },
+        where: {
+          organizationId: 'org-1',
+          userId: 'user-1',
+          previousEncryptedKey: { not: null },
+        },
         data: { previousEncryptedKey: null, previousNonce: null, previousSharedByPublicKey: null },
       });
     });

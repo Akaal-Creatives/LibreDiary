@@ -158,7 +158,7 @@ export async function permanentlyDeleteUser(userId: string): Promise<void> {
 
     // 3. Remove user from all organisations
     await tx.organizationMember.deleteMany({ where: { userId } });
-    await dropPreviousShares(tx, { userId });
+    await dropPreviousShares(tx, { userId, previousEncryptedKey: { not: null } });
 
     // 4. Delete personal data that cascades (sessions, accounts, favourites,
     //    mentions, notifications, api tokens, page permissions for this user)

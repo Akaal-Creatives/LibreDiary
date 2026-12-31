@@ -591,6 +591,129 @@ describe.skipIf(!databaseUrl)('hybrid key shares on PostgreSQL', () => {
     });
   });
 
+  /** A workspace with a member who has a version 1 share. */
+  async function orgWithMember(name: string) {
+    const owner = await newMember(`${name}-boss`);
+    const member = await newMember(name);
+    const { id, key } = await encryptedOrg(owner, name);
+    const { id: membershipId } = await join(id, member, 'MEMBER');
+    const box = await e2ee.encryptForRecipient(
+      key,
+      owner.classical.privateKey,
+      member.classical.publicKey
+    );
+    const granted = await post(owner, `/workspace/${id}/key-shares`, {
+      targetUserId: member.id,
+      encryptedKey: b64(box.encryptedKey),
+      nonce: b64(box.nonce),
+      sharedByPublicKey: b64(owner.classical.publicKey),
+    });
+    expect(granted.statusCode).toBe(201);
+    return { owner, member, id, membershipId };
+  }
+
+  const remove = (owner: Member, id: string, membershipId: string) =>
+    send(owner, 'DELETE', `/organizations/${id}/members/${membershipId}`);
+
+  describe('an upgrade and a removal at the same time', () => {
+    const lockWaits = async () =>
+      (
+        await db.$queryRaw<{ count: bigint }[]>`
+          SELECT count(*) FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`
+      )[0]!.count;
+
+    it.each(['touched the share', 'did not touch the share'])(
+      'leaves no copy when the removal that is not committed %s',
+      async (how) => {
+        const { member, id, membershipId } = await orgWithMember('wait');
+        const body = await upgradeBody(member, id, await addHybridKey(member));
+
+        await sql.query('BEGIN');
+        let answer: Awaited<ReturnType<typeof upgrade>>;
+        try {
+          await sql.query(`DELETE FROM "OrganizationMember" WHERE id = $1`, [membershipId]);
+          if (how === 'touched the share') {
+            await sql.query(
+              `UPDATE "WorkspaceKeyShare" SET "previousEncryptedKey" = NULL
+               WHERE "organizationId" = $1 AND "userId" = $2`,
+              [id, member.id]
+            );
+          }
+          let answered = false;
+          const pending = upgrade(member, id, body).then((response) => {
+            answered = true;
+            return response;
+          });
+          await vi.waitFor(async () => expect(answered || (await lockWaits()) > 0n).toBe(true), {
+            timeout: 4_000,
+          });
+          await sql.query('COMMIT');
+          answer = await pending;
+        } catch (error) {
+          await sql.query('ROLLBACK');
+          throw error;
+        }
+
+        expect(await shareRow(id, member)).toMatchObject({
+          version: 1,
+          previousEncryptedKey: null,
+        });
+        expect(answer.statusCode).toBe(409);
+        expect(answer.json().error.code).toBe('KEY_SHARE_CHANGED');
+      }
+    );
+
+    it.each(['removal', 'leave', 'account deletion'])(
+      'ends with no copy and no deadlock in a race with %s',
+      async (how) => {
+        const { permanentlyDeleteUser } =
+          await import('../../src/modules/gdpr/account-deletion.service.js');
+        for (let round = 0; round < 8; round++) {
+          const { owner, member, id, membershipId } = await orgWithMember('race');
+          const pqPublicKey = await addHybridKey(member);
+          const bodies = await Promise.all([1, 2].map(() => upgradeBody(member, id, pqPublicKey)));
+          const end = async () => {
+            if (how === 'account deletion') return permanentlyDeleteUser(member.id);
+            const response =
+              how === 'removal'
+                ? await remove(owner, id, membershipId)
+                : await send(member, 'POST', `/organizations/${id}/leave`);
+            expect(response.statusCode).toBe(200);
+          };
+          const [answers] = await Promise.all([
+            Promise.all(bodies.map((body) => upgrade(member, id, body))),
+            end(),
+          ]);
+          // 401, 403 or 409 when the end came first. A deadlock would be a 500
+          for (const { statusCode } of answers) expect([200, 401, 403, 409]).toContain(statusCode);
+          expect((await shareRow(id, member))!.previousEncryptedKey).toBeNull();
+        }
+      }
+    );
+  });
+
+  it.each(['removal', 'account deletion'])(
+    'does not touch a share with no copy at %s, and a confirmation stays repeatable',
+    async (how) => {
+      const { owner, member, id, membershipId } = await orgWithMember('still');
+      const { encryptedKey } = await upgraded(member, id);
+      for (let i = 0; i < 2; i++) {
+        const url = `/workspace/${id}/key-share/confirm`;
+        expect((await post(member, url, { encryptedKey })).statusCode).toBe(200);
+      }
+      const before = (await shareRow(id, member))!.updatedAt;
+      if (how === 'removal') {
+        expect((await remove(owner, id, membershipId)).statusCode).toBe(200);
+      } else {
+        const { permanentlyDeleteUser } =
+          await import('../../src/modules/gdpr/account-deletion.service.js');
+        await permanentlyDeleteUser(member.id);
+      }
+      expect((await shareRow(id, member))!.updatedAt).toEqual(before);
+    }
+  );
+
   it.each(['removal', 'leave', 'account deletion'])(
     'drops the kept copy and the access at %s',
     async (how) => {

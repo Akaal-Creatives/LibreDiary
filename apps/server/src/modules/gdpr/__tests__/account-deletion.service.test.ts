@@ -609,7 +609,7 @@ describe('Account Deletion Service', () => {
         where: { userId: 'user-1' },
       });
       expect(txMock.workspaceKeyShare.updateMany).toHaveBeenCalledWith({
-        where: { userId: 'user-1' },
+        where: { userId: 'user-1', previousEncryptedKey: { not: null } },
         data: { previousEncryptedKey: null, previousNonce: null, previousSharedByPublicKey: null },
       });
       expect(txMock.session.deleteMany).toHaveBeenCalledWith({

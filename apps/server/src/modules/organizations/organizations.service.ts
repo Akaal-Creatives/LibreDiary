@@ -329,7 +329,11 @@ async function deleteMembership(member: OrganizationMember): Promise<void> {
   const { id, organizationId, userId } = member;
   await prisma.$transaction(async (tx) => {
     await tx.organizationMember.delete({ where: { id } });
-    await dropPreviousShares(tx, { organizationId, userId });
+    await dropPreviousShares(tx, {
+      organizationId,
+      userId,
+      previousEncryptedKey: { not: null },
+    });
   });
 }
 

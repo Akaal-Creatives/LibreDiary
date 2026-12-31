@@ -533,25 +533,37 @@ export async function upgradeKeyShare(input: UpgradeKeyShareInput): Promise<void
   const keys = await prisma.userEncryption.findUnique({ where: { userId } });
   assertMadeForKey(input, keys?.pqPublicKey ?? null);
 
-  // By the old values: a new workspace key, another tab or a confirmation may have come
-  // first. By the membership too: no copy may stay for a member who left meanwhile
-  const { count } = await prisma.workspaceKeyShare.updateMany({
-    where: {
-      organizationId,
-      userId,
-      version: existing.version,
-      encryptedKey: currentEncryptedKey,
-      previousEncryptedKey: existing.previousEncryptedKey,
-      user: { memberships: { some: { organizationId } } },
-    },
-    data: {
-      ...hybridShareColumns(input),
-      ...(isClassical && {
-        previousEncryptedKey: existing.encryptedKey,
-        previousNonce: existing.nonce,
-        previousSharedByPublicKey: existing.sharedByPublicKey,
-      }),
-    },
+  const count = await prisma.$transaction(async (tx) => {
+    // No copy may stay for a member who leaves now. The lock waits for a removal that is not
+    // committed, and a removal waits for this transaction and then deletes the copy. A
+    // condition on the membership in the update would not do: PostgreSQL does not read it
+    // again after a wait for the share. Order of the locks: membership, then share, as in
+    // deleteMembership() and permanentlyDeleteUser()
+    const membership = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "OrganizationMember"
+      WHERE "organizationId" = ${organizationId} AND "userId" = ${userId}
+      FOR KEY SHARE`;
+    if (membership.length === 0) return 0;
+
+    // By the old values: a new workspace key, another tab or a confirmation may have come first
+    const updated = await tx.workspaceKeyShare.updateMany({
+      where: {
+        organizationId,
+        userId,
+        version: existing.version,
+        encryptedKey: currentEncryptedKey,
+        previousEncryptedKey: existing.previousEncryptedKey,
+      },
+      data: {
+        ...hybridShareColumns(input),
+        ...(isClassical && {
+          previousEncryptedKey: existing.encryptedKey,
+          previousNonce: existing.nonce,
+          previousSharedByPublicKey: existing.sharedByPublicKey,
+        }),
+      },
+    });
+    return updated.count;
   });
   if (count !== 1) throw new Error('Key share changed');
 }

@@ -195,7 +195,7 @@ async function handleVerifyOtp() {
  * @returns false when the user cannot open that key
  */
 async function enableWithKeptKey(orgId: string): Promise<boolean> {
-  const { kind } = await encryption.readWorkspaceKey(orgId);
+  const { kind } = await encryption.readWorkspaceKey(orgId, { fresh: true });
   if (kind === 'key') {
     await encryptionService.enableWorkspaceEncryption(orgId, { reuseKey: true });
     return true;
