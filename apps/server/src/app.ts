@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
 import multipart from '@fastify/multipart';
+import { FILE_ENVELOPE_OVERHEAD } from '@librediary/shared/utils';
 import { env } from './config/index.js';
 import { logger } from './lib/logger.js';
 import {
@@ -88,7 +89,8 @@ export async function buildApp() {
   await fastify.register(websocketPlugin);
   await fastify.register(multipart, {
     limits: {
-      fileSize: env.STORAGE_MAX_FILE_SIZE,
+      // checkUpload holds a readable file to the limit without the allowance
+      fileSize: env.STORAGE_MAX_FILE_SIZE + FILE_ENVELOPE_OVERHEAD,
     },
   });
 

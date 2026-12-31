@@ -2,7 +2,11 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { useAuthStore } from './auth';
 import { useToast } from '@/composables/useToast';
-import { workspaceCipher } from '@/composables/useWorkspaceCipher';
+import {
+  WorkspaceLockedError,
+  workspaceKeyState,
+  workspaceRawKey,
+} from '@/composables/useWorkspaceCipher';
 import { i18n } from '@/i18n';
 import { onLocalWipe } from '@/services/local-db';
 import { createRetryBackoff } from '@/services/retry-backoff';
@@ -12,9 +16,18 @@ import {
   queueUpload,
   removeUpload,
   replayUploads,
+  type QueueKeys,
   type UploadOutboxEntry,
   type UploadReplayResult,
 } from '@/services/upload-offline';
+
+const queueKeys: QueueKeys = {
+  state: async (orgId) =>
+    useAuthStore().organizations.some(({ id }) => id === orgId)
+      ? workspaceKeyState(orgId)
+      : { kind: 'unknown' },
+  key: (orgId) => workspaceRawKey(orgId),
+};
 
 /** Images added offline: the queue, the local previews and the upload replay. */
 export const useUploadsStore = defineStore('uploads', () => {
@@ -47,14 +60,11 @@ export const useUploadsStore = defineStore('uploads', () => {
   async function queueImage(file: File, orgId: string, pageId: string | null): Promise<string> {
     const userId = signedInUserId();
     if (!userId) throw new Error('Not signed in');
-    const org = useAuthStore().currentOrganization;
-    let cipher = null;
-    if (org?.id === orgId && org.isEncrypted) {
-      cipher = await workspaceCipher(orgId);
-      if (!cipher) throw new Error('The workspace is locked');
-    }
+    const state = await workspaceKeyState(orgId);
+    if (state.kind === 'locked') throw new WorkspaceLockedError();
+    const key = state.kind === 'key' ? state.key : null;
     const id = crypto.randomUUID();
-    if (!(await queueUpload(userId, { id, orgId, pageId, file, cipher }))) {
+    if (!(await queueUpload(userId, { id, orgId, pageId, file, key }))) {
       throw new Error('Signed out during the upload');
     }
     await refresh();
@@ -68,7 +78,7 @@ export const useUploadsStore = defineStore('uploads', () => {
     if (!preview) {
       const userId = signedInUserId();
       preview = userId
-        ? loadUploadBlob(userId, id, workspaceCipher).then((blob) =>
+        ? loadUploadBlob(userId, id, workspaceRawKey).then((blob) =>
             blob ? URL.createObjectURL(blob) : null
           )
         : Promise.resolve(null);
@@ -111,7 +121,7 @@ export const useUploadsStore = defineStore('uploads', () => {
     syncing = (async () => {
       const userId = signedInUserId();
       if (!userId || !navigator.onLine) return null;
-      const result = await replayUploads(userId, workspaceCipher);
+      const result = await replayUploads(userId, queueKeys);
       if (result.stopped) backoff.schedule();
       else backoff.cancel();
       result.dropped.forEach(({ entry }) => forgetPreview(entry.id));

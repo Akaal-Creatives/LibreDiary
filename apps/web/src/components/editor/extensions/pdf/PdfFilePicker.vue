@@ -3,6 +3,8 @@ import { onMounted, ref, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { FileInfo } from '@librediary/shared';
 import { filesService } from '@/services/files.service';
+import { uploadWorkspaceFile } from '@/services/secure-files';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 
 /** Upload a PDF or pick one already uploaded to the organisation. */
 const props = defineProps<{ orgId: string; canCancel: boolean }>();
@@ -40,11 +42,12 @@ async function handleFile(event: Event) {
   }
   uploading.value = true;
   try {
-    const { file: uploaded } = await filesService.uploadFile(props.orgId, file);
+    const { file: uploaded } = await uploadWorkspaceFile(props.orgId, file);
     emit('pick', { id: uploaded.id, name: uploaded.originalName });
   } catch (e) {
     console.error('[pdf-block] upload failed:', e);
-    error.value = 'pdfBlock.uploadFailed';
+    error.value =
+      e instanceof WorkspaceLockedError ? 'secureFiles.uploadLocked' : 'pdfBlock.uploadFailed';
   } finally {
     uploading.value = false;
     if (inputRef.value) inputRef.value.value = '';

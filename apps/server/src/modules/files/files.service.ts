@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
+import { FILE_ENVELOPE_OVERHEAD, isBlockedUpload, isSealedFile } from '@librediary/shared/utils';
+import type { FileLimits } from '@librediary/shared';
 import { prisma } from '../../lib/prisma.js';
 import { env } from '../../config/index.js';
 import { assertCanChange } from '../permissions/permissions.service.js';
@@ -24,6 +26,10 @@ export interface FileUploadData {
 
 export interface FileUploadOptions {
   pageId?: string;
+  /** The client encrypted the bytes (see file-envelope.ts in the shared package). */
+  encrypted?: boolean;
+  /** An owner or admin sends the workspace logo, which stays readable (D-8). */
+  logo?: boolean;
 }
 
 export interface FileDownloadResult {
@@ -47,90 +53,66 @@ export interface StorageConnectionResult {
   message: string;
 }
 
-/**
- * MIME types that are blocked because they can execute scripts when served
- * inline (XSS risk) or are dangerous executables.
- */
-const BLOCKED_MIME_TYPES = new Set([
-  // Script-capable types
-  'text/html',
-  'application/xhtml+xml',
-  'image/svg+xml',
-  'application/xml',
-  'text/xml',
-  // Executables
-  'application/x-msdownload',
-  'application/x-executable',
-  'application/x-elf',
-  'application/x-mach-binary',
-  'application/x-dosexec',
-  'application/vnd.microsoft.portable-executable',
-  // Script files
-  'application/javascript',
-  'text/javascript',
-  'application/x-httpd-php',
-  'application/x-sh',
-  'application/x-csh',
-]);
-
-/**
- * File extensions that are always blocked regardless of detected MIME type.
- */
-const BLOCKED_EXTENSIONS = new Set([
-  '.exe',
-  '.bat',
-  '.cmd',
-  '.com',
-  '.msi',
-  '.scr',
-  '.pif',
-  '.sh',
-  '.bash',
-  '.csh',
-  '.ksh',
-  '.php',
-  '.jsp',
-  '.asp',
-  '.aspx',
-  '.htm',
-  '.html',
-  '.xhtml',
-  '.svg',
-  '.js',
-  '.mjs',
-  '.cjs',
-  '.vbs',
-  '.wsf',
-  '.ps1',
-]);
-
 function generateStorageKey(orgId: string, originalName: string): string {
   const ext = path.extname(originalName);
   const uuid = randomUUID();
   return `${orgId}/${uuid}${ext}`;
 }
 
-/** Checks size and type; returns the MIME type detected from the content. */
-async function checkUpload(data: FileUploadData): Promise<string> {
-  if (data.size > env.STORAGE_MAX_FILE_SIZE) {
-    const error = new Error('FILE_TOO_LARGE');
-    error.name = 'FILE_TOO_LARGE';
-    throw error;
-  }
+function refuse(code: string): never {
+  const error = new Error(code);
+  error.name = code;
+  throw error;
+}
 
-  // Detect actual MIME type from file magic bytes.
-  // For text-based files (e.g. .css, .json, .csv) file-type returns undefined,
-  // so we fall back to the client-provided MIME type.
-  const detected = await fileTypeFromBuffer(data.buffer);
-  const mimeType = detected?.mime ?? data.mimeType;
+export function getUploadLimits(): FileLimits {
+  return { maxFileSize: env.STORAGE_MAX_FILE_SIZE };
+}
+
+/**
+ * An encrypted workspace takes sealed files only, and the logo: a readable image
+ * that belongs to no page.
+ */
+async function assertMayStoreReadable(
+  orgId: string,
+  detectedType: string | undefined,
+  options: FileUploadOptions
+): Promise<void> {
+  const org = await prisma.organization.findUnique({
+    where: { id: orgId },
+    select: { isEncrypted: true },
+  });
+  if (!org) throw new Error(`Upload to organisation ${orgId}, which does not exist`);
+  if (!org.isEncrypted) return;
+  if (options.logo && !options.pageId && detectedType?.startsWith('image/')) return;
+  refuse('FILE_NOT_ENCRYPTED');
+}
+
+/**
+ * Checks size, type and encryption; returns the MIME type. For a readable file
+ * that is the type detected from the content, for a sealed one the claimed type.
+ */
+async function checkUpload(
+  orgId: string,
+  data: FileUploadData,
+  options: FileUploadOptions = {}
+): Promise<string> {
+  const allowance = options.encrypted ? FILE_ENVELOPE_OVERHEAD : 0;
+  if (data.size > env.STORAGE_MAX_FILE_SIZE + allowance) refuse('FILE_TOO_LARGE');
+
+  let mimeType = data.mimeType;
+  if (options.encrypted) {
+    if (!isSealedFile(data.buffer)) refuse('FILE_NOT_ENCRYPTED');
+  } else {
+    // For text-based files (e.g. .css, .json, .csv) file-type returns undefined,
+    // so we fall back to the client-provided MIME type.
+    const detected = await fileTypeFromBuffer(data.buffer);
+    await assertMayStoreReadable(orgId, detected?.mime, options);
+    mimeType = detected?.mime ?? data.mimeType;
+  }
 
   // Block dangerous file types that could enable XSS or code execution
-  const ext = path.extname(data.originalName).toLowerCase();
-  if (BLOCKED_MIME_TYPES.has(mimeType) || BLOCKED_EXTENSIONS.has(ext)) {
-    const error = new Error('FILE_TYPE_NOT_ALLOWED');
-    error.name = 'FILE_TYPE_NOT_ALLOWED';
-    throw error;
-  }
+  if (isBlockedUpload(mimeType, data.originalName)) refuse('FILE_TYPE_NOT_ALLOWED');
   return mimeType;
 }
 
@@ -174,6 +156,7 @@ async function storeUpload(
     storageType: env.STORAGE_TYPE as StorageType,
     storagePath,
     url,
+    encrypted: options?.encrypted ?? false,
     uploadedById: userId,
   };
 }
@@ -185,7 +168,7 @@ export async function uploadFile(
   options?: FileUploadOptions
 ) {
   await assertMayAttach(orgId, userId, options?.pageId);
-  const mimeType = await checkUpload(data);
+  const mimeType = await checkUpload(orgId, data, options);
   const fileData = await storeUpload(orgId, userId, data, mimeType, options);
   return prisma.file.create({ data: fileData });
 }
@@ -208,7 +191,7 @@ export async function uploadFileOnce(
   options?: FileUploadOptions
 ): Promise<UploadOnceResult> {
   await assertMayAttach(orgId, userId, options?.pageId);
-  const mimeType = await checkUpload(data);
+  const mimeType = await checkUpload(orgId, data, options);
   const target: IdempotencyTarget = {
     organizationId: orgId,
     scope: `file-upload:${userId}`,

@@ -14,7 +14,7 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
     findUnique: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),
-    upsert: vi.fn(),
+    count: vi.fn(async () => 0),
     delete: vi.fn(),
     deleteMany: vi.fn(),
   };
@@ -58,9 +58,11 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
   };
 
   const mockPageVersion = { findMany: vi.fn(async () => []), updateMany: vi.fn() };
+  const mockFile = { count: vi.fn(async () => 0) };
   const mockPageContentBackup = { deleteMany: vi.fn() };
 
   const mockPrisma = {
+    file: mockFile,
     pageVersion: mockPageVersion,
     pageContentBackup: mockPageContentBackup,
     template: mockTemplate,
@@ -384,15 +386,9 @@ describe('Encryption Service', () => {
         id: 'member-123',
         role: 'OWNER',
       });
-      mockPrisma.organization.update.mockResolvedValue({
-        id: 'org-123',
-        isEncrypted: true,
-      });
-      mockPrisma.workspaceKeyShare.upsert.mockResolvedValue({
-        id: 'share-123',
-        organizationId: 'org-123',
-        userId: 'user-123',
-      });
+      const enabled = { id: 'org-123', isEncrypted: true, encryptionDisabledAt: null };
+      mockPrisma.organization.updateManyAndReturn.mockResolvedValue([enabled]);
+      mockPrisma.organization.update.mockResolvedValue(enabled);
       mockPrisma.page.count.mockResolvedValue(0);
       mockPrisma.database.findMany.mockResolvedValue([]);
 
@@ -404,11 +400,11 @@ describe('Encryption Service', () => {
         sharedByPublicKey: 'base64-public-key',
       });
 
-      expect(mockPrisma.organization.update).toHaveBeenCalledWith({
-        where: { id: 'org-123' },
-        data: { isEncrypted: true },
+      expect(mockPrisma.organization.updateManyAndReturn).toHaveBeenCalledWith({
+        where: { id: 'org-123', isEncrypted: false },
+        data: { isEncrypted: true, hasFileKeys: true },
       });
-      expect(mockPrisma.workspaceKeyShare.upsert).toHaveBeenCalled();
+      expect(mockPrisma.workspaceKeyShare.create).toHaveBeenCalled();
       expect(result.isEncrypted).toBe(true);
     });
 
@@ -1126,7 +1122,7 @@ describe('Encryption Service', () => {
       expect(mockPrisma.page.updateMany).not.toHaveBeenCalled();
     });
 
-    it('should delete key shares and end a grace period that has run out', async () => {
+    it('should delete key shares only without files, and end a grace period that has run out', async () => {
       vi.useFakeTimers({ now: new Date('2026-06-15T03:00:00.000Z') });
       try {
         await expect(encryptionService.purgeEncryptedData('org-123')).resolves.toBe(true);
@@ -1143,7 +1139,11 @@ describe('Encryption Service', () => {
         data: { encryptionDisabledAt: null },
       });
       expect(mockPrisma.workspaceKeyShare.deleteMany).toHaveBeenCalledWith({
-        where: { organizationId: 'org-123' },
+        where: { organizationId: 'org-123', organization: { files: { none: {} } } },
+      });
+      expect(mockPrisma.organization.update).toHaveBeenCalledWith({
+        where: { id: 'org-123' },
+        data: { hasFileKeys: false },
       });
     });
   });

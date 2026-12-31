@@ -52,9 +52,11 @@ const mockPrisma = vi.hoisted(() => {
     organization: {
       findFirst: vi.fn(async () => org()),
       findUnique: vi.fn(async () => org()),
-      update: vi.fn(async ({ data }: { data: { isEncrypted: boolean } }) => {
+      update: vi.fn(async () => org()),
+      updateManyAndReturn: vi.fn(async ({ data }: { data: { isEncrypted: boolean } }) => {
+        if (state.isEncrypted) return [];
         state.isEncrypted = data.isEncrypted;
-        return org();
+        return [{ ...org(), encryptionDisabledAt: null }];
       }),
     },
     organizationMember: {
@@ -95,18 +97,12 @@ const mockPrisma = vi.hoisted(() => {
           return row;
         }
       ),
-      upsert: vi.fn(
-        async ({
-          where,
-          create,
-        }: {
-          where: { organizationId_userId: { userId: string } };
-          create: object;
-        }) => {
-          state.shares.set(shareKey(where), { ...create, updatedAt: new Date() });
-          return create;
-        }
-      ),
+      count: vi.fn(async () => state.shares.size),
+      deleteMany: vi.fn(async () => {
+        const count = state.shares.size;
+        state.shares.clear();
+        return { count };
+      }),
     },
     encryptionChangeRequest: {
       create: vi.fn(async ({ data }: { data: object }) => {
@@ -147,6 +143,7 @@ const mockPrisma = vi.hoisted(() => {
         }
       ),
     },
+    file: { count: vi.fn(async () => 0) },
     database: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(),
   };

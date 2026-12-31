@@ -1,12 +1,25 @@
-import { onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { Ref } from 'vue';
-import { filesService, FileDownloadError } from '@/services/files.service';
+import { FileDownloadError } from '@/services/files.service';
+import { openWorkspaceFile } from '@/services/secure-files';
+import { fileProblem } from '@/composables/useDecryptedFile';
+import { useEncryption } from '@/composables/useEncryption';
+import { mayHoldSealedFiles } from '@/composables/useWorkspaceCipher';
 import { openPdf } from './pdfLoader';
 import type { LoadedPdf, PDFDocumentProxy } from './pdfLoader';
 import type { PageBox } from './pdfLayout';
 
 export type PdfStatus =
-  'unconfigured' | 'loading' | 'ready' | 'no-access' | 'missing' | 'not-pdf' | 'error';
+  | 'unconfigured'
+  | 'loading'
+  | 'ready'
+  | 'no-access'
+  | 'missing'
+  | 'not-pdf'
+  | 'locked'
+  | 'noKey'
+  | 'broken'
+  | 'error';
 
 function statusFor(error: unknown): PdfStatus {
   if (error instanceof FileDownloadError) {
@@ -14,6 +27,8 @@ function statusFor(error: unknown): PdfStatus {
     if (error.status === 404) return 'missing';
     return 'error';
   }
+  const problem = fileProblem(error);
+  if (problem !== 'unavailable') return problem;
   const name = (error as { name?: unknown } | null)?.name;
   if (name === 'InvalidPDFException' || name === 'PasswordException') return 'not-pdf';
   return 'error';
@@ -21,8 +36,8 @@ function statusFor(error: unknown): PdfStatus {
 
 /**
  * Load the PDF of a block: download the bytes through the files API (so the
- * org access check applies), parse them with PDF.js, and free the document
- * when the file changes or the block goes away.
+ * org access check applies), decrypt them if they are encrypted, parse them with PDF.js, and
+ * free the document when the file changes or the block goes away.
  */
 export function usePdfDocument(fileId: Ref<string | null>, orgId: Ref<string | null>) {
   const status = ref<PdfStatus>('unconfigured');
@@ -56,7 +71,7 @@ export function usePdfDocument(fileId: Ref<string | null>, orgId: Ref<string | n
     }
     status.value = 'loading';
     try {
-      const blob = await filesService.downloadFile(org, id);
+      const blob = await openWorkspaceFile(org, { fileId: id });
       const pdf = await openPdf(await blob.arrayBuffer());
       if (myGeneration !== generation) {
         await pdf.destroy();
@@ -90,7 +105,11 @@ export function usePdfDocument(fileId: Ref<string | null>, orgId: Ref<string | n
     pageBoxes.value = pageBoxes.value.map((b, i) => (i === pageNumber - 1 ? box : b));
   }
 
-  watch([fileId, orgId], load, { immediate: true });
+  // A lock must take the pages away, and an unlock bring them back
+  const readable = computed(
+    () => !mayHoldSealedFiles(orgId.value) || useEncryption().isUnlocked.value
+  );
+  watch([fileId, orgId, readable], load, { immediate: true });
 
   onBeforeUnmount(() => {
     generation += 1;

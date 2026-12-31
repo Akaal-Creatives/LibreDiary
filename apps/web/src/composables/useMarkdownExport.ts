@@ -1,4 +1,6 @@
 import type { Editor } from '@tiptap/core';
+import { inlineMarkdownImages } from '@/services/inline-images';
+import { saveExport } from '@/utils/saveTextFile';
 
 /**
  * Composable for Markdown import/export via the tiptap-markdown extension.
@@ -37,17 +39,11 @@ export function useMarkdownExport(getEditor: () => Editor | null | undefined) {
   }
 
   /**
-   * Download the current content as a .md file.
+   * Download the current content as a .md file, with its images when the workspace is encrypted.
    */
-  function downloadAsMarkdown(filename = 'document.md') {
+  async function downloadAsMarkdown(filename = 'document.md'): Promise<void> {
     const md = exportAsMarkdown();
-    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+    await saveExport(filename, 'text/markdown;charset=utf-8', md, inlineMarkdownImages(md));
   }
 
   /**

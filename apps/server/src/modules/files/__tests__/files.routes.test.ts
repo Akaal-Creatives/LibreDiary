@@ -8,13 +8,17 @@ vi.mock('../../auth/auth.middleware.js', () => ({
 }));
 
 vi.mock('../../organizations/organizations.middleware.js', () => ({
-  requireOrgAccess: vi.fn(async (request: { organizationId: string }) => {
-    request.organizationId = 'org-123';
-  }),
+  requireOrgAccess: vi.fn(
+    async (request: { organizationId: string; membership?: { role: string } }) => {
+      request.organizationId = 'org-123';
+      request.membership = { role: member.role };
+    }
+  ),
 }));
 
 // Mock service
-const { mockService, resetMocks } = vi.hoisted(() => {
+const { mockService, resetMocks, member } = vi.hoisted(() => {
+  const member = { role: 'MEMBER' };
   const mockService = {
     uploadFile: vi.fn(),
     uploadFileOnce: vi.fn(),
@@ -22,13 +26,14 @@ const { mockService, resetMocks } = vi.hoisted(() => {
     downloadFile: vi.fn(),
     listFiles: vi.fn(),
     deleteFile: vi.fn(),
+    getUploadLimits: vi.fn(),
   };
 
   function resetMocks() {
     Object.values(mockService).forEach((mock) => mock.mockReset());
   }
 
-  return { mockService, resetMocks };
+  return { mockService, resetMocks, member };
 });
 
 vi.mock('../files.service.js', () => mockService);
@@ -42,6 +47,7 @@ describe('Files Routes', () => {
 
   beforeEach(async () => {
     resetMocks();
+    member.role = 'MEMBER';
     app = Fastify();
     app.decorateRequest('user', null);
     app.decorateRequest('organizationId', null);
@@ -90,6 +96,86 @@ describe('Files Routes', () => {
       const body = JSON.parse(response.body);
       expect(body.success).toBe(true);
       expect(body.data.file.originalName).toBe('document.pdf');
+    });
+  });
+
+  describe('POST /organizations/:orgId/files, the fields of an encrypted workspace', () => {
+    function send(fields: Record<string, string>, headers: Record<string, string> = {}) {
+      const form = buildMultipartBody('photo.png', 'image/png', 'bytes', fields);
+      return app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/files',
+        headers: { ...form.headers, ...headers },
+        payload: form.body,
+      });
+    }
+    beforeEach(() => {
+      mockService.uploadFile.mockResolvedValue({ id: 'file-1', encrypted: true });
+      mockService.uploadFileOnce.mockResolvedValue({ status: 201, body: { file: {} } });
+    });
+
+    it('passes the flag on and returns it with the file', async () => {
+      const response = await send({ encrypted: 'true', pageId: 'page-1' });
+      expect(response.statusCode).toBe(201);
+      expect(JSON.parse(response.body).data.file.encrypted).toBe(true);
+      expect(mockService.uploadFile.mock.calls[0]![3]).toEqual({
+        encrypted: true,
+        pageId: 'page-1',
+      });
+    });
+
+    it('passes the flag on with an Idempotency-Key', async () => {
+      await send({ encrypted: 'true' }, { 'idempotency-key': 'upload-key-0001' });
+      expect(mockService.uploadFileOnce.mock.calls[0]![4]).toEqual({ encrypted: true });
+    });
+
+    it.each([{ encrypted: 'yes' }, { encrypted: '' }, { purpose: 'cover' }])(
+      'refuses the field value %o',
+      async (fields) => {
+        const response = await send(fields);
+        expect(response.statusCode).toBe(400);
+        expect(JSON.parse(response.body).error.code).toBe('VALIDATION_ERROR');
+        expect(mockService.uploadFile).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      ['MEMBER', undefined],
+      ['ADMIN', { logo: true }],
+      ['OWNER', { logo: true }],
+    ])('takes purpose=logo of a member with the role %s as %o', async (role, options) => {
+      member.role = role;
+      await send({ purpose: 'logo' });
+      expect(mockService.uploadFile.mock.calls[0]![3]).toEqual(options);
+    });
+
+    it('answers 422 FILE_NOT_ENCRYPTED', async () => {
+      mockService.uploadFile.mockRejectedValue(new Error('FILE_NOT_ENCRYPTED'));
+      const response = await send({});
+      expect(response.statusCode).toBe(422);
+      expect(JSON.parse(response.body).error.code).toBe('FILE_NOT_ENCRYPTED');
+    });
+
+    it('answers 413 when the multipart limit cuts the file off', async () => {
+      const form = buildMultipartBody('big.png', 'image/png', 'x'.repeat(10485761));
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/files',
+        headers: form.headers,
+        payload: form.body,
+      });
+      expect(response.statusCode).toBe(413);
+      expect(JSON.parse(response.body).error.code).toBe('FILE_TOO_LARGE');
+    });
+  });
+
+  describe('GET /organizations/:orgId/files/limits', () => {
+    it('returns the limits, not a file with that id', async () => {
+      mockService.getUploadLimits.mockReturnValue({ maxFileSize: 10485760 });
+      const response = await app.inject({ url: '/organizations/org-123/files/limits' });
+      expect(response.statusCode).toBe(200);
+      expect(JSON.parse(response.body).data).toEqual({ limits: { maxFileSize: 10485760 } });
+      expect(mockService.getFile).not.toHaveBeenCalled();
     });
   });
 
@@ -287,10 +373,18 @@ describe('Files Routes', () => {
 function buildMultipartBody(
   filename: string,
   contentType: string,
-  content: string
+  content: string,
+  /** Fields sent before the file. */
+  fields: Record<string, string> = {}
 ): { headers: Record<string, string>; body: string } {
   const boundary = '---boundary123';
   const body = [
+    ...Object.entries(fields).flatMap(([name, value]) => [
+      `--${boundary}`,
+      `Content-Disposition: form-data; name="${name}"`,
+      '',
+      value,
+    ]),
     `--${boundary}`,
     `Content-Disposition: form-data; name="file"; filename="${filename}"`,
     `Content-Type: ${contentType}`,

@@ -21,6 +21,7 @@ const pagesStore = vi.hoisted(() => ({
 }));
 const authStore = vi.hoisted(() => ({
   currentOrganizationId: 'org-1',
+  organizations: [{ id: 'org-1', isEncrypted: false }],
   currentOrganization: { id: 'org-1', isEncrypted: false },
   user: { id: 'user-1', name: 'Test', email: 'test@example.com' },
 }));

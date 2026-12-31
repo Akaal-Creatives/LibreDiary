@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ref, computed, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { NodeViewWrapper } from '@tiptap/vue-3';
 import * as Y from 'yjs';
+import FileStatus from '../FileStatus.vue';
 import AnnotationLayer from './AnnotationLayer.vue';
 import AnnotationToolbar from './AnnotationToolbar.vue';
 import { DEFAULT_TOOL_STATE } from './types';
@@ -10,6 +11,7 @@ import type { AnnotationToolState } from './types';
 import { useAnnotationSync } from './useAnnotationSync';
 import { pendingUploadId } from '@/services/upload-offline';
 import { useUploadsStore } from '@/stores/uploads';
+import { useDecryptedFile } from '@/composables/useDecryptedFile';
 
 const props = defineProps<{
   node: { attrs: { src: string; alt?: string | null; title?: string | null } };
@@ -54,7 +56,14 @@ watch(
   { immediate: true }
 );
 
-const imageSrc = computed(() => (pendingId.value ? previewSrc.value : props.node.attrs.src));
+/** The uploaded image: decrypted in an encrypted workspace, else the src itself. */
+const uploaded = useDecryptedFile(computed(() => (pendingId.value ? null : props.node.attrs.src)));
+
+const imageSrc = computed(() => (pendingId.value ? previewSrc.value : uploaded.url.value));
+/** Why an uploaded image is not there; null for a queued image. */
+const fileStatus = computed(() =>
+  pendingId.value || uploaded.status.value === 'ready' ? null : uploaded.status.value
+);
 const imageAlt = computed(() => props.node.attrs.alt ?? '');
 const showLayer = computed(() => annotating.value || annotations.value.length > 0);
 
@@ -84,13 +93,20 @@ function handleImageLoad() {
 
 let resizeObserver: ResizeObserver | null = null;
 
-onMounted(() => {
-  if (imageRef.value?.complete) handleImageLoad();
-  if (imageRef.value && typeof ResizeObserver !== 'undefined') {
+// Not once at mount: a decrypted or queued image is drawn later, and again after an unlock
+watch(
+  imageRef,
+  (img) => {
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    if (!img) return;
+    if (img.complete) handleImageLoad();
+    if (typeof ResizeObserver === 'undefined') return;
     resizeObserver = new ResizeObserver(measure);
-    resizeObserver.observe(imageRef.value);
-  }
-});
+    resizeObserver.observe(img);
+  },
+  { flush: 'post' }
+);
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
@@ -99,9 +115,15 @@ onBeforeUnmount(() => {
 
 <template>
   <NodeViewWrapper class="image-node-view" data-drag-handle>
-    <div class="image-node-view__image-wrapper" role="img" :aria-label="imageAlt">
+    <!-- The content of an "img" role is hidden from a screen reader: not while it is a message -->
+    <div
+      class="image-node-view__image-wrapper"
+      :role="imageSrc ? 'img' : undefined"
+      :aria-label="imageSrc ? imageAlt : undefined"
+    >
       <div v-if="!imageSrc" class="image-node-view__waiting" data-testid="image-waiting">
-        {{ t('offline.uploads.waiting') }}
+        <FileStatus v-if="fileStatus" :status="fileStatus" />
+        <template v-else>{{ t('offline.uploads.waiting') }}</template>
       </div>
       <img
         v-else
@@ -115,7 +137,7 @@ onBeforeUnmount(() => {
 
       <!-- Annotate button (visible on hover) -->
       <button
-        v-if="!annotating && editor.isEditable && !pendingId"
+        v-if="!annotating && editor.isEditable && !pendingId && imageSrc"
         data-testid="annotate-btn"
         class="image-node-view__annotate-btn"
         aria-label="Annotate image"

@@ -1,5 +1,9 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import type { MultipartFields } from '@fastify/multipart';
+import { z } from 'zod';
 import * as filesService from './files.service.js';
+import type { FileUploadOptions } from './files.service.js';
+import type { OrgRole } from '../../generated/prisma/client.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { allowApiTokens } from '../auth/api-token-access.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
@@ -7,6 +11,7 @@ import {
   getAuthUser,
   mapServiceError,
   PAGE_READ_ONLY_ERROR,
+  sendValidationError,
   type ErrorMap,
 } from '../../utils/errors.js';
 import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/idempotency.js';
@@ -25,6 +30,34 @@ interface FileParams extends OrgParams {
 
 interface ListQuery {
   pageId?: string;
+}
+
+const uploadFieldsSchema = z.object({
+  pageId: z.string().optional(),
+  encrypted: z.enum(['true', 'false']).optional(),
+  purpose: z.enum(['logo']).optional(),
+});
+
+/** The text fields of a multipart request, by name. */
+function textFields(fields: MultipartFields): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fields).flatMap(([name, part]) =>
+      part && 'value' in part ? [[name, part.value]] : []
+    )
+  );
+}
+
+/** Undefined for an upload with no field that matters. Only an owner or admin sends a logo. */
+function uploadOptions(
+  { pageId, encrypted, purpose }: z.infer<typeof uploadFieldsSchema>,
+  role: OrgRole | undefined
+): FileUploadOptions | undefined {
+  const options: FileUploadOptions = {
+    ...(pageId && { pageId }),
+    ...(encrypted === 'true' && { encrypted: true }),
+    ...(purpose === 'logo' && (role === 'OWNER' || role === 'ADMIN') && { logo: true }),
+  };
+  return Object.keys(options).length > 0 ? options : undefined;
 }
 
 // ===========================================
@@ -47,6 +80,17 @@ const errorMap: ErrorMap = {
     status: 413,
     code: 'FILE_TOO_LARGE',
     message: 'File exceeds maximum size limit',
+  },
+  // The multipart plugin cut the file off before the size check
+  'request file too large': {
+    status: 413,
+    code: 'FILE_TOO_LARGE',
+    message: 'File exceeds maximum size limit',
+  },
+  FILE_NOT_ENCRYPTED: {
+    status: 422,
+    code: 'FILE_NOT_ENCRYPTED',
+    message: 'This workspace is encrypted, and the file is not',
   },
   FILE_TYPE_NOT_ALLOWED: {
     status: 415,
@@ -97,12 +141,10 @@ export async function filesRoutes(fastify: FastifyInstance): Promise<void> {
         }
 
         const buffer = await data.toBuffer();
-        const pageId = data.fields.pageId
-          ? String(
-              (data.fields.pageId as { value?: string }).value ??
-                (data.fields.pageId as unknown as string)
-            )
-          : undefined;
+        // A repeated field arrives as an array and has no value here
+        const fields = uploadFieldsSchema.safeParse(textFields(data.fields));
+        if (!fields.success) return sendValidationError(reply, fields.error);
+        const options = uploadOptions(fields.data, request.membership?.role);
 
         const upload = {
           buffer,
@@ -110,7 +152,6 @@ export async function filesRoutes(fastify: FastifyInstance): Promise<void> {
           mimeType: data.mimetype,
           size: buffer.length,
         };
-        const options = pageId ? { pageId } : undefined;
         const userId = getAuthUser(request).id;
 
         if (key !== undefined) {
@@ -153,6 +194,13 @@ export async function filesRoutes(fastify: FastifyInstance): Promise<void> {
       };
     }
   );
+
+  // --- Upload limits ---
+
+  fastify.get('/limits', async () => ({
+    success: true,
+    data: { limits: filesService.getUploadLimits() },
+  }));
 
   // --- Get file metadata ---
 

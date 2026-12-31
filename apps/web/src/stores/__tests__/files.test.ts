@@ -20,6 +20,7 @@ vi.mock('../auth', () => ({
   useAuthStore: () => ({
     user: { id: 'user-1' },
     currentOrganizationId: 'org-1',
+    organizations: [{ id: 'org-1', isEncrypted: false }],
     currentOrganization: { id: 'org-1', isEncrypted: false },
   }),
 }));

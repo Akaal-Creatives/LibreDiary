@@ -1,3 +1,4 @@
+import { sealFile } from '@librediary/shared/crypto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // ======================================================
@@ -541,6 +542,43 @@ describe('Backup Restore Service', () => {
       expect(result.filesRestored).toBe(1);
     });
 
+    it.each([
+      ['marks a file as encrypted when its bytes are sealed', true],
+      ['does not mark a readable file as encrypted', false],
+    ])('%s', async (_name, encrypted) => {
+      const manifest = createManifest({
+        files: [
+          {
+            id: 'file-1',
+            name: 'doc.pdf',
+            originalName: 'document.pdf',
+            mimeType: 'application/pdf',
+            size: 1024,
+            pageId: null,
+            archivePath: 'files/doc.pdf',
+            createdAt: '2025-01-10T00:00:00.000Z',
+          },
+        ],
+      });
+      const plain = Buffer.from('%PDF-1.7 text');
+      const stored = encrypted ? await sealFile(plain, new Uint8Array(32).fill(7), 'org-1') : plain;
+
+      mockPrisma.backup.findFirst.mockResolvedValue(createBackupRecord());
+      mockBackupStorage.download.mockResolvedValue(Buffer.from('archive'));
+      mockExtractTarGz.mockResolvedValue(undefined);
+      mockFs.readFileSync.mockImplementation((file: string) =>
+        file.endsWith('manifest.json') ? Buffer.from(JSON.stringify(manifest)) : Buffer.from(stored)
+      );
+      mockFs.existsSync.mockReturnValue(true);
+      mockFileStorage.upload.mockResolvedValue('org-1/doc.pdf');
+      mockFileStorage.getUrl.mockResolvedValue('/uploads/org-1/doc.pdf');
+      mockPrisma.file.create.mockResolvedValue({ id: 'new-file-1' });
+
+      await restoreOrgBackup('backup-1', 'org-1');
+
+      expect(mockPrisma.file.create.mock.calls[0]![0].data.encrypted).toBe(encrypted);
+    });
+
     it('should skip files that are missing from the archive', async () => {
       const manifest = createManifest({
         files: [
@@ -998,6 +1036,7 @@ describe('Backup Restore Service', () => {
           size: 2048,
           storagePath: 'org-1/image.png',
           storageType: 'LOCAL',
+          encrypted: false,
           url: '/uploads/org-1/image.png',
         },
       });

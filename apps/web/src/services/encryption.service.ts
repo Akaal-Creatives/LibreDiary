@@ -57,11 +57,9 @@ export interface RecoverKeysInput extends RecoveryUpdateInput {
   keyParams: { memoryLimit: number; opsLimit: number };
 }
 
-export interface EnableWorkspaceInput {
-  encryptedKey: string;
-  nonce: string;
-  sharedByPublicKey: string;
-}
+/** A new workspace key, or the kept one that the files of the workspace need. */
+export type EnableWorkspaceInput =
+  { encryptedKey: string; nonce: string; sharedByPublicKey: string } | { reuseKey: true };
 
 export interface WorkspaceKeyShare {
   id: string;

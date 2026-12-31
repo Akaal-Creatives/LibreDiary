@@ -28,6 +28,7 @@ vi.mock('@/composables/useWorkspaceCipher', async (importOriginal) => ({
   currentWorkspaceKey: async () => workspace.state,
 }));
 vi.mock('@/composables/useEncryption', () => ({
+  onKeysCleared: vi.fn(),
   useEncryption: () => ({
     encryptContent: async (text: string) => `sealed(${text})`,
     decryptContent: async () => '<p>Opened text</p>',

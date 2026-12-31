@@ -40,13 +40,14 @@ interface SetupEncryptionInput {
   recoveryKeyHash?: string;
 }
 
-interface EnableWorkspaceEncryptionInput {
+/** A new workspace key for the caller, or the one that the caller's kept share already has. */
+export type EnableWorkspaceKey =
+  { encryptedKey: string; nonce: string; sharedByPublicKey: string } | { reuseKey: true };
+
+type EnableWorkspaceEncryptionInput = {
   organizationId: string;
   userId: string;
-  encryptedKey: string;
-  nonce: string;
-  sharedByPublicKey: string;
-}
+} & EnableWorkspaceKey;
 
 interface ShareWorkspaceKeyInput {
   organizationId: string;
@@ -229,7 +230,43 @@ function hashesMatch(a: string, b: string): boolean {
 // =============================================
 
 /**
- * Enable E2EE on an organisation and store the owner's key share.
+ * Give an organisation that is being encrypted its key. A key that still opens something
+ * (a file, or text in the grace period) is never replaced: what it sealed would be lost.
+ * Call it with the row of the organisation locked.
+ */
+async function setWorkspaceKey(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  inGracePeriod: boolean,
+  input: EnableWorkspaceEncryptionInput
+): Promise<void> {
+  if ('reuseKey' in input) {
+    const held = await tx.workspaceKeyShare.count({
+      where: { organizationId, userId: input.userId },
+    });
+    if (held === 0) throw new Error('You do not hold the key of this workspace');
+    return;
+  }
+
+  const kept = await tx.workspaceKeyShare.count({ where: { organizationId } });
+  if (kept > 0 && (inGracePeriod || (await tx.file.count({ where: { organizationId } })) > 0)) {
+    throw new Error('Workspace key exists');
+  }
+  // Shares that open nothing any more must not stand beside the new key
+  await tx.workspaceKeyShare.deleteMany({ where: { organizationId } });
+  await tx.workspaceKeyShare.create({
+    data: {
+      organizationId,
+      userId: input.userId,
+      encryptedKey: input.encryptedKey,
+      nonce: input.nonce,
+      sharedByPublicKey: input.sharedByPublicKey,
+    },
+  });
+}
+
+/**
+ * Enable E2EE on an organisation and store the owner's key share, or go on with the kept one.
  * A workspace with data also requires the caller's own verified ENABLE request,
  * which this call uses up.
  */
@@ -281,10 +318,12 @@ export async function enableWorkspaceEncryption(input: EnableWorkspaceEncryption
       }
     }
 
-    const updatedOrg = await tx.organization.update({
-      where: { id: input.organizationId },
-      data: { isEncrypted: true },
+    // By the old value: a second enable at the same time must not replace the key of the first
+    const [lockedOrg] = await tx.organization.updateManyAndReturn({
+      where: { id: input.organizationId, isEncrypted: false },
+      data: { isEncrypted: true, hasFileKeys: true },
     });
+    if (!lockedOrg) throw new Error('Workspace is already encrypted');
 
     // The server keeps no readable copy of a page of an encrypted workspace, also
     // not of a page in the trash (LD-20.1)
@@ -293,25 +332,12 @@ export async function enableWorkspaceEncryption(input: EnableWorkspaceEncryption
       data: { plainContent: null },
     });
 
-    await tx.workspaceKeyShare.upsert({
-      where: {
-        organizationId_userId: {
-          organizationId: input.organizationId,
-          userId: input.userId,
-        },
-      },
-      create: {
-        organizationId: input.organizationId,
-        userId: input.userId,
-        encryptedKey: input.encryptedKey,
-        nonce: input.nonce,
-        sharedByPublicKey: input.sharedByPublicKey,
-      },
-      update: {
-        encryptedKey: input.encryptedKey,
-        nonce: input.nonce,
-        sharedByPublicKey: input.sharedByPublicKey,
-      },
+    const inGracePeriod = lockedOrg.encryptionDisabledAt !== null;
+    await setWorkspaceKey(tx, input.organizationId, inGracePeriod, input);
+    // Encrypted again: no purge is due any more
+    const updatedOrg = await tx.organization.update({
+      where: { id: input.organizationId },
+      data: { encryptionDisabledAt: null },
     });
 
     // Last: when the index keeps the text, the enable is rolled back and can be repeated
@@ -729,8 +755,8 @@ async function purgeSealedPageText(tx: Prisma.TransactionClient, organizationId:
 }
 
 /**
- * Purge encrypted data after the 7-day grace period: delete the key shares and
- * null the ciphertext. Returns false, and changes nothing, when the workspace is
+ * Purge encrypted data after the 7-day grace period: null the ciphertext, and delete the
+ * key shares unless the workspace has files. Returns false, and changes nothing, when the workspace is
  * no longer due (encryption was re-enabled, or a new grace period began).
  */
 export async function purgeEncryptedData(organizationId: string): Promise<boolean> {
@@ -747,8 +773,15 @@ export async function purgeEncryptedData(organizationId: string): Promise<boolea
       });
       if (count === 0) return false;
 
+      // Files stay, and only these keys open the sealed ones. Any file counts: one in the
+      // old form of a database cell is sealed with File.encrypted false
       await tx.workspaceKeyShare.deleteMany({
-        where: { organizationId },
+        where: { organizationId, organization: { files: { none: {} } } },
+      });
+      const kept = await tx.workspaceKeyShare.count({ where: { organizationId } });
+      await tx.organization.update({
+        where: { id: organizationId },
+        data: { hasFileKeys: kept > 0 },
       });
 
       await purgeSealedPageText(tx, organizationId);

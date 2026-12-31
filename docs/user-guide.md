@@ -388,7 +388,7 @@ Until step 11 is complete, the banner tells you that you do not have access.
 
 ## Unlock an encrypted workspace
 
-An encrypted workspace uses a passphrase to protect your content. Your browser holds the encryption key in memory only. Thus the workspace starts locked each time you reload the page or sign in. While it stays locked, the header can show that a save failed. You also cannot upload a file to a database cell.
+An encrypted workspace uses a passphrase to protect your content. Your browser holds the encryption key in memory only. Thus the workspace starts locked each time you reload the page or sign in. While it stays locked, the header can show that a save failed. You also cannot add an image, a PDF or another file.
 
 If you have a passphrase, LibreDiary asks for it when you open a locked workspace. The passphrase stays on your device. You need a network connection to unlock.
 
@@ -419,6 +419,23 @@ In an encrypted workspace, your browser encrypts the page content before it send
 | Import from Notion                  | Not available                                                     |
 | Page content through the MCP server | Not available. Other page fields work.                            |
 | Export to Markdown                  | Works. Your browser makes the file.                               |
+
+### Files in an encrypted workspace
+
+Your browser encrypts each new file before it sends it. This includes images, page covers, PDF files and files in database cells. The server keeps only the encrypted file. The server can still read the name, type and size of the file.
+
+- To see a file, unlock the workspace. Your browser decrypts the file and keeps it in memory only.
+- To open a file in a database cell, select it. Your browser decrypts the file and saves it as a download.
+- If your key does not open a file, LibreDiary shows the message "This file cannot be decrypted."
+- The browser puts the images into a Markdown export. A message tells you if an image is not in the exported file.
+- The workspace logo is not encrypted.
+- Files that you added before you enabled encryption stay readable by the server.
+
+If an owner disables encryption, the files that your browser encrypted stay encrypted. LibreDiary keeps the keys that open these files. To see such a file, select **Unlock** at the file and type your passphrase. Your browser does not encrypt files that you add after that.
+
+A person who gets access after encryption stops does not hold the key. That person sees the message "You do not hold the key that opens this file."
+
+If an owner enables encryption again, LibreDiary uses the same key. The owner must hold this key.
 
 ---
 

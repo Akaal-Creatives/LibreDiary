@@ -29,7 +29,10 @@ const encryption = vi.hoisted(() => ({
   encryptBinary: vi.fn(),
   encryptContent: vi.fn(),
 }));
-vi.mock('@/composables/useEncryption', () => ({ useEncryption: () => encryption }));
+vi.mock('@/composables/useEncryption', () => ({
+  onKeysCleared: vi.fn(),
+  useEncryption: () => encryption,
+}));
 const versions = vi.hoisted(() => ({ getVersion: vi.fn(), getVersionState: vi.fn() }));
 vi.mock('@/services', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

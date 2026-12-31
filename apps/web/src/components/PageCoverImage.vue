@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { usePagesStore } from '@/stores';
 import { useToast } from '@/composables/useToast';
-import { filesService } from '@/services/files.service';
+import FileStatus from './FileStatus.vue';
+import { uploadWorkspaceFile } from '@/services/secure-files';
+import { useDecryptedFile } from '@/composables/useDecryptedFile';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
 
 const props = defineProps<{
@@ -19,6 +23,9 @@ const emit = defineEmits<{
 
 const pagesStore = usePagesStore();
 const toast = useToast();
+const { t } = useI18n();
+
+const cover = useDecryptedFile(computed(() => resolveUploadUrl(props.coverUrl) || null));
 
 const uploading = ref(false);
 const uploadProgress = ref(0);
@@ -38,7 +45,7 @@ async function handleFileSelect(event: Event) {
   uploadProgress.value = 0;
 
   try {
-    const result = await filesService.uploadFile(props.orgId, file, {}, (loaded, total) => {
+    const result = await uploadWorkspaceFile(props.orgId, file, {}, (loaded, total) => {
       uploadProgress.value = Math.round((loaded / total) * 100);
     });
 
@@ -51,7 +58,11 @@ async function handleFileSelect(event: Event) {
     }
   } catch (e) {
     console.error('Failed to upload cover:', e);
-    toast.error('Failed to upload cover image');
+    toast.error(
+      e instanceof WorkspaceLockedError
+        ? t('secureFiles.uploadLocked')
+        : 'Failed to upload cover image'
+    );
   } finally {
     uploading.value = false;
     uploadProgress.value = 0;
@@ -89,9 +100,13 @@ async function removeCover() {
     <!-- Cover Image Display -->
     <div v-if="coverUrl" class="cover-container">
       <div
+        v-if="cover.url.value"
         class="cover-image"
-        :style="{ backgroundImage: `url(${resolveUploadUrl(coverUrl)})` }"
+        :style="{ backgroundImage: `url(${cover.url.value})` }"
       ></div>
+      <div v-else-if="cover.status.value !== 'ready'" class="cover-message" role="status">
+        <FileStatus :status="cover.status.value" />
+      </div>
 
       <!-- Upload progress overlay -->
       <div v-if="uploading" class="cover-upload-progress">
@@ -202,6 +217,14 @@ async function removeCover() {
   height: 100%;
   background-position: center;
   background-size: cover;
+}
+
+.cover-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  background: var(--color-surface-sunken);
 }
 
 .cover-actions {

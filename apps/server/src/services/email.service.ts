@@ -418,7 +418,7 @@ export async function sendEncryptionChangeOtpEmail(
   const warningText =
     input.action === 'enable'
       ? 'Once enabled, server-side search, AI features, public page sharing, data exports, and backups of page content will be unavailable for this workspace.'
-      : 'Encrypted data will be retained for 7 days. After that, all encrypted content will be permanently deleted.';
+      : 'Encrypted page content will be retained for 7 days. After that, it will be permanently deleted. Files stay encrypted: members need their passphrase to open them.';
 
   await sendEmail({
     to: input.to,

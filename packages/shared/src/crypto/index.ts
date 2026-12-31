@@ -10,6 +10,7 @@
 
 export { deriveKeyFromPassphrase, deriveKeyFromPassphraseWithSalt } from './key-derivation.js';
 export { encrypt, decrypt, generateKey, serialise, deserialise } from './symmetric.js';
+export { sealFile, openFile } from './file-envelope.js';
 export { wrapKey, unwrapKey } from './key-wrap.js';
 export { generateKeyPair, encryptForRecipient, decryptFromSender } from './asymmetric.js';
 export { generateRecoveryKey, recoverMasterKey } from './recovery.js';

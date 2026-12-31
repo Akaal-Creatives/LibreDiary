@@ -10,7 +10,6 @@ import { listUploads } from '@/services/upload-offline';
 
 const { uploadFile } = vi.hoisted(() => ({ uploadFile: vi.fn() }));
 vi.mock('@/services/files.service', () => ({ filesService: { uploadFile } }));
-vi.mock('@/services', () => ({ filesService: { uploadFile } }));
 vi.mock('@tiptap/vue-3', () => ({
   VueNodeViewRenderer: () => () => ({ dom: document.createElement('div') }),
 }));
@@ -18,11 +17,10 @@ vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({
     user: { id: 'user-1' },
     currentOrganizationId: 'org1',
-    currentOrganization: { id: 'org1', isEncrypted: false },
+    organizations: [{ id: 'org1', isEncrypted: false }],
   }),
 }));
 vi.mock('@/composables/useToast', () => ({ useToast: () => ({ warning: vi.fn() }) }));
-vi.mock('@/composables/useWorkspaceCipher', () => ({ workspaceCipher: async () => null }));
 
 import { ImageUploadExtension } from '../ImageUploadExtension';
 import { useUploadsStore } from '@/stores/uploads';
@@ -85,7 +83,7 @@ describe('ImageUploadExtension offline', () => {
     expect(uploadFile).toHaveBeenCalledWith(
       'org1',
       expect.objectContaining({ name: 'whiteboard.png' }),
-      undefined,
+      {},
       undefined,
       entry!.id
     );

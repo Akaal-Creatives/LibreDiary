@@ -42,6 +42,31 @@ LibreDiary is an open-source alternative to Notion, designed for complete data s
 - PWA support with offline viewing
 - Mobile-optimised experience with bottom navigation and quick-capture mode
 
+## End-to-End Encryption
+
+An owner or admin can turn on encryption for a workspace. Each member then has a passphrase and a recovery key. The browser encrypts page text and new files before it sends them. The server does not have the workspace key.
+
+**What the server can read**
+
+- The server can read page titles, comments and the values in databases.
+- The server can read the name, type and size of each file.
+- The server can read the workspace logo, and files that you added before you turned on encryption.
+- The server can read the content of a page that uses live editing. [Issue #366](https://github.com/Akaal-Creatives/LibreDiary/issues/366) tracks this limit.
+
+**If you turn off encryption**
+
+- After 7 days, LibreDiary deletes the page text that is still encrypted.
+- Encrypted files stay encrypted. LibreDiary keeps their keys while the workspace has files.
+- Members who have the workspace key can open these files. A person who joins later cannot open them.
+
+**If you turn on encryption again**
+
+- If the workspace has files, LibreDiary uses the old key. The owner or admin who turns on encryption must have this key.
+- If no owner or admin has the old key, encryption stays off. A new key cannot open the old files.
+- To continue, give the owner or admin role to a member who has the key. As an alternative, delete all the files in the workspace.
+
+For the full list of limits, refer to the [User Guide](docs/user-guide.md#what-works-in-an-encrypted-workspace).
+
 ## Tech Stack
 
 | Layer          | Technology                                        |
