@@ -19,6 +19,12 @@ const pagesStore = vi.hoisted(() => ({
   isCiphertext: vi.fn().mockReturnValue(false),
   pages: new Map<string, { title: string; htmlContent?: string }>(),
 }));
+const syncStore = vi.hoisted(() => ({
+  startOperation: vi.fn(),
+  markSaving: vi.fn(),
+  markSaved: vi.fn(),
+  markError: vi.fn(),
+}));
 const authStore = vi.hoisted(() => ({
   currentOrganizationId: 'org-1',
   currentOrganization: { id: 'org-1', isEncrypted: false },
@@ -39,12 +45,7 @@ vi.mock('vue-router', () => ({
 }));
 vi.mock('@/stores', () => ({
   usePagesStore: () => pagesStore,
-  useSyncStore: () => ({
-    startOperation: vi.fn(),
-    markSaving: vi.fn(),
-    markSaved: vi.fn(),
-    markError: vi.fn(),
-  }),
+  useSyncStore: () => syncStore,
   useAuthStore: () => authStore,
   useOfflineStore: () => ({}),
 }));
@@ -220,6 +221,122 @@ describe('PageView body', () => {
     await settle(10000);
 
     expect(bodySaves()).toHaveLength(1);
+  });
+
+  it('never says saved when the rate limit refused the text, and sends it when the page is left', async () => {
+    pagesStore.updatePageData.mockRejectedValue(
+      new ApiError('RATE_LIMIT_EXCEEDED', 'Too many requests')
+    );
+    await open();
+    await type(' x');
+    await settle(2000);
+
+    expect(syncStore.markError).toHaveBeenCalledWith('content-page-1', expect.any(String));
+    expect(syncStore.markSaved).not.toHaveBeenCalled();
+    expect(editor().getText()).toBe('Quarterly plan body. x');
+    const drafts = await (await openLocalDb('user-1')).getAll('meta');
+    expect(drafts).toContainEqual(
+      expect.objectContaining({ html: '<p>Quarterly plan body. x</p>' })
+    );
+
+    pagesStore.updatePageData.mockResolvedValue({ contentRevision: 1 });
+    wrapper.unmount();
+    await settle();
+
+    expect(bodySaves()).toHaveLength(2);
+    expect(syncStore.markSaved).toHaveBeenCalledWith('content-page-1');
+  });
+
+  describe('after the rate limit refused the text', () => {
+    const limited = () =>
+      new ApiError('RATE_LIMIT_EXCEEDED', 'Too many requests', undefined, {
+        status: 429,
+        retryAfterMs: 30_000,
+      });
+    const sent = () =>
+      bodySaves().map(([, input]) => [input.htmlContent, input.expectedRevision] as const);
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      pagesStore.fetchPage.mockResolvedValue({
+        title: 'Plan',
+        htmlContent: SAVED,
+        contentRevision: 4,
+      });
+      pagesStore.updatePageData.mockRejectedValue(limited());
+    });
+
+    it('sends it again by itself, once for each window, from the same revision', async () => {
+      await open();
+      await type(' x');
+      await settle(2000);
+      expect(sent()).toHaveLength(1);
+
+      await settle(29_900);
+      expect(sent()).toHaveLength(1);
+      await settle(200);
+      expect(sent()).toHaveLength(2);
+
+      pagesStore.updatePageData.mockResolvedValue({ contentRevision: 5 });
+      await settle(30_000);
+      const text = '<p>Quarterly plan body. x</p>';
+      expect(sent()).toEqual([
+        [text, 4],
+        [text, 4],
+        [text, 4],
+      ]);
+      expect(syncStore.markSaved).toHaveBeenCalledTimes(1);
+      await settle(120_000);
+      expect(sent()).toHaveLength(3);
+    });
+
+    it('sends only the newest text', async () => {
+      await open();
+      await type(' x');
+      await settle(2000);
+      pagesStore.updatePageData.mockResolvedValue({ contentRevision: 5 });
+
+      await type(' y');
+      await settle(60_000);
+
+      expect(sent().map(([html]) => html)).toEqual([
+        '<p>Quarterly plan body. x</p>',
+        '<p>Quarterly plan body. x y</p>',
+      ]);
+    });
+
+    it('stops when the retry finds a text that changed elsewhere', async () => {
+      await open();
+      await type(' x');
+      await settle(2000);
+      pagesStore.updatePageData.mockRejectedValue(new ApiError('CONTENT_CHANGED', 'changed'));
+
+      await settle(300_000);
+
+      expect(sent()).toHaveLength(2);
+    });
+
+    it('sends nothing later from a page that was left', async () => {
+      await open();
+      await type(' x');
+      await settle(2000);
+      wrapper.unmount();
+      await settle();
+      const calls = sent().length;
+
+      await settle(300_000);
+
+      expect(sent()).toHaveLength(calls);
+    });
+
+    it('does not repeat a save that failed for another reason', async () => {
+      pagesStore.updatePageData.mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline'));
+      await open();
+      await type(' x');
+      await settle(300_000);
+
+      expect(sent()).toHaveLength(1);
+    });
   });
 
   it('saves a pending edit before it loads the same page again', async () => {

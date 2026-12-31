@@ -20,15 +20,38 @@ function captureCsrfToken(response: Response): void {
   }
 }
 
+/** What the HTTP answer of a refused request says beside its body. */
+interface AnswerInfo {
+  status: number;
+  /** The wait that the Retry-After header asks for. */
+  retryAfterMs?: number;
+}
+
 export class ApiError extends Error {
+  /** The HTTP status; undefined when there was no answer. */
+  readonly status?: number;
+  readonly retryAfterMs?: number;
+
   constructor(
     public code: string,
     message: string,
-    public details?: Record<string, unknown>
+    public details?: Record<string, unknown>,
+    answer?: AnswerInfo
   ) {
     super(message);
     this.name = 'ApiError';
+    this.status = answer?.status;
+    this.retryAfterMs = answer?.retryAfterMs;
   }
+}
+
+function answerInfo({ status, headers }: Response): AnswerInfo {
+  // Only the form in seconds: this server sends no date
+  const seconds = headers.get('Retry-After');
+  return {
+    status,
+    ...(seconds !== null && /^\d+$/.test(seconds) && { retryAfterMs: Number(seconds) * 1000 }),
+  };
 }
 
 interface RequestOptions {
@@ -90,11 +113,12 @@ function requestConfig(options: RequestOptions, signal: AbortSignal | undefined)
 }
 
 /** The error of a refused request, from the body of the answer. */
-function serverError(error: ApiResponse<unknown>['error']): ApiError {
+function serverError(error: ApiResponse<unknown>['error'], response: Response): ApiError {
   return new ApiError(
     error?.code ?? 'UNKNOWN_ERROR',
     error?.message ?? 'An unexpected error occurred',
-    error?.details
+    error?.details,
+    answerInfo(response)
   );
 }
 
@@ -106,11 +130,13 @@ async function readData<T>(response: Response, signal: AbortSignal | undefined):
     if (signal?.aborted) throw timedOut();
     throw new ApiError(
       'PARSE_ERROR',
-      `Server returned an unexpected response (HTTP ${response.status})`
+      `Server returned an unexpected response (HTTP ${response.status})`,
+      undefined,
+      answerInfo(response)
     );
   }
 
-  if (!data.success) throw serverError(data.error);
+  if (!data.success) throw serverError(data.error, response);
 
   return data.data as T;
 }

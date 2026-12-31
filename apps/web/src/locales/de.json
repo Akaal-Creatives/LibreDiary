@@ -69,6 +69,7 @@
     "error": "Fehler"
   },
   "auth": {
+    "sessionUnknown": "Der Server ist ausgelastet oder nicht erreichbar. Deine Sitzung konnte deshalb nicht geprüft werden. Diese Seite öffnet sich von selbst, sobald die Prüfung gelingt.",
     "welcomeBack": "Willkommen zurück",
     "signInToContinue": "Melden Sie sich an, um zu Ihrem Arbeitsbereich zu gelangen",
     "signIn": "Anmelden",

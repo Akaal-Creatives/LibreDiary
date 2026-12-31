@@ -10,6 +10,7 @@ import {
 import { apiTokenRoute } from './api-token-access.js';
 import { EXPIRATION, generateWsToken } from '../../utils/tokens.js';
 import { env } from '../../config/index.js';
+import { routeRateLimit } from '../../lib/route-rate-limit.js';
 import { getAuthUser } from '../../utils/errors.js';
 import { logAudit } from '../audit/audit.service.js';
 
@@ -59,14 +60,10 @@ const changeEmailSchema = z.object({
 });
 
 // Stricter rate limit config for sensitive auth endpoints
-const authRateLimit = {
-  config: {
-    rateLimit: {
-      max: 10,
-      timeWindow: '5 minutes',
-    },
-  },
-};
+const authRateLimit = routeRateLimit(
+  env.RATE_LIMIT_AUTH_ATTEMPTS,
+  env.RATE_LIMIT_AUTH_DECAY_SECONDS
+);
 
 export async function authRoutes(fastify: FastifyInstance): Promise<void> {
   /**

@@ -21,6 +21,7 @@ import { useEncryption } from '@/composables/useEncryption';
 import { useUploadsStore } from '../uploads';
 import type { UploadOutboxEntry } from '@/services/upload-offline';
 import { useSyncStore } from '../sync';
+import { useTitleSave } from '@/composables/useTitleSave';
 import { useToast } from '@/composables/useToast';
 import { loadTreeSnapshot } from '@/services/offline-cache';
 
@@ -264,6 +265,29 @@ describe('pages store offline title and icon changes', () => {
     ]);
     expect(useSyncStore().pendingCount).toBe(before);
     expect(await listPagePatches('user-1')).toEqual([]);
+  });
+
+  it('keeps a title that the rate limit refused, does not show it as saved, and sends it later', async () => {
+    const store = await loadedStore();
+    const { saveTitleLater, flushTitle } = useTitleSave(vi.fn());
+    const syncStore = useSyncStore();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    update.mockRejectedValue(new ApiError('RATE_LIMIT_EXCEEDED', 'Too many requests'));
+
+    saveTitleLater('p1', 'Renamed');
+    await flushTitle();
+
+    expect(store.pages.get('p1')?.title).toBe('Renamed');
+    expect((await listPagePatches('user-1')).map((e) => e.patch)).toEqual([{ title: 'Renamed' }]);
+    expect(syncStore.headerState).toBe('syncing');
+
+    // No online event comes: the timer sends it
+    update.mockReset().mockResolvedValue({ page: page('p1', 'Renamed') });
+    await vi.advanceTimersByTimeAsync(5_000);
+    vi.useRealTimers();
+    await vi.waitFor(async () => expect(await listPagePatches('user-1')).toEqual([]));
+
+    expect(update).toHaveBeenCalledTimes(1);
   });
 
   it.each([

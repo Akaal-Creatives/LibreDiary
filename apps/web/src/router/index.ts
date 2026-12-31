@@ -270,8 +270,6 @@ const router = createRouter({
   routes,
 });
 
-// Track if initialization has been attempted
-let initializationPromise: Promise<void> | null = null;
 let setupCheckPromise: Promise<boolean> | null = null;
 let setupRequired: boolean | null = null;
 
@@ -321,15 +319,13 @@ router.beforeEach(async (to, _from, next) => {
     return next({ name: 'home' });
   }
 
-  // Initialize auth state on first navigation
-  if (!authStore.initialized && !initializationPromise) {
-    initializationPromise = authStore.initialize();
-  }
-
-  // Wait for initialization to complete
-  if (initializationPromise) {
-    await initializationPromise;
-    initializationPromise = null;
+  // Learn who is signed in. When the server does not say whether the session is valid, a page
+  // behind the sign-in waits for the answer (App.vue shows a notice). So does the start address,
+  // which leads to the sign-in page only for a person who is not signed in. Other pages open.
+  if (to.meta.requiresAuth || to.redirectedFrom?.name === 'home') {
+    await authStore.ensureSession();
+  } else {
+    await authStore.initialize();
   }
 
   // Check if route requires authentication

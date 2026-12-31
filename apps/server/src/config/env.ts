@@ -27,10 +27,27 @@ const baseSchema = z.object({
     .string()
     .transform((v) => v === 'true')
     .default(true),
-  RATE_LIMIT_REQUESTS: z.coerce.number().default(100),
-  RATE_LIMIT_WINDOW: z.coerce.number().default(60), // seconds
-  // Recovery with the recovery key: attempts for each client in the window (seconds).
-  // A set variable must be a positive whole number.
+  // Every limit below is a number of requests in a window of seconds. A set variable must be
+  // a positive whole number.
+  // All routes together that have no limit of their own, for each client address
+  RATE_LIMIT_REQUESTS: z.coerce.number().int().positive().default(100),
+  RATE_LIMIT_WINDOW: z.coerce.number().int().positive().default(60),
+  // The same limit when RATE_LIMIT_ENABLED is false
+  RATE_LIMIT_DISABLED_REQUESTS: z.coerce.number().int().positive().default(10_000),
+  RATE_LIMIT_DISABLED_WINDOW: z.coerce.number().int().positive().default(60),
+  // Sign-in, registration, password, email and invite routes: each route, for each client address
+  RATE_LIMIT_AUTH_ATTEMPTS: z.coerce.number().int().positive().default(10),
+  RATE_LIMIT_AUTH_DECAY_SECONDS: z.coerce.number().int().positive().default(300),
+  // OAuth callback and unlink: each route, for each client address
+  RATE_LIMIT_OAUTH_ATTEMPTS: z.coerce.number().int().positive().default(20),
+  RATE_LIMIT_OAUTH_DECAY_SECONDS: z.coerce.number().int().positive().default(300),
+  // First set-up of the server, for each client address
+  RATE_LIMIT_SETUP_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  RATE_LIMIT_SETUP_DECAY_SECONDS: z.coerce.number().int().positive().default(60),
+  // Codes that turn workspace encryption on or off: each route, for each client address
+  RATE_LIMIT_E2EE_OTP_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  RATE_LIMIT_E2EE_OTP_DECAY_SECONDS: z.coerce.number().int().positive().default(300),
+  // Recovery with the recovery key, for each user
   RATE_LIMIT_E2EE_REKEY_ATTEMPTS: z.coerce.number().int().positive().default(5),
   RATE_LIMIT_E2EE_REKEY_DECAY_SECONDS: z.coerce.number().int().positive().default(900),
 

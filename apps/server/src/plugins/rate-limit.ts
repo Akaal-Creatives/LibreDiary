@@ -1,20 +1,24 @@
 import rateLimit from '@fastify/rate-limit';
+import fp from 'fastify-plugin';
 import type { FastifyInstance } from 'fastify';
 import { env } from '../config/index.js';
 
-export async function rateLimitPlugin(fastify: FastifyInstance) {
+async function rateLimitPluginImpl(fastify: FastifyInstance) {
   // Always register the plugin so that per-route rate limits (e.g. on
   // auth endpoints) are enforced even when the global rate limit is relaxed.
-  // When RATE_LIMIT_ENABLED is false, set an effectively unlimited global
-  // default (10 000 req/min) while keeping stricter per-route configs active.
-  const globalMax = env.RATE_LIMIT_ENABLED ? env.RATE_LIMIT_REQUESTS : 10_000;
-  const globalWindow = env.RATE_LIMIT_ENABLED ? env.RATE_LIMIT_WINDOW * 1000 : 60_000;
+  // When RATE_LIMIT_ENABLED is false, the global limit takes the much higher
+  // RATE_LIMIT_DISABLED_* values while the stricter per-route limits stay active.
+  const [globalMax, globalWindow] = env.RATE_LIMIT_ENABLED
+    ? [env.RATE_LIMIT_REQUESTS, env.RATE_LIMIT_WINDOW]
+    : [env.RATE_LIMIT_DISABLED_REQUESTS, env.RATE_LIMIT_DISABLED_WINDOW];
 
   await fastify.register(rateLimit, {
     max: globalMax,
-    timeWindow: globalWindow,
+    timeWindow: globalWindow * 1000,
     allowList: [],
+    // The plugin throws this object: without a statusCode Fastify answers 500
     errorResponseBuilder: (_request, context) => ({
+      statusCode: context.statusCode,
       success: false,
       error: {
         code: 'RATE_LIMIT_EXCEEDED',
@@ -23,3 +27,8 @@ export async function rateLimitPlugin(fastify: FastifyInstance) {
     }),
   });
 }
+
+// Wrap with fastify-plugin so that the limits reach the routes of the whole application
+export const rateLimitPlugin = fp(rateLimitPluginImpl, {
+  name: 'rate-limit-plugin',
+});

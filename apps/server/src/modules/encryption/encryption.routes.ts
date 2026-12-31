@@ -21,6 +21,7 @@ import {
 } from '../../utils/errors.js';
 import { logAudit } from '../audit/audit.service.js';
 import { env } from '../../config/index.js';
+import { routeRateLimit } from '../../lib/route-rate-limit.js';
 import { generateOtp, hashToken, expiresIn, EXPIRATION } from '../../utils/tokens.js';
 import { sendEncryptionChangeOtpEmail } from '../../services/email.service.js';
 
@@ -206,24 +207,18 @@ const changeRequestErrorMap: ErrorMap = {
 };
 
 // Stricter rate limit for OTP verification endpoints to prevent brute-force
-const otpVerifyRateLimit = {
-  config: {
-    rateLimit: {
-      max: 5,
-      timeWindow: '5 minutes',
-    },
-  },
-};
+const otpVerifyRateLimit = routeRateLimit(
+  env.RATE_LIMIT_E2EE_OTP_ATTEMPTS,
+  env.RATE_LIMIT_E2EE_OTP_DECAY_SECONDS
+);
 
-// Recovery tries a recovery key hash: limit the guesses, from config
-const rekeyRateLimit = {
-  config: {
-    rateLimit: {
-      max: env.RATE_LIMIT_E2EE_REKEY_ATTEMPTS,
-      timeWindow: env.RATE_LIMIT_E2EE_REKEY_DECAY_SECONDS * 1000,
-    },
-  },
-};
+// Recovery tries a recovery key hash: limit the guesses of each user. requireAuth runs
+// before the limit, so the user is known, and users at one address share no counter
+const rekeyRateLimit = routeRateLimit(
+  env.RATE_LIMIT_E2EE_REKEY_ATTEMPTS,
+  env.RATE_LIMIT_E2EE_REKEY_DECAY_SECONDS,
+  (request) => getAuthUser(request).id
+);
 
 // ===========================================
 // ACCESS CONTROL
