@@ -69,6 +69,42 @@ export interface EncryptedKeyShare {
   nonce: Uint8Array;
 }
 
+/** What a version 2 key share is bound to. */
+export interface KeyShareContext {
+  organizationId: string;
+  /** The member who gets the share, not the one who makes it */
+  userId: string;
+}
+
+/** A version 2 key share, as the server takes it. All fields base64. */
+export interface HybridKeyShare {
+  version: 2;
+  encryptedKey: string;
+  kemCiphertext: string;
+  /** SHA-256 of the public key it was made for: the server compares it with the stored key */
+  recipientKeyHash: string;
+}
+
+/** A key share of any version, as the server sends it. All fields base64. */
+export interface StoredKeyShare {
+  version: number;
+  encryptedKey: string;
+  /** Empty in version 2 */
+  nonce: string;
+  /** Empty in version 2 */
+  sharedByPublicKey: string;
+  /** Null in version 1 */
+  kemCiphertext: string | null;
+}
+
+/** The private keys of a member. */
+export interface KeyShareKeys {
+  /** X25519, for version 1 */
+  privateKey: Uint8Array;
+  /** X-Wing, for version 2. Null until the member has one */
+  pqPrivateKey: Uint8Array | null;
+}
+
 /** Recovery key data */
 export interface RecoveryKeyData {
   /** Human-readable recovery key (base64 encoded) */

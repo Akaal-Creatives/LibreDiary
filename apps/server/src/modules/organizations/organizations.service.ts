@@ -9,6 +9,7 @@ import type {
   User,
   Invite,
 } from '../../generated/prisma/client.js';
+import { dropPreviousShares } from '../encryption/key-share.js';
 import { canModifyMember, canAssignRole } from './organizations.middleware.js';
 import { triggerWebhooks } from '../webhooks/webhook-delivery.service.js';
 import { logAudit } from '../audit/audit.service.js';
@@ -323,6 +324,15 @@ export async function updateMemberRole(
   return updated;
 }
 
+/** End a membership. No copy of a replaced key share may stay behind for the person. */
+async function deleteMembership(member: OrganizationMember): Promise<void> {
+  const { id, organizationId, userId } = member;
+  await prisma.$transaction(async (tx) => {
+    await tx.organizationMember.delete({ where: { id } });
+    await dropPreviousShares(tx, { organizationId, userId });
+  });
+}
+
 /**
  * Remove a member from the organization
  */
@@ -358,9 +368,7 @@ export async function removeMember(
     throw new Error('CANNOT_MODIFY_HIGHER_ROLE');
   }
 
-  await prisma.organizationMember.delete({
-    where: { id: memberId },
-  });
+  await deleteMembership(targetMember);
 
   triggerWebhooks(orgId, 'member.removed', { userId: targetMember.userId }).catch((err) =>
     logger.error(err, 'webhook delivery failed')
@@ -406,9 +414,7 @@ export async function leaveOrganization(orgId: string, userId: string): Promise<
     }
   }
 
-  await prisma.organizationMember.delete({
-    where: { id: membership.id },
-  });
+  await deleteMembership(membership);
 
   requestAccessRecheck(null);
 

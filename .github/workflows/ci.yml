@@ -99,6 +99,10 @@ jobs:
       - name: Run tests
         run: pnpm turbo test
 
+      # The test run above built packages/shared. Chrome comes with the runner image
+      - name: Check the crypto vectors in a browser
+        run: pnpm test:crypto-browser
+
   build:
     name: Build
     runs-on: ubuntu-latest

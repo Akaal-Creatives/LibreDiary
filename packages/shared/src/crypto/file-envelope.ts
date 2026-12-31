@@ -20,11 +20,11 @@ function toBuffer(data: Uint8Array): ArrayBuffer {
 }
 
 /** Copies the key before the first wait, so that a lock cannot change it half way. */
-function copyWorkspaceKey(workspaceKey: Uint8Array): ArrayBuffer {
+export function copyWorkspaceKey(workspaceKey: Uint8Array): ArrayBuffer {
   if (workspaceKey.length !== CRYPTO_CONSTANTS.KEY_LENGTH) {
     throw new Error(`The workspace key must be ${CRYPTO_CONSTANTS.KEY_LENGTH} bytes`);
   }
-  // A lock fills the key with zeros: anybody can open a file sealed under that
+  // A lock fills the key with zeros: anybody can open what is sealed under that
   if (workspaceKey.every((byte) => byte === 0)) throw new Error('The workspace key was cleared');
   return toBuffer(workspaceKey);
 }

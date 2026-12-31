@@ -259,6 +259,9 @@ importers:
       turbo:
         specifier: ^2.11.17
         version: 2.11.17
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
   apps/server:
     dependencies:

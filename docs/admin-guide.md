@@ -320,6 +320,26 @@ If Meilisearch does not delete the pages, encryption stays off. Try again when M
 
 A search reindex deletes all encrypted workspaces from Meilisearch. It does not add their pages.
 
+### Key formats
+
+Each member who has access holds a key share. A key share is the workspace key, encrypted for that member. There are two formats:
+
+| Format                | Who has it                                                            |
+| --------------------- | --------------------------------------------------------------------- |
+| Version 1 (classical) | A member who did not unlock the workspace after the update            |
+| Version 2 (hybrid)    | A member who unlocked the workspace after the update, or a new member |
+
+A version 1 share continues to work. You do not have to do a migration, and you do not have to give access again.
+
+To move all members to version 2:
+
+1. Install the update. The database gets new empty columns. The update does not change the stored keys.
+2. Tell each member to reload the app and to unlock the workspace one time. The browser of the member then replaces the share.
+
+The workspace key stays the same. An administrator of the server cannot replace a share, because the server cannot open it.
+
+If a member uses an old browser tab after the change, that tab cannot unlock the workspace. The member must reload the app.
+
 ---
 
 ## Search Configuration

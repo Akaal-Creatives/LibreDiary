@@ -51,6 +51,7 @@ const {
     user: mockPrismaUser,
     invite: mockPrismaInvite,
     auditLog: { create: vi.fn().mockResolvedValue({}) },
+    workspaceKeyShare: { updateMany: vi.fn() },
     $transaction: vi.fn(),
   };
 
@@ -87,6 +88,9 @@ function resetMocks() {
 describe('Organizations Service', () => {
   beforeEach(() => {
     resetMocks();
+    mockPrisma.$transaction.mockImplementation(async (run: unknown) =>
+      typeof run === 'function' ? run(mockPrisma) : run
+    );
   });
 
   const now = new Date();

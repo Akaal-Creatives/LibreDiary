@@ -13,5 +13,12 @@ export { encrypt, decrypt, generateKey, serialise, deserialise } from './symmetr
 export { sealFile, openFile } from './file-envelope.js';
 export { wrapKey, unwrapKey } from './key-wrap.js';
 export { generateKeyPair, encryptForRecipient, decryptFromSender } from './asymmetric.js';
+export {
+  generateHybridKeyPair,
+  wrapKeyForRecipient,
+  unwrapKeyFromShare,
+  openKeyShare,
+  keyFingerprint,
+} from './hybrid.js';
 export { generateRecoveryKey, recoverMasterKey } from './recovery.js';
 export * from './types.js';
