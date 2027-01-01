@@ -11,21 +11,26 @@ ALTER TABLE "PageVersion" ADD COLUMN IF NOT EXISTS "yjsFormat" INTEGER NOT NULL 
 
 ALTER TABLE "Template" ADD COLUMN IF NOT EXISTS "yjsFormat" INTEGER NOT NULL DEFAULT 1;
 
--- Only the two known formats: code that reads a state branches on them.
+-- Only the two known formats: code that reads a state branches on them. The name of a check is
+-- unique for its table only: another schema of the database can have the same one.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Organization_contentFormat_check') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+    WHERE conname = 'Organization_contentFormat_check' AND conrelid = '"Organization"'::regclass) THEN
     ALTER TABLE "Organization" ADD CONSTRAINT "Organization_contentFormat_check"
       CHECK ("contentFormat" IN (1, 2));
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Page_yjsFormat_check') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+    WHERE conname = 'Page_yjsFormat_check' AND conrelid = '"Page"'::regclass) THEN
     ALTER TABLE "Page" ADD CONSTRAINT "Page_yjsFormat_check" CHECK ("yjsFormat" IN (1, 2));
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'PageVersion_yjsFormat_check') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+    WHERE conname = 'PageVersion_yjsFormat_check' AND conrelid = '"PageVersion"'::regclass) THEN
     ALTER TABLE "PageVersion" ADD CONSTRAINT "PageVersion_yjsFormat_check"
       CHECK ("yjsFormat" IN (1, 2));
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Template_yjsFormat_check') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+    WHERE conname = 'Template_yjsFormat_check' AND conrelid = '"Template"'::regclass) THEN
     ALTER TABLE "Template" ADD CONSTRAINT "Template_yjsFormat_check" CHECK ("yjsFormat" IN (1, 2));
   END IF;
 END $$;
