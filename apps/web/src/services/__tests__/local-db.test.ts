@@ -169,6 +169,17 @@ describe('local-db', () => {
     expect(() => a.transaction('meta')).toThrow();
   });
 
+  it('gives calls made at the same time one connection', async () => {
+    const [a, b] = await Promise.all([openLocalDb('user-1'), openLocalDb('user-1')]);
+    expect(a).toBe(b);
+  });
+
+  it('leaves only the last connection open when two users are opened at the same time', async () => {
+    const [a, b] = await Promise.all([openLocalDb('user-1'), openLocalDb('user-2')]);
+    expect(() => a.transaction('meta')).toThrow();
+    expect(() => b.transaction('meta')).not.toThrow();
+  });
+
   it('keeps data per user apart', async () => {
     await (await openLocalDb('user-1')).put('meta', 'one', 'k');
     await (await openLocalDb('user-2')).put('meta', 'two', 'k');
@@ -215,6 +226,12 @@ describe('wipeLocalData', () => {
     await wipeLocalData('user-1');
     expect(await dbNames()).toEqual([]);
     expect(() => db.transaction('meta')).toThrow();
+  });
+
+  it('ends when the database was opened by several calls at the same time', async () => {
+    await Promise.all([openLocalDb('user-1'), openLocalDb('user-1'), openLocalDb('user-1')]);
+    await wipeLocalData('user-1');
+    expect(await dbNames()).toEqual([]);
   });
 
   it('falls back to the user database when databases() is missing', async () => {
