@@ -159,7 +159,8 @@ const baseSchema = z.object({
 
   // End-to-end encrypted pages (content format 2), in bytes. An entry can hold the whole
   // state of a page, so the entry limit is also the largest page that can be compacted
-  E2EE_ENTRY_MAX_BYTES: z.coerce.number().int().positive().default(4194304), // 4 MiB
+  // Not set: 4 MiB, or less when WEBSOCKET_MAX_PAYLOAD_BYTES cannot hold that
+  E2EE_ENTRY_MAX_BYTES: z.coerce.number().int().positive().optional(),
   // All entries of one page together
   E2EE_DOCUMENT_MAX_BYTES: z.coerce.number().int().positive().default(33554432), // 32 MiB
 
@@ -171,8 +172,17 @@ const baseSchema = z.object({
 
 // The socket must hold the largest state of one adoption and the largest entry, as a sync message
 const WEBSOCKET_HEADROOM_BYTES = 65536;
+const DEFAULT_ENTRY_MAX_BYTES = 4194304; // 4 MiB
 
-const envSchema = baseSchema.superRefine((value, context) => {
+/** A server with a smaller socket from before this setting must still start. */
+const withEntryLimit = (value: z.infer<typeof baseSchema>) => ({
+  ...value,
+  E2EE_ENTRY_MAX_BYTES:
+    value.E2EE_ENTRY_MAX_BYTES ??
+    Math.min(DEFAULT_ENTRY_MAX_BYTES, value.WEBSOCKET_MAX_PAYLOAD_BYTES - WEBSOCKET_HEADROOM_BYTES),
+});
+
+const envSchema = baseSchema.transform(withEntryLimit).superRefine((value, context) => {
   if (value.WEBSOCKET_MAX_PAYLOAD_BYTES < value.ADOPTION_MAX_BYTES + WEBSOCKET_HEADROOM_BYTES) {
     context.addIssue({
       code: 'custom',

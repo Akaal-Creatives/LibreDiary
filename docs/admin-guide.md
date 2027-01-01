@@ -252,7 +252,7 @@ Two more settings limit pages that sync as encrypted entries. At this time, no w
 
 Each value must be a whole number above zero. `WEBSOCKET_MAX_PAYLOAD_BYTES` must be at least `E2EE_ENTRY_MAX_BYTES` + 65536. `E2EE_DOCUMENT_MAX_BYTES` must be at least `E2EE_ENTRY_MAX_BYTES`. If not, the server does not start.
 
-If `WEBSOCKET_MAX_PAYLOAD_BYTES` on your server is less than 4259840, set `E2EE_ENTRY_MAX_BYTES` to a smaller value before you upgrade.
+If you do not set `E2EE_ENTRY_MAX_BYTES` and `WEBSOCKET_MAX_PAYLOAD_BYTES` is less than 4259840, the server uses a smaller entry limit. That limit is `WEBSOCKET_MAX_PAYLOAD_BYTES` - 65536.
 
 ### What happens on the first open of each page
 

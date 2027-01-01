@@ -57,6 +57,13 @@ describe('limits of envelope documents', () => {
     await expect(load(socket(8388608 + 65536))).resolves.not.toBeNull();
   });
 
+  // A server that was valid before this setting existed
+  it('takes a smaller entry limit for a smaller socket when none is set', async () => {
+    const old = { ADOPTION_MAX_BYTES: '1048576', WEBSOCKET_MAX_PAYLOAD_BYTES: '2097152' };
+    await expect(load(old)).resolves.toMatchObject({ E2EE_ENTRY_MAX_BYTES: 2097152 - 65536 });
+    await expect(load({ ...old, E2EE_ENTRY_MAX_BYTES: '4194304' })).resolves.toBeNull();
+  });
+
   it('needs a document limit that holds the largest entry', async () => {
     await expect(load({ E2EE_DOCUMENT_MAX_BYTES: '4194303' })).resolves.toBeNull();
     await expect(load({ E2EE_DOCUMENT_MAX_BYTES: '4194304' })).resolves.not.toBeNull();

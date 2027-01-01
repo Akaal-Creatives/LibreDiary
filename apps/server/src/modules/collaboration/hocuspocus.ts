@@ -666,37 +666,38 @@ export function getHocuspocusServer(): Hocuspocus {
 }
 
 /**
+ * Run the store that waits for a document now, and wait until the database has the changes.
+ * The store keeps the member who made them. A document without changes is not stored: that
+ * would name a member who only opened the page as its editor.
+ */
+async function finishStore(server: Hocuspocus, document: Document): Promise<void> {
+  const id = `onStoreDocument-${document.name}`;
+  await server.debouncer.executeNow(id);
+  // A store that ran already, and one that waited for it
+  while (server.debouncer.isCurrentlyExecuting(id)) {
+    await document.saveMutex.runExclusive(() => undefined);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  const failed = server.failedStores.get(document.name);
+  if (failed) await server.storeDocumentHooks(document, failed, true);
+}
+
+/**
  * Gracefully shut down the Hocuspocus server.
- * Flushes all in-memory documents to the database before closing.
+ * Stores every change that the database does not have yet before closing.
  */
 export async function destroyHocuspocusServer(): Promise<void> {
   if (serverInstance) {
     logger.info('[hocuspocus] flushing all documents before shutdown...');
 
-    // Flush every in-memory document to the database, and wait for it. Without "immediately"
-    // the store only starts a timer, and runs after the last writers below are forgotten
-    const flushPromises: Promise<unknown>[] = [];
-    for (const [, document] of serverInstance.documents) {
-      flushPromises.push(
-        serverInstance
-          .storeDocumentHooks(
-            document,
-            {
-              clientsCount: document.getConnectionsCount(),
-              lastContext: {},
-              lastTransactionOrigin: undefined,
-              document,
-              documentName: document.name,
-              instance: serverInstance,
-            },
-            true
-          )
-          .catch((err) => {
-            logger.error(err, `[hocuspocus] failed to flush document ${document.name}`);
-          })
-      );
-    }
-    await Promise.all(flushPromises);
+    const server = serverInstance;
+    await Promise.all(
+      [...server.documents.values()].map((document) =>
+        finishStore(server, document).catch((err) => {
+          logger.error(err, `[hocuspocus] failed to flush document ${document.name}`);
+        })
+      )
+    );
 
     // A document that is still here after the flush has changes that the database refused
     for (const [name] of serverInstance.documents) {

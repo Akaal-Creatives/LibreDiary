@@ -19,6 +19,8 @@ const db = vi.hoisted(() => ({
   viewers: new Set<string>(),
   failStore: 0,
   storeAttempts: 0,
+  /** A store waits for it, as for a slow database. */
+  slowStore: null as Promise<void> | null,
   indexed: 0,
   encryptCalls: [] as string[],
 }));
@@ -47,6 +49,7 @@ vi.mock('../../../lib/prisma.js', () => {
           Object.assign(db.pages.get(where.id)!, data),
         updateMany: async ({ where, data }: { where: Row; data: Row }) => {
           db.storeAttempts += 1;
+          await db.slowStore;
           if (db.failStore > 0) {
             db.failStore -= 1;
             throw new Error('database unavailable');
@@ -228,6 +231,7 @@ describe('sync of envelope documents', () => {
     db.viewers.clear();
     db.failStore = 0;
     db.storeAttempts = 0;
+    db.slowStore = null;
     db.indexed = 0;
     db.encryptCalls.length = 0;
   });
@@ -336,6 +340,97 @@ describe('sync of envelope documents', () => {
         await app.close();
         await listen();
       }
+    });
+
+    /** Shut the server down while the work runs, and serve the next test from a new one. */
+    async function shutDown(check: () => void) {
+      try {
+        await destroyHocuspocusServer();
+        check();
+      } finally {
+        providers.splice(0).forEach((provider) => provider.destroy());
+        await app.close();
+        await listen();
+      }
+    }
+
+    it.each([
+      ['format 1', 1, READABLE_NAME],
+      ['format 2', 2, NAME],
+    ])('does not store an unedited page at the shutdown: %s', async (_label, format, name) => {
+      const before = format === 1 ? readableState('text') : envelopeState('text');
+      Object.assign(page(), {
+        organization: { contentFormat: format },
+        yjsState: before,
+        yjsFormat: format,
+        updatedById: 'real-editor',
+      });
+      await synced(connect('alice', { name }));
+
+      await shutDown(() => {
+        expect(db.storeAttempts).toBe(0);
+        expect(page().updatedById).toBe('real-editor');
+        expect(stored()!.equals(before)).toBe(true);
+      });
+    });
+
+    it('names the member who made the change at the shutdown, not the last to open', async () => {
+      const alice = connect('alice');
+      await synced(alice);
+      entriesOf(alice.doc).push([sealText('from alice')]);
+      await acknowledged(alice);
+      await synced(connect('bob'));
+
+      await shutDown(() => {
+        expect(texts(storedDoc())).toEqual(['from alice']);
+        expect(page().updatedById).toBe('alice');
+      });
+    });
+
+    it('waits for a store that runs already, and stores the edit that came during it', async () => {
+      const alice = connect('alice');
+      await synced(alice);
+      let finish = () => {};
+      db.slowStore = new Promise((resolve) => (finish = resolve));
+      entriesOf(alice.doc).push([sealText('first')]);
+      await vi.waitFor(() => expect(db.storeAttempts).toBe(1), { timeout: 4000 });
+      entriesOf(alice.doc).push([sealText('second')]);
+      await acknowledged(alice);
+      setTimeout(finish, 50);
+
+      await shutDown(() => {
+        expect(texts(storedDoc())).toEqual(['first', 'second']);
+        expect(page().updatedById).toBe('alice');
+      });
+    });
+
+    it('waits for a store that runs already when nothing else changed', async () => {
+      const alice = connect('alice');
+      await synced(alice);
+      let finish = () => {};
+      db.slowStore = new Promise((resolve) => (finish = resolve));
+      entriesOf(alice.doc).push([sealText('only')]);
+      await vi.waitFor(() => expect(db.storeAttempts).toBe(1), { timeout: 4000 });
+      setTimeout(finish, 50);
+
+      await shutDown(() => {
+        expect(texts(storedDoc())).toEqual(['only']);
+        expect(db.storeAttempts).toBe(1);
+      });
+    });
+
+    it('tries a failed store once more at the shutdown', async () => {
+      const alice = connect('alice');
+      await synced(alice);
+      db.failStore = 1;
+      entriesOf(alice.doc).push([sealText('must not be lost')]);
+      await acknowledged(alice);
+
+      await shutDown(() => {
+        expect(db.storeAttempts).toBe(2);
+        expect(texts(storedDoc())).toEqual(['must not be lost']);
+        expect(page().updatedById).toBe('alice');
+      });
     });
 
     it('keeps the document and stores it again after a database error', async () => {
