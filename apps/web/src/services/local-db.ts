@@ -203,7 +203,12 @@ function upgrade(db: IDBPDatabase<LocalDbSchema>, oldVersion: number): void {
   }
 }
 
-let current: { name: string; db: Promise<LocalDb> } | null = null;
+interface Connection {
+  name: string;
+  db: Promise<LocalDb>;
+}
+
+let current: Connection | null = null;
 
 // Incremented by wipeLocalData() before its first await. A write that
 // started before a wipe must not land after it.
@@ -253,35 +258,42 @@ export async function openLocalDb(userId: string): Promise<LocalDb> {
   const name = localDbName(userId);
   if (current?.name === name) return current.db;
 
-  await closeLocalDb();
-
-  const db = openDB<LocalDbSchema>(name, LOCAL_DB_VERSION, {
-    upgrade: (database, oldVersion) => upgrade(database, oldVersion),
-    // Another tab wants to upgrade or delete this database: let it.
-    blocking: () => {
-      void closeLocalDb();
-    },
-    terminated: () => {
-      if (current?.name === name) current = null;
-    },
-  });
-  current = { name, db };
+  // No await before `current` is set: a second call made meanwhile would open
+  // a connection that nothing closes, and a delete would wait for it for ever.
+  const connection: Connection = {
+    name,
+    db: closeLocalDb().then(() =>
+      openDB<LocalDbSchema>(name, LOCAL_DB_VERSION, {
+        upgrade: (database, oldVersion) => upgrade(database, oldVersion),
+        // Another tab wants to upgrade or delete this database: let it.
+        blocking: () => void close(connection),
+        terminated: () => forget(connection),
+      })
+    ),
+  };
+  current = connection;
 
   try {
-    return await db;
+    return await connection.db;
   } catch (error) {
-    if (current?.name === name) current = null;
+    forget(connection);
     throw error;
   }
 }
 
-/** Close the open connection, if any. Deleting a database waits for this. */
-export async function closeLocalDb(): Promise<void> {
-  const open = current;
-  current = null;
-  if (!open) return;
+function forget(connection: Connection): void {
+  if (current === connection) current = null;
+}
+
+async function close(connection: Connection): Promise<void> {
+  forget(connection);
   // If the open failed, openLocalDb() already threw to its caller and there
   // is no connection to close.
-  const db = await open.db.catch(() => null);
+  const db = await connection.db.catch(() => null);
   db?.close();
+}
+
+/** Close the open connection, if any. Deleting a database waits for this. */
+export async function closeLocalDb(): Promise<void> {
+  if (current) await close(current);
 }
