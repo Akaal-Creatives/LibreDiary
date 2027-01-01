@@ -4,6 +4,7 @@ import type { User, Organization, OrgRole } from '@librediary/shared';
 import { authService, organizationsService, type OrgMembership } from '@/services';
 import { clearWsTokenCache } from '@/composables/useCollaboration';
 import { wipeLocalData } from '@/services/local-wipe';
+import { openPageWork } from '@/services/open-page-work';
 import { useEncryption } from '@/composables/useEncryption';
 import { keyHolder, setKeyHolder } from '@/composables/keyHolder';
 import { ApiError } from '@/services/api';
@@ -23,6 +24,8 @@ export const useAuthStore = defineStore('auth', () => {
   const organizations = ref<Organization[]>([]);
   const memberships = ref<OrgMembership[]>([]);
   const currentOrganizationId = ref<string | null>(localStorage.getItem('currentOrganizationId'));
+  /** The largest sealed entry that the server takes, in bytes. Null: the server did not say. */
+  const entryMaxBytes = ref<number | null>(null);
   const loading = ref(false);
   /** The server said who is signed in, or that nobody is. False: the session is unknown. */
   const initialized = ref(false);
@@ -64,6 +67,11 @@ export const useAuthStore = defineStore('auth', () => {
   function setUser(newUser: User | null) {
     if (newUser) adoptUser(newUser);
     else user.value = null;
+  }
+
+  function adoptLimit(bytes: unknown) {
+    entryMaxBytes.value =
+      typeof bytes === 'number' && Number.isSafeInteger(bytes) && bytes > 0 ? bytes : null;
   }
 
   function setOrganizations(orgs: Organization[], membershipList?: OrgMembership[]) {
@@ -112,6 +120,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const data = await authService.getCurrentUser();
       adoptUser(data.user);
+      adoptLimit(data.e2eeEntryMaxBytes);
       setOrganizations(data.organizations, data.memberships);
       return null;
     } catch (error) {
@@ -193,6 +202,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const data = await authService.login({ email, password });
       adoptUser(data.user);
+      adoptLimit(data.e2eeEntryMaxBytes);
       setOrganizations(data.organizations, data.memberships);
     } finally {
       loading.value = false;
@@ -212,6 +222,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const data = await authService.register({ email, password, inviteToken, name });
       adoptUser(data.user);
+      adoptLimit(data.e2eeEntryMaxBytes);
       setOrganizations(data.organizations, data.memberships);
     } finally {
       loading.value = false;
@@ -225,6 +236,7 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true;
     try {
       const data = await authService.acceptInvite(inviteToken);
+      adoptLimit(data.e2eeEntryMaxBytes);
       setOrganizations(data.organizations, data.memberships);
     } finally {
       loading.value = false;
@@ -238,6 +250,8 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true;
     const userId = user.value?.id;
     try {
+      // While the session still counts: after it, the server takes no edit
+      if (openPageWork.any()) await openPageWork.finish();
       await authService.logout();
     } catch {
       // Ignore logout errors
@@ -314,6 +328,7 @@ export const useAuthStore = defineStore('auth', () => {
     organizations,
     memberships,
     currentOrganizationId,
+    entryMaxBytes,
     loading,
     initialized,
     waitingForSession,

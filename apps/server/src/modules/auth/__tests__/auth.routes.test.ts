@@ -113,6 +113,7 @@ vi.mock('../../../utils/tokens.js', () => ({
 // Import Fastify and routes after mocking
 import Fastify from 'fastify';
 import { authRoutes } from '../auth.routes.js';
+import { env } from '../../../config/env.js';
 
 describe('Auth Routes', () => {
   let app: FastifyInstance;
@@ -347,6 +348,40 @@ describe('Auth Routes', () => {
   // ===========================================
   // GET CURRENT USER
   // ===========================================
+
+  describe('the limit of an encrypted entry', () => {
+    const session = {
+      user: mockUser,
+      session: mockSession,
+      organizations: [mockOrganization],
+      memberships: [mockMembership],
+    };
+
+    it.each(['/auth/login', '/auth/register', '/auth/me'])(
+      'comes with the workspaces from %s',
+      async (url) => {
+        mockAuthService.login.mockResolvedValue(session);
+        mockAuthService.register.mockResolvedValue(session);
+        mockAuthService.getCurrentUser.mockResolvedValue(session);
+        const response = await app.inject(
+          url === '/auth/me'
+            ? { method: 'GET', url }
+            : {
+                method: 'POST',
+                url,
+                payload: {
+                  email: 'test@example.com',
+                  password: 'password123',
+                  inviteToken: 'invite',
+                },
+              }
+        );
+        expect(response.statusCode).toBe(200);
+        expect(response.json().data.e2eeEntryMaxBytes).toBe(env.E2EE_ENTRY_MAX_BYTES);
+        expect(env.E2EE_ENTRY_MAX_BYTES).toBeGreaterThan(0);
+      }
+    );
+  });
 
   describe('GET /auth/me', () => {
     it('should return current user data', async () => {

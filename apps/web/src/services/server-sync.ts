@@ -20,18 +20,25 @@ export interface ServerSync {
 /**
  * Connect to the server once, wait for the first full sync, then disconnect. Whatever `doc`
  * holds is sent to the server too: use it for a document that holds nothing of its own, or
- * for a copy that is meant to be sent.
+ * for a copy that is meant to be sent. With `confirm`, the server must also have taken what
+ * was sent: a refusal, which closes the document, ends the sync with an error.
  */
 export function syncFromServer(
   doc: Y.Doc,
   docName: string,
-  timeoutMs: number = SYNC_TIMEOUT_MS
+  timeoutMs: number = SYNC_TIMEOUT_MS,
+  { confirm = false }: { confirm?: boolean } = {}
 ): Promise<ServerSync> {
   // The route of the socket has no lineage
   const path = docName.split('/', 2).join('/');
   return new Promise((resolve, reject) => {
     let settled = false;
     let readOnly = false;
+    let synced = false;
+    let unsynced = 1;
+    const check = () => {
+      if (synced && (!confirm || unsynced === 0)) finish();
+    };
     const finish = (error?: Error) => {
       if (settled) return;
       settled = true;
@@ -58,8 +65,19 @@ export function syncFromServer(
         readOnly = scope === 'readonly';
       },
       onSynced: ({ state }) => {
-        if (state) finish();
+        synced = state;
+        check();
       },
+      ...(confirm && {
+        onUnsyncedChanges: ({ number }: { number: number }) => {
+          unsynced = number;
+          check();
+        },
+        onClose: ({ event }: { event: { code: number; reason: string } }) => {
+          // The server closed the document. A lost connection has another code, and comes back
+          if (event.code === 1000) finish(new Error(event.reason || 'The server closed the page'));
+        },
+      }),
       onAuthenticationFailed: ({ reason }) => finish(new Error(reason || 'Authentication failed')),
     });
   });

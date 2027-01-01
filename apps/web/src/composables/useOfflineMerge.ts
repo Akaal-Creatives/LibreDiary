@@ -1,4 +1,4 @@
-import { ref, shallowRef } from 'vue';
+import { nextTick, ref, shallowRef } from 'vue';
 import * as Y from 'yjs';
 import type { Editor } from '@tiptap/core';
 import { getHTMLFromFragment } from '@tiptap/core';
@@ -18,6 +18,9 @@ import {
 import { buildSavedCopy, deviceLabel, finishHeld } from '@/services/held-copy';
 import { markHeldCopy, unmarkHeldCopy } from '@/services/held-index';
 import { readServerState } from '@/services/server-sync';
+import type { EnvelopeSession } from '@/services/envelope-session';
+import { copyLineageIn } from '@/services/sync-format';
+import { envelopeDocumentName } from '@librediary/shared/utils';
 import { removeLocalCopy } from '@/services/local-ydoc';
 import {
   GAP_LIMIT_MS,
@@ -50,6 +53,10 @@ import type { HeldPromptModel, ViewOnlyCopy } from './useHeldCopies';
 export const BASE_DELAY_MS = 1_000;
 /** How often a page that waits for the check asks again, besides the "online" event. */
 export const RETRY_MS = 10_000;
+/** How long the page takes no edits for one try to store the offline edits on the server. */
+const STORE_LIMIT_MS = 15_000;
+/** The most tries with no change of the document between them, before a new copy is stored. */
+const MAX_QUIET_TRIES = 6;
 
 export interface OfflineMergeDeps {
   pageId: () => string;
@@ -70,6 +77,8 @@ export interface OfflineMergeDeps {
   close: () => Promise<void>;
   /** Open the working document again, from the server. */
   open: () => Promise<void>;
+  /** The encrypted sync of the working document, or null when it syncs as it is. */
+  session?: () => EnvelopeSession | null;
   /** Show or clear the banner that asks the member to sign in again. */
   sessionExpired: (expired: boolean) => void;
 }
@@ -126,6 +135,15 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
   let holdTimer: ReturnType<typeof setTimeout> | null = null;
   // The device copy last stored on the server for each page and lineage, by this window
   const storedOnServer = new Map<string, Uint8Array>();
+  // The copies sent for each page and lineage, also those with no answer: see mayStore()
+  const sentCopies = new Map<
+    string,
+    { bytes: Uint8Array; copies: number; seen: Uint8Array; quiet: number }
+  >();
+  /** The offline edits are stored now, so the page must take no edits. */
+  const keeping = ref(false);
+  /** Names the run that set `keeping`: no other run may end it. */
+  let keeper: symbol | null = null;
   let holding = false;
   let retryTimer: ReturnType<typeof setInterval> | null = null;
   let onlineListener: (() => void) | null = null;
@@ -139,7 +157,22 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
 
   async function targetOf(pageId: string, lineage: string): Promise<OfflineTarget | null> {
     const owner = await localCopyOwner();
-    return owner ? { ...owner, pageId, lineage } : null;
+    const org = authStore.currentOrganization;
+    // Without the format of the workspace, nobody knows which copy is the right one
+    if (!owner || !org) return null;
+    return { ...owner, pageId, lineage: copyLineageIn(org, lineage) };
+  }
+
+  /**
+   * The state of the page on the server. An encrypted page is opened here: every comparison
+   * below is of readable documents.
+   */
+  async function readServer(lineage: string, orgId: string | null, pageId: string) {
+    const session = deps.session?.();
+    if (!session) return readServerState(`${orgId}/${pageId}/${lineage}`);
+    return session.openServer(
+      await readServerState(envelopeDocumentName(orgId ?? '', pageId, lineage))
+    );
   }
 
   // -------------------------------------------------------------- retrying
@@ -262,22 +295,82 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
       authStore.user?.id === userId;
   }
 
-  async function keepOnServer(run: Run, doc: Y.Doc) {
+  async function keepOnServer(run: Run, doc: Y.Doc, options?: { timeoutMs: number }) {
     const request = await buildSavedCopy(
       { kind: 'device', doc },
       await currentWorkspaceKey(),
       deviceLabel(navigator.userAgent, new Date())
     );
     if (!request) throw new Error('The workspace is locked');
-    await pagesService.storeDeviceCopy(run.orgId, run.pageId, request);
+    await pagesService.storeDeviceCopy(run.orgId, run.pageId, request, options);
+  }
+
+  const copyName = ({ orgId, pageId, lineage }: OfflineTarget) => `${orgId}/${pageId}/${lineage}`;
+
+  /**
+   * Whether this state may become a copy on the server now. The server takes a small number of
+   * copies of a page from each member, and with no more room the page could never sync. The
+   * first try stores at once, and the same state again is no new copy. Any other state must
+   * stay unchanged from one try to the next, and for more tries after each copy that was sent:
+   * a member who types while the tries fail sends nothing.
+   */
+  function mayStore(name: string, bytes: Uint8Array): boolean {
+    const sent = sentCopies.get(name);
+    if (!sent || sameBytes(sent.bytes, bytes)) return true;
+    if (!sameBytes(sent.seen, bytes)) {
+      sent.seen = bytes;
+      sent.quiet = 0;
+      return false;
+    }
+    sent.quiet += 1;
+    return sent.quiet >= Math.min(sent.copies, MAX_QUIET_TRIES);
+  }
+
+  /** Store the state on the server, unless this window did that before. */
+  async function storeOnce(run: Run, name: string, doc: Y.Doc, bytes: Uint8Array) {
+    const stored = storedOnServer.get(name);
+    if (stored && sameBytes(stored, bytes)) return;
+    const sent = sentCopies.get(name);
+    if (!sent || !sameBytes(sent.bytes, bytes)) {
+      sentCopies.set(name, { bytes, copies: (sent?.copies ?? 0) + 1, seen: bytes, quiet: 0 });
+    }
+    await keepOnServer(run, doc, { timeoutMs: STORE_LIMIT_MS });
+    storedOnServer.set(name, bytes);
   }
 
   /**
    * The offline edits clash with the page: keep them, then open the page from the server. The
    * copy is verified on the device and confirmed by the server before the working document is
-   * replaced. A step that fails stops the rest, and the document stays as it was.
+   * replaced. A step that fails stops the rest, and the document stays as it was. The page
+   * takes no edits meanwhile: an edit would be in no copy, and the work would start again.
    */
   async function keepDevice(
+    outcome: Extract<GateOutcome, { kind: 'keep-device' }>,
+    target: OfflineTarget,
+    doc: Y.Doc,
+    current: () => boolean
+  ): Promise<void> {
+    const name = copyName(target);
+    if (!mayStore(name, Y.encodeStateAsUpdate(doc))) return startRetry();
+    const me = Symbol(name);
+    keeper = me;
+    keeping.value = true;
+    try {
+      // The editor becomes read-only with the next update of the view
+      await nextTick();
+      if (current()) await swapForServer(outcome, target, doc, current);
+    } finally {
+      if (keeper === me) endKeeping();
+    }
+  }
+
+  function endKeeping() {
+    keeper = null;
+    keeping.value = false;
+  }
+
+  /** The steps of keepDevice(), on a document that takes no edits. */
+  async function swapForServer(
     outcome: Extract<GateOutcome, { kind: 'keep-device' }>,
     target: OfflineTarget,
     doc: Y.Doc,
@@ -296,23 +389,32 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
     if (!kept || !sameBytes(kept.device, bytes)) throw new Error('The copy was not kept');
     await markHeldCopy(target.userId, target.orgId, target.pageId);
     // A retry after another window blocked the swap must not store the same copy again
-    const name = `${target.orgId}/${target.pageId}/${target.lineage}`;
-    const stored = storedOnServer.get(name);
-    if (!stored || !sameBytes(stored, bytes)) {
-      await keepOnServer(run, doc);
-      storedOnServer.set(name, bytes);
-    }
+    await storeOnce(run, copyName(target), doc, bytes);
     if (!current() || run.mine !== generation) return;
+    // Something other than the editor changed the document: start again with it
+    if (!sameBytes(Y.encodeStateAsUpdate(doc), bytes)) return startRetry();
 
+    await openFromServer(target);
+  }
+
+  /** Replace the copy of this device by the page of the server. */
+  async function openFromServer(target: OfflineTarget): Promise<void> {
+    // A copy that the page does not use is not this one, and stays
+    const ownCopy = deps.session?.()?.keepsCopy ?? true;
     await deps.close();
-    const removed = await removeLocalCopy({
-      userId: target.userId,
-      orgId: target.orgId,
-      pageId: target.pageId,
-      lineage: target.lineage,
-      encrypted: !!target.cipher,
-    });
-    if (!removed) {
+    const removed =
+      !ownCopy ||
+      (await removeLocalCopy({
+        userId: target.userId,
+        orgId: target.orgId,
+        pageId: target.pageId,
+        lineage: target.lineage,
+        encrypted: !!target.cipher,
+      }));
+    if (removed) {
+      // Kept, and the page goes on from the server: the next clash is a new one
+      sentCopies.delete(copyName(target));
+    } else {
       // The page is open in another window: its copy cannot be replaced yet
       useToast().info(t('offlineMerge.otherWindow'));
       deferredUntil = Date.now() + RETRY_MS;
@@ -339,7 +441,8 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
       target,
       device: doc,
       schema: () => deps.editor()?.schema ?? null,
-      readServer: () => readServerState(`${orgId}/${pageId}/${lineage}`),
+      holdsEntries: () => deps.session?.()?.hasEntries ?? false,
+      readServer: () => readServer(lineage, orgId, pageId),
       now: Date.now(),
       isCurrent: current,
     });
@@ -632,15 +735,40 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
     return { device, base, server };
   }
 
-  async function scanRun(run: Run, target: OfflineTarget, editor: Editor) {
-    const held = await readHeldOffline(target);
+  async function scanRun(run: Run, own: OfflineTarget, editor: Editor) {
+    let target = own;
+    let held = await readHeldOffline(target);
+    if (!held && own.lineage !== run.lineage) {
+      // Kept before the workspace changed its format
+      target = { ...own, lineage: run.lineage };
+      held = await readHeldOffline(target);
+    }
     assertCurrent(run);
     const live = deps.ydoc();
     if (!held || !live) return;
     await markHeldCopy(run.userId, run.orgId, run.pageId);
     const { device, base, server } = detachedDocs(held, live);
-    const check = checkOfflineEdits({ device, server, base, schema: editor.schema });
+    const found = checkOfflineEdits({ device, server, base, schema: editor.schema });
+    const lacksPart = deps.session?.()?.complete === false;
+    const check = lacksPart ? asQuestion(found, device, server, editor) : found;
     return settle({ run, target, device, base, editor }, check);
+  }
+
+  /**
+   * A part of the page did not open, so "nothing clashes" is no answer: the member compares
+   * the two, and decides.
+   */
+  function asQuestion(
+    check: OfflineCheck,
+    device: Y.Doc,
+    page: Y.Doc,
+    editor: Editor
+  ): OfflineCheck {
+    if (check.kind !== 'send' && check.kind !== 'merged') return check;
+    const mine = blockEntriesOfYjs(device, editor.schema);
+    const others = blockEntriesOfYjs(page, editor.schema);
+    const chunks = [{ kind: 'difference' as const, base: [], mine, other: others }];
+    return { kind: 'differences', basis: 'none', chunks, mine, others, doubled: [] };
   }
 
   function settle(found: Found, check: OfflineCheck): Promise<void> | undefined {
@@ -731,6 +859,7 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
     resetResults();
     stopTracking(false);
     stopRetry();
+    endKeeping();
     holding = false;
     deferredUntil = 0;
     pendingMerge = null;
@@ -739,10 +868,19 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
     baseTimer = null;
   }
 
+  /** The keys went: keep no readable copy of a page in memory either. */
+  function forget() {
+    reset();
+    storedOnServer.clear();
+    sentCopies.clear();
+  }
+
   return {
+    forget,
     prompts,
     viewOnly,
     waiting,
+    keeping,
     gate,
     connected,
     disconnected,

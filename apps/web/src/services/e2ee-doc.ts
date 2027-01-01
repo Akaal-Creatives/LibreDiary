@@ -64,7 +64,10 @@ export type BridgeProblem =
   | { kind: 'snapshot-too-large'; error: EntryTooLargeError };
 
 export interface BridgeState {
-  /** Updates of the inner document that are in no entry yet. They exist in this tab only. */
+  /**
+   * Edits of the inner document that are in no entry yet. They exist in this tab only. What
+   * changes while the bridge is read-only is no edit of the member, and does not count.
+   */
   pendingLocal: number;
   /** Entries that arrived and are not in the inner document yet. */
   pendingRemote: number;
@@ -88,6 +91,8 @@ export interface BridgeOptions {
   maxEntryBytes: number;
   /** Called once for each unreadable entry, and once each time that another problem starts. */
   onProblem?: (problem: BridgeProblem) => void;
+  /** Start with no right to write, as setReadOnly(true). */
+  readOnly?: boolean;
   settings?: Partial<BridgeSettings>;
 }
 
@@ -109,6 +114,14 @@ export class BridgeStoppedError extends Error {
   }
 }
 
+/** The member may only read the page now: the edit stays in this tab. */
+class BridgeReadOnlyError extends Error {
+  constructor() {
+    super('The encrypted page may only be read');
+    this.name = 'BridgeReadOnlyError';
+  }
+}
+
 const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
 
 /** @throws when the document holds something else, a readable page for example */
@@ -117,6 +130,27 @@ function envelopeArray(envelope: Y.Doc): Y.Array<unknown> {
     if (name !== ENVELOPE_ARRAY) throw new Error('This is not the envelope document of a page');
   }
   return envelope.getArray(ENVELOPE_ARRAY);
+}
+
+/**
+ * Refuse a document that holds anything but sealed entries, also where the content is hidden:
+ * in a deep type, or in a part that waits for a missing one. The server makes the same check
+ * (envelope-guard.ts), but there the content has left the device already.
+ * @throws when the document may not be sent
+ */
+export function assertEnvelopeDocument(envelope: Y.Doc): void {
+  envelopeArray(envelope);
+  for (const struct of Y.decodeUpdate(Y.encodeStateAsUpdate(envelope)).structs) {
+    if (struct instanceof Y.GC || struct instanceof Y.Skip) continue;
+    // The name of a root type is a string here. Null: the parent is that of the neighbour
+    const parent = struct.parent as unknown;
+    const { content } = struct;
+    const inArray = (parent === null || parent === ENVELOPE_ARRAY) && struct.parentSub === null;
+    const isEntry = content instanceof Y.ContentBinary && hasKnownFormat(content.content);
+    if (!inArray || !(isEntry || content instanceof Y.ContentDeleted)) {
+      throw new Error('The envelope document of a page holds something that is not sealed');
+    }
+  }
 }
 
 /** Open an entry, and check that the bytes are an update: a damaged one is never half applied. */
@@ -152,6 +186,12 @@ export class EnvelopeBridge {
 
   /** Updates of the inner document, oldest first. One leaves only when its entry is written. */
   private readonly local: Uint8Array[] = [];
+  /**
+   * How many of these, the newest, came while the bridge was read-only. They are kept: an edit
+   * after them builds on them, and no other client could apply it alone.
+   */
+  private held = 0;
+  private readOnly: boolean;
   /** Entries from elsewhere, in the order of arrival. One leaves when it is applied or skipped. */
   private readonly received: Uint8Array[] = [];
   /**
@@ -178,7 +218,15 @@ export class EnvelopeBridge {
   private readonly listeners = new Set<(state: BridgeState) => void>();
   private readonly applyWaiters: { resolve: () => void; reject: (error: Error) => void }[] = [];
 
-  constructor({ envelope, inner, cipher, maxEntryBytes, onProblem, settings }: BridgeOptions) {
+  constructor({
+    envelope,
+    inner,
+    cipher,
+    maxEntryBytes,
+    onProblem,
+    readOnly = false,
+    settings,
+  }: BridgeOptions) {
     if (envelope === inner) throw new Error('The page and its envelope must be two documents');
     // Else each compaction would leave the entries that it deleted
     if (!envelope.gc) throw new Error('The envelope document needs garbage collection');
@@ -188,6 +236,7 @@ export class EnvelopeBridge {
     this.cipher = cipher;
     this.maxEntryBytes = maxEntryBytes;
     this.onProblem = onProblem ?? (() => undefined);
+    this.readOnly = readOnly;
     this.settings = { ...BRIDGE_DEFAULTS, ...settings };
     this.array = envelopeArray(envelope);
 
@@ -200,7 +249,7 @@ export class EnvelopeBridge {
 
   get state(): BridgeState {
     return {
-      pendingLocal: this.local.length,
+      pendingLocal: this.local.length - this.held,
       pendingRemote: this.received.length,
       localProblem: this.localProblem,
       remoteProblem: this.remoteProblem,
@@ -213,6 +262,19 @@ export class EnvelopeBridge {
   subscribe(listener: (state: BridgeState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /**
+   * Whether this member may only read: the bridge then writes no entry. Yjs cleans up the
+   * formatting of a text after a change by others, and that is no edit to send for a reader.
+   */
+  setReadOnly(readOnly: boolean): void {
+    if (this.stopped || this.readOnly === readOnly) return;
+    this.readOnly = readOnly;
+    if (readOnly) return this.clearBatchTimers();
+    this.held = 0;
+    if (this.local.length > 0) this.sealSoon();
+    this.notify();
   }
 
   /**
@@ -272,11 +334,16 @@ export class EnvelopeBridge {
 
   private queueLocal(update: Uint8Array): void {
     this.local.push(update);
+    if (this.readOnly) this.held += 1;
+    else this.sealSoon();
+    this.notify();
+  }
+
+  private sealSoon(): void {
     const seal = () => void this.run(() => this.sealLocal());
     clearTimeout(this.batchTimer);
     this.batchTimer = setTimeout(seal, this.settings.batchMs);
     this.maxWaitTimer ??= setTimeout(seal, this.settings.maxWaitMs);
-    this.notify();
   }
 
   private clearBatchTimers(): void {
@@ -289,20 +356,15 @@ export class EnvelopeBridge {
   /** Seal what waits now. Returns the error that stopped it, or null. */
   private async sealLocal(): Promise<Error | null> {
     this.clearBatchTimers();
+    if (this.readOnly) return this.local.length > this.held ? new BridgeReadOnlyError() : null;
     const count = this.local.length;
     let left = count;
     try {
       while (left > 0) left -= await this.sealNext(left);
     } catch (caught) {
-      const error = toError(caught);
       if (this.stopped) return new BridgeStoppedError();
-      if (error instanceof EntryTooLargeError) {
-        this.localProblem = this.begin(this.localProblem, { kind: 'update-too-large', error });
-      } else {
-        this.localProblem = this.begin(this.localProblem, { kind: 'seal-failed', error });
-        this.retryLater();
-      }
-      this.notify();
+      const error = toError(caught);
+      if (!(error instanceof BridgeReadOnlyError)) this.onSealFailed(error);
       return error;
     }
     if (this.localProblem) {
@@ -314,12 +376,23 @@ export class EnvelopeBridge {
     return null;
   }
 
+  private onSealFailed(error: Error): void {
+    const tooLarge = error instanceof EntryTooLargeError;
+    const problem: BridgeProblem = tooLarge
+      ? { kind: 'update-too-large', error }
+      : { kind: 'seal-failed', error };
+    this.localProblem = this.begin(this.localProblem, problem);
+    if (!tooLarge) this.retryLater();
+    this.notify();
+  }
+
   /** Write one entry with the oldest updates, `most` at most. Returns how many it took. */
   private async sealNext(most: number): Promise<number> {
     const { count, bytes } = this.mergeLocal(most);
     if (this.stopped) throw new BridgeStoppedError();
     const entry = await this.cipher.seal(ENTRY_KIND_UPDATE, bytes);
     if (this.stopped) throw new BridgeStoppedError();
+    if (this.readOnly) throw new BridgeReadOnlyError();
     this.write(entry);
     this.local.splice(0, count);
     this.notify();
@@ -506,7 +579,7 @@ export class EnvelopeBridge {
     // Not while an entry waits (it may open later) or has an unknown format (a newer app wrote
     // it). An entry that fails its tag is no obstacle: it stays, and the state keeps the changes
     // that build on it. Else one junk entry would stop all compaction of the page.
-    if (this.stopped || this.received.length > 0) return false;
+    if (this.stopped || this.readOnly || this.received.length > 0) return false;
     if (!this.array.toArray().every(hasKnownFormat)) return false;
 
     // No wait between these two: the state must hold each entry that is deleted for it
@@ -519,7 +592,7 @@ export class EnvelopeBridge {
     try {
       this.assertFits(state);
       const snapshot = await this.cipher.seal(ENTRY_KIND_SNAPSHOT, state);
-      if (this.stopped) return false;
+      if (this.stopped || this.readOnly) return false;
       this.write(snapshot, replaced);
     } catch (caught) {
       if (this.stopped) return false;

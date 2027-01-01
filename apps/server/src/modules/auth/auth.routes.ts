@@ -105,6 +105,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
           user: sanitizeUser(result.user),
           organizations: result.organizations,
           memberships: result.memberships,
+          ...workspaceLimits(),
         },
       };
     } catch (error) {
@@ -159,6 +160,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
           user: sanitizeUser(result.user),
           organizations: result.organizations,
           memberships: result.memberships,
+          ...workspaceLimits(),
         },
       };
     } catch (error) {
@@ -217,6 +219,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
             user: sanitizeUser(result.user),
             organizations: result.organizations,
             memberships: result.memberships,
+            ...workspaceLimits(),
           },
         };
       } catch {
@@ -686,6 +689,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
           data: {
             organizations: result.organizations,
             memberships: result.memberships,
+            ...workspaceLimits(),
           },
         };
       } catch (error) {
@@ -734,6 +738,12 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
     }
   );
 }
+
+/**
+ * The browser seals the entries of a page with contentFormat 2, and the server cannot split
+ * one that is too large. So the web app learns the limit together with its workspaces.
+ */
+const workspaceLimits = () => ({ e2eeEntryMaxBytes: env.E2EE_ENTRY_MAX_BYTES });
 
 /**
  * Remove sensitive fields from user object

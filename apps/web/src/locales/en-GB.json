@@ -1369,5 +1369,15 @@
     "body": "This version of the app is too old for your encryption keys. Your content is safe. Update the app to go on.",
     "action": "Update now",
     "updating": "Updating…"
+  },
+  "sealedSync": {
+    "notSaved": "Your changes are not being saved",
+    "tooLarge": "One change is too large to send. It and everything you write after it stays in this window only. Copy the text you need to another place, then reload the page. Split the page, or add less at a time.",
+    "pageFull": "This page is too large. What you write from now on is not saved on the server. Copy the text you need to another place, move part of this page to a new page, then reload.",
+    "refused": "The server did not accept the changes from this window. What you write from now on is not saved on the server. Copy the text you need to another place, then reload the page.",
+    "unreadable": "A part of this page could not be read. You can go on with your work, and that part is kept.",
+    "unusedCopy": "This device has an older copy of this page with changes that are not on the page. It was not sent, and it stays on this device.",
+    "editsLost": "Your last changes to an encrypted page may not be saved. Check the page when you open it again.",
+    "notSupported": "This is not available yet for a workspace with this type of encryption. Nothing was changed."
   }
 }

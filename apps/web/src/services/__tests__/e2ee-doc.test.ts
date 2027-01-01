@@ -6,6 +6,7 @@ import {
   BridgeStoppedError,
   EntryTooLargeError,
   EnvelopeBridge,
+  assertEnvelopeDocument,
   openEnvelopeState,
   type BridgeState,
 } from '../e2ee-doc';
@@ -781,6 +782,78 @@ describe('the documents', () => {
     const locked = { ...cipherOf(), open: () => Promise.reject(new Error('locked')) };
     await expect(openEnvelopeState(state, locked)).rejects.toThrow('locked');
     expect(new UnreadableEntryError('x').cause).toBe('x');
+  });
+});
+
+describe('a member who may only read', () => {
+  it('seals nothing, and sends the held changes with the first edit', async () => {
+    const reader = net.client({ readOnly: true });
+    const other = net.client();
+    write(reader.inner, 'held');
+    await net.settle();
+    expect(reader.written()).toBe(0);
+    expect(reader.bridge.state.pendingLocal).toBe(0);
+    reader.bridge.setReadOnly(false);
+    write(reader.inner, 'edit');
+    await net.settle();
+    expect(textOf(other.inner)).toContain('held');
+    expect(textOf(other.inner)).toContain('edit');
+  });
+
+  it('still counts an edit from before the right was taken away', async () => {
+    const member = net.client();
+    write(member.inner, 'an edit');
+    member.bridge.setReadOnly(true);
+    write(member.inner, 'no edit');
+    await expect(member.bridge.flush()).rejects.toThrow('may only be read');
+    expect(member.bridge.state.pendingLocal).toBe(1);
+    expect(member.written()).toBe(0);
+  });
+
+  it('writes nothing when the right goes during a seal, and compacts nothing', async () => {
+    const held = heldCipher();
+    const member = net.client({ cipher: held.cipher });
+    write(member.inner, 'an edit');
+    const flushed = member.bridge.flush();
+    await held.release(() => member.bridge.setReadOnly(true));
+    await expect(flushed).rejects.toThrow('may only be read');
+    expect(member.written()).toBe(0);
+    expect(member.bridge.state.localProblem).toBeNull();
+    expect(await member.bridge.compact()).toBe(false);
+  });
+});
+
+describe('assertEnvelopeDocument()', () => {
+  const entry = () => cipherOf().seal(ENTRY_KIND_UPDATE, new Uint8Array([0, 0]));
+
+  it('accepts entries, deleted entries and an empty document', async () => {
+    const doc = new Y.Doc();
+    expect(() => assertEnvelopeDocument(doc)).not.toThrow();
+    entriesOf(doc).push([await entry(), await entry()]);
+    entriesOf(doc).delete(0);
+    expect(() => assertEnvelopeDocument(doc)).not.toThrow();
+  });
+
+  it.each<[string, (doc: Y.Doc) => void]>([
+    ['a page', (doc) => write(doc, MARKER)],
+    ['a text in the array', (doc) => doc.getArray<unknown>('e2ee').push([new Y.Text(MARKER)])],
+    ['a string in the array', (doc) => doc.getArray<unknown>('e2ee').push([MARKER])],
+    ['other bytes', (doc) => entriesOf(doc).push([new TextEncoder().encode(MARKER.repeat(5))])],
+    ['a map', (doc) => doc.getMap('e2ee').set('text', MARKER)],
+    [
+      'a part that waits for a missing one',
+      (doc) => {
+        const page = new Y.Doc();
+        write(page, 'first');
+        const first = Y.encodeStateVector(page);
+        write(page, MARKER);
+        Y.applyUpdate(doc, Y.encodeStateAsUpdate(page, first));
+      },
+    ],
+  ])('refuses %s', (_name, fill) => {
+    const doc = new Y.Doc();
+    fill(doc);
+    expect(() => assertEnvelopeDocument(doc)).toThrow();
   });
 });
 

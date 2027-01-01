@@ -25,14 +25,32 @@ export type GateOutcome =
     }
   | { kind: 'wait'; reason: 'offline' | 'no-editor' | 'stale'; error?: unknown };
 
+/** The page as the server holds it. */
+export interface ServerPage {
+  doc: Y.Doc;
+  readOnly: boolean;
+  /**
+   * False for an encrypted page with a part that did not open: `doc` lacks it. What is in `doc`
+   * is proven to be on the server; that something is missing in it proves nothing.
+   */
+  complete?: boolean;
+  /** True for an encrypted page when the server has every entry of this device. */
+  holdsDevice?: boolean;
+}
+
 export interface GateInput {
   target: OfflineTarget;
   /** The working document, with the state of the device. It is only read. */
   device: Y.Doc;
   /** The schema of the editor, or null while there is no editor yet. */
   schema: () => Schema | null;
+  /**
+   * Sealed entries that the device holds and could send, also when none of them is readable in
+   * `device`. Absent: `device` is what the device sends.
+   */
+  holdsEntries?: () => boolean;
   /** The state of the server on a new document, which this function destroys. */
-  readServer: () => Promise<{ doc: Y.Doc; readOnly: boolean }>;
+  readServer: () => Promise<ServerPage>;
   now: number;
   /** False when the page, the history or the document changed during a wait. */
   isCurrent: () => boolean;
@@ -52,16 +70,23 @@ async function baseDocOf(
   return { doc, bytes };
 }
 
+const serverHoldsDevice = (server: ServerPage, device: Y.Doc) =>
+  server.holdsDevice === true || containsState(server.doc, device);
+
 /** The step after the server was read. */
 function decide(
   input: GateInput,
-  server: { doc: Y.Doc; readOnly: boolean },
+  server: ServerPage,
   base: { doc: Y.Doc | null; bytes: Uint8Array | null }
 ): GateOutcome {
   const { device } = input;
-  if (containsState(server.doc, device)) return { kind: 'attach', reason: 'receive' };
+  if (serverHoldsDevice(server, device)) return { kind: 'attach', reason: 'receive' };
   // A member who may only read cannot send: the offline edits are kept, not sent
   if (server.readOnly) return { kind: 'keep-device', reason: 'view-only', base: base.bytes };
+  // No comparison with a page that lacks a part: the member decides
+  if (server.complete === false) {
+    return { kind: 'keep-device', reason: 'unreadable', base: base.bytes };
+  }
   if (containsState(device, server.doc)) return { kind: 'attach', reason: 'send' };
   const schema = input.schema();
   if (!schema) return { kind: 'wait', reason: 'no-editor' };
@@ -92,7 +117,7 @@ function outcomeOf(check: OfflineCheck, base: Uint8Array | null): GateOutcome {
 export async function runGate(input: GateInput): Promise<GateOutcome> {
   const { target, device } = input;
   const stale: GateOutcome = { kind: 'wait', reason: 'stale' };
-  if (isEmpty(device)) return { kind: 'attach', reason: 'empty' };
+  if (isEmpty(device) && !input.holdsEntries?.()) return { kind: 'attach', reason: 'empty' };
 
   const base = await baseDocOf(target);
   try {
@@ -104,7 +129,7 @@ export async function runGate(input: GateInput): Promise<GateOutcome> {
     }
     if (!input.isCurrent()) return stale;
 
-    let server: { doc: Y.Doc; readOnly: boolean };
+    let server: ServerPage;
     try {
       server = await input.readServer();
     } catch (error) {
@@ -126,18 +151,18 @@ export async function runGate(input: GateInput): Promise<GateOutcome> {
  * lacks. Otherwise the refresh must not send the copy. The page asks when it is opened.
  */
 export async function checkKeptPage(
-  input: Pick<GateInput, 'target' | 'device' | 'readServer'>
+  input: Pick<GateInput, 'target' | 'device' | 'holdsEntries' | 'readServer'>
 ): Promise<'refresh' | 'skip'> {
   const { device } = input;
-  if (isEmpty(device)) return 'refresh';
+  if (isEmpty(device) && !input.holdsEntries?.()) return 'refresh';
   const base = await baseDocOf(input.target);
   try {
     if (base.doc && containsState(base.doc, device)) return 'refresh';
     const server = await input.readServer();
     try {
-      if (containsState(server.doc, device)) return 'refresh';
+      if (serverHoldsDevice(server, device)) return 'refresh';
       // A member who may only read sends nothing, whatever the copy holds
-      if (server.readOnly) return 'skip';
+      if (server.readOnly || server.complete === false) return 'skip';
       return containsState(device, server.doc) ? 'refresh' : 'skip';
     } finally {
       server.doc.destroy();

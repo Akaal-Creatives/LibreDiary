@@ -30,6 +30,7 @@ import type * as Y from 'yjs';
 import {
   deleteLocalDoc,
   openLocalDoc,
+  withAfterClose,
   type LocalDocPersistence,
   type LocalDocTarget,
 } from './local-ydoc';
@@ -236,14 +237,7 @@ export async function openCachedDoc(
       console.warn('Failed to apply the offline cache limit:', error);
     });
   void enforce();
-  return {
-    key: persistence.key,
-    stop: () => persistence.stop(),
-    destroy: async () => {
-      await persistence.destroy();
-      await enforce();
-    },
-  };
+  return withAfterClose(persistence, enforce);
 }
 
 // ===========================================

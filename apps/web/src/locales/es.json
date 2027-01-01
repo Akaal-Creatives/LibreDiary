@@ -1348,5 +1348,15 @@
     "body": "Esta versión de la aplicación es demasiado antigua para tus claves de cifrado. Tu contenido está a salvo. Actualiza la aplicación para continuar.",
     "action": "Actualizar ahora",
     "updating": "Actualizando…"
+  },
+  "sealedSync": {
+    "notSaved": "Tus cambios no se están guardando",
+    "tooLarge": "Un cambio es demasiado grande para enviarlo. Ese cambio y todo lo que escribas después se queda solo en esta ventana. Copia el texto que necesites en otro lugar y luego recarga la página. Divide la página o añade menos contenido cada vez.",
+    "pageFull": "Esta página es demasiado grande. Lo que escribas a partir de ahora no se guarda en el servidor. Copia el texto que necesites en otro lugar, mueve una parte a una página nueva y luego recarga.",
+    "refused": "El servidor no aceptó los cambios de esta ventana. Lo que escribas a partir de ahora no se guarda en el servidor. Copia el texto que necesites en otro lugar y luego recarga la página.",
+    "unreadable": "No se pudo leer una parte de esta página. Puedes seguir trabajando, y esa parte se conserva.",
+    "unusedCopy": "Este dispositivo tiene una copia más antigua de esta página con cambios que no están en la página. No se envió y permanece en este dispositivo.",
+    "editsLost": "Es posible que tus últimos cambios en una página cifrada no se hayan guardado. Revisa la página cuando la vuelvas a abrir.",
+    "notSupported": "Esto aún no está disponible para un espacio de trabajo con este tipo de cifrado. No se cambió nada."
   }
 }

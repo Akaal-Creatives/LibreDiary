@@ -257,6 +257,8 @@ The limit for each user is `RATE_LIMIT_E2EE_REKEY_ATTEMPTS` requests in `RATE_LI
 | GET    | `/auth/ws-token`            | Yes  | Get WebSocket auth token      |
 | GET    | `/auth/invite/:token`       | No   | Get invite details            |
 
+The responses of `/auth/register`, `/auth/login`, `/auth/me` and `POST /auth/accept-invite` have the field `e2eeEntryMaxBytes`. The value is `E2EE_ENTRY_MAX_BYTES`, in bytes. Refer to "Content format".
+
 ## OAuth (`/oauth`)
 
 | Method | Path                        | Auth | Description                          |
@@ -1122,6 +1124,8 @@ The server examines each sync message before it applies it. If it refuses the me
 | `update-or-reload`      | The `contentFormat` of the workspace changed while the document was open.     |
 
 The server always accepts a message that does not make the page larger. Thus, a client can delete entries from a full page. To replace many entries with one entry, send the new entry and the deletions in one message. Such a message can be above the limit by the size of one entry.
+
+A client must make each entry smaller than or equal to `e2eeEntryMaxBytes`. The client gets this value from `/auth/me` before it opens a page. If the value is not there, the client must not open the page for a sync.
 
 Do not connect again with the same local document after a refusal. The client would send the refused content again. Delete that content first.
 

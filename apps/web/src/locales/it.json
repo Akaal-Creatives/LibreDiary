@@ -1348,5 +1348,15 @@
     "body": "Questa versione dell'app è troppo vecchia per le tue chiavi di crittografia. I tuoi contenuti sono al sicuro. Aggiorna l'app per continuare.",
     "action": "Aggiorna ora",
     "updating": "Aggiornamento…"
+  },
+  "sealedSync": {
+    "notSaved": "Le tue modifiche non vengono salvate",
+    "tooLarge": "Una modifica è troppo grande per essere inviata. Quella modifica e tutto ciò che scrivi dopo restano solo in questa finestra. Copia altrove il testo che ti serve, poi ricarica la pagina. Dividi la pagina o aggiungi meno contenuto alla volta.",
+    "pageFull": "Questa pagina è troppo grande. Ciò che scrivi da ora in poi non viene salvato sul server. Copia altrove il testo che ti serve, sposta una parte in una nuova pagina, poi ricarica.",
+    "refused": "Il server non ha accettato le modifiche di questa finestra. Ciò che scrivi da ora in poi non viene salvato sul server. Copia altrove il testo che ti serve, poi ricarica la pagina.",
+    "unreadable": "Non è stato possibile leggere una parte di questa pagina. Puoi continuare a lavorare, e quella parte viene conservata.",
+    "unusedCopy": "Questo dispositivo ha una copia precedente di questa pagina con modifiche che non sono nella pagina. Non è stata inviata e resta su questo dispositivo.",
+    "editsLost": "Le tue ultime modifiche a una pagina crittografata potrebbero non essere state salvate. Controlla la pagina quando la riapri.",
+    "notSupported": "Non è ancora disponibile per uno spazio di lavoro con questo tipo di crittografia. Non è stato modificato nulla."
   }
 }

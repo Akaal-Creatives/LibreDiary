@@ -4,15 +4,21 @@ import * as Y from 'yjs';
 import { useAuthStore } from './auth';
 import { useToast } from '@/composables/useToast';
 import { i18n } from '@/i18n';
-import { workspaceCipher } from '@/composables/useWorkspaceCipher';
+import { workspaceCipher, workspaceEntryCipher } from '@/composables/useWorkspaceCipher';
+import { BridgeStoppedError } from '@/services/e2ee-doc';
+import { EnvelopeSession, NoWorkspaceKeyError } from '@/services/envelope-session';
+import { copyLineage, syncFormatOf } from '@/services/sync-format';
+import { envelopeDocumentName } from '@librediary/shared/utils';
 import { pagesService } from '@/services/pages.service';
 import { readServerState, syncFromServer } from '@/services/server-sync';
 import { checkKeptPage } from '@/services/offline-gate';
 import { writeBase, type OfflineTarget } from '@/services/offline-base';
 import {
   deleteLocalDoc,
+  hasLocalCopy,
   isLocalDocOpen,
   openLocalDoc,
+  withAfterClose,
   type LocalDocPersistence,
 } from '@/services/local-ydoc';
 import { localWriteAllowed, localWriteEpoch, type CachedPageRecord } from '@/services/local-db';
@@ -81,6 +87,57 @@ async function refreshKeptCopy(
   );
 }
 
+/** A kept page whose copy and sync are sealed entries (content format 2). */
+interface SealedPage {
+  target: OfflineTarget;
+  /** The history of the page. `target.lineage` names the copy on this device. */
+  lineage: string;
+  maxEntryBytes: number | null;
+}
+
+/**
+ * refreshKeptCopy() for a page that syncs as sealed entries. The provider and the local copy
+ * have the envelope document, and the check compares the readable pages.
+ */
+async function refreshSealedCopy(page: SealedPage, canEdit: boolean): Promise<void> {
+  const { target, lineage, maxEntryBytes } = page;
+  const { userId, orgId, pageId } = target;
+  if (!maxEntryBytes) throw new Error('The server did not say how large an entry may be');
+  const name = envelopeDocumentName(orgId, pageId, lineage);
+  const session = await EnvelopeSession.open({
+    key: `${userId}:${orgId}/${pageId}/${lineage}`,
+    cipher: () => workspaceEntryCipher(orgId),
+    maxEntryBytes,
+    // A download has no edit of its own: it only passes on the entries that the copy holds
+    readOnly: true,
+    openLocal: (envelope) => openLocalDoc(envelope, target),
+  }).catch((error: unknown) => {
+    const locked = error instanceof NoWorkspaceKeyError || error instanceof BridgeStoppedError;
+    throw locked ? new KeepOfflineError('locked') : error;
+  });
+  try {
+    if (!session.keepsCopy) throw new Error('The copy on this device cannot be updated');
+    const verdict = await checkKeptPage({
+      target,
+      device: session.inner,
+      holdsEntries: () => session.hasEntries,
+      readServer: async () => session.openServer(await readServerState(name)),
+    });
+    if (verdict === 'skip') {
+      console.warn(`Kept page ${pageId} has offline edits and was not updated`);
+      return;
+    }
+    await syncFromServer(session.envelope, name, undefined, { confirm: true });
+    session.confirmed();
+    await session.whenApplied();
+    await writeBase(target, Y.encodeStateAsUpdate(session.inner), canEdit).catch((error: unknown) =>
+      console.warn('Failed to keep the base of the page:', error)
+    );
+  } finally {
+    await session.close();
+  }
+}
+
 export const useOfflineStore = defineStore('offline', () => {
   const settings = ref<OfflineSettings>(loadOfflineSettings());
   /** Cache records of the signed-in user, all workspaces. */
@@ -117,16 +174,11 @@ export const useOfflineStore = defineStore('offline', () => {
 
   /** Closing a page's copy records its new size: read the records again then. */
   function refreshAfterClose(copy: LocalDocPersistence): LocalDocPersistence {
-    return {
-      key: copy.key,
-      stop: () => copy.stop(),
-      destroy: async () => {
-        await copy.destroy();
-        await refresh().catch((error: unknown) => {
-          console.warn('Failed to read the offline pages:', error);
-        });
-      },
-    };
+    return withAfterClose(copy, () =>
+      refresh().catch((error: unknown) => {
+        console.warn('Failed to read the offline pages:', error);
+      })
+    );
   }
 
   /**
@@ -147,26 +199,33 @@ export const useOfflineStore = defineStore('offline', () => {
 
     // Before the local copy is touched: a page that does not sync changes nothing
     // The copy of this history only: a copy of another history is never merged into it
-    const { docName, lineage, canEdit } = await syncDocName(org.id, pageId);
+    const { docName, lineage: history, canEdit } = await syncDocName(org.id, pageId);
+    const format = syncFormatOf(org);
+    if (format === 'unknown') throw new Error('This version of the app cannot sync the page');
+    const lineage = copyLineage(format, history);
 
     // Signed out (local data wiped) since the caller started: keep nothing.
     if (!localWriteAllowed(epoch)) return;
     const doc = new Y.Doc();
     // Read now: `records` may not be loaded, and a copy must never be taken as new
-    const hadCopy = (await listCachedPages(userId, org.id)).some(
-      (r) => r.pageId === pageId && r.lineage === lineage
-    );
+    const hadCopy =
+      (await listCachedPages(userId, org.id)).some(
+        (r) => r.pageId === pageId && r.lineage === lineage
+      ) ||
+      (format === 'envelope' &&
+        (await hasLocalCopy({ userId, orgId: org.id, pageId, lineage, encrypted: true })));
     let persistence: LocalDocPersistence | null = null;
+    const target = { userId, orgId: org.id, pageId, lineage, cipher };
     try {
+      if (format === 'envelope') {
+        const maxEntryBytes = authStore.entryMaxBytes;
+        await refreshSealedCopy({ target, lineage: history, maxEntryBytes }, canEdit);
+        return;
+      }
       // No limit check here: the caller applies it once the page is kept, so a
       // page being kept is not evicted before it is marked.
-      persistence = await openLocalDoc(doc, { userId, orgId: org.id, pageId, cipher, lineage });
-      await refreshKeptCopy(
-        doc,
-        docName,
-        { userId, orgId: org.id, pageId, lineage, cipher },
-        canEdit
-      );
+      persistence = await openLocalDoc(doc, target);
+      await refreshKeptCopy(doc, docName, target, canEdit);
     } catch (error) {
       await persistence?.destroy();
       persistence = null;

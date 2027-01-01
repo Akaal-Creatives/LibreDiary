@@ -10,6 +10,8 @@ export interface AuthResponse {
   user: User;
   organizations: Organization[];
   memberships: OrgMembership[];
+  /** The largest sealed entry that the server takes. An older server does not send it. */
+  e2eeEntryMaxBytes?: number;
 }
 
 export interface LoginInput {
@@ -146,13 +148,8 @@ export const authService = {
   /**
    * Accept an invite for an already-authenticated user
    */
-  async acceptInvite(
-    inviteToken: string
-  ): Promise<{ organizations: Organization[]; memberships: OrgMembership[] }> {
-    return api.post<{ organizations: Organization[]; memberships: OrgMembership[] }>(
-      '/auth/accept-invite',
-      { inviteToken }
-    );
+  async acceptInvite(inviteToken: string): Promise<Omit<AuthResponse, 'user'>> {
+    return api.post<Omit<AuthResponse, 'user'>>('/auth/accept-invite', { inviteToken });
   },
 
   /**

@@ -19,7 +19,9 @@ export type WorkspaceKeyState =
 export async function workspaceRawKey(orgId: string): Promise<Uint8Array | null> {
   const encryption = useEncryption();
   if (!encryption.isUnlocked.value) return null;
-  return encryption.getWorkspaceKey(orgId);
+  const key = await encryption.getWorkspaceKey(orgId);
+  // Locked during the wait: the array holds zeroes now
+  return encryption.isUnlocked.value ? key : null;
 }
 
 async function keyStateOf(org: Organization | undefined): Promise<WorkspaceKeyState> {
@@ -90,6 +92,8 @@ export async function workspaceEntryCipher(orgId: string): Promise<EntryCipher |
   return {
     async seal(kind, bytes) {
       const key = await presentKey(orgId);
+      // sealSyncEntry copies the key before its first wait, so it never seals with zeroes
+      assertNotZeroed(key);
       const entry = await e2ee.sealSyncEntry(key, orgId, kind, bytes);
       assertNotZeroed(key);
       return entry;
