@@ -58,6 +58,12 @@ export function useDerivedSave(actions: DerivedSaveActions) {
     schedule();
   }
 
+  /** Forget the pending copy: it is readable text, and the keys went. */
+  function drop() {
+    clearTimer();
+    pending = null;
+  }
+
   /** Send the pending copy now. A failure that may pass keeps it for the next edit. */
   async function flush(): Promise<void> {
     clearTimer();
@@ -84,5 +90,5 @@ export function useDerivedSave(actions: DerivedSaveActions) {
     }
   }
 
-  return { queue, allowSend, flush };
+  return { queue, allowSend, flush, drop };
 }

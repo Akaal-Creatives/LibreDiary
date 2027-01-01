@@ -25,8 +25,12 @@ const db = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../lib/prisma.js', () => {
-  const matches = (row: Record<string, unknown>, where: Record<string, unknown>) =>
-    Object.entries(where).every(([key, value]) => row[key] === value);
+  const matches = (row: Record<string, unknown>, where: Record<string, unknown>): boolean =>
+    Object.entries(where).every(([key, value]) =>
+      key === 'organization'
+        ? matches(row[key] as Record<string, unknown>, value as Record<string, unknown>)
+        : row[key] === value
+    );
   return {
     prisma: {
       page: {
@@ -207,6 +211,8 @@ describe('collaboration over a real websocket', () => {
       syncState: 'SYNCED',
       yjsLineage: LINEAGE,
       yjsState: null,
+      yjsFormat: 1,
+      organization: { contentFormat: 1 },
       htmlContent: null,
       createdAt: new Date(),
       updatedAt: new Date(),

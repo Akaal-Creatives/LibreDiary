@@ -338,6 +338,7 @@ export * from './gantt.js';
 export * from './file-envelope.js';
 export * from './key-share-format.js';
 export * from './upload-rules.js';
+export * from './sync-entry.js';
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const ENVELOPE_VERSION = 1;

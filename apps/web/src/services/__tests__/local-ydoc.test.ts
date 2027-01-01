@@ -10,6 +10,7 @@ import {
   docLockName,
   isLocalDocOpen,
   openLocalDoc,
+  removeLocalCopy,
   stopAllLocalDocs,
   ydocDbName,
   type DocCipher,
@@ -227,6 +228,88 @@ describe('local-ydoc', () => {
       refuse(new Error('The encryption keys were cleared'));
       if (locked) await expect(closing).resolves.toBeUndefined();
       else await expect(closing).rejects.toThrow('cleared');
+    });
+  });
+
+  describe('what is not in an encrypted copy yet', () => {
+    let key: Uint8Array;
+    beforeEach(async () => {
+      key = await generateKey();
+    });
+    const stored = async (cipher: DocCipher) => {
+      const sealed = await (await openLocalDb('user-1')).get('encryptedDocs', 'org-1/page-1');
+      if (!sealed) return null;
+      const doc = new Y.Doc();
+      Y.applyUpdate(doc, await cipher.decrypt(sealed));
+      return doc.getText('t').toString();
+    };
+
+    it('is known from the change until it is written, and can be written at once', async () => {
+      const cipher = await cipherFor(key);
+      const doc = new Y.Doc();
+      const copy = await openLocalDoc(doc, { ...plain(), cipher });
+      expect(copy.hasUnsaved).toBe(false);
+      doc.getText('t').insert(0, 'one');
+      expect(copy.hasUnsaved).toBe(true);
+      const saving = copy.save();
+      doc.getText('t').insert(0, 'two ');
+      await saving;
+      expect(await stored(cipher)).toBe('one');
+      // The second change came after the state was taken
+      expect(copy.hasUnsaved).toBe(true);
+      await copy.save();
+      expect(await stored(cipher)).toBe('two one');
+      expect(copy.hasUnsaved).toBe(false);
+      await copy.destroy();
+    });
+
+    it('stays unsaved when a save fails, and the next save has it', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const good = await cipherFor(key);
+      let fails = true;
+      const cipher = {
+        ...good,
+        encrypt: async (data: Uint8Array) => {
+          if (fails) throw new Error('no answer');
+          return good.encrypt(data);
+        },
+      };
+      const doc = new Y.Doc();
+      const copy = await openLocalDoc(doc, { ...plain(), cipher });
+      doc.getText('t').insert(0, 'one');
+      await expect(copy.save()).rejects.toThrow('no answer');
+      expect(copy.hasUnsaved).toBe(true);
+      fails = false;
+      await copy.destroy();
+      expect(await stored(good)).toBe('one');
+    });
+
+    it('keeps the mark of an unsent edit with the copy, and removes both together', async () => {
+      const cipher = await cipherFor(key);
+      const target = { ...plain(), cipher };
+      const unsentNow = async () => {
+        const copy = await openLocalDoc(new Y.Doc(), target);
+        await copy.stop();
+        return copy.unsent;
+      };
+      const doc = new Y.Doc();
+      const first = await openLocalDoc(doc, target);
+      doc.getText('t').insert(0, 'one');
+      first.setUnsent(true);
+      await first.destroy();
+      expect(await unsentNow()).toBe(true);
+
+      const second = await openLocalDoc(new Y.Doc(), target);
+      second.setUnsent(false);
+      await second.destroy();
+      expect(await unsentNow()).toBe(false);
+
+      const third = await openLocalDoc(doc, target);
+      doc.getText('t').insert(0, 'more ');
+      third.setUnsent(true);
+      await third.destroy();
+      await removeLocalCopy({ ...target, encrypted: true });
+      expect(await (await openLocalDb('user-1')).getAllKeys('meta')).toEqual([]);
     });
   });
 

@@ -1348,5 +1348,15 @@
     "body": "Uygulamanın bu sürümü şifreleme anahtarlarınız için çok eski. İçeriğiniz güvende. Devam etmek için uygulamayı güncelleyin.",
     "action": "Şimdi güncelle",
     "updating": "Güncelleniyor…"
+  },
+  "sealedSync": {
+    "notSaved": "Değişiklikleriniz kaydedilmiyor",
+    "tooLarge": "Bir değişiklik gönderilemeyecek kadar büyük. Bu değişiklik ve sonrasında yazdığınız her şey yalnızca bu pencerede kalır. İhtiyacınız olan metni başka bir yere kopyalayın, ardından sayfayı yeniden yükleyin. Sayfayı bölün veya her seferinde daha az ekleyin.",
+    "pageFull": "Bu sayfa çok büyük. Bundan sonra yazdıklarınız sunucuya kaydedilmez. İhtiyacınız olan metni başka bir yere kopyalayın, sayfanın bir bölümünü yeni bir sayfaya taşıyın, ardından yeniden yükleyin.",
+    "refused": "Sunucu bu penceredeki değişiklikleri kabul etmedi. Bundan sonra yazdıklarınız sunucuya kaydedilmez. İhtiyacınız olan metni başka bir yere kopyalayın, ardından sayfayı yeniden yükleyin.",
+    "unreadable": "Bu sayfanın bir bölümü okunamadı. Çalışmaya devam edebilirsiniz, o bölüm korunur.",
+    "unusedCopy": "Bu cihazda, sayfada olmayan değişiklikler içeren daha eski bir kopya var. Gönderilmedi ve bu cihazda kalır.",
+    "editsLost": "Şifrelenmiş bir sayfadaki son değişiklikleriniz kaydedilmemiş olabilir. Sayfayı yeniden açtığınızda kontrol edin.",
+    "notSupported": "Bu, bu tür şifreleme kullanan bir çalışma alanında henüz kullanılamıyor. Hiçbir şey değiştirilmedi."
   }
 }

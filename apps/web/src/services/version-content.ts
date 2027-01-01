@@ -17,6 +17,7 @@ import {
   docFromState,
   type BlockEntry,
 } from '@/services/content-merge';
+import { readableState } from '@/services/format-refusal';
 import { docText, htmlText } from '@/utils/heldText';
 
 export type VersionContent =
@@ -151,7 +152,7 @@ export async function readVersionContent(
     return savedContent(htmlContent, key, schema);
   }
   try {
-    const { state } = await versionsService.getVersionState(orgId, pageId, listed.id);
+    const state = readableState(await versionsService.getVersionState(orgId, pageId, listed.id));
     return await stateContent(fromBase64(state), key, schema);
   } catch (error) {
     const noContent =

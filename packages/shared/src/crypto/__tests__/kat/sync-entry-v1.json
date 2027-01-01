@@ -1,0 +1,21 @@
+{
+  "organizationId": "cm4org0000000000000000001",
+  "workspaceKey": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw=",
+  "entries": [
+    {
+      "kind": 0,
+      "plaintext": "YW4gdXBkYXRl",
+      "entry": "AQAFEBsmMTxHUl1oc36JlJ+qaXaDkJ2qt8TR3uv4+I1w2KuAz3F3RZ2MlVDz/ju9a6FCwWecTQ=="
+    },
+    {
+      "kind": 1,
+      "plaintext": "YSBzbmFwc2hvdA==",
+      "entry": "AQE8R1JdaHN+iZSfqrXAy9bhoK26x9Th7vsIFSIvAmfb2t05iBF4c+k5fHVUcg9x3YSlUFYtqbc="
+    },
+    {
+      "kind": 0,
+      "plaintext": "",
+      "entry": "AQB4g46ZpK+6xdDb5vH8BxId3On2AxAdKjdEUV5rl/CUaWen1DqrrV3CvzraCA=="
+    }
+  ]
+}

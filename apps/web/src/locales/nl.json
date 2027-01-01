@@ -1348,5 +1348,15 @@
     "body": "Deze versie van de app is te oud voor uw versleutelingssleutels. Uw inhoud is veilig. Werk de app bij om verder te gaan.",
     "action": "Nu bijwerken",
     "updating": "Bijwerken…"
+  },
+  "sealedSync": {
+    "notSaved": "Je wijzigingen worden niet opgeslagen",
+    "tooLarge": "Eén wijziging is te groot om te verzenden. Die wijziging en alles wat je daarna schrijft, blijft alleen in dit venster. Kopieer de tekst die je nodig hebt naar een andere plek en laad de pagina daarna opnieuw. Splits de pagina of voeg minder tegelijk toe.",
+    "pageFull": "Deze pagina is te groot. Wat je vanaf nu schrijft, wordt niet op de server opgeslagen. Kopieer de tekst die je nodig hebt naar een andere plek, verplaats een deel naar een nieuwe pagina en laad daarna opnieuw.",
+    "refused": "De server heeft de wijzigingen uit dit venster niet geaccepteerd. Wat je vanaf nu schrijft, wordt niet op de server opgeslagen. Kopieer de tekst die je nodig hebt naar een andere plek en laad de pagina daarna opnieuw.",
+    "unreadable": "Een deel van deze pagina kon niet worden gelezen. Je kunt verder werken en dat deel blijft bewaard.",
+    "unusedCopy": "Dit apparaat heeft een oudere kopie van deze pagina met wijzigingen die niet op de pagina staan. Die is niet verzonden en blijft op dit apparaat.",
+    "editsLost": "Je laatste wijzigingen in een versleutelde pagina zijn mogelijk niet opgeslagen. Controleer de pagina wanneer je die weer opent.",
+    "notSupported": "Dit is nog niet beschikbaar voor een werkruimte met dit type versleuteling. Er is niets gewijzigd."
   }
 }

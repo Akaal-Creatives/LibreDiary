@@ -132,6 +132,11 @@ export interface Organization {
   encryptionDisabledAt: string | null;
   /** Files may be encrypted, also after encryption was turned off: members keep their keys. */
   hasFileKeys: boolean;
+  /**
+   * How pages sync: 1 as readable Yjs, 2 as sealed entries (utils/sync-entry.ts). A higher
+   * value is from a newer server. An old server sends none, which means 1.
+   */
+  contentFormat?: number;
   createdAt: string;
   updatedAt: string;
 }

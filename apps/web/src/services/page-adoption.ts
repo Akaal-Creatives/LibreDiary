@@ -119,6 +119,10 @@ export function resultOfError(error: unknown): AdoptionResult {
       adoptionOff = true;
       return { kind: 'skipped', reason: 'off' };
     }
+    // No readable state goes to or comes from a workspace with sealed entries
+    if (error.code === 'CONTENT_FORMAT_NOT_SUPPORTED') {
+      return { kind: 'skipped', reason: 'unsupported' };
+    }
     // The server judged the copies differently from this browser: nothing was changed
     if (error.code === 'ADOPTION_REFUSED') return { kind: 'skipped', reason: 'unsupported' };
     if (error.code === 'PAGE_NOT_ADOPTABLE' || error.code === 'PAGE_ALREADY_SYNCED') {

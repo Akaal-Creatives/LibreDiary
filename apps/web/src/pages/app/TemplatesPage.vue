@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router';
 import { useTemplatesStore, usePagesStore } from '@/stores';
 import { useToast } from '@/composables';
 import type { Template } from '@librediary/shared';
+import { formatRefusal } from '@/services/format-refusal';
 import TemplateLibrary from '@/components/TemplateLibrary.vue';
 
 const router = useRouter();
@@ -18,7 +19,7 @@ async function handleUseTemplate(template: Template) {
     toast.success(`Page created from "${template.name}"`);
   } catch (e) {
     console.error('Failed to create page from template:', e);
-    toast.error('Failed to create page from template');
+    toast.error(formatRefusal(e) ?? 'Failed to create page from template');
   }
 }
 

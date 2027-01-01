@@ -22,6 +22,8 @@ import {
 } from '../services/encryption.service';
 import { newHybridKeyPair, openStoredShare } from '../services/key-shares';
 import { wipeLocalData } from '../services/local-wipe';
+import { announceKeyClear } from '../services/key-lifecycle';
+import { openPageWork } from '../services/open-page-work';
 import { ApiError, isApiError } from '../services/api';
 import { fromBase64, sameBytes, toBase64 } from '../utils/bytes';
 import { keyHolder } from './keyHolder';
@@ -369,6 +371,7 @@ export function useEncryption() {
 
   /** Zero and drop every key held in memory. Synchronous. */
   function clearKeys(): void {
+    announceKeyClear();
     // Zero out key data before releasing
     if (masterKey.value) masterKey.value.fill(0);
     if (privateKey.value) privateKey.value.fill(0);
@@ -386,11 +389,13 @@ export function useEncryption() {
   }
 
   /**
-   * Lock E2EE — clear all keys from memory, then wipe local offline data.
-   * The keys are cleared synchronously, before the first await.
+   * Lock E2EE — clear all keys from memory, then wipe local offline data. An open encrypted
+   * page first gets a short time to send its last edits. Without one, the keys are cleared
+   * synchronously, before the first await.
    * @throws AggregateError when part of the local data could not be wiped
    */
   async function lock(): Promise<void> {
+    if (openPageWork.any()) await openPageWork.finish();
     clearKeys();
     await wipeLocalData();
   }
@@ -426,6 +431,7 @@ export function useEncryption() {
    */
   async function encryptBinary(data: Uint8Array, key: Uint8Array): Promise<Uint8Array> {
     const e2ee = await loadCrypto();
+    assertNotZeroed(key);
     const encrypted = await e2ee.encrypt(data, key);
     assertNotZeroed(key);
     return e2ee.serialise(encrypted);

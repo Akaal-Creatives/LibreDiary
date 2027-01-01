@@ -12,7 +12,9 @@ import { ApiError } from '@/services/api';
 import { pagesService } from '@/services/pages.service';
 import { queueBodySave } from '@/services/page-body';
 import { yjsStateToHtml } from '@/services/yjs-to-html';
+import { formatRefusal, readableState } from '@/services/format-refusal';
 import { isStaleBodyRefusal } from '@/utils/readOnly';
+import { useToast } from './useToast';
 import { currentWorkspaceKey } from './useWorkspaceCipher';
 
 /** `reload`: the page now has saved text. `kept`: it stays as it was. */
@@ -34,8 +36,9 @@ export function useStateConversion() {
     if (!orgId || !navigator.onLine || (await currentWorkspaceKey()).kind === 'locked') {
       return 'kept';
     }
-    const { state, contentRevision } = await pagesService.getYjsState(orgId, pageId);
-    const html = yjsStateToHtml(fromBase64(state), schema);
+    const answer = await pagesService.getYjsState(orgId, pageId);
+    const { contentRevision } = answer;
+    const html = yjsStateToHtml(fromBase64(readableState(answer)), schema);
     // The user changed workspace meanwhile: the key would be the wrong one
     if (html === null || authStore.currentOrganizationId !== orgId) return 'kept';
     await queueBodySave(pageId, () =>
@@ -55,6 +58,8 @@ export function useStateConversion() {
       return await save(pageId, schema);
     } catch (error) {
       if (savedByAnother(error)) return 'reload';
+      const refusal = formatRefusal(error);
+      if (refusal) useToast().info(refusal);
       console.warn('Failed to make the saved text of a page from its state:', error);
       return 'kept';
     } finally {

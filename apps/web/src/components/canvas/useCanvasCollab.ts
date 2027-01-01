@@ -32,6 +32,8 @@ export function useCanvasCollab(ydoc: ReturnType<typeof ref<Y.Doc | null>>) {
     (doc, oldDoc) => {
       if (oldDoc) teardownObserver();
       if (doc) setupObserver(doc);
+      // A lock closes the canvas: nothing of it stays on the screen
+      else elements.value = {};
     },
     { immediate: true }
   );

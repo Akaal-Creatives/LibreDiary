@@ -4,6 +4,7 @@ import {
   removeOrganizationsFromIndex,
   type MeiliPageDocument,
 } from './meilisearch.service.js';
+import { isEnvelopeState } from '../../utils/content-format.js';
 import { htmlToText } from '../../utils/html-to-text.js';
 import { yjsStateToText } from '../../utils/yjs-to-text.js';
 
@@ -83,6 +84,7 @@ export async function triggerReindex(): Promise<ReindexResult> {
           plainContent: true,
           htmlContent: true,
           yjsState: true,
+          yjsFormat: true,
           organizationId: true,
           createdById: true,
           createdAt: true,
@@ -98,7 +100,7 @@ export async function triggerReindex(): Promise<ReindexResult> {
       const docs: MeiliPageDocument[] = pages.map((page) => {
         let plainContent = page.plainContent ?? '';
 
-        if (!plainContent && page.yjsState) {
+        if (!plainContent && page.yjsState && !isEnvelopeState(page)) {
           try {
             plainContent = yjsStateToText(page.yjsState as unknown as Uint8Array);
           } catch {

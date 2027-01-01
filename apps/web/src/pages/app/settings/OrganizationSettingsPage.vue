@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores';
 import { useOrganizationsStore } from '@/stores/organizations';
 import { ApiError } from '@/services';
+import { formatRefusal } from '@/services/format-refusal';
 import { uploadWorkspaceFile } from '@/services/secure-files';
 import { useToast } from '@/composables/useToast';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
@@ -253,7 +254,7 @@ async function handleDisableEncryption() {
     showOtpModal.value = true;
   } catch (err) {
     if (err instanceof ApiError) {
-      toast.error(err.message);
+      toast.error(formatRefusal(err) ?? err.message);
     } else {
       toast.error('Failed to request encryption disable.');
     }

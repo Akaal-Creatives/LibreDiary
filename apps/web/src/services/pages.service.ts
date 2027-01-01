@@ -201,13 +201,14 @@ export const pagesService = {
   },
 
   /**
-   * The state of a page with no saved text, base64, with its revision
+   * The state of a page with no saved text, base64, with its revision. Pass it through
+   * readableState(): with `yjsFormat` 2 it holds sealed entries
    */
   async getYjsState(
     orgId: string,
     pageId: string
-  ): Promise<{ state: string; contentRevision: number }> {
-    return api.get<{ state: string; contentRevision: number }>(
+  ): Promise<{ state: string; contentRevision: number; yjsFormat?: number }> {
+    return api.get<{ state: string; contentRevision: number; yjsFormat?: number }>(
       `/organizations/${orgId}/pages/${pageId}/yjs-state`
     );
   },
@@ -242,11 +243,14 @@ export const pagesService = {
   async storeDeviceCopy(
     orgId: string,
     pageId: string,
-    input: DeviceCopyRequest
+    input: DeviceCopyRequest,
+    options?: { timeoutMs?: number }
   ): Promise<DeviceCopyAnswer> {
     return api.post<DeviceCopyAnswer>(
       `/organizations/${orgId}/pages/${pageId}/device-copies`,
-      input
+      input,
+      undefined,
+      options
     );
   },
 

@@ -179,8 +179,13 @@ export const api = {
     return request<T>(endpoint, { method: 'GET' });
   },
 
-  post<T>(endpoint: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
-    return request<T>(endpoint, { method: 'POST', body, headers });
+  post<T>(
+    endpoint: string,
+    body?: unknown,
+    headers?: Record<string, string>,
+    options?: { timeoutMs?: number }
+  ): Promise<T> {
+    return request<T>(endpoint, { method: 'POST', body, headers, ...options });
   },
 
   put<T>(endpoint: string, body?: unknown): Promise<T> {

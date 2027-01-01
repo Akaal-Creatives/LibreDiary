@@ -46,6 +46,9 @@ import { isIncomingCopyStored, isReadOnlyRefusal, isStaleBodyRefusal } from '@/u
 import { useToast } from '@/composables/useToast';
 import { useStateConversion } from '@/composables/useStateConversion';
 import { usePageSync } from '@/composables/usePageSync';
+import { useSealedSync } from '@/composables/useSealedSync';
+import SealedSyncNotices from '@/components/SealedSyncNotices.vue';
+import { copyLineageIn } from '@/services/sync-format';
 import { useDerivedSave } from '@/composables/useDerivedSave';
 import { isGateRefusal } from '@/composables/useCollaboration';
 import { caretColour } from '@/utils/caretColour';
@@ -201,6 +204,29 @@ const pageSync = usePageSync(() => props.pageId, {
   },
 });
 
+// An end-to-end encrypted workspace whose pages sync as sealed entries
+const sealed = useSealedSync({
+  canWrite: () => (htmlLoadedForPageId.value === props.pageId ? canEdit.value : null),
+  onLocked: () => forgetReadableText(),
+});
+
+/** The keys went: the view keeps no readable text of the page. */
+function forgetReadableText() {
+  if (contentSaveTimeout) clearTimeout(contentSaveTimeout);
+  contentSaveTimeout = null;
+  derivedSave.drop();
+  offlineMerge.forget();
+  heldCopies.reset();
+  incomingCopies.reset();
+  clearHeld();
+  pageContent.value = '';
+  originalHtmlContent = '';
+  choiceHtml.value = '';
+  htmlLoadedForPageId.value = null;
+  offlineEdit.value = false;
+  bodyMode.value = 'locked';
+}
+
 // The check of the edits that this device made while it was disconnected, before the provider
 // meets the working document. Its steps read the collaboration through `collab`, set just below
 const offlineMerge = useOfflineMerge({
@@ -211,10 +237,16 @@ const offlineMerge = useOfflineMerge({
   canEdit: () => canEdit.value,
   isConnected: () => collab.isConnected.value,
   isSynced: () => collab.isSynced.value,
-  unsyncedChanges: () => collab.provider.value?.unsyncedChanges ?? 1,
+  unsyncedChanges: () =>
+    sealed.session.value?.unsyncedCount ?? collab.provider.value?.unsyncedChanges ?? 1,
+  session: () => sealed.session.value,
   hold: () => collab.holdProvider(),
   retry: () => collab.retryGate(),
-  close: () => collab.disconnect(),
+  close: () => {
+    // The next document is empty until it syncs: a check of it now would take the page for deleted
+    bodySynced.value = false;
+    return collab.disconnect();
+  },
   open: () => collab.connect(),
   sessionExpired: (expired) => {
     collab.sessionExpired.value = expired;
@@ -229,6 +261,7 @@ const collab = useCollaboration({
   // Offline, or before the fetch: the copy of the history that the cached page names
   localLineage: () => cachedLineage(props.pageId),
   openLocal: openLocalCopy,
+  sealed: sealed.sync,
   gate: (request) => offlineMerge.gate(request),
   onConnect: () => offlineMerge.connected(),
   onDisconnect: () => offlineMerge.disconnected(),
@@ -366,6 +399,8 @@ const bodyEditable = computed(
     bodyMode.value === 'edit' &&
     canEdit.value &&
     !adopting.value &&
+    !sealed.finishing.value &&
+    !offlineMerge.keeping.value &&
     (!collaborative.value || bodySynced.value || offlineEdit.value)
 );
 const caretName = computed(() => authStore.user?.name || authStore.user?.email);
@@ -753,7 +788,11 @@ async function showRestored() {
 }
 
 // No notice while the text is on its way
-const noticeMode = computed(() => (converting.value ? null : bodyMode.value));
+const noticeMode = computed(() => {
+  if (converting.value) return null;
+  // Only the live body is missing: the saved copy of the page may have no text yet
+  return sealed.locked.value && bodyMode.value === 'edit' ? 'locked' : bodyMode.value;
+});
 
 const mountedEpoch = viewEpoch.value;
 
@@ -937,7 +976,8 @@ async function editableOfflineCopy(pageId: string) {
   const owner = await localCopyOwner();
   if (!owner) return null;
   const { userId, orgId, cipher } = owner;
-  const target = { userId, orgId, pageId, lineage, encrypted: !!cipher };
+  const copy = copyLineageIn(authStore.currentOrganization, lineage);
+  const target = { userId, orgId, pageId, lineage: copy, encrypted: !!cipher };
   const editable = (await baseAllowsEditing(target)) && (await hasLocalCopy(target));
   return editable ? { cached, lineage } : null;
 }
@@ -1065,6 +1105,8 @@ async function selectIcon(icon: string | null) {
         :connection-error="connectionError"
         @sign-in="signInAgain"
       />
+
+      <SealedSyncNotices v-bind="sealed.notices.value" />
 
       <!-- Cover Image -->
       <PageCoverImage

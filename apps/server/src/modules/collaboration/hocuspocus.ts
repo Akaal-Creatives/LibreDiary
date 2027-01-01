@@ -1,5 +1,11 @@
 import { Hocuspocus, type Document } from '@hocuspocus/server';
 import * as Y from 'yjs';
+import {
+  CONTENT_FORMAT_ENVELOPE,
+  CONTENT_FORMAT_READABLE,
+  ENVELOPE_NAME_SUFFIX,
+  envelopeDocumentName,
+} from '@librediary/shared/utils';
 import * as collaborationService from './collaboration.service.js';
 import { getSessionByToken } from '../../services/session.service.js';
 import { validateWsToken } from '../../utils/tokens.js';
@@ -9,6 +15,12 @@ import { prisma } from '../../lib/prisma.js';
 import { indexPage } from '../search/meilisearch.service.js';
 import { logger } from '../../lib/logger.js';
 import { encryptYjsState, decryptYjsState, isEncryptedYjsState } from './yjs-encrypt.js';
+import {
+  assertEnvelopeBytes,
+  checkSyncMessage,
+  encodeEnvelopeDocument,
+  EnvelopeRefusal,
+} from './envelope-guard.js';
 import {
   registerLiveHandlers,
   unregisterLiveHandlers,
@@ -74,19 +86,46 @@ export interface HocuspocusContext {
   };
 }
 
+/** What a document name says. The lineage is null for the two-part name of older web apps. */
+export interface ParsedDocumentName {
+  organizationId: string;
+  pageId: string;
+  lineage: string | null;
+  format: collaborationService.ContentFormat;
+}
+
 /**
- * Parse a document name. Format: "orgId/pageId/lineage". Older web apps send
- * no lineage: they parse here so that onAuthenticate can say why it refuses.
+ * Parse a document name: "orgId/pageId/lineage", with "/e2ee2" after it for an envelope
+ * document. Older web apps send no lineage: they parse here so that onAuthenticate can say
+ * why it refuses.
  */
-export function parseDocumentName(
-  documentName: string
-): { organizationId: string; pageId: string; lineage: string | null } | null {
+export function parseDocumentName(documentName: string): ParsedDocumentName | null {
   const parts = documentName.split('/');
-  if (parts.length < 2 || parts.length > 3 || parts.some((part) => !part)) {
+  if (parts.length < 2 || parts.length > 4 || parts.some((part) => !part)) {
     return null;
   }
-  const [organizationId, pageId, lineage = null] = parts as [string, string, string?];
-  return { organizationId, pageId, lineage };
+  const [organizationId, pageId, lineage = null, suffix] = parts as [
+    string,
+    string,
+    string?,
+    string?,
+  ];
+  if (suffix !== undefined && suffix !== ENVELOPE_NAME_SUFFIX) return null;
+  return {
+    organizationId,
+    pageId,
+    lineage,
+    format: suffix === undefined ? CONTENT_FORMAT_READABLE : CONTENT_FORMAT_ENVELOPE,
+  };
+}
+
+/** Every name under which the live document of a page can be open. */
+function documentNamesOf(page: collaborationService.SyncedPageRef): string[] {
+  const { organizationId, pageId, lineage } = page;
+  return [
+    `${organizationId}/${pageId}/${lineage}`,
+    envelopeDocumentName(organizationId, pageId, lineage),
+  ];
 }
 
 /** Why a page may not sync; the provider passes it to the web app. */
@@ -97,22 +136,65 @@ function refusal(reason: Refusal): Error {
 }
 
 /**
- * The sync gate: only a SYNCED page syncs, and only with a client that holds
- * its Yjs history. A copy with another history would be added to the stored
- * body, not merged with it.
+ * The sync gate: only a SYNCED page syncs, and only with a client that holds its Yjs
+ * history. A copy with another history would be added to the stored body, not merged with
+ * it. The name must have the format of the workspace: this is the one place that decides it.
+ * Returns why the page may not sync under the name, or null.
  */
+function refusalOf(
+  access: collaborationService.PageAccessResult,
+  name: ParsedDocumentName
+): Refusal | null {
+  if (access.syncState !== 'SYNCED') return 'page-not-synced';
+  if (access.contentFormat !== name.format) return 'update-or-reload';
+  if (!name.lineage || name.lineage !== access.yjsLineage) return 'update-or-reload';
+  // The state of the page is not an envelope document yet: it has nothing that may sync
+  if (access.unconverted) return 'page-not-synced';
+  return null;
+}
+
 function assertMaySync(
   access: collaborationService.PageAccessResult,
-  lineage: string | null
-): asserts lineage is string {
-  if (access.syncState !== 'SYNCED') throw refusal('page-not-synced');
-  if (!lineage || lineage !== access.yjsLineage) throw refusal('update-or-reload');
+  name: ParsedDocumentName
+): void {
+  const reason = refusalOf(access, name);
+  if (reason) throw refusal(reason);
 }
 
 /** The document name of a load or a store: it must name a lineage. */
 function syncTarget(documentName: string): collaborationService.SyncTarget | null {
   const parsed = parseDocumentName(documentName);
   return parsed?.lineage ? { ...parsed, lineage: parsed.lineage } : null;
+}
+
+/**
+ * Write the state of an open document to its page: the one way from the memory to the
+ * database. An envelope document is stored as it is. A readable one is encrypted at rest
+ * when the workspace is encrypted.
+ * @returns whether a row was written, and whether the server may index the text
+ * @throws EnvelopeRefusal when an envelope document holds anything but entries
+ */
+async function writeState(
+  document: Y.Doc,
+  target: collaborationService.SyncTarget,
+  userId: string
+): Promise<{ stored: boolean; indexable: boolean }> {
+  if (target.format === CONTENT_FORMAT_ENVELOPE) {
+    const envelope = Buffer.from(encodeEnvelopeDocument(document));
+    const stored = await collaborationService.storeDocument(target, envelope, userId);
+    return { stored, indexable: false };
+  }
+  const state = Buffer.from(Y.encodeStateAsUpdate(document));
+  const org = await prisma.organization.findUnique({
+    where: { id: target.organizationId },
+    select: { isEncrypted: true },
+  });
+  const stored = await collaborationService.storeDocument(
+    target,
+    org?.isEncrypted ? encryptYjsState(state, target.organizationId) : state,
+    userId
+  );
+  return { stored, indexable: !org?.isEncrypted };
 }
 
 /**
@@ -123,27 +205,19 @@ function syncTarget(documentName: string): collaborationService.SyncTarget | nul
  * @throws PAGE_FLUSH_FAILED
  */
 export async function flushLoadedDocument(
-  target: collaborationService.SyncTarget & { userId: string }
+  page: collaborationService.SyncedPageRef & { userId: string }
 ): Promise<void> {
-  const document = serverInstance?.documents.get(
-    `${target.organizationId}/${target.pageId}/${target.lineage}`
-  );
-  if (!document) return;
-  try {
-    const org = await prisma.organization.findUnique({
-      where: { id: target.organizationId },
-      select: { isEncrypted: true },
-    });
-    const state = Buffer.from(Y.encodeStateAsUpdate(document));
-    const stored = await collaborationService.storeDocument(
-      target,
-      org?.isEncrypted ? (encryptYjsState(state, target.organizationId) as Buffer) : state,
-      target.userId
-    );
-    if (!stored) throw new Error('the page is not SYNCED under this name');
-  } catch (error) {
-    logger.error(error, '[hocuspocus] could not store the open document of page %s', target.pageId);
-    throw new Error('PAGE_FLUSH_FAILED', { cause: error });
+  for (const name of documentNamesOf(page)) {
+    const document = serverInstance?.documents.get(name);
+    const target = syncTarget(name);
+    if (!document || !target) continue;
+    try {
+      const { stored } = await writeState(document, target, page.userId);
+      if (!stored) throw new Error('the page is not SYNCED under this name');
+    } catch (error) {
+      logger.error(error, '[hocuspocus] could not store the open document of page %s', page.pageId);
+      throw new Error('PAGE_FLUSH_FAILED', { cause: error });
+    }
   }
 }
 
@@ -224,7 +298,7 @@ export function createHocuspocusServer(): Hocuspocus {
       }
 
       // Before any load: nothing of a refused page is read or written
-      assertMaySync(access, parsed.lineage);
+      assertMaySync(access, parsed);
 
       // Hocuspocus rejects the updates of a read-only connection
       data.connectionConfig.readOnly = access.readOnly;
@@ -261,8 +335,11 @@ export function createHocuspocusServer(): Hocuspocus {
       let yjsState = await collaborationService.loadDocument(target);
 
       if (yjsState) {
-        // Decrypt if stored encrypted (for encrypted workspaces)
-        if (isEncryptedYjsState(yjsState)) {
+        if (target.format === CONTENT_FORMAT_ENVELOPE) {
+          // Never opened. Bytes under the wrong format must not become a document here
+          assertEnvelopeBytes(yjsState);
+        } else if (isEncryptedYjsState(yjsState)) {
+          // Decrypt if stored encrypted (for encrypted workspaces)
           yjsState = decryptYjsState(yjsState, target.organizationId);
         }
 
@@ -271,6 +348,25 @@ export function createHocuspocusServer(): Hocuspocus {
       }
 
       return data.document;
+    },
+
+    /**
+     * Check a sync message before Hocuspocus applies it. A throw applies nothing and closes
+     * the connection to the document. The close message carries the reason to the browser.
+     */
+    async beforeSync({ documentName, document, connection, type, payload }) {
+      if (parseDocumentName(documentName)?.format !== CONTENT_FORMAT_ENVELOPE) return;
+      checkSyncMessage(
+        document,
+        type,
+        payload,
+        connection.readOnly
+          ? null
+          : {
+              entryMaxBytes: env.E2EE_ENTRY_MAX_BYTES,
+              documentMaxBytes: env.E2EE_DOCUMENT_MAX_BYTES,
+            }
+      );
     },
 
     /**
@@ -300,21 +396,7 @@ export function createHocuspocusServer(): Hocuspocus {
       }
 
       try {
-        // Encode current document state
-        let yjsState = Buffer.from(Y.encodeStateAsUpdate(document));
-
-        // Check if workspace has E2EE enabled — if so, encrypt at rest and skip text extraction
-        const org = await prisma.organization.findUnique({
-          where: { id: target.organizationId },
-          select: { isEncrypted: true },
-        });
-
-        if (org?.isEncrypted) {
-          // Encrypt yjsState at rest before storing to database
-          yjsState = encryptYjsState(yjsState, target.organizationId) as Buffer<ArrayBuffer>;
-        }
-
-        const stored = await collaborationService.storeDocument(target, yjsState, userId);
+        const { stored, indexable } = await writeState(document, target, userId);
         clearFailedStore(documentName);
         if (!stored) {
           logger.warn(
@@ -324,7 +406,7 @@ export function createHocuspocusServer(): Hocuspocus {
           return;
         }
 
-        if (!org?.isEncrypted) {
+        if (indexable) {
           // Extract plain text from Yjs doc for search indexing
           const plainContent = yjsDocToText(document);
 
@@ -353,6 +435,10 @@ export function createHocuspocusServer(): Hocuspocus {
           });
         }
       } catch (error) {
+        if (error instanceof EnvelopeRefusal) {
+          dropRefusedDocument(document, error);
+          return;
+        }
         logger.error(
           error,
           '[hocuspocus] error storing document %s: it stays in memory and the store runs again',
@@ -401,6 +487,24 @@ export function createHocuspocusServer(): Hocuspocus {
   });
 
   return server;
+}
+
+/**
+ * An envelope document holds content that the server must not store. Only code on the server
+ * can have put it there. No later try can work, so there is no retry and the document may
+ * unload: the page keeps the last state that was stored. The browsers are told, because no
+ * edit is stored any more.
+ */
+function dropRefusedDocument(document: Document, error: EnvelopeRefusal): void {
+  logger.error(
+    error,
+    '[hocuspocus] refused to store document %s: its changes since the last store are dropped',
+    document.name
+  );
+  clearFailedStore(document.name);
+  for (const connection of document.getConnections()) {
+    connection.close({ code: REFUSED_CLOSE.code, reason: error.reason });
+  }
 }
 
 type StorePayload = Parameters<NonNullable<Hocuspocus['configuration']['onStoreDocument']>>[0];
@@ -462,18 +566,19 @@ type OpenConnection = ReturnType<Document['getConnections']>[number];
 /** One open connection: close it, make it read-only, or leave it. */
 async function recheckConnection(
   connection: OpenConnection,
-  parsed: NonNullable<ReturnType<typeof parseDocumentName>>,
+  parsed: ParsedDocumentName,
   userId: string
 ): Promise<void> {
   try {
     const access = await collaborationService.validatePageAccess(parsed.pageId, userId);
-    const mayRead =
-      access.hasAccess &&
-      access.organizationId === parsed.organizationId &&
-      access.syncState === 'SYNCED' &&
-      access.yjsLineage === parsed.lineage;
-    if (!mayRead) {
-      connection.close(REFUSED_CLOSE);
+    const mayRead = access.hasAccess && access.organizationId === parsed.organizationId;
+    if (!mayRead || refusalOf(access, parsed)) {
+      // A browser that used the old name of the page must load it again under the new one
+      const reason =
+        mayRead && access.contentFormat !== parsed.format
+          ? 'update-or-reload'
+          : REFUSED_CLOSE.reason;
+      connection.close({ code: REFUSED_CLOSE.code, reason });
     } else if (access.readOnly && !connection.readOnly) {
       connection.readOnly = true;
       connection.sendStateless(JSON.stringify({ type: 'access-changed' }));
@@ -561,32 +666,38 @@ export function getHocuspocusServer(): Hocuspocus {
 }
 
 /**
+ * Run the store that waits for a document now, and wait until the database has the changes.
+ * The store keeps the member who made them. A document without changes is not stored: that
+ * would name a member who only opened the page as its editor.
+ */
+async function finishStore(server: Hocuspocus, document: Document): Promise<void> {
+  const id = `onStoreDocument-${document.name}`;
+  await server.debouncer.executeNow(id);
+  // A store that ran already, and one that waited for it
+  while (server.debouncer.isCurrentlyExecuting(id)) {
+    await document.saveMutex.runExclusive(() => undefined);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  const failed = server.failedStores.get(document.name);
+  if (failed) await server.storeDocumentHooks(document, failed, true);
+}
+
+/**
  * Gracefully shut down the Hocuspocus server.
- * Flushes all in-memory documents to the database before closing.
+ * Stores every change that the database does not have yet before closing.
  */
 export async function destroyHocuspocusServer(): Promise<void> {
   if (serverInstance) {
     logger.info('[hocuspocus] flushing all documents before shutdown...');
 
-    // Flush every in-memory document to the database
-    const flushPromises: Promise<unknown>[] = [];
-    for (const [, document] of serverInstance.documents) {
-      flushPromises.push(
-        serverInstance
-          .storeDocumentHooks(document, {
-            clientsCount: document.getConnectionsCount(),
-            lastContext: {},
-            lastTransactionOrigin: undefined,
-            document,
-            documentName: document.name,
-            instance: serverInstance,
-          })
-          .catch((err) => {
-            logger.error(err, `[hocuspocus] failed to flush document ${document.name}`);
-          })
-      );
-    }
-    await Promise.all(flushPromises);
+    const server = serverInstance;
+    await Promise.all(
+      [...server.documents.values()].map((document) =>
+        finishStore(server, document).catch((err) => {
+          logger.error(err, `[hocuspocus] failed to flush document ${document.name}`);
+        })
+      )
+    );
 
     // A document that is still here after the flush has changes that the database refused
     for (const [name] of serverInstance.documents) {

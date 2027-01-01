@@ -98,6 +98,7 @@ describe('Hocuspocus Server', () => {
         organizationId: 'org-123',
         pageId: 'page-456',
         lineage: null,
+        format: 1,
       });
     });
 
@@ -120,6 +121,7 @@ describe('Hocuspocus Server', () => {
         organizationId: 'clm123abc',
         pageId: 'clp456def',
         lineage: null,
+        format: 1,
       });
     });
   });
@@ -166,6 +168,7 @@ describe('Hocuspocus Server', () => {
         pageId: 'page-456',
         syncState: 'SYNCED',
         yjsLineage: 'lineage-1',
+        contentFormat: 1,
       });
 
       const server = createHocuspocusServer();
@@ -277,6 +280,7 @@ describe('Hocuspocus Server', () => {
         pageId: 'page-456',
         syncState: 'SYNCED',
         yjsLineage: 'lineage-1',
+        contentFormat: 1,
       });
 
       const server = createHocuspocusServer();

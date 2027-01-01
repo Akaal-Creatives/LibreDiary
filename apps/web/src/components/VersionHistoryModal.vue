@@ -24,6 +24,7 @@ import { savedCopyName } from '@/utils/savedCopyName';
 import { useOrganizationsStore } from '@/stores';
 import { readVersionContent, type VersionContent } from '@/services/version-content';
 import { isLiveRestoreRefusal, isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
+import { formatRefusal } from '@/services/format-refusal';
 import { useToast } from '@/composables/useToast';
 import { trapFocus } from '@/utils/trapFocus';
 
@@ -162,7 +163,9 @@ async function selectCopy(copy: SavedCopySummary) {
     if (shown()) copyContent.value = read;
   } catch (e) {
     console.error('Failed to read the saved copy:', e);
-    if (shown()) copyFailed.value = true;
+    if (!shown()) return;
+    copyFailed.value = true;
+    status.value = formatRefusal(e) ?? '';
   }
 }
 
@@ -278,7 +281,9 @@ async function selectVersion(version: PageVersion) {
     if (shown()) content.value = read;
   } catch (e) {
     console.error('Failed to read the version:', e);
-    if (shown()) previewFailed.value = true;
+    if (!shown()) return;
+    previewFailed.value = true;
+    status.value = formatRefusal(e) ?? '';
   }
 }
 

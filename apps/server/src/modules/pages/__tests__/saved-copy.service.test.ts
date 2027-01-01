@@ -5,6 +5,7 @@ const { mockPrisma, assertCanChange, checkPageAccess } = vi.hoisted(() => ({
   mockPrisma: {
     page: { findFirst: vi.fn() },
     pageContentBackup: { findFirst: vi.fn() },
+    organization: { findUnique: vi.fn(async () => ({ contentFormat: 1 })) },
     $queryRaw: vi.fn(),
   },
   assertCanChange: vi.fn(),

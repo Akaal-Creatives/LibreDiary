@@ -2,7 +2,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { mockPrisma, assertCanChange } = vi.hoisted(() => ({
-  mockPrisma: { page: { findFirst: vi.fn() } },
+  mockPrisma: {
+    page: { findFirst: vi.fn() },
+    organization: { findUnique: vi.fn(async () => ({ contentFormat: 1 })) },
+  },
   assertCanChange: vi.fn(),
 }));
 vi.mock('../../../lib/prisma.js', () => ({ prisma: mockPrisma }));

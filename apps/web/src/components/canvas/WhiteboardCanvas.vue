@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, shallowRef } from 'vue';
+import { ref, computed, shallowRef, watch, onBeforeUnmount } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
 import type { CanvasElement } from './canvasTypes';
 import { ELEMENT_DEFAULTS } from './canvasTypes';
@@ -155,6 +155,18 @@ function handleTransformEnd(id: string, e: any) {
   node.scaleY(1);
 }
 
+/** The text field that is open on top of the canvas: it takes its text, then goes away. */
+let closeTextField: (() => void) | null = null;
+
+// Also when the workspace is locked: no text of the canvas stays on the screen
+watch(
+  () => props.readOnly,
+  (readOnly) => {
+    if (readOnly) closeTextField?.();
+  }
+);
+onBeforeUnmount(() => closeTextField?.());
+
 function handleTextDblClick(id: string, e: any) {
   if (props.readOnly) return;
   const stage = stageRef.value?.getStage();
@@ -187,11 +199,14 @@ function handleTextDblClick(id: string, e: any) {
   textarea.focus();
 
   function finish() {
+    if (closeTextField !== finish) return;
+    closeTextField = null;
     emit('updateElement', id, { text: textarea.value });
     textarea.remove();
     node.show();
     stage?.draw();
   }
+  closeTextField = finish;
   textarea.addEventListener('blur', finish, { once: true });
   textarea.addEventListener('keydown', (ev: KeyboardEvent) => {
     if (ev.key === 'Escape') textarea.blur();

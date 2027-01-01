@@ -62,14 +62,14 @@ export const versionsService = {
   },
 
   /**
-   * The state of a version that has no saved text
+   * The state of a version that has no saved text. Pass it through readableState()
    */
   async getVersionState(
     orgId: string,
     pageId: string,
     versionId: string
-  ): Promise<{ state: string }> {
-    return api.get<{ state: string }>(
+  ): Promise<{ state: string; yjsFormat?: number }> {
+    return api.get<{ state: string; yjsFormat?: number }>(
       `/organizations/${orgId}/pages/${pageId}/versions/${versionId}/yjs-state`
     );
   },

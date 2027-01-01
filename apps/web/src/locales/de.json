@@ -1348,5 +1348,15 @@
     "body": "Diese Version der App ist zu alt für Ihre Schlüssel. Ihre Inhalte sind sicher. Aktualisieren Sie die App, um fortzufahren.",
     "action": "Jetzt aktualisieren",
     "updating": "Wird aktualisiert…"
+  },
+  "sealedSync": {
+    "notSaved": "Ihre Änderungen werden nicht gespeichert",
+    "tooLarge": "Eine Änderung ist zu groß zum Senden. Sie und alles, was Sie danach schreiben, bleibt nur in diesem Fenster. Kopieren Sie den benötigten Text an einen anderen Ort und laden Sie dann die Seite neu. Teilen Sie die Seite auf oder fügen Sie weniger auf einmal ein.",
+    "pageFull": "Diese Seite ist zu groß. Was Sie ab jetzt schreiben, wird nicht auf dem Server gespeichert. Kopieren Sie den benötigten Text an einen anderen Ort, verschieben Sie einen Teil in eine neue Seite und laden Sie dann neu.",
+    "refused": "Der Server hat die Änderungen aus diesem Fenster nicht angenommen. Was Sie ab jetzt schreiben, wird nicht auf dem Server gespeichert. Kopieren Sie den benötigten Text an einen anderen Ort und laden Sie dann die Seite neu.",
+    "unreadable": "Ein Teil dieser Seite konnte nicht gelesen werden. Sie können weiterarbeiten, und dieser Teil bleibt erhalten.",
+    "unusedCopy": "Dieses Gerät hat eine ältere Kopie dieser Seite mit Änderungen, die nicht auf der Seite sind. Sie wurde nicht gesendet und bleibt auf diesem Gerät.",
+    "editsLost": "Ihre letzten Änderungen an einer verschlüsselten Seite wurden möglicherweise nicht gespeichert. Prüfen Sie die Seite, wenn Sie sie wieder öffnen.",
+    "notSupported": "Das ist für einen Arbeitsbereich mit dieser Art der Verschlüsselung noch nicht verfügbar. Es wurde nichts geändert."
   }
 }

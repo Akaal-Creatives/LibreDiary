@@ -1348,5 +1348,15 @@
     "body": "Ta wersja aplikacji jest zbyt stara dla Twoich kluczy szyfrowania. Twoje treści są bezpieczne. Zaktualizuj aplikację, aby kontynuować.",
     "action": "Zaktualizuj teraz",
     "updating": "Aktualizowanie…"
+  },
+  "sealedSync": {
+    "notSaved": "Twoje zmiany nie są zapisywane",
+    "tooLarge": "Jedna ze zmian jest zbyt duża, aby ją wysłać. Ta zmiana i wszystko, co napiszesz po niej, pozostaje tylko w tym oknie. Skopiuj potrzebny tekst w inne miejsce, a potem odśwież stronę. Podziel stronę lub dodawaj mniej naraz.",
+    "pageFull": "Ta strona jest zbyt duża. To, co od teraz napiszesz, nie zostanie zapisane na serwerze. Skopiuj potrzebny tekst w inne miejsce, przenieś część tej strony na nową stronę, a potem odśwież.",
+    "refused": "Serwer nie przyjął zmian z tego okna. To, co od teraz napiszesz, nie zostanie zapisane na serwerze. Skopiuj potrzebny tekst w inne miejsce, a potem odśwież stronę.",
+    "unreadable": "Nie udało się odczytać części tej strony. Możesz dalej pracować, a ta część zostanie zachowana.",
+    "unusedCopy": "Na tym urządzeniu jest starsza kopia tej strony ze zmianami, których nie ma na stronie. Nie została wysłana i pozostaje na tym urządzeniu.",
+    "editsLost": "Ostatnie zmiany na zaszyfrowanej stronie mogły nie zostać zapisane. Sprawdź stronę, gdy ponownie ją otworzysz.",
+    "notSupported": "Ta funkcja nie jest jeszcze dostępna dla obszaru roboczego z tym rodzajem szyfrowania. Nic nie zmieniono."
   }
 }

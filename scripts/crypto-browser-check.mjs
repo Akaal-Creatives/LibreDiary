@@ -1,6 +1,6 @@
 /**
  * Runs the known-answer tests of packages/shared in a real browser: X-Wing, ML-KEM-768,
- * and the version 2 key share from the built package (libsodium in WebAssembly, and the
+ * the version 2 key share and the sync entry from the built package (libsodium in WebAssembly, and the
  * Web Crypto of the browser). Node runs the same vectors in kat.test.ts.
  *
  *   pnpm --filter @librediary/shared build && pnpm test:crypto-browser
@@ -46,8 +46,8 @@ const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
 window.runCheck = async () => {
   await sodium.ready;
-  const [xwing, keygen, encdec, frozen] = await Promise.all(
-    ['xwing-draft.json', 'acvp-mlkem768-keygen.json', 'acvp-mlkem768-encapdecap.json', 'key-share-v2.json'].map(load)
+  const [xwing, keygen, encdec, frozen, syncEntries] = await Promise.all(
+    ['xwing-draft.json', 'acvp-mlkem768-keygen.json', 'acvp-mlkem768-encapdecap.json', 'key-share-v2.json', 'sync-entry-v1.json'].map(load)
   );
 
   const wrong = structuredClone(xwing);
@@ -73,6 +73,18 @@ window.runCheck = async () => {
     .then(() => false, () => true);
   if (!refused) failed.push('another workspace');
 
+  const entryFailed = [];
+  const entryKey = bytes(syncEntries.workspaceKey);
+  const openEntry = (entry, org = syncEntries.organizationId) => e2ee.openSyncEntry(entryKey, org, entry);
+  for (const [i, { kind, plaintext, entry }] of syncEntries.entries.entries()) {
+    const got = await openEntry(bytes(entry)).catch(() => null);
+    if (got?.kind !== kind || !same(got.bytes, bytes(plaintext))) entryFailed.push('frozen #' + i);
+  }
+  const sealed = await e2ee.sealSyncEntry(entryKey, syncEntries.organizationId, 0, key);
+  if (!same((await openEntry(sealed)).bytes, key)) entryFailed.push('round trip');
+  const entryRefused = await openEntry(sealed, 'other').then(() => false, (e) => e instanceof e2ee.SyncEntryError);
+  if (!entryRefused) entryFailed.push('another workspace');
+
   return {
     results: [
       kat.runXwing(sodium, xwing),
@@ -81,6 +93,7 @@ window.runCheck = async () => {
       kat.runMlkemDecap(sodium, encdec),
       kat.runEncapsulationKeyChecks(sodium, encdec),
       { name: 'Key share version 2', total: 3, failed },
+      { name: 'Sync entry version 1', total: syncEntries.entries.length + 2, failed: entryFailed },
     ],
     wrongVectorFails: kat.runXwing(sodium, wrong).failed.join() === '#0 enc ss,#0 dec ss',
   };
@@ -88,7 +101,7 @@ window.runCheck = async () => {
 `;
 
 /** How many cases each group must have: a run of nothing must not pass. */
-const EXPECTED_TOTALS = [3, 25, 25, 10, 10, 3];
+const EXPECTED_TOTALS = [3, 25, 25, 10, 10, 3, 5];
 
 const pages = {
   '/': {
@@ -114,6 +127,7 @@ const pages = {
       'acvp-mlkem768-keygen.json',
       'acvp-mlkem768-encapdecap.json',
       'key-share-v2.json',
+      'sync-entry-v1.json',
     ].map((name) => [`/${name}`, vectors(name)])
   ),
 };

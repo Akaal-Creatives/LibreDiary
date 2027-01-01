@@ -16,6 +16,8 @@ import { useCollaboration } from '@/composables';
 import { useTitleSave, blurIfFocused, titlePageId } from '@/composables/useTitleSave';
 import { useLocalPageCopy } from '@/composables/useLocalPageCopy';
 import { usePageSync } from '@/composables/usePageSync';
+import { useSealedSync } from '@/composables/useSealedSync';
+import SealedSyncNotices from '@/components/SealedSyncNotices.vue';
 import { isGateRefusal } from '@/composables/useCollaboration';
 import { useHeldCanvas } from '@/composables/useHeldCanvas';
 import { adoptCanvasOnOpen, mayAdoptCanvas } from '@/services/canvas-adoption';
@@ -85,6 +87,13 @@ const pageSync = usePageSync(() => props.canvasId, {
   },
 });
 
+// An end-to-end encrypted workspace whose canvases sync as sealed entries
+const sealed = useSealedSync({
+  canWrite: () => (fetched.value || fetchFailedOffline.value ? canEdit.value : null),
+  onLocked: () => heldCanvas.reset(),
+});
+const isLocked = computed(() => sealed.locked.value);
+
 const {
   isConnected,
   isReadOnly,
@@ -104,6 +113,7 @@ const {
     return cached?.syncState === 'SYNCED' ? (cached.yjsLineage ?? null) : null;
   },
   openLocal: openLocalCopy,
+  sealed: sealed.sync,
   onSynced: () => {
     pageSync.forgetRefusal();
     loading.value = false;
@@ -144,7 +154,9 @@ const heldCanvas = useHeldCanvas({
 const { elements, addElement, updateElement, deleteElement } = useCanvasCollab(ydoc);
 
 // The page response decides; the scope of the provider is a second source
-const mayEdit = computed(() => canEdit.value && !isReadOnly.value);
+const mayEdit = computed(
+  () => canEdit.value && !isReadOnly.value && !isLocked.value && !sealed.finishing.value
+);
 const viewOnly = computed(() => readOnly.value || isReadOnly.value);
 
 const showSavedCopies = ref(false);
@@ -412,7 +424,8 @@ function exportPng() {
         @sign-in="signInAgain"
       />
 
-      <PageBodyNotices :mode="null" :held="[]" :read-only="viewOnly" />
+      <SealedSyncNotices v-bind="sealed.notices.value" />
+      <PageBodyNotices :mode="isLocked ? 'locked' : null" :held="[]" :read-only="viewOnly" />
       <HeldCopyViewOnly :copies="heldCanvas.viewOnly.value" />
       <NoticeCard v-if="heldCanvas.notice.value" data-test="canvas-notice">
         <p>{{ heldCanvas.notice.value }}</p>

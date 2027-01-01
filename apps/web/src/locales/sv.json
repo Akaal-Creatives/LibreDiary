@@ -1348,5 +1348,15 @@
     "body": "Den här versionen av appen är för gammal för dina krypteringsnycklar. Ditt innehåll är säkert. Uppdatera appen för att fortsätta.",
     "action": "Uppdatera nu",
     "updating": "Uppdaterar…"
+  },
+  "sealedSync": {
+    "notSaved": "Dina ändringar sparas inte",
+    "tooLarge": "En ändring är för stor för att skickas. Den och allt du skriver efter den finns bara kvar i det här fönstret. Kopiera texten du behöver till en annan plats och läs sedan in sidan igen. Dela upp sidan eller lägg till mindre åt gången.",
+    "pageFull": "Den här sidan är för stor. Det du skriver från och med nu sparas inte på servern. Kopiera texten du behöver till en annan plats, flytta en del av sidan till en ny sida och läs sedan in igen.",
+    "refused": "Servern tog inte emot ändringarna från det här fönstret. Det du skriver från och med nu sparas inte på servern. Kopiera texten du behöver till en annan plats och läs sedan in sidan igen.",
+    "unreadable": "En del av sidan kunde inte läsas. Du kan fortsätta arbeta och den delen finns kvar.",
+    "unusedCopy": "Den här enheten har en äldre kopia av sidan med ändringar som inte finns på sidan. Den har inte skickats och finns kvar på enheten.",
+    "editsLost": "Dina senaste ändringar på en krypterad sida kanske inte har sparats. Kontrollera sidan när du öppnar den igen.",
+    "notSupported": "Det här är inte tillgängligt än för en arbetsyta med den här typen av kryptering. Inget har ändrats."
   }
 }

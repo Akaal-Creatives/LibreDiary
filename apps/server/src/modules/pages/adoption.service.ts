@@ -18,6 +18,11 @@ import {
   encryptYjsState,
   isEncryptedYjsState,
 } from '../collaboration/yjs-encrypt.js';
+import {
+  assertReadableWorkspace,
+  CONTENT_FORMAT_ERROR,
+  isEnvelopeState,
+} from '../../utils/content-format.js';
 import { yjsDocToText } from '../../utils/yjs-to-text.js';
 import { announcePageUpdate } from './pages.service.js';
 import { logAudit } from '../audit/audit.service.js';
@@ -88,6 +93,7 @@ interface LockedPage {
   htmlContent: string | null;
   yjsState: Uint8Array | null;
   yjsLineage: string | null;
+  yjsFormat: number;
   trashedAt: Date | null;
 }
 
@@ -109,7 +115,7 @@ async function lockPage(
 ): Promise<LockedPage> {
   const rows = await tx.$queryRaw<LockedPage[]>`
     SELECT "id", "type", "syncState", "contentRevision", "htmlContent", "yjsState",
-           "yjsLineage", "trashedAt"
+           "yjsLineage", "yjsFormat", "trashedAt"
     FROM "Page"
     WHERE "id" = ${pageId} AND "organizationId" = ${orgId}
     FOR UPDATE`;
@@ -120,7 +126,9 @@ async function lockPage(
 }
 
 /** Only a document page or a canvas that is not SYNCED can be adopted. */
-function assertAdoptable(page: { type: string; syncState: string }): void {
+function assertAdoptable(page: { type: string; syncState: string; yjsFormat: number }): void {
+  // The steps below read the state
+  if (isEnvelopeState(page)) throw new Error(CONTENT_FORMAT_ERROR.code);
   if (page.type !== 'document' && page.type !== 'canvas') throw new Error('PAGE_NOT_ADOPTABLE');
   if (page.syncState === 'SYNCED') throw new Error('PAGE_ALREADY_SYNCED');
 }
@@ -186,7 +194,7 @@ function digests(page: { htmlContent: string | null }, opened: Buffer | null) {
 /**
  * The copies of a page that is not SYNCED, for the browser to compare. Needs the
  * right to edit: the state carries the readable body of an encrypted workspace.
- * @throws ADOPTION_OFF, PAGE_NOT_FOUND, PAGE_IN_TRASH, PAGE_READ_ONLY, PAGE_ALREADY_SYNCED,
+ * @throws ADOPTION_OFF, CONTENT_FORMAT_NOT_SUPPORTED, PAGE_NOT_FOUND, PAGE_IN_TRASH, PAGE_READ_ONLY, PAGE_ALREADY_SYNCED,
  *   PAGE_NOT_ADOPTABLE, PAGE_STATE_UNREADABLE
  */
 export async function getContentState(
@@ -199,6 +207,7 @@ export async function getContentState(
   if (!page) throw new Error('PAGE_NOT_FOUND');
   if (page.trashedAt) throw new Error('PAGE_IN_TRASH');
   await assertCanChange(orgId, [pageId], userId);
+  await assertReadableWorkspace(orgId);
   assertAdoptable(page);
 
   let opened: Buffer | null;
@@ -476,7 +485,7 @@ function buildUpdate(args: {
  * Make the page SYNCED, once per Idempotency-Key. One transaction under a lock on the
  * page row. A repeat of a request that worked gets the first answer and stores nothing.
  * @throws ADOPTION_OFF, PAGE_NOT_FOUND, PAGE_IN_TRASH, PAGE_READ_ONLY, PAGE_NOT_ADOPTABLE,
- *   PAGE_ALREADY_SYNCED, ADOPTION_REFUSED, ADOPTION_TOO_LARGE, IDEMPOTENCY_KEY_REUSED,
+ *   CONTENT_FORMAT_NOT_SUPPORTED, PAGE_ALREADY_SYNCED, ADOPTION_REFUSED, ADOPTION_TOO_LARGE, IDEMPOTENCY_KEY_REUSED,
  *   ADOPTION_IN_PROGRESS, AdoptionConflictError
  */
 export async function adoptPage(
@@ -512,6 +521,8 @@ export async function adoptPage(
       });
       const isEncrypted = org?.isEncrypted ?? false;
       const page = await lockForAdoption(tx, orgId, pageId, input.expectedRevision);
+      // After the lock: a change of the format cannot convert this page meanwhile
+      await assertReadableWorkspace(orgId, tx);
       const opened = openStored(page.yjsState, orgId);
       const seen = digests(page, opened);
       // A writer that does not raise the revision still cannot slip a copy past this
@@ -578,7 +589,7 @@ export async function adoptPage(
  * changes and the revision stays, so the saved-text path of the opener goes on.
  * Repeating it on a page that already waits is not an error.
  * @throws ADOPTION_OFF, PAGE_NOT_FOUND, PAGE_IN_TRASH, PAGE_READ_ONLY, PAGE_NOT_ADOPTABLE,
- *   PAGE_ALREADY_SYNCED, AdoptionConflictError
+ *   CONTENT_FORMAT_NOT_SUPPORTED, PAGE_ALREADY_SYNCED, AdoptionConflictError
  */
 export async function markNeedsChoice(
   orgId: string,
@@ -590,6 +601,7 @@ export async function markNeedsChoice(
   await assertCanChange(orgId, [pageId], userId);
   return prisma.$transaction(async (tx) => {
     const page = await lockForAdoption(tx, orgId, pageId, expectedRevision);
+    await assertReadableWorkspace(orgId, tx);
     // A canvas is never put to a choice: its copies are united
     if (isCanvasPage(page, openStored(page.yjsState, orgId))) {
       throw new Error('PAGE_NOT_ADOPTABLE');

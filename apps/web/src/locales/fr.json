@@ -1348,5 +1348,15 @@
     "body": "Cette version de l'application est trop ancienne pour vos clés de chiffrement. Votre contenu est en sécurité. Mettez l'application à jour pour continuer.",
     "action": "Mettre à jour",
     "updating": "Mise à jour…"
+  },
+  "sealedSync": {
+    "notSaved": "Vos modifications ne sont pas enregistrées",
+    "tooLarge": "Une modification est trop volumineuse pour être envoyée. Elle et tout ce que vous écrivez ensuite restent uniquement dans cette fenêtre. Copiez ailleurs le texte dont vous avez besoin, puis rechargez la page. Divisez la page ou ajoutez moins de contenu à la fois.",
+    "pageFull": "Cette page est trop volumineuse. Ce que vous écrivez désormais n’est pas enregistré sur le serveur. Copiez ailleurs le texte dont vous avez besoin, déplacez une partie de la page vers une nouvelle page, puis rechargez.",
+    "refused": "Le serveur n’a pas accepté les modifications de cette fenêtre. Ce que vous écrivez désormais n’est pas enregistré sur le serveur. Copiez ailleurs le texte dont vous avez besoin, puis rechargez la page.",
+    "unreadable": "Une partie de cette page n’a pas pu être lue. Vous pouvez continuer à travailler, et cette partie est conservée.",
+    "unusedCopy": "Cet appareil contient une copie plus ancienne de cette page avec des modifications absentes de la page. Elle n’a pas été envoyée et reste sur cet appareil.",
+    "editsLost": "Vos dernières modifications d’une page chiffrée ne sont peut-être pas enregistrées. Vérifiez la page quand vous la rouvrirez.",
+    "notSupported": "Cela n’est pas encore disponible pour un espace de travail avec ce type de chiffrement. Rien n’a été modifié."
   }
 }

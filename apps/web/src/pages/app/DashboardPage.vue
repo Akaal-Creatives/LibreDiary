@@ -6,6 +6,7 @@ import { useAuthStore, usePagesStore, useTemplatesStore } from '@/stores';
 import { useDialog, useToast } from '@/composables';
 import { useOnboardingTour } from '@/composables/useOnboardingTour';
 import type { Template } from '@librediary/shared';
+import { formatRefusal } from '@/services/format-refusal';
 import TemplateLibrary from '@/components/TemplateLibrary.vue';
 import GettingStartedChecklist from '@/components/GettingStartedChecklist.vue';
 
@@ -90,7 +91,7 @@ async function handleUseTemplate(template: Template) {
     toast.success(`Page created from "${template.name}"`);
   } catch (e) {
     console.error('Failed to create page from template:', e);
-    toast.error('Failed to create page from template');
+    toast.error(formatRefusal(e) ?? 'Failed to create page from template');
   }
 }
 

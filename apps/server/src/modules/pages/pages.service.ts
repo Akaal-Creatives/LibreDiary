@@ -3,6 +3,7 @@ import type { Page, Favorite, Prisma } from '../../generated/prisma/client.js';
 import type { CreatePageRequest, UpdatePageRequest } from '@librediary/shared';
 import { decryptYjsState, isEncryptedYjsState } from '../collaboration/yjs-encrypt.js';
 import * as Y from 'yjs';
+import { assertReadableWorkspace, isEnvelopeState } from '../../utils/content-format.js';
 import { yjsDocHasContent } from '../../utils/yjs-to-text.js';
 import { generatePublicSlug } from '../public/public.service.js';
 import { assertCanChange } from '../permissions/permissions.service.js';
@@ -276,10 +277,12 @@ export function openState(yjsState: Uint8Array, orgId: string): Buffer {
 /**
  * A duplicated, templated or imported page can have its text only in yjsState,
  * beside no htmlContent or an empty one. A state that cannot be read counts as
- * content.
+ * content, and so does an envelope document.
  */
-function hasContentOnlyInYjsState({ organizationId, htmlContent, yjsState }: Page): boolean {
+function hasContentOnlyInYjsState(page: Page): boolean {
+  const { organizationId, htmlContent, yjsState } = page;
   if (!yjsState || (htmlContent !== null && !EMPTY_BODIES.includes(htmlContent))) return false;
+  if (isEnvelopeState(page)) return true;
   try {
     const doc = new Y.Doc();
     Y.applyUpdate(doc, new Uint8Array(openState(yjsState, organizationId)));
@@ -400,12 +403,14 @@ function writePage(
 /**
  * The state of a page that has no saved text, for a member who can edit it: the
  * browser makes the text from it. The encryption at rest is removed.
+ * An envelope document is sent as it is stored, also beside a saved text: only the browser
+ * can open it. The answer then names the format.
  */
 export async function getUnconvertedState(
   orgId: string,
   pageId: string,
   userId: string
-): Promise<{ state: string; contentRevision: number }> {
+): Promise<{ state: string; contentRevision: number; yjsFormat?: number }> {
   const page = await findOrgPage(orgId, pageId);
 
   if (page.trashedAt) {
@@ -414,12 +419,20 @@ export async function getUnconvertedState(
 
   await assertCanChange(orgId, [pageId], userId);
 
+  if (isEnvelopeState(page) && page.yjsState) {
+    return {
+      state: Buffer.from(page.yjsState).toString('base64'),
+      contentRevision: page.contentRevision,
+      yjsFormat: page.yjsFormat,
+    };
+  }
   if (page.htmlContent !== null) {
     throw new Error('PAGE_HAS_SAVED_TEXT');
   }
   if (!page.yjsState) {
     throw new Error('PAGE_STATE_NOT_FOUND');
   }
+  await assertReadableWorkspace(orgId);
 
   try {
     const state = openState(page.yjsState, orgId).toString('base64');
@@ -802,7 +815,7 @@ export async function getPageAncestors(orgId: string, pageId: string): Promise<P
            "coverUrl", "yjsState", "htmlContent", "plainContent", "isPublic",
            "publicSlug", "trashedAt", "createdById", "updatedById",
            "createdAt", "updatedAt", "contentRevision", "htmlFromYjs",
-           "syncState", "yjsLineage"
+           "syncState", "yjsLineage", "yjsFormat"
     FROM ancestor_cte
     WHERE depth > 0
     ORDER BY depth DESC`,
@@ -850,6 +863,7 @@ export async function duplicatePage(orgId: string, pageId: string, userId: strin
       htmlContent: page.htmlContent,
       plainContent: page.plainContent,
       yjsState: page.yjsState,
+      yjsFormat: page.yjsFormat,
       htmlFromYjs: page.htmlFromYjs,
       // A SYNCED page has the Yjs history of its source: the copy gets a history of
       // its own, so that no device copy of one is merged into the other. A page that

@@ -27,11 +27,14 @@ import {
   localWriteEpoch,
   openLocalDb,
   openLocalDbForWrite,
+  type LocalDb,
   type CachedPageRecord,
 } from './local-db';
 
 /** meta-store key prefix that records each y-indexeddb database name. */
 export const YDOC_DB_META_PREFIX = 'ydoc-db:';
+/** meta-store key prefix: this encrypted copy holds an edit that the server did not confirm. */
+const UNSENT_META_PREFIX = 'doc-unsent:';
 
 /** Delay before an encrypted snapshot is written after the last change. */
 export const ENCRYPTED_SAVE_DELAY_MS = 500;
@@ -68,6 +71,39 @@ export interface LocalDocPersistence {
    * lock are released.
    */
   stop(): Promise<void>;
+  /** The document holds something that is not in the copy yet. */
+  readonly hasUnsaved: boolean;
+  /** Write what is unsaved now, with no wait for the next edit. */
+  save(): Promise<void>;
+  /**
+   * The copy holds an edit of this device that the server did not confirm. It is kept with the
+   * copy, for the next visit. Only an encrypted copy has it.
+   */
+  readonly unsent: boolean;
+  setUnsent(unsent: boolean): void;
+}
+
+/** The same copy, with more to do after it is closed. */
+export function withAfterClose(
+  copy: LocalDocPersistence,
+  after: () => Promise<unknown>
+): LocalDocPersistence {
+  return {
+    key: copy.key,
+    stop: () => copy.stop(),
+    destroy: async () => {
+      await copy.destroy();
+      await after();
+    },
+    get hasUnsaved() {
+      return copy.hasUnsaved;
+    },
+    save: () => copy.save(),
+    get unsent() {
+      return copy.unsent;
+    },
+    setUnsent: (unsent) => copy.setUnsent(unsent),
+  };
 }
 
 const open = new Set<LocalDocPersistence>();
@@ -202,6 +238,12 @@ class PlainDocPersistence implements LocalDocPersistence {
 
   private closed: Promise<void> | null = null;
 
+  // y-indexeddb writes each update as it happens, and nothing of this kind is sealed
+  readonly hasUnsaved = false;
+  readonly unsent = false;
+  save = () => Promise.resolve();
+  setUnsent = () => undefined;
+
   stop(): Promise<void> {
     if (!this.closed) {
       open.delete(this);
@@ -232,8 +274,17 @@ class EncryptedDocPersistence implements LocalDocPersistence {
   private closed: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> = Promise.resolve();
+  /** Counts the changes of the document: all, those in a save, and those in the copy. */
+  private changes = 0;
+  private queuedChanges = 0;
+  private savedChanges = 0;
+  unsent = false;
+  /** What the database says about `unsent`, or will say after the writes that run. */
+  private unsentOnDisk = false;
+  private forgetting: Promise<void> = Promise.resolve();
   private readonly onUpdate = (_update: Uint8Array, origin: unknown) => {
     if (origin === this || this.stopped) return;
+    this.changes += 1;
     this.schedule();
   };
 
@@ -243,6 +294,7 @@ class EncryptedDocPersistence implements LocalDocPersistence {
     readonly key: string,
     private readonly storeKey: string,
     private readonly cipher: DocCipher,
+    private readonly epoch: number,
     private readonly measure: (bytes: number) => Promise<void>,
     private readonly release: ReleaseLock
   ) {}
@@ -255,8 +307,51 @@ class EncryptedDocPersistence implements LocalDocPersistence {
       const update = await this.cipher.decrypt(stored);
       if (this.stopped) return;
       Y.applyUpdate(this.doc, update, this);
+      this.unsent = (await db.get('meta', this.unsentKey)) === true;
+      this.unsentOnDisk = this.unsent;
+      if (this.stopped) return;
     }
     this.doc.on('update', this.onUpdate);
+  }
+
+  private get unsentKey(): string {
+    return `${UNSENT_META_PREFIX}${this.storeKey}`;
+  }
+
+  get hasUnsaved(): boolean {
+    return this.savedChanges < this.changes;
+  }
+
+  async save(): Promise<void> {
+    if (this.stopped) return;
+    this.saveRest();
+    await this.saving;
+  }
+
+  /** Save what no save has yet: it waits for the timer, or its save failed. */
+  private saveRest(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.queuedChanges < this.changes) this.queueSave();
+  }
+
+  setUnsent(unsent: boolean): void {
+    this.unsent = unsent;
+    // True goes to the database with the edit itself, in one transaction
+    if (unsent || !this.unsentOnDisk) return;
+    this.forgetting = this.forgetUnsent().catch((error: unknown) => {
+      // The next visit then shows the page as not synced until it syncs
+      console.warn('Failed to note that the server has the edits of a page:', error);
+    });
+  }
+
+  private async forgetUnsent(): Promise<void> {
+    // Also after stop(): a lock that waited for the server ends the copy at this moment. Not
+    // after a wipe, which the epoch tells
+    const db = await openLocalDbForWrite(this.userId, this.epoch);
+    if (!db || this.unsent) return;
+    this.unsentOnDisk = false;
+    await db.delete('meta', this.unsentKey);
   }
 
   private schedule(): void {
@@ -270,10 +365,18 @@ class EncryptedDocPersistence implements LocalDocPersistence {
   /** Take the state now (the doc may be destroyed next) and save it in order. */
   private queueSave(): void {
     const state = Y.encodeStateAsUpdate(this.doc);
-    this.saving = this.saving.then(() => this.save(state));
+    const { changes } = this;
+    this.queuedChanges = changes;
+    // A save that failed does not stop this one: it has the whole state
+    const write = () => this.write(state, changes);
+    this.saving = this.saving.then(write, write);
+    this.saving.catch((error: unknown) => {
+      this.queuedChanges = this.savedChanges;
+      console.warn('Failed to save the encrypted copy of a page:', error);
+    });
   }
 
-  private async save(state: Uint8Array): Promise<void> {
+  private async write(state: Uint8Array, changes: number): Promise<void> {
     if (this.stopped) return;
     let sealed: Uint8Array;
     try {
@@ -286,8 +389,24 @@ class EncryptedDocPersistence implements LocalDocPersistence {
     if (this.stopped) return;
     const db = await openLocalDb(this.userId);
     if (this.stopped) return;
-    await db.put('encryptedDocs', sealed, this.storeKey);
+    await this.put(db, sealed);
+    this.savedChanges = Math.max(this.savedChanges, changes);
     await this.measure(state.byteLength);
+  }
+
+  private async put(db: LocalDb, sealed: Uint8Array): Promise<void> {
+    if (!this.unsent && !this.unsentOnDisk) {
+      await db.put('encryptedDocs', sealed, this.storeKey);
+      return;
+    }
+    const tx = db.transaction(['encryptedDocs', 'meta'], 'readwrite');
+    const meta = tx.objectStore('meta');
+    this.unsentOnDisk = this.unsent;
+    await Promise.all([
+      tx.objectStore('encryptedDocs').put(sealed, this.storeKey),
+      this.unsent ? meta.put(true, this.unsentKey) : meta.delete(this.unsentKey),
+      tx.done,
+    ]);
   }
 
   stop(): Promise<void> {
@@ -304,13 +423,10 @@ class EncryptedDocPersistence implements LocalDocPersistence {
   async destroy(): Promise<void> {
     if (this.closed) return this.closed;
     this.doc.off('update', this.onUpdate);
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-      this.queueSave();
-    }
+    this.saveRest();
     try {
       await this.saving;
+      await this.forgetting;
     } finally {
       await this.stop();
     }
@@ -400,6 +516,7 @@ async function startPersistence(
       key,
       copyKey(orgId, pageId, lineage),
       cipher,
+      epoch,
       measure,
       release
     );
@@ -470,6 +587,7 @@ async function removeLocalDoc(
   if (!db) return false;
   if (record.encrypted) {
     await db.delete('encryptedDocs', copyKey(orgId, pageId, lineage));
+    await db.delete('meta', `${UNSENT_META_PREFIX}${copyKey(orgId, pageId, lineage)}`);
   } else {
     const name = ydocDbName(userId, orgId, pageId, lineage);
     await deleteDB(name);

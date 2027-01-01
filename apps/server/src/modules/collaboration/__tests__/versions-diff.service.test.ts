@@ -20,6 +20,7 @@ const {
   const mockPrisma = {
     pageVersion: mockPrismaPageVersion,
     page: mockPrismaPage,
+    organization: { findUnique: vi.fn(async () => ({ contentFormat: 1 })) },
   };
 
   return {

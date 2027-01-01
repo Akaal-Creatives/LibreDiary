@@ -1348,5 +1348,15 @@
     "body": "Esta versão do aplicativo é antiga demais para suas chaves de criptografia. Seu conteúdo está seguro. Atualize o aplicativo para continuar.",
     "action": "Atualizar agora",
     "updating": "Atualizando…"
+  },
+  "sealedSync": {
+    "notSaved": "Suas alterações não estão sendo salvas",
+    "tooLarge": "Uma alteração é grande demais para ser enviada. Ela e tudo o que você escrever depois ficam apenas nesta janela. Copie o texto de que precisa para outro lugar e depois recarregue a página. Divida a página ou adicione menos conteúdo por vez.",
+    "pageFull": "Esta página é grande demais. O que você escrever a partir de agora não será salvo no servidor. Copie o texto de que precisa para outro lugar, mova parte desta página para uma nova página e depois recarregue.",
+    "refused": "O servidor não aceitou as alterações desta janela. O que você escrever a partir de agora não será salvo no servidor. Copie o texto de que precisa para outro lugar e depois recarregue a página.",
+    "unreadable": "Não foi possível ler uma parte desta página. Você pode continuar trabalhando, e essa parte é mantida.",
+    "unusedCopy": "Este dispositivo tem uma cópia mais antiga desta página com alterações que não estão na página. Ela não foi enviada e permanece neste dispositivo.",
+    "editsLost": "Suas últimas alterações em uma página criptografada podem não ter sido salvas. Verifique a página quando abri-la novamente.",
+    "notSupported": "Isto ainda não está disponível para um espaço de trabalho com este tipo de criptografia. Nada foi alterado."
   }
 }
