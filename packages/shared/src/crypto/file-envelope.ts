@@ -15,7 +15,8 @@ import { CRYPTO_CONSTANTS } from './types.js';
 
 const KEY_INFO = new TextEncoder().encode('librediary/e2ee/file/v1');
 
-function toBuffer(data: Uint8Array): ArrayBuffer {
+/** A copy of the bytes, in the type that Web Crypto takes. */
+export function toBuffer(data: Uint8Array): ArrayBuffer {
   return new Uint8Array(data).buffer as ArrayBuffer;
 }
 
@@ -29,14 +30,16 @@ export function copyWorkspaceKey(workspaceKey: Uint8Array): ArrayBuffer {
   return toBuffer(workspaceKey);
 }
 
-async function fileKey(
+/** The AES-256-GCM key of one message. `info` keeps the uses of the workspace key apart. */
+export async function messageKey(
   workspaceKey: ArrayBuffer,
+  info: Uint8Array,
   salt: Uint8Array,
   usage: 'encrypt' | 'decrypt'
 ): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey('raw', workspaceKey, 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: toBuffer(salt), info: toBuffer(KEY_INFO) },
+    { name: 'HKDF', hash: 'SHA-256', salt: toBuffer(salt), info: toBuffer(info) },
     base,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -63,7 +66,7 @@ export async function sealFile(
   const iv = crypto.getRandomValues(new Uint8Array(CRYPTO_CONSTANTS.IV_LENGTH));
   const ciphertext = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: associatedData(orgId) },
-    await fileKey(rawKey, salt, 'encrypt'),
+    await messageKey(rawKey, KEY_INFO, salt, 'encrypt'),
     toBuffer(plaintext)
   );
 
@@ -90,7 +93,7 @@ export async function openFile(
   const iv = sealed.subarray(FILE_ENVELOPE.IV_START, FILE_ENVELOPE.HEADER_LENGTH);
   const plaintext = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: toBuffer(iv), additionalData: associatedData(orgId) },
-    await fileKey(rawKey, salt, 'decrypt'),
+    await messageKey(rawKey, KEY_INFO, salt, 'decrypt'),
     toBuffer(sealed.subarray(FILE_ENVELOPE.HEADER_LENGTH))
   );
   return new Uint8Array(plaintext);

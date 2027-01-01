@@ -1,7 +1,8 @@
 import type { Organization } from '@librediary/shared';
 import { useAuthStore } from '@/stores/auth';
+import { UnreadableEntryError, type EntryCipher } from '@/services/entry-cipher';
 import type { DocCipher } from '@/services/local-ydoc';
-import { useEncryption } from './useEncryption';
+import { assertNotZeroed, useEncryption } from './useEncryption';
 
 /** Content would leave the device unencrypted: the encrypted workspace is locked. */
 export class WorkspaceLockedError extends Error {
@@ -58,6 +59,13 @@ export function mayHoldSealedFiles(orgId: string | null): boolean {
   return !isPlainWorkspace(orgId) || organizationById(orgId)?.hasFileKeys === true;
 }
 
+/** @throws WorkspaceLockedError */
+async function presentKey(orgId: string): Promise<Uint8Array> {
+  const key = await workspaceRawKey(orgId);
+  if (!key) throw new WorkspaceLockedError();
+  return key;
+}
+
 /**
  * The cipher for an encrypted workspace's local copies, or null while it is locked. A page can
  * stay open for days, so each use takes the key that the workspace has then.
@@ -65,13 +73,37 @@ export function mayHoldSealedFiles(orgId: string | null): boolean {
 export async function workspaceCipher(orgId: string): Promise<DocCipher | null> {
   if (!(await workspaceRawKey(orgId))) return null;
   const encryption = useEncryption();
-  const presentKey = async () => {
-    const key = await workspaceRawKey(orgId);
-    if (!key) throw new WorkspaceLockedError();
-    return key;
-  };
   return {
-    encrypt: async (data) => encryption.encryptBinary(data, await presentKey()),
-    decrypt: async (data) => encryption.decryptBinary(data, await presentKey()),
+    encrypt: async (data) => encryption.encryptBinary(data, await presentKey(orgId)),
+    decrypt: async (data) => encryption.decryptBinary(data, await presentKey(orgId)),
+  };
+}
+
+/**
+ * The cipher for the entries of an encrypted page that syncs (content format 2), or null while
+ * the workspace is locked. As in workspaceCipher(), each use takes the present key.
+ */
+export async function workspaceEntryCipher(orgId: string): Promise<EntryCipher | null> {
+  if (!(await workspaceRawKey(orgId))) return null;
+  // Loaded before the key is read, so that no wait lies between the key and its use
+  const e2ee = await import('@librediary/shared/crypto');
+  return {
+    async seal(kind, bytes) {
+      const key = await presentKey(orgId);
+      const entry = await e2ee.sealSyncEntry(key, orgId, kind, bytes);
+      assertNotZeroed(key);
+      return entry;
+    },
+    async open(entry) {
+      const key = await presentKey(orgId);
+      try {
+        const opened = await e2ee.openSyncEntry(key, orgId, entry);
+        // Locked during the wait: the text must not reach a page any more
+        assertNotZeroed(key);
+        return opened;
+      } catch (error) {
+        throw error instanceof e2ee.SyncEntryError ? new UnreadableEntryError(error) : error;
+      }
+    },
   };
 }
