@@ -56,14 +56,17 @@ function handleStageClick(e: any) {
   if (e.target === e.target.getStage()) {
     selectedId.value = null;
     transformerRef.value?.getNode()?.nodes([]);
-    return;
   }
-  if (props.readOnly || props.activeTool === 'select') return;
+  // Konva also reports a click for the other mouse buttons and at the end of a pan
+  if (props.readOnly || isPanning.value || e.evt?.button) return;
+
+  // The select tool, and no tool, add nothing
+  const defaults = ELEMENT_DEFAULTS[props.activeTool as keyof typeof ELEMENT_DEFAULTS];
+  if (!defaults) return;
 
   const pos = getPointerOnCanvas();
   if (!pos) return;
 
-  const defaults = ELEMENT_DEFAULTS[props.activeTool as keyof typeof ELEMENT_DEFAULTS] ?? {};
   const w = (defaults.width ?? 160) as number;
   const h = (defaults.height ?? 100) as number;
 
