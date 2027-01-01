@@ -24,6 +24,7 @@ import {
 import { logAudit } from '../audit/audit.service.js';
 import { env } from '../../config/index.js';
 import { routeRateLimit } from '../../lib/route-rate-limit.js';
+import { CONTENT_FORMAT_ERROR } from '../../utils/content-format.js';
 import { generateOtp, hashToken, expiresIn, EXPIRATION } from '../../utils/tokens.js';
 import { sendEncryptionChangeOtpEmail } from '../../services/email.service.js';
 
@@ -285,6 +286,7 @@ const workspaceErrorMap: ErrorMap = {
 };
 
 const changeRequestErrorMap: ErrorMap = {
+  CONTENT_FORMAT_NOT_SUPPORTED: CONTENT_FORMAT_ERROR,
   'No pending verification request found': {
     status: 400,
     code: 'NO_PENDING_REQUEST',
@@ -777,13 +779,19 @@ export async function encryptionRoutes(app: FastifyInstance) {
       const user = getAuthUser(request);
       const otp = generateOtp();
 
-      await encryptionService.createEncryptionChangeRequest({
-        organizationId: request.params.organizationId,
-        requestedById: user.id,
-        type: 'DISABLE',
-        verificationCodeHash: otp.hash,
-        verificationExpiresAt: expiresIn(EXPIRATION.OTP),
-      });
+      try {
+        await encryptionService.createEncryptionChangeRequest({
+          organizationId: request.params.organizationId,
+          requestedById: user.id,
+          type: 'DISABLE',
+          verificationCodeHash: otp.hash,
+          verificationExpiresAt: expiresIn(EXPIRATION.OTP),
+        });
+      } catch (error) {
+        // An error that the map does not know stays an error of the server
+        if ((error as Error).message !== CONTENT_FORMAT_ERROR.code) throw error;
+        return mapServiceError(error, reply, changeRequestErrorMap);
+      }
 
       await sendEncryptionChangeOtpEmail({
         to: user.email,

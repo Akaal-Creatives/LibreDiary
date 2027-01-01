@@ -515,12 +515,13 @@ The read route returns `data.format` and `data.payload`. The payload is base64. 
 
 The server sends most copies in the stored form. A copy with the stored form `YJS_LDYE` has the server encryption at rest. The server removes this encryption and sends the copy as `YJS_PLAIN`. Only a member who can edit the page receives this copy. A member who can only view receives `403 PAGE_READ_ONLY`.
 
-| Condition                                                                | Response                    |
-| ------------------------------------------------------------------------ | --------------------------- |
-| The member cannot read the page                                          | `403 PAGE_NO_ACCESS`        |
-| The copy is not a copy of this page, waits for a member, or is not shown | `404 SAVED_COPY_NOT_FOUND`  |
-| The copy has the form `YJS_LDYE` and the member cannot edit the page     | `403 PAGE_READ_ONLY`        |
-| The server cannot remove its encryption from the copy                    | `422 SAVED_COPY_UNREADABLE` |
+| Condition                                                                                | Response                           |
+| ---------------------------------------------------------------------------------------- | ---------------------------------- |
+| The member cannot read the page                                                          | `403 PAGE_NO_ACCESS`               |
+| The copy is not a copy of this page, waits for a member, or is not shown                 | `404 SAVED_COPY_NOT_FOUND`         |
+| The copy has the form `YJS_LDYE` and the member cannot edit the page                     | `403 PAGE_READ_ONLY`               |
+| The server cannot remove its encryption from the copy                                    | `422 SAVED_COPY_UNREADABLE`        |
+| The copy has the form `YJS_LDYE` or `YJS_PLAIN`, and the workspace has `contentFormat` 2 | `409 CONTENT_FORMAT_NOT_SUPPORTED` |
 
 The server does not restore a saved copy. The browser restores it as an edit in the shared document of a `SYNCED` page. Before the edit, the browser sends the present page to `POST .../pages/:pageId/device-copies` with the reason `RESTORE`.
 
@@ -565,17 +566,20 @@ A page from a template, from an import or from an old duplicate can have `htmlCo
 
 `GET .../pages/:pageId/yjs-state` returns `state` (the stored state in base64) and `contentRevision`. The server removes its own encryption from the state. The response has the header `Cache-Control: no-store`.
 
-| Condition                       | Response                    |
-| ------------------------------- | --------------------------- |
-| The member cannot edit the page | `403 PAGE_READ_ONLY`        |
-| The page is in the trash        | `400 PAGE_IN_TRASH`         |
-| `htmlContent` is not `null`     | `409 PAGE_HAS_SAVED_TEXT`   |
-| The page has no state           | `404 PAGE_STATE_NOT_FOUND`  |
-| The server cannot read it       | `422 PAGE_STATE_UNREADABLE` |
+For a page with `yjsFormat` 2, `state` is the stored bytes with no change, and the response also has `yjsFormat`. The server sends this state when the page has saved text too. Refer to "Content format".
+
+| Condition                                                         | Response                           |
+| ----------------------------------------------------------------- | ---------------------------------- |
+| The member cannot edit the page                                   | `403 PAGE_READ_ONLY`               |
+| The page is in the trash                                          | `400 PAGE_IN_TRASH`                |
+| The state has `yjsFormat` 1 in a workspace with `contentFormat` 2 | `409 CONTENT_FORMAT_NOT_SUPPORTED` |
+| `htmlContent` is not `null`                                       | `409 PAGE_HAS_SAVED_TEXT`          |
+| The page has no state                                             | `404 PAGE_STATE_NOT_FOUND`         |
+| The server cannot read it                                         | `422 PAGE_STATE_UNREADABLE`        |
 
 To save the text that you made from the state, send a `PATCH` request with `htmlContent`, `expectedRevision` and `fromYjs: true`. The server saves it only when `htmlContent` is still `null` and the number is correct. If not, the server returns `409 CONTENT_CHANGED`. The server then sets the field `htmlFromYjs` of the page to `true`. The server does not change `yjsState`.
 
-A duplicate of a page has the same `type`, `htmlContent`, `yjsState` and `htmlFromYjs` as its source. Its `contentRevision` is `0`. It has the `syncState` of its source, as the section "Pages open for live editing" describes.
+A duplicate of a page has the same `type`, `htmlContent`, `yjsState`, `yjsFormat` and `htmlFromYjs` as its source. Its `contentRevision` is `0`. It has the `syncState` of its source, as the section "Pages open for live editing" describes.
 
 When a workspace ends encryption and the grace period ends, the server deletes the ciphertext. It also sets each page to `LEGACY` with `yjsLineage` equal to `null`, and adds 1 to `contentRevision`. It deletes the incoming copies that are ciphertext. It keeps the readable copies. It also keeps all files. If the workspace has a file, the server keeps the key shares of the members, because an encrypted file opens only with that key.
 
@@ -595,20 +599,21 @@ A canvas has no saved text. A page is a canvas when its `type` is `canvas`. A pa
 
 `POST .../pages/:pageId/needs-choice` takes `expectedRevision`. It changes `LEGACY` to `NEEDS_CHOICE`. It changes no content and does not change `contentRevision`. A repeat request is not an error.
 
-| Condition                                           | Response                       |
-| --------------------------------------------------- | ------------------------------ |
-| The setting is `false`                              | `409 ADOPTION_OFF`             |
-| The member cannot edit the page                     | `403 PAGE_READ_ONLY`           |
-| The page is in the trash                            | `400 PAGE_IN_TRASH`            |
-| A canvas gets a document outcome, or has saved text | `409 PAGE_NOT_ADOPTABLE`       |
-| The outcome is not correct for the canvas           | `422 ADOPTION_REFUSED`         |
-| The revision or a digest is not current             | `409 CONTENT_CHANGED`          |
-| Another request made the page `SYNCED`              | `409 CONTENT_CHANGED`          |
-| The outcome or the state is not correct             | `422 ADOPTION_REFUSED`         |
-| The state is larger than the limit                  | `413 ADOPTION_TOO_LARGE`       |
-| Another request used the key                        | `422 IDEMPOTENCY_KEY_REUSED`   |
-| The same request is still running                   | `409 ADOPTION_IN_PROGRESS`     |
-| The header `Idempotency-Key` is not present         | `400 IDEMPOTENCY_KEY_REQUIRED` |
+| Condition                                           | Response                           |
+| --------------------------------------------------- | ---------------------------------- |
+| The setting is `false`                              | `409 ADOPTION_OFF`                 |
+| The workspace has `contentFormat` 2                 | `409 CONTENT_FORMAT_NOT_SUPPORTED` |
+| The member cannot edit the page                     | `403 PAGE_READ_ONLY`               |
+| The page is in the trash                            | `400 PAGE_IN_TRASH`                |
+| A canvas gets a document outcome, or has saved text | `409 PAGE_NOT_ADOPTABLE`           |
+| The outcome is not correct for the canvas           | `422 ADOPTION_REFUSED`             |
+| The revision or a digest is not current             | `409 CONTENT_CHANGED`              |
+| Another request made the page `SYNCED`              | `409 CONTENT_CHANGED`              |
+| The outcome or the state is not correct             | `422 ADOPTION_REFUSED`             |
+| The state is larger than the limit                  | `413 ADOPTION_TOO_LARGE`           |
+| Another request used the key                        | `422 IDEMPOTENCY_KEY_REUSED`       |
+| The same request is still running                   | `409 ADOPTION_IN_PROGRESS`         |
+| The header `Idempotency-Key` is not present         | `400 IDEMPOTENCY_KEY_REQUIRED`     |
 
 The error `CONTENT_CHANGED` has `details` with `contentRevision`, `syncState` and `yjsLineage`. Get the page again.
 
@@ -654,7 +659,7 @@ A version from an older release has no `htmlContent`. Its `yjsState` can contain
 
 The field `beforeRestoreOf` is not `null` on a version that a restore made. It gives the number of the restored version.
 
-The comparison route uses the text of `htmlContent` when the server can read it. If not, it uses the text of `yjsState`.
+The comparison route uses the text of `htmlContent` when the server can read it. If not, it uses the text of `yjsState`. In a workspace with `contentFormat` 2, the route returns `409 CONTENT_FORMAT_NOT_SUPPORTED`.
 
 ### Restore a version
 
@@ -691,11 +696,14 @@ This rule changes the API. A client that sends no `expectedRevision` cannot rest
 
 `GET .../versions/:versionId/yjs-state` returns `state` (base64) for a version with no `htmlContent`. The member must be able to edit the page. The server removes its own encryption. The response has the header `Cache-Control: no-store`.
 
-| Condition                  | Response                       |
-| -------------------------- | ------------------------------ |
-| The version has saved text | `409 VERSION_HAS_SAVED_TEXT`   |
-| The version has no state   | `404 VERSION_STATE_NOT_FOUND`  |
-| The server cannot read it  | `422 VERSION_STATE_UNREADABLE` |
+For a version with `yjsFormat` 2, `state` is the stored bytes with no change, and the response also has `yjsFormat`.
+
+| Condition                                                         | Response                           |
+| ----------------------------------------------------------------- | ---------------------------------- |
+| The version has saved text                                        | `409 VERSION_HAS_SAVED_TEXT`       |
+| The version has no state                                          | `404 VERSION_STATE_NOT_FOUND`      |
+| The server cannot read it                                         | `422 VERSION_STATE_UNREADABLE`     |
+| The state has `yjsFormat` 1 in a workspace with `contentFormat` 2 | `409 CONTENT_FORMAT_NOT_SUPPORTED` |
 
 ---
 
@@ -827,6 +835,8 @@ The server saves all rows in one transaction. If one row fails, the server saves
 A template that you create from a page contains the `htmlContent` and the `yjsState` of that page. A page that you create from the template contains both. The server does not create a template from a page in the trash (`400 PAGE_IN_TRASH`).
 
 A template can have `htmlContent` from before you changed the encryption of the workspace. A page from such a template gets only the `yjsState`.
+
+A template and a page from it have the `yjsFormat` of their source. If the `yjsFormat` of a template is not the `contentFormat` of the workspace, the server creates no page (`409 CONTENT_FORMAT_NOT_SUPPORTED`). A template with no `yjsState` has no such limit.
 
 `POST .../templates/import/notion` imports a Notion export zip as templates. Send the zip as a multipart field named `file`, at most 25 MB. Send an `Idempotency-Key` header with 8 to 128 letters, digits, `-` or `_`. A second request with the same key and the same zip returns the first response and creates no templates. The same key with a different zip returns `422 IDEMPOTENCY_KEY_REUSED`. A request while the first one runs returns `409 IMPORT_IN_PROGRESS`. Other errors: `400 NOT_A_ZIP`, `400 ZIP_UNSAFE_PATH`, `413 ZIP_TOO_LARGE`, `413 ZIP_TOO_MANY_FILES`, `422 NO_PAGES` and `403 ENCRYPTED_ORG`.
 
@@ -1077,16 +1087,43 @@ The path does not give access. The document name in the messages is `orgId/pageI
 
 The server refuses the document with one of these reasons:
 
-| Reason             | Condition                                            |
-| ------------------ | ---------------------------------------------------- |
-| `page-not-synced`  | `syncState` of the page is not `SYNCED`.             |
-| `update-or-reload` | The name has a lineage that is not that of the page. |
+| Reason             | Condition                                                                        |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `page-not-synced`  | `syncState` of the page is not `SYNCED`.                                         |
+| `page-not-synced`  | The workspace has `contentFormat` 2 and the page has a state with `yjsFormat` 1. |
+| `update-or-reload` | The name has a lineage that is not that of the page.                             |
+| `update-or-reload` | The name does not have the form for the `contentFormat` of the workspace.        |
 
-The largest message that the socket accepts is `WEBSOCKET_MAX_PAYLOAD_BYTES`. The default is 16777216 bytes. The value must be at least `ADOPTION_MAX_BYTES` plus 65536. If not, the server does not start.
+The largest message that the socket accepts is `WEBSOCKET_MAX_PAYLOAD_BYTES`. The default is 16777216 bytes. The value must be at least `ADOPTION_MAX_BYTES` plus 65536. It must also be at least `E2EE_ENTRY_MAX_BYTES` plus 65536. If not, the server does not start.
 
 The server checks the access of each open connection again every `COLLAB_ACCESS_RECHECK_SECONDS` seconds. The default is `30`. It also checks when a permission, a member or a page changes. A member who can no longer edit the page gets a read-only connection and the stateless message `{"type":"access-changed"}`. A member who can no longer read the page, or a page that is in the trash, loses the connection.
 
 If the database cannot store an open document, the server keeps the document in memory. It logs an error and tries again every 2 seconds. It does not unload the document until the store works.
+
+### Content format
+
+A workspace has the field `contentFormat`. A page, a version and a template have the field `yjsFormat`. The value is `1` or `2`. At this time, each workspace has the value `1`, and no route changes it.
+
+With the value `1`, `yjsState` is a Yjs state that the server can read. With the value `2`, `yjsState` is an envelope document. An envelope document is a Yjs document with one array, `e2ee`, of encrypted entries. The server has no key for these entries.
+
+In a workspace with `contentFormat` 2, these rules apply:
+
+- The document name is `orgId/pageId/yjsLineage/e2ee2`.
+- The server sends and stores the entries with no change.
+- The server does not turn off the encryption of the workspace. The routes `request-disable` and `disable` return `409 CONTENT_FORMAT_NOT_SUPPORTED`.
+
+The server examines each sync message before it applies it. If it refuses the message, it applies no part of it and closes the document on that connection. The socket stays open. The close message has one of these reasons:
+
+| Reason                  | Condition                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `plain-content-refused` | The message has content that is not an encrypted entry, or it is not correct. |
+| `entry-too-large`       | An entry is larger than `E2EE_ENTRY_MAX_BYTES`.                               |
+| `document-full`         | After the message, the page would be larger than `E2EE_DOCUMENT_MAX_BYTES`.   |
+| `update-or-reload`      | The `contentFormat` of the workspace changed while the document was open.     |
+
+The server always accepts a message that does not make the page larger. Thus, a client can delete entries from a full page. To replace many entries with one entry, send the new entry and the deletions in one message. Such a message can be above the limit by the size of one entry.
+
+Do not connect again with the same local document after a refusal. The client would send the refused content again. Delete that content first.
 
 ---
 

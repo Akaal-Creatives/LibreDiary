@@ -20,6 +20,7 @@ import {
   PAGE_READ_ONLY_ERROR,
   type ErrorMap,
 } from '../../utils/errors.js';
+import { CONTENT_FORMAT_ERROR } from '../../utils/content-format.js';
 import { withCanEdit } from '../permissions/permissions.service.js';
 
 // ===========================================
@@ -150,6 +151,7 @@ const errorMap: ErrorMap = {
     message: 'Page not found',
   },
   PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR,
+  CONTENT_FORMAT_NOT_SUPPORTED: CONTENT_FORMAT_ERROR,
   REVISION_REQUIRED: {
     status: 428,
     code: 'REVISION_REQUIRED',
@@ -623,7 +625,8 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
 
   /**
    * GET /organizations/:orgId/pages/:pageId/yjs-state
-   * The state of a page with no saved text, for the conversion in the browser
+   * The state of a page with no saved text, for the conversion in the browser, or the
+   * envelope document of a page
    */
   fastify.get<{ Params: PageParams }>(
     '/:pageId/yjs-state',
@@ -635,7 +638,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
           getAuthUser(request).id
         );
 
-        // Page content with the encryption at rest removed
+        // Page content, with the encryption at rest removed where the server has the key
         reply.header('Cache-Control', 'no-store');
 
         return { success: true, data };

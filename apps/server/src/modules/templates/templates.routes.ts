@@ -5,6 +5,7 @@ import { seedBuiltInTemplates } from './templates-seed.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess } from '../organizations/organizations.middleware.js';
 import { getAuthUser, mapServiceError, type ErrorMap } from '../../utils/errors.js';
+import { CONTENT_FORMAT_ERROR } from '../../utils/content-format.js';
 import { isValidIdempotencyKey } from '../../utils/idempotency.js';
 import {
   importNotionTemplates,
@@ -66,6 +67,7 @@ interface ListQuery {
 // ===========================================
 
 const errorMap: ErrorMap = {
+  CONTENT_FORMAT_NOT_SUPPORTED: CONTENT_FORMAT_ERROR,
   TEMPLATE_NOT_FOUND: {
     status: 404,
     code: 'TEMPLATE_NOT_FOUND',

@@ -1,6 +1,11 @@
 import { prisma } from '../../lib/prisma.js';
 import { logAudit } from '../audit/audit.service.js';
 import { isSealedContent } from '@librediary/shared/utils';
+import {
+  CONTENT_FORMAT_ERROR,
+  isEnvelopeState,
+  isEnvelopeWorkspace,
+} from '../../utils/content-format.js';
 import { htmlToText } from '../../utils/html-to-text.js';
 
 // ===========================================
@@ -94,6 +99,7 @@ export async function createTemplateFromPage(
       icon: input?.icon ?? page.icon,
       category: input?.category,
       yjsState: page.yjsState,
+      yjsFormat: page.yjsFormat,
       htmlContent: page.htmlContent,
     },
   });
@@ -231,7 +237,9 @@ async function savedTextFor(orgId: string, htmlContent: string | null) {
 }
 
 /**
- * Create a page from a template
+ * Create a page from a template. The state of the template must have the format of the
+ * workspace: the server cannot make an envelope document from a readable state.
+ * @throws TEMPLATE_NOT_FOUND, CONTENT_FORMAT_NOT_SUPPORTED
  */
 export async function createPageFromTemplate(
   orgId: string,
@@ -249,6 +257,9 @@ export async function createPageFromTemplate(
   if (!template) {
     throw new Error('TEMPLATE_NOT_FOUND');
   }
+  if (template.yjsState && isEnvelopeState(template) !== (await isEnvelopeWorkspace(orgId))) {
+    throw new Error(CONTENT_FORMAT_ERROR.code);
+  }
 
   return prisma.page.create({
     data: {
@@ -258,6 +269,7 @@ export async function createPageFromTemplate(
       icon: template.icon,
       parentId: input?.parentId ?? null,
       yjsState: template.yjsState,
+      yjsFormat: template.yjsFormat,
       ...(await savedTextFor(orgId, template.htmlContent)),
     },
   });

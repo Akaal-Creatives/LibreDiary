@@ -6,6 +6,7 @@ import type {
   ContentBackupReason,
 } from '../../generated/prisma/client.js';
 import { decryptYjsState } from '../collaboration/yjs-encrypt.js';
+import { assertReadableWorkspace } from '../../utils/content-format.js';
 import { assertCanChange, checkPageAccess } from '../permissions/permissions.service.js';
 
 /**
@@ -118,9 +119,10 @@ export async function listSavedCopies(
 
 /**
  * The content of one saved copy. Copies are sent as stored, except YJS_LDYE: the server opens
- * its own encryption, and only for a member who can edit (as for the state of a version).
+ * its own encryption, and only for a member who can edit (as for the state of a version). A
+ * readable Yjs state is not sent in a workspace with envelope documents.
  * @throws PAGE_NOT_FOUND, PAGE_IN_TRASH, PAGE_NO_ACCESS, SAVED_COPY_NOT_FOUND, PAGE_READ_ONLY,
- *   SAVED_COPY_UNREADABLE
+ *   SAVED_COPY_UNREADABLE, CONTENT_FORMAT_NOT_SUPPORTED
  */
 export async function readSavedCopy(
   orgId: string,
@@ -141,11 +143,14 @@ export async function readSavedCopy(
   switch (row.payloadFormat) {
     case 'HTML_PLAIN':
     case 'HTML_ENVELOPE':
-    case 'YJS_PLAIN':
     case 'YJS_CLIENT_ENCRYPTED':
       return stored(row.payloadFormat);
+    case 'YJS_PLAIN':
+      await assertReadableWorkspace(orgId);
+      return stored('YJS_PLAIN');
     case 'YJS_LDYE': {
       await assertCanChange(orgId, [pageId], userId);
+      await assertReadableWorkspace(orgId);
       try {
         const opened = decryptYjsState(Buffer.from(row.payload), orgId);
         return { format: 'YJS_PLAIN', payload: opened.toString('base64') };

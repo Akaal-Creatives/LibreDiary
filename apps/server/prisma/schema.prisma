@@ -171,6 +171,8 @@ model Organization {
   encryptionDisabledAt DateTime? // Set when E2EE is disabled; triggers 7-day grace period before data purge
   /// The workspace key shares are kept, so files may be ciphertext, also after E2EE was disabled
   hasFileKeys        Boolean   @default(false)
+  /// How live pages sync. 1: the server can read the Yjs state. 2: it holds sealed entries only
+  contentFormat      Int       @default(1)
 
   // Timestamps
   createdAt DateTime  @default(now())
@@ -241,6 +243,9 @@ model Page {
 
   // Yjs document state (stored as bytes)
   yjsState Bytes?
+  // What yjsState holds. 1: a Yjs state that the server can open. 2: an envelope
+  // document, whose entries only the browsers can open
+  yjsFormat Int @default(1)
 
   // HTML content (for REST-based saving before Yjs integration)
   htmlContent  String?
@@ -310,6 +315,8 @@ model PageVersion {
   version   Int
   title     String
   yjsState  Bytes?
+  // The yjsFormat of the page that the state was copied from
+  yjsFormat Int      @default(1)
   // The saved text of the page, as stored there (ciphertext in an encrypted
   // workspace). Null: the page had none, or the version was made before
   // versions kept the saved text
@@ -841,6 +848,8 @@ model Template {
 
   // Template content (stored as Yjs state)
   yjsState Bytes?
+  // The yjsFormat of the page that the state was copied from
+  yjsFormat Int @default(1)
   // The saved text of the page the template was made from, in that workspace's stored form
   htmlContent String?
 

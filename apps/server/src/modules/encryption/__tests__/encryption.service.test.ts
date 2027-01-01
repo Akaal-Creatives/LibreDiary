@@ -1150,6 +1150,7 @@ describe('Encryption Service', () => {
           id: 'org-123',
           isEncrypted: false,
           encryptionDisabledAt: { lte: new Date('2026-06-08T03:00:00.000Z') },
+          contentFormat: 1,
         },
         data: { encryptionDisabledAt: null },
       });

@@ -157,13 +157,19 @@ const baseSchema = z.object({
   // Largest Yjs state, in bytes, that an adoption may carry
   ADOPTION_MAX_BYTES: z.coerce.number().int().positive().default(4194304), // 4 MiB
 
+  // End-to-end encrypted pages (content format 2), in bytes. An entry can hold the whole
+  // state of a page, so the entry limit is also the largest page that can be compacted
+  E2EE_ENTRY_MAX_BYTES: z.coerce.number().int().positive().default(4194304), // 4 MiB
+  // All entries of one page together
+  E2EE_DOCUMENT_MAX_BYTES: z.coerce.number().int().positive().default(33554432), // 32 MiB
+
   // Search - Meilisearch (optional)
   MEILISEARCH_HOST: z.string().url().optional(),
   MEILISEARCH_API_KEY: z.string().optional(),
   MEILISEARCH_INDEX_PREFIX: z.string().default('librediary'),
 });
 
-// The socket must hold the largest state that one adoption can send, as a sync message
+// The socket must hold the largest state of one adoption and the largest entry, as a sync message
 const WEBSOCKET_HEADROOM_BYTES = 65536;
 
 const envSchema = baseSchema.superRefine((value, context) => {
@@ -172,6 +178,20 @@ const envSchema = baseSchema.superRefine((value, context) => {
       code: 'custom',
       path: ['WEBSOCKET_MAX_PAYLOAD_BYTES'],
       message: `Must be at least ADOPTION_MAX_BYTES + ${WEBSOCKET_HEADROOM_BYTES}`,
+    });
+  }
+  if (value.WEBSOCKET_MAX_PAYLOAD_BYTES < value.E2EE_ENTRY_MAX_BYTES + WEBSOCKET_HEADROOM_BYTES) {
+    context.addIssue({
+      code: 'custom',
+      path: ['WEBSOCKET_MAX_PAYLOAD_BYTES'],
+      message: `Must be at least E2EE_ENTRY_MAX_BYTES + ${WEBSOCKET_HEADROOM_BYTES}`,
+    });
+  }
+  if (value.E2EE_DOCUMENT_MAX_BYTES < value.E2EE_ENTRY_MAX_BYTES) {
+    context.addIssue({
+      code: 'custom',
+      path: ['E2EE_DOCUMENT_MAX_BYTES'],
+      message: 'Must be at least E2EE_ENTRY_MAX_BYTES',
     });
   }
 });

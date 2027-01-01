@@ -10,8 +10,15 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import { prisma } from '../../lib/prisma.js';
-import { E2EE_CLIENT_VERSION, KEY_SHARE_VERSION, isSealedContent } from '@librediary/shared/utils';
+import {
+  CONTENT_FORMAT_ENVELOPE,
+  CONTENT_FORMAT_READABLE,
+  E2EE_CLIENT_VERSION,
+  KEY_SHARE_VERSION,
+  isSealedContent,
+} from '@librediary/shared/utils';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { assertReadableWorkspace, CONTENT_FORMAT_ERROR } from '../../utils/content-format.js';
 import { EXPIRATION } from '../../utils/tokens.js';
 import { GRACE_PERIOD_MS } from './constants.js';
 import {
@@ -638,6 +645,9 @@ export async function hasWorkspaceData(organizationId: string): Promise<boolean>
  * Cancels any existing pending requests for the same org+type.
  */
 export async function createEncryptionChangeRequest(input: CreateEncryptionChangeRequestInput) {
+  // The disable would be refused: send no code for it
+  if (input.type === 'DISABLE') await assertReadableWorkspace(input.organizationId);
+
   // Cancel any existing pending/verified requests for the same org+type
   await prisma.encryptionChangeRequest.updateMany({
     where: {
@@ -697,6 +707,8 @@ export async function verifyEncryptionChangeRequest(input: VerifyEncryptionChang
 /**
  * Disable E2EE on an organisation. Requires a verified DISABLE change request.
  * Sets a grace period — encrypted data is not purged immediately.
+ * Refused for a workspace with envelope documents: the server cannot open its pages, so
+ * they would be lost.
  */
 export async function disableWorkspaceEncryption(input: DisableWorkspaceEncryptionInput) {
   const org = await prisma.organization.findUnique({
@@ -723,6 +735,7 @@ export async function disableWorkspaceEncryption(input: DisableWorkspaceEncrypti
   if (!org.isEncrypted) {
     throw new Error('Workspace is not encrypted');
   }
+  if (org.contentFormat === CONTENT_FORMAT_ENVELOPE) throw new Error(CONTENT_FORMAT_ERROR.code);
 
   // Require a verified disable request
   const verifiedRequest = await prisma.encryptionChangeRequest.findFirst({
@@ -746,6 +759,10 @@ export async function disableWorkspaceEncryption(input: DisableWorkspaceEncrypti
         encryptionDisabledAt: new Date(),
       },
     });
+    // The update holds the row: a change of the format since the check above rolls it back
+    if (updatedOrg.contentFormat === CONTENT_FORMAT_ENVELOPE) {
+      throw new Error(CONTENT_FORMAT_ERROR.code);
+    }
 
     await tx.encryptionChangeRequest.update({
       where: { id: verifiedRequest.id },
@@ -918,6 +935,8 @@ export async function purgeEncryptedData(organizationId: string): Promise<boolea
           id: organizationId,
           isEncrypted: false,
           encryptionDisabledAt: { lte: new Date(Date.now() - GRACE_PERIOD_MS) },
+          // The server cannot make a page again from an envelope document
+          contentFormat: CONTENT_FORMAT_READABLE,
         },
         data: { encryptionDisabledAt: null },
       });

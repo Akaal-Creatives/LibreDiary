@@ -13,6 +13,7 @@ import {
   REINDEX_PAGES_WHERE,
   removeEncryptedWorkspacesFromIndex,
 } from '../modules/search/search-admin.service.js';
+import { isEnvelopeState } from '../utils/content-format.js';
 import { htmlToText } from '../utils/html-to-text.js';
 import { yjsStateToText } from '../utils/yjs-to-text.js';
 
@@ -42,6 +43,7 @@ async function main() {
         plainContent: true,
         htmlContent: true,
         yjsState: true,
+        yjsFormat: true,
         organizationId: true,
         createdById: true,
         createdAt: true,
@@ -58,7 +60,7 @@ async function main() {
       // Try to extract plain text from available sources
       let plainContent = page.plainContent ?? '';
 
-      if (!plainContent && page.yjsState) {
+      if (!plainContent && page.yjsState && !isEnvelopeState(page)) {
         try {
           plainContent = yjsStateToText(page.yjsState as unknown as Uint8Array);
         } catch {

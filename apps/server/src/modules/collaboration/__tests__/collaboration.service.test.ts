@@ -58,6 +58,7 @@ describe('Collaboration Service', () => {
     createdById: 'user-123',
     syncState: 'SYNCED',
     yjsLineage: 'lineage-1',
+    organization: { contentFormat: 1 },
     createdAt: now,
     updatedAt: now,
   };
@@ -69,13 +70,20 @@ describe('Collaboration Service', () => {
     role: 'MEMBER',
   };
 
-  const target = { organizationId: 'org-123', pageId: 'page-123', lineage: 'lineage-1' };
+  const target = {
+    organizationId: 'org-123',
+    pageId: 'page-123',
+    lineage: 'lineage-1',
+    format: 1 as const,
+  };
   const syncedWhere = {
     id: 'page-123',
     organizationId: 'org-123',
     trashedAt: null,
     syncState: 'SYNCED',
     yjsLineage: 'lineage-1',
+    organization: { contentFormat: 1 },
+    yjsFormat: 1,
   };
 
   // ===========================================
@@ -153,6 +161,8 @@ describe('Collaboration Service', () => {
         readOnly: false,
         syncState: 'SYNCED',
         yjsLineage: 'lineage-1',
+        contentFormat: 1,
+        unconverted: false,
       });
     });
 
@@ -168,6 +178,8 @@ describe('Collaboration Service', () => {
         readOnly: true,
         syncState: null,
         yjsLineage: null,
+        contentFormat: null,
+        unconverted: false,
       });
     });
 
@@ -186,6 +198,8 @@ describe('Collaboration Service', () => {
         readOnly: true,
         syncState: null,
         yjsLineage: null,
+        contentFormat: null,
+        unconverted: false,
       });
     });
 
@@ -202,6 +216,8 @@ describe('Collaboration Service', () => {
         readOnly: true,
         syncState: null,
         yjsLineage: null,
+        contentFormat: null,
+        unconverted: false,
       });
     });
   });

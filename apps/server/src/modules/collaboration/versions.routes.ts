@@ -9,6 +9,7 @@ import {
   PAGE_READ_ONLY_ERROR,
   sendValidationError,
 } from '../../utils/errors.js';
+import { CONTENT_FORMAT_ERROR } from '../../utils/content-format.js';
 import { withCanEdit } from '../permissions/permissions.service.js';
 
 // Request types
@@ -27,6 +28,7 @@ const restoreSchema = z.object({
 const errorMessages: Record<string, string> = {
   VERSION_NOT_FOUND: 'Version not found',
   [PAGE_READ_ONLY_ERROR.code]: PAGE_READ_ONLY_ERROR.message,
+  [CONTENT_FORMAT_ERROR.code]: CONTENT_FORMAT_ERROR.message,
   REVISION_REQUIRED:
     'Nothing was restored. Send the contentRevision of the page as expectedRevision.',
   RESTORE_IN_BROWSER:
@@ -46,6 +48,7 @@ const errorStatusMap: Record<string, number> = {
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
   PAGE_READ_ONLY: PAGE_READ_ONLY_ERROR.status,
+  CONTENT_FORMAT_NOT_SUPPORTED: CONTENT_FORMAT_ERROR.status,
   PAGE_FLUSH_FAILED: 503,
   REVISION_REQUIRED: 428,
   RESTORE_IN_BROWSER: 409,
@@ -144,7 +147,7 @@ export default async function versionsRoutes(fastify: FastifyInstance) {
       const userId = getAuthUser(request).id;
       return answer(reply, async () => {
         const data = await versionsService.getVersionState(orgId, pageId, versionId!, userId);
-        // Page content with the encryption at rest removed
+        // Page content, with the encryption at rest removed where the server has the key
         reply.header('Cache-Control', 'no-store');
         return data;
       });

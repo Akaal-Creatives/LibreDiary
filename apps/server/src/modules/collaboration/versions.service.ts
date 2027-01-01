@@ -13,6 +13,11 @@ import { logAudit } from '../audit/audit.service.js';
 import { PageContentChangedError } from '../../utils/errors.js';
 import { isSealedContent } from '@librediary/shared/utils';
 import { flushLoadedDocument } from './hocuspocus.js';
+import {
+  assertReadableWorkspace,
+  CONTENT_FORMAT_ERROR,
+  isEnvelopeState,
+} from '../../utils/content-format.js';
 import { fitsWorkspace } from '../../utils/content-form.js';
 import { htmlToText } from '../../utils/html-to-text.js';
 import { logger } from '../../lib/logger.js';
@@ -99,6 +104,7 @@ export async function createVersion(organizationId: string, pageId: string, user
       title: page.title,
       htmlContent: page.htmlContent,
       yjsState: page.yjsState,
+      yjsFormat: page.yjsFormat,
       createdById: userId,
     },
   });
@@ -176,14 +182,15 @@ export async function getVersion(organizationId: string, pageId: string, version
 
 /**
  * The state of a version that has no saved text, for a member who can edit: the
- * browser makes the text from it. The encryption at rest is removed.
+ * browser makes the text from it. The encryption at rest is removed. An envelope document
+ * is sent as it is stored, and the answer names the format.
  */
 export async function getVersionState(
   organizationId: string,
   pageId: string,
   versionId: string,
   userId: string
-): Promise<{ state: string }> {
+): Promise<{ state: string; yjsFormat?: number }> {
   await findWritablePage(organizationId, pageId, userId);
   const version = await findVersion(pageId, versionId);
 
@@ -193,6 +200,13 @@ export async function getVersionState(
   if (!version.yjsState) {
     throw new Error('VERSION_STATE_NOT_FOUND');
   }
+  if (isEnvelopeState(version)) {
+    return {
+      state: Buffer.from(version.yjsState).toString('base64'),
+      yjsFormat: version.yjsFormat,
+    };
+  }
+  await assertReadableWorkspace(organizationId);
 
   try {
     return { state: openState(version.yjsState, organizationId).toString('base64') };
@@ -305,6 +319,7 @@ export async function restoreVersion(
         title: present.title,
         htmlContent: present.htmlContent,
         yjsState: present.yjsState,
+        yjsFormat: present.yjsFormat,
         beforeRestoreOf: version.version,
         createdById: userId,
       },
@@ -339,12 +354,15 @@ export async function restoreVersion(
 interface DiffSide {
   htmlContent: string | null;
   yjsState: Uint8Array | null;
+  yjsFormat: number;
 }
 
 /** The saved text where the server can read it, else the text of the state. */
-function diffText({ htmlContent, yjsState }: DiffSide, organizationId: string): string {
+function diffText(side: DiffSide, organizationId: string): string {
+  const { htmlContent, yjsState } = side;
   if (htmlContent != null && !isSealedContent(htmlContent)) return htmlToText(htmlContent);
   if (!yjsState) return '';
+  if (isEnvelopeState(side)) throw new Error(CONTENT_FORMAT_ERROR.code);
   const state = isEncryptedYjsState(yjsState)
     ? decryptYjsState(yjsState, organizationId)
     : yjsState;
@@ -354,6 +372,7 @@ function diffText({ htmlContent, yjsState }: DiffSide, organizationId: string): 
 /**
  * Compare two versions and return a structured diff.
  * If `toVersionId` is "current", compares against the live page state.
+ * @throws CONTENT_FORMAT_NOT_SUPPORTED where the server cannot read the two sides
  */
 export async function diffVersions(
   organizationId: string,
@@ -368,6 +387,7 @@ export async function diffVersions(
   if (!page) {
     throw new Error('PAGE_NOT_FOUND');
   }
+  await assertReadableWorkspace(organizationId);
 
   const fromVersion = await findVersion(pageId, fromVersionId);
 
