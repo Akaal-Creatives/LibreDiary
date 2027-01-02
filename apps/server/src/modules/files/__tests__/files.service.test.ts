@@ -16,7 +16,8 @@ const { mockPrisma, mockStorageProvider, mockIdempotency, resetMocks } = vi.hois
     page: { findFirst: vi.fn(async (): Promise<{ id: string } | null> => ({ id: 'page-1' })) },
     pagePermission: { findFirst: vi.fn(async () => null) },
     organizationMember: { findUnique: vi.fn(async () => ({ role: 'MEMBER' })) },
-    $transaction: vi.fn(),
+    $transaction: vi.fn((work: (tx: unknown) => unknown): unknown => work(mockPrisma)),
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
   };
 
   const mockIdempotency = {

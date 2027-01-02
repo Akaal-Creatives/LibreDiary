@@ -26,8 +26,8 @@ const { mockPrisma, readers } = vi.hoisted(() => {
     pageContentBackup: model(),
     idempotencyKey: model(),
     webhook: model(),
-    $queryRaw: vi.fn(),
-    $transaction: vi.fn(),
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
+    $transaction: vi.fn((work: (tx: unknown) => unknown): unknown => work(mockPrisma)),
   };
   return { mockPrisma, readers: [] as string[] };
 });
@@ -241,7 +241,11 @@ describe('versions', () => {
     mockPrisma.page.findFirst.mockResolvedValue(legacy);
     mockPrisma.page.updateManyAndReturn.mockResolvedValue([legacy]);
     mockPrisma.page.update.mockResolvedValue(legacy);
-    mockPrisma.pageVersion.findFirst.mockResolvedValue({ ...envelopeVersion, htmlContent: SEALED });
+    mockPrisma.pageVersion.findFirst.mockResolvedValue({
+      ...envelopeVersion,
+      htmlContent: SEALED,
+      htmlKeyEpoch: 1,
+    });
     await versions.restoreVersion('org-1', 'page-1', 'v-1', 'u-1', { expectedRevision: 3 });
     expect(mockPrisma.pageVersion.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ yjsState: ENVELOPE, yjsFormat: 2 }),

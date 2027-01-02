@@ -216,12 +216,15 @@ The server cannot see which key encrypted the content. Thus the client sends the
 | ------------------------------------------------------------ | ------------------------------------ |
 | `PATCH .../pages/:pageId` with `htmlContent`                 | `htmlContent`                        |
 | `POST .../pages/:pageId/device-copies`                       | `payload`                            |
+| `POST .../pages/:pageId/adoption` with `htmlContent`         | `htmlContent`                        |
 | `POST .../versions/:versionId/restore` with `htmlContent`    | `htmlContent`                        |
 | `POST .../templates/:templateId/use` with `sealedState`      | `sealedState`                        |
 | `POST .../files` with `encrypted` set to `true` (form field) | The file                             |
 | `POST .../key-shares`                                        | Nothing. It is the key in the share  |
 
 If the number is not the number of the present key, the server saves nothing. It returns `409 KEY_EPOCH_OUTDATED`, and `details.keyEpoch` contains the present number. Get your key share again with `GET .../key-share`. Encrypt the content with the new key. Then send the request again.
+
+A restore without `htmlContent` uses the saved text of the version. If that text has an older key and no upgrade is running, the server returns the same error.
 
 A workspace that is not encrypted ignores `keyEpoch`.
 

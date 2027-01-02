@@ -12,11 +12,12 @@ const { mockPrisma, mockPage, flush } = vi.hoisted(() => {
     aggregate: vi.fn(),
   };
   const backup = { findUnique: vi.fn(), count: vi.fn(), upsert: vi.fn() };
-  const tx = { $queryRaw: vi.fn(), page, pageContentBackup: backup };
+  const organization = { findUnique: vi.fn() };
+  const tx = { $queryRaw: vi.fn(), page, pageContentBackup: backup, organization };
   const mockPrisma = {
     page,
     pageContentBackup: backup,
-    organization: { findUnique: vi.fn() },
+    organization,
     pagePermission: { findFirst: vi.fn(async () => null) },
     organizationMember: { findUnique: vi.fn(async () => ({ role: 'MEMBER' })) },
     $transaction: vi.fn(),

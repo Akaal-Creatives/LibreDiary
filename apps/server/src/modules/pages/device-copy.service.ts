@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import { prisma } from '../../lib/prisma.js';
 import { env } from '../../config/index.js';
-import { checkKeyEpoch } from '../../utils/key-epoch.js';
+import { checkKeyEpoch, holdKey } from '../../utils/key-epoch.js';
 import { assertFitsWorkspace } from '../../utils/content-form.js';
 import { assertCanChange, checkPageAccess } from '../permissions/permissions.service.js';
 
@@ -171,6 +171,7 @@ export async function storeDeviceCopy(input: DeviceCopyInput): Promise<DeviceCop
   const keyEpoch = await checkKeyEpoch(orgId, input.keyEpoch);
 
   return prisma.$transaction(async (tx) => {
+    await holdKey(tx, orgId, keyEpoch);
     // The row is held, so that two requests cannot both pass the count
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "Page"

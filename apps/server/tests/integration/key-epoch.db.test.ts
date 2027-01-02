@@ -327,11 +327,21 @@ describe.skipIf(!databaseUrl)('the number of the workspace key on PostgreSQL', (
       expect((await restore('v2', { ...fromBrowser, keyEpoch: 2 })).statusCode).toBe(200);
       expect(await current()).toMatchObject({ htmlKeyEpoch: 2, contentRevision: 1 });
 
+      // A text of an older key: the upgrade seals it again. After it, nothing would
+      expect((await restore('v1', { expectedRevision: 1 })).json()).toMatchObject(OUTDATED);
+      await db.organization.update({
+        where: { id: ORG },
+        data: { contentUpgradeStartedAt: new Date() },
+      });
       expect((await restore('v1', { expectedRevision: 1 })).statusCode).toBe(200);
       expect(await current()).toMatchObject({ htmlContent: text, htmlKeyEpoch: 1 });
       // The text that this restore replaced keeps its own number
       const replaced = await db.pageVersion.findFirstOrThrow({ where: { beforeRestoreOf: 1 } });
       expect(replaced.htmlKeyEpoch).toBe(2);
+      await db.organization.update({
+        where: { id: ORG },
+        data: { contentUpgradeStartedAt: null },
+      });
     });
   });
 

@@ -9,7 +9,8 @@ const { mockPrisma, flush } = vi.hoisted(() => ({
     pagePermission: { findFirst: vi.fn(async () => null) },
     organizationMember: { findUnique: vi.fn(async () => ({ role: 'MEMBER' })) },
     organization: { findUnique: vi.fn(async () => ({ isEncrypted: false })) },
-    $transaction: vi.fn(),
+    $transaction: vi.fn((work: (tx: unknown) => unknown): unknown => work(mockPrisma)),
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
   },
 }));
 

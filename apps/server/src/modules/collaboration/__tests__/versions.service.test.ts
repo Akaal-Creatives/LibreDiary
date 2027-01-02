@@ -24,7 +24,8 @@ const { mockPrisma, mockPrismaPageVersion, mockPrismaPage } = vi.hoisted(() => {
     organization: { findUnique: vi.fn(async () => ({ isEncrypted: false })) },
     auditLog: { create: vi.fn(async () => ({})) },
     webhook: { findMany: vi.fn(async () => []) },
-    $transaction: vi.fn(),
+    $transaction: vi.fn((work: (tx: unknown) => unknown): unknown => work(mockPrisma)),
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
   };
 
   return { mockPrisma, mockPrismaPageVersion, mockPrismaPage };

@@ -584,6 +584,39 @@ describe.skipIf(!databaseUrl)('live adoption on PostgreSQL', () => {
         expect(Buffer.from(byKind.SERVER_YJS!.payload)).toEqual(Buffer.from(old.yjsState!));
       });
 
+      it('CHOICE: names the key of its text, and is refused with another one', async () => {
+        await db.organization.update({ where: { id: org }, data: { keyEpoch: 2 } });
+        try {
+          await makePage({
+            syncState: 'NEEDS_CHOICE',
+            htmlContent: html('Saved text'),
+            yjsState: storedState(makeState(['Older body'])),
+          });
+          const before = await columns();
+          const request = {
+            ...(await requestFor('CHOICE', makeState(['Chosen']))),
+            htmlContent: html('Chosen'),
+          };
+          if (kind === 'sealed') {
+            for (const keyEpoch of [undefined, 1, 3]) {
+              const refused = await send('POST', `${PAGE}/adoption`, { ...request, keyEpoch });
+              expect(refused.statusCode).toBe(409);
+              expect(refused.json().error).toMatchObject({
+                code: 'KEY_EPOCH_OUTDATED',
+                details: { keyEpoch: 2 },
+              });
+            }
+            expect(await columns()).toEqual(before);
+            expect(await backups()).toEqual([]);
+          }
+          const sent = kind === 'sealed' ? { ...request, keyEpoch: 2 } : request;
+          expect((await send('POST', `${PAGE}/adoption`, sent)).statusCode).toBe(200);
+          expect((await page()).htmlKeyEpoch).toBe(kind === 'sealed' ? 2 : 1);
+        } finally {
+          await db.organization.update({ where: { id: org }, data: { keyEpoch: 1 } });
+        }
+      });
+
       it('CHOICE: a second member who chooses at the same time gets the page as it is now', async () => {
         await makePage({
           syncState: 'NEEDS_CHOICE',

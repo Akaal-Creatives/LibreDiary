@@ -46,7 +46,8 @@ const {
     organizationMember: mockPrismaOrganizationMember,
     pagePermission: { findFirst: vi.fn(async () => null) },
     auditLog: { create: vi.fn().mockResolvedValue({}) },
-    $transaction: vi.fn(),
+    $transaction: vi.fn((work: (tx: unknown) => unknown): unknown => work(mockPrisma)),
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
     $queryRawUnsafe: vi.fn(),
   };
 
@@ -190,6 +191,7 @@ describe('Page Routes', () => {
     // Default: user is authenticated and has org access
     vi.mocked(sessionService.getSessionByToken).mockResolvedValue(mockSessionWithUser as never);
     mockPrismaOrganization.findFirst.mockResolvedValue(mockOrganization);
+    mockPrismaOrganization.findUnique.mockResolvedValue(mockOrganization);
     mockPrismaOrganizationMember.findUnique.mockResolvedValue(mockMembership);
   });
 
@@ -610,6 +612,7 @@ describe('Trash Routes', () => {
     resetMocks();
     vi.mocked(sessionService.getSessionByToken).mockResolvedValue(mockSessionWithUser as never);
     mockPrismaOrganization.findFirst.mockResolvedValue(mockOrganization);
+    mockPrismaOrganization.findUnique.mockResolvedValue(mockOrganization);
     mockPrismaOrganizationMember.findUnique.mockResolvedValue(mockMembership);
   });
 
@@ -728,6 +731,7 @@ describe('Favorites Routes', () => {
     resetMocks();
     vi.mocked(sessionService.getSessionByToken).mockResolvedValue(mockSessionWithUser as never);
     mockPrismaOrganization.findFirst.mockResolvedValue(mockOrganization);
+    mockPrismaOrganization.findUnique.mockResolvedValue(mockOrganization);
     mockPrismaOrganizationMember.findUnique.mockResolvedValue(mockMembership);
   });
 

@@ -62,6 +62,8 @@ describe('the paths that delete a saved copy', () => {
       // After an owner turns encryption off and the grace period ends, the ciphertext copies
       // cannot be read by anyone, so they go with the workspace keys (LD-32.1)
       'modules/encryption/encryption.service.ts',
+      // An admin deletes one copy that does not convert in the upgrade to content format 2
+      'modules/encryption/upgrade-finish.service.ts',
       // An owner or admin deletes copies older than a date they give
       'modules/pages/saved-copy-admin.service.ts',
     ]);

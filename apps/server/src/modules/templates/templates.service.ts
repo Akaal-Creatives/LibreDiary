@@ -1,5 +1,6 @@
-import { checkKeyEpoch } from '../../utils/key-epoch.js';
+import { FIRST_KEY_EPOCH, holdWorkspace, KeyEpochError } from '../../utils/key-epoch.js';
 import { prisma } from '../../lib/prisma.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { logAudit } from '../audit/audit.service.js';
 import { CONTENT_FORMAT_ENVELOPE, isSealedContent } from '@librediary/shared/utils';
 import { env } from '../../config/index.js';
@@ -82,8 +83,12 @@ export async function createTemplate(orgId: string, userId: string, input: Creat
   return template;
 }
 
-async function findPageToCopy(orgId: string, pageId: string) {
-  const page = await prisma.page.findFirst({ where: { id: pageId, organizationId: orgId } });
+async function findPageToCopy(
+  orgId: string,
+  pageId: string,
+  db: Prisma.TransactionClient = prisma
+) {
+  const page = await db.page.findFirst({ where: { id: pageId, organizationId: orgId } });
   if (!page) throw new Error('PAGE_NOT_FOUND');
   if (page.trashedAt) throw new Error('PAGE_IN_TRASH');
   return page;
@@ -99,35 +104,38 @@ export async function createTemplateFromPage(
   pageId: string,
   input?: Partial<CreateTemplateInput>
 ) {
-  let page = await findPageToCopy(orgId, pageId);
-  const envelope = await isEnvelopeWorkspace(orgId);
+  const source = await findPageToCopy(orgId, pageId);
   // The stored entries of a page can be behind its open document. Not in a readable workspace:
   // there a page from the template shows the saved text, which a newer state would not match
-  if (envelope && page.syncState === 'SYNCED' && page.yjsLineage) {
+  if (source.syncState === 'SYNCED' && source.yjsLineage && (await isEnvelopeWorkspace(orgId))) {
     await flushLoadedDocument({
       organizationId: orgId,
       pageId,
-      lineage: page.yjsLineage,
+      lineage: source.yjsLineage,
       userId,
     });
-    page = await findPageToCopy(orgId, pageId);
   }
-  assertFormat(page, envelope);
 
-  return prisma.template.create({
-    data: {
-      organizationId: orgId,
-      createdById: userId,
-      name: input?.name ?? page.title,
-      description: input?.description,
-      icon: input?.icon ?? page.icon,
-      category: input?.category,
-      yjsState: page.yjsState,
-      yjsFormat: page.yjsFormat,
-      htmlKeyEpoch: page.htmlKeyEpoch,
-      yjsKeyEpoch: page.yjsKeyEpoch,
-      htmlContent: page.htmlContent,
-    },
+  return prisma.$transaction(async (tx) => {
+    const { envelope } = await holdWorkspace(tx, orgId);
+    // After the hold: an upgrade can convert the page until then
+    const page = await findPageToCopy(orgId, pageId, tx);
+    assertFormat(page, envelope);
+    return tx.template.create({
+      data: {
+        organizationId: orgId,
+        createdById: userId,
+        name: input?.name ?? page.title,
+        description: input?.description,
+        icon: input?.icon ?? page.icon,
+        category: input?.category,
+        yjsState: page.yjsState,
+        yjsFormat: page.yjsFormat,
+        htmlKeyEpoch: page.htmlKeyEpoch,
+        yjsKeyEpoch: page.yjsKeyEpoch,
+        htmlContent: page.htmlContent,
+      },
+    });
   });
 }
 
@@ -166,8 +174,12 @@ export async function getTemplates(orgId: string, options?: GetTemplatesOptions)
 /**
  * Get a single template by ID
  */
-export async function getTemplate(orgId: string, templateId: string) {
-  const template = await prisma.template.findFirst({
+export async function getTemplate(
+  orgId: string,
+  templateId: string,
+  db: Prisma.TransactionClient = prisma
+) {
+  const template = await db.template.findFirst({
     where: {
       id: templateId,
       organizationId: orgId,
@@ -248,13 +260,8 @@ export async function deleteTemplate(orgId: string, templateId: string) {
  * workspace was encrypted (or made plain) has the other stored form, which the
  * browser cannot show: the new page then gets the state only.
  */
-async function savedTextFor(orgId: string, htmlContent: string | null) {
+function savedTextFor(encrypted: boolean, htmlContent: string | null) {
   if (htmlContent === null) return { htmlContent: null };
-  const org = await prisma.organization.findUnique({
-    where: { id: orgId },
-    select: { isEncrypted: true },
-  });
-  const encrypted = org?.isEncrypted ?? false;
   if (htmlContent !== '' && isSealedContent(htmlContent) !== encrypted) {
     return { htmlContent: null };
   }
@@ -302,39 +309,45 @@ export async function createPageFromTemplate(
   templateId: string,
   input?: CreatePageFromTemplateInput
 ) {
-  const template = await getTemplate(orgId, templateId);
-  const envelope = await isEnvelopeWorkspace(orgId);
   const sealedState = input?.sealedState;
-  let { yjsKeyEpoch } = template;
-  if (sealedState) {
-    if (!envelope || !template.isBuiltIn || isEnvelopeState(template)) {
-      throw new Error('SEALED_STATE_NOT_ALLOWED');
-    }
-    checkSealedState(sealedState);
-    yjsKeyEpoch = await checkKeyEpoch(orgId, input.keyEpoch);
-  } else {
-    assertFormat(template, envelope);
-    // The page would be live, and a live page takes its body from the entries: it would open
-    // empty, and the first edit would write over the text
-    if (envelope && !template.yjsState && template.htmlContent) {
-      throw new Error(CONTENT_FORMAT_ERROR.code);
-    }
-  }
+  if (sealedState) checkSealedState(sealedState);
 
-  return prisma.page.create({
-    data: {
-      organizationId: orgId,
-      createdById: userId,
-      title: input?.title ?? template.name,
-      icon: template.icon,
-      parentId: input?.parentId ?? null,
-      yjsState: sealedState ? new Uint8Array(sealedState) : template.yjsState,
-      yjsFormat: sealedState ? CONTENT_FORMAT_ENVELOPE : template.yjsFormat,
-      yjsKeyEpoch,
-      htmlKeyEpoch: template.htmlKeyEpoch,
-      // Nothing can adopt a page of such a workspace later
-      ...(envelope && newLiveHistory()),
-      ...(await savedTextFor(orgId, template.htmlContent)),
-    },
+  return prisma.$transaction(async (tx) => {
+    const org = await holdWorkspace(tx, orgId);
+    // After the hold: an upgrade can convert the template until then
+    const template = await getTemplate(orgId, templateId, tx);
+    const { envelope } = org;
+    let { yjsKeyEpoch } = template;
+    if (sealedState) {
+      if (!envelope || !template.isBuiltIn || isEnvelopeState(template)) {
+        throw new Error('SEALED_STATE_NOT_ALLOWED');
+      }
+      yjsKeyEpoch = input.keyEpoch ?? FIRST_KEY_EPOCH;
+      if (yjsKeyEpoch !== org.keyEpoch) throw new KeyEpochError(org.keyEpoch);
+    } else {
+      assertFormat(template, envelope);
+      // The page would be live, and a live page takes its body from the entries: it would open
+      // empty, and the first edit would write over the text
+      if (envelope && !template.yjsState && template.htmlContent) {
+        throw new Error(CONTENT_FORMAT_ERROR.code);
+      }
+    }
+
+    return tx.page.create({
+      data: {
+        organizationId: orgId,
+        createdById: userId,
+        title: input?.title ?? template.name,
+        icon: template.icon,
+        parentId: input?.parentId ?? null,
+        yjsState: sealedState ? new Uint8Array(sealedState) : template.yjsState,
+        yjsFormat: sealedState ? CONTENT_FORMAT_ENVELOPE : template.yjsFormat,
+        yjsKeyEpoch,
+        htmlKeyEpoch: template.htmlKeyEpoch,
+        // Nothing can adopt a page of such a workspace later
+        ...(envelope && newLiveHistory()),
+        ...savedTextFor(org.isEncrypted, template.htmlContent),
+      },
+    });
   });
 }

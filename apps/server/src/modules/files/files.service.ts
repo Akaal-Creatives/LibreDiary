@@ -4,7 +4,7 @@ import { fileTypeFromBuffer } from 'file-type';
 import { FILE_ENVELOPE_OVERHEAD, isBlockedUpload, isSealedFile } from '@librediary/shared/utils';
 import type { FileLimits } from '@librediary/shared';
 import { prisma } from '../../lib/prisma.js';
-import { checkKeyEpoch } from '../../utils/key-epoch.js';
+import { checkKeyEpoch, holdKey } from '../../utils/key-epoch.js';
 import { env } from '../../config/index.js';
 import { assertCanChange } from '../permissions/permissions.service.js';
 import { contentPathOf, objectsOf, WITHOUT_OBJECT_PATHS } from './file-content.js';
@@ -17,7 +17,7 @@ import {
   releaseIdempotencyKey,
   type IdempotencyTarget,
 } from '../../utils/idempotency.js';
-import type { StorageType } from '../../generated/prisma/client.js';
+import type { Prisma, StorageType } from '../../generated/prisma/client.js';
 
 export interface FileUploadData {
   buffer: Buffer;
@@ -182,6 +182,21 @@ async function storeUpload(
   };
 }
 
+/** @throws KeyEpochError when the workspace got another key while the bytes were stored */
+async function createFile(
+  tx: Prisma.TransactionClient,
+  data: Awaited<ReturnType<typeof storeUpload>>
+) {
+  try {
+    if (data.keyEpoch !== undefined) await holdKey(tx, data.organizationId, data.keyEpoch);
+  } catch (error) {
+    // No row names the bytes: nothing would ever delete them
+    await getStorageProvider().delete(data.storagePath);
+    throw error;
+  }
+  return tx.file.create({ data, omit: WITHOUT_OBJECT_PATHS });
+}
+
 export async function uploadFile(
   orgId: string,
   userId: string,
@@ -192,7 +207,7 @@ export async function uploadFile(
   const mimeType = await checkUpload(orgId, data, options);
   const checked = { mimeType, keyEpoch: await uploadKeyEpoch(orgId, options) };
   const fileData = await storeUpload(orgId, userId, data, checked, options);
-  return prisma.file.create({ data: fileData, omit: WITHOUT_OBJECT_PATHS });
+  return prisma.$transaction((tx) => createFile(tx, fileData));
 }
 
 export interface UploadOnceResult {
@@ -244,7 +259,7 @@ export async function uploadFileOnce(
     const checked = { mimeType, keyEpoch: await uploadKeyEpoch(orgId, options) };
     const fileData = await storeUpload(orgId, userId, data, checked, options);
     const file = await prisma.$transaction(async (tx) => {
-      const created = await tx.file.create({ data: fileData, omit: WITHOUT_OBJECT_PATHS });
+      const created = await createFile(tx, fileData);
       await markIdempotencySucceeded(tx, target, 201, { file: created });
       return created;
     });

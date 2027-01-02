@@ -1,5 +1,7 @@
 import type { FastifyReply } from 'fastify';
+import { CONTENT_FORMAT_ENVELOPE } from '@librediary/shared/utils';
 import { prisma } from '../lib/prisma.js';
+import type { Prisma } from '../generated/prisma/client.js';
 
 /** What a client means that sends no number: it was made before a workspace could get a new key. */
 export const FIRST_KEY_EPOCH = 1;
@@ -47,4 +49,57 @@ export async function checkKeyEpoch(
     throw new KeyEpochError(org.keyEpoch);
   }
   return org.keyEpoch;
+}
+
+export interface HeldWorkspace {
+  isEncrypted: boolean;
+  keyEpoch: number;
+  /** The live pages are envelope documents (content format 2). */
+  envelope: boolean;
+  /** An upgrade to content format 2 runs: what has an older key is found and sealed again. */
+  upgrading: boolean;
+}
+
+/**
+ * Hold the key and the format of a workspace until the transaction ends. A write of content
+ * checks them and stores in one transaction: a write that was checked before an upgrade and
+ * stored after its finish would leave content that nobody converts any more. Other writes of
+ * content go on side by side. Take it before the lock of a page.
+ */
+export async function holdWorkspace(
+  tx: Prisma.TransactionClient,
+  organizationId: string
+): Promise<HeldWorkspace> {
+  await tx.$queryRaw`SELECT "id" FROM "Organization" WHERE "id" = ${organizationId} FOR SHARE`;
+  // A statement of its own: it sees what the one before it waited for
+  const org = await tx.organization.findUnique({
+    where: { id: organizationId },
+    select: {
+      isEncrypted: true,
+      keyEpoch: true,
+      contentFormat: true,
+      contentUpgradeStartedAt: true,
+      contentUpgradedAt: true,
+    },
+  });
+  if (!org) throw new Error(`Organisation ${organizationId} does not exist`);
+  return {
+    isEncrypted: org.isEncrypted,
+    keyEpoch: org.keyEpoch,
+    envelope: org.contentFormat === CONTENT_FORMAT_ENVELOPE,
+    upgrading: !!org.contentUpgradeStartedAt && !org.contentUpgradedAt,
+  };
+}
+
+/**
+ * Hold the workspace for content that checkKeyEpoch passed with this number.
+ * @throws KeyEpochError when the workspace got another key since then
+ */
+export async function holdKey(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  keyEpoch: number
+): Promise<void> {
+  const org = await holdWorkspace(tx, organizationId);
+  if (org.isEncrypted && org.keyEpoch !== keyEpoch) throw new KeyEpochError(org.keyEpoch);
 }
