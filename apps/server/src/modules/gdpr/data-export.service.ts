@@ -7,6 +7,7 @@ import { env } from '../../config/index.js';
 import type { DataExportStatus } from '../../generated/prisma/client.js';
 import { logger } from '../../lib/logger.js';
 import { isSealedContent } from '@librediary/shared/utils';
+import { contentPathOf } from '../files/file-content.js';
 import {
   ENCRYPTED_CONTENT_NOTE,
   hasEncryptedCopy,
@@ -177,6 +178,7 @@ export async function executeDataExport(exportId: string): Promise<void> {
           mimeType: true,
           size: true,
           storagePath: true,
+          contentPath: true,
           storageType: true,
           organizationId: true,
           pageId: true,
@@ -420,7 +422,12 @@ interface ExportData {
   apiTokens: unknown[];
   templates: unknown[];
   savedCopies: unknown[];
-  files: Array<{ storagePath: string; storageType: string; originalName: string }>;
+  files: Array<{
+    storagePath: string;
+    contentPath: string | null;
+    storageType: string;
+    originalName: string;
+  }>;
 }
 
 function createZipArchive(outputPath: string, data: ExportData): Promise<void> {
@@ -455,7 +462,7 @@ function createZipArchive(outputPath: string, data: ExportData): Promise<void> {
     // Add uploaded files (local storage only)
     for (const file of data.files) {
       if (file.storageType === 'LOCAL') {
-        const filePath = path.resolve(env.STORAGE_LOCAL_PATH, file.storagePath);
+        const filePath = path.resolve(env.STORAGE_LOCAL_PATH, contentPathOf(file));
         if (fs.existsSync(filePath)) {
           archive.file(filePath, { name: `files/${file.originalName}` });
         }

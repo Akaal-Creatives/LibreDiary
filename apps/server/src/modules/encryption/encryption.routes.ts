@@ -14,6 +14,7 @@ import { HYBRID_KEY_BYTES, KEY_SHARE_VERSION, isBase64OfSize } from '@librediary
 import * as encryptionService from './encryption.service.js';
 import { getUpgradeState, startUpgrade, UpgradeMembersError } from './upgrade.service.js';
 import { listItems, readItem, submitItem } from './upgrade-convert.service.js';
+import { listFileItems, readFileItem, submitFileItem } from './upgrade-files.service.js';
 import { UPGRADE_KINDS } from './upgrade-items.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess, requireOrgRole } from '../organizations/organizations.middleware.js';
@@ -24,6 +25,8 @@ import {
   SEARCH_INDEX_UNAVAILABLE_ERROR,
   type ErrorMap,
 } from '../../utils/errors.js';
+import { KEY_EPOCH_HEADER } from '../../utils/key-epoch.js';
+import { textFields } from '../../utils/multipart.js';
 import { logAudit } from '../audit/audit.service.js';
 import { env } from '../../config/index.js';
 import { routeRateLimit } from '../../lib/route-rate-limit.js';
@@ -183,6 +186,17 @@ const submitItemSchema = z
     yjsState: base64Bytes.optional(),
     needsChoice: z.boolean().optional(),
     savedTextIsBody: z.boolean().optional(),
+  })
+  .strict();
+
+const fileFieldsSchema = z
+  .object({
+    sourceDigest: z.string().regex(/^[0-9a-f]{64}$/),
+    keyEpoch: z
+      .string()
+      .regex(/^[1-9]\d{0,8}$/)
+      .transform(Number)
+      .optional(),
   })
   .strict();
 
@@ -391,6 +405,22 @@ const upgradeErrorMap: ErrorMap = {
     status: 413,
     code: 'ITEM_TOO_LARGE',
     message: 'The item is larger than this server allows. Nothing was saved.',
+  },
+  // The multipart plugin cut the file off before the size check
+  'request file too large': {
+    status: 413,
+    code: 'ITEM_TOO_LARGE',
+    message: 'The item is larger than this server allows. Nothing was saved.',
+  },
+  ITEM_CONTENT_MISSING: {
+    status: 404,
+    code: 'ITEM_CONTENT_MISSING',
+    message: 'The storage of the server does not have the content of this file',
+  },
+  STORAGE_FAILED: {
+    status: 503,
+    code: 'STORAGE_FAILED',
+    message: 'The file storage of the server failed. Try again.',
   },
   PAGE_FLUSH_FAILED: {
     status: 503,
@@ -860,7 +890,10 @@ export async function encryptionRoutes(app: FastifyInstance) {
       if (!parsed.success) return sendValidationError(reply, parsed.error);
       try {
         const { kind, after } = parsed.data;
-        const items = await listItems(request.params.organizationId, kind, after);
+        const { organizationId } = request.params;
+        const items = await (kind === 'FILE'
+          ? listFileItems(organizationId, after)
+          : listItems(organizationId, kind, after));
         return reply.header('Cache-Control', 'no-store').send({ success: true, data: { items } });
       } catch (error) {
         return mapServiceError(error, reply, upgradeErrorMap);
@@ -896,6 +929,56 @@ export async function encryptionRoutes(app: FastifyInstance) {
       const { organizationId, kind, itemId } = params.data;
       try {
         await submitItem(organizationId, getAuthUser(request).id, kind, itemId, body.data);
+        return reply.send({ success: true });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // GET /encryption/workspace/:organizationId/upgrade/files/:fileId
+  app.get(
+    '/workspace/:organizationId/upgrade/files/:fileId',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string; fileId: string } }>,
+      reply: FastifyReply
+    ) => {
+      try {
+        const { organizationId, fileId } = request.params;
+        const { bytes, keyEpoch } = await readFileItem(organizationId, fileId);
+        return reply
+          .header('Cache-Control', 'no-store')
+          .header('X-Content-Type-Options', 'nosniff')
+          .header(KEY_EPOCH_HEADER, String(keyEpoch))
+          .type('application/octet-stream')
+          .send(bytes);
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // PUT /encryption/workspace/:organizationId/upgrade/files/:fileId (multipart)
+  app.put(
+    '/workspace/:organizationId/upgrade/files/:fileId',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string; fileId: string } }>,
+      reply: FastifyReply
+    ) => {
+      try {
+        // The fields come before the file, so that they are read when the file is
+        const part = request.isMultipart() ? await request.file() : undefined;
+        if (!part) {
+          return reply.status(400).send({
+            success: false,
+            error: { code: 'NO_FILE', message: 'No file provided' },
+          });
+        }
+        const bytes = await part.toBuffer();
+        const fields = fileFieldsSchema.safeParse(textFields(part.fields));
+        if (!fields.success) return sendValidationError(reply, fields.error);
+        const { organizationId, fileId } = request.params;
+        await submitFileItem(organizationId, fileId, { bytes, ...fields.data });
         return reply.send({ success: true });
       } catch (error) {
         return mapServiceError(error, reply, upgradeErrorMap);

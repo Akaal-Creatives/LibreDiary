@@ -481,6 +481,7 @@ describe('Files Service', () => {
       expect(result.id).toBe('file-1');
       expect(mockPrisma.file.findFirst).toHaveBeenCalledWith({
         where: { id: 'file-1', organizationId: 'org-1' },
+        omit: { contentPath: true, replacedPath: true },
       });
     });
 
@@ -552,6 +553,7 @@ describe('Files Service', () => {
       expect(mockPrisma.file.findMany).toHaveBeenCalledWith({
         where: { organizationId: 'org-1' },
         orderBy: { createdAt: 'desc' },
+        omit: { contentPath: true, replacedPath: true },
       });
     });
 
@@ -563,6 +565,7 @@ describe('Files Service', () => {
       expect(mockPrisma.file.findMany).toHaveBeenCalledWith({
         where: { organizationId: 'org-1', pageId: 'page-1' },
         orderBy: { createdAt: 'desc' },
+        omit: { contentPath: true, replacedPath: true },
       });
     });
   });
@@ -573,11 +576,10 @@ describe('Files Service', () => {
 
   describe('deleteFile', () => {
     it('should remove from storage and delete DB record', async () => {
-      mockPrisma.file.findFirst.mockResolvedValue({
-        id: 'file-1',
-        organizationId: 'org-1',
-        storagePath: 'org-1/abc.pdf',
-      });
+      const file = { id: 'file-1', organizationId: 'org-1', storagePath: 'org-1/abc.pdf' };
+      mockPrisma.file.findFirst.mockResolvedValue(file);
+      mockPrisma.file.delete.mockResolvedValue(file);
+      mockPrisma.$transaction.mockImplementation(async (work) => work(mockPrisma));
 
       await deleteFile('org-1', 'file-1', 'user-1');
 

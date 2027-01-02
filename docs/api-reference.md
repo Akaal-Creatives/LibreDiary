@@ -257,13 +257,15 @@ In content format 2, the server stores the live copy of a page only as entries t
 
 The upgrade is not complete. Use it on a test server only. The server setting `E2EE_UPGRADE_ENABLED` controls the routes. The default is `false`. When it is `false`, each route returns `409 UPGRADE_OFF`. Only the words `true` and `false` are valid. After a change, restart the server. After an upgrade starts, the server cannot go back to an older release.
 
-| Method | Path                                                       | Auth  | Description                           |
-| ------ | ---------------------------------------------------------- | ----- | ------------------------------------- |
-| GET    | `/encryption/workspace/:orgId/upgrade`                     | Admin | Get the state of the upgrade          |
-| POST   | `/encryption/workspace/:orgId/upgrade/start`               | Admin | Start the upgrade                     |
-| GET    | `/encryption/workspace/:orgId/upgrade/items`               | Admin | List the items that are not converted |
-| GET    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId` | Admin | Get one item                          |
-| PUT    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId` | Admin | Store the converted item              |
+| Method | Path                                                       | Auth  | Description                             |
+| ------ | ---------------------------------------------------------- | ----- | --------------------------------------- |
+| GET    | `/encryption/workspace/:orgId/upgrade`                     | Admin | Get the state of the upgrade            |
+| POST   | `/encryption/workspace/:orgId/upgrade/start`               | Admin | Start the upgrade                       |
+| GET    | `/encryption/workspace/:orgId/upgrade/items`               | Admin | List the items that are not converted   |
+| GET    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId` | Admin | Get one item                            |
+| PUT    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId` | Admin | Store the converted item                |
+| GET    | `/encryption/workspace/:orgId/upgrade/files/:fileId`       | Admin | Get the content of one file             |
+| PUT    | `/encryption/workspace/:orgId/upgrade/files/:fileId`       | Admin | Store the encrypted content of the file |
 
 API tokens cannot use these routes.
 
@@ -359,6 +361,32 @@ If a page has a saved text and no state, make the state from the text. A page be
 | The server cannot store the last edits of an open page        | `503 PAGE_FLUSH_FAILED`      |
 
 After `ITEM_CHANGED`, read the item again. If you get no answer to a `PUT`, send it again. `ITEM_ALREADY_CONVERTED` then shows that the first request was successful.
+
+#### Convert the files
+
+`GET .../upgrade/items?kind=FILE` lists the files that are not converted. The list does not include the logo of the workspace, because the logo stays readable.
+
+`GET .../upgrade/files/:fileId` returns the stored bytes of one file. The header `X-Key-Epoch` has the number of the key. Some files are not encrypted, so look at the bytes before you decrypt them.
+
+Encrypt the file with the present key. Then send it with `PUT` as `multipart/form-data`. Put the fields before the file:
+
+| Field          | Description                                                  |
+| -------------- | ------------------------------------------------------------ |
+| `sourceDigest` | The SHA-256 value of the bytes that you read, in hexadecimal |
+| `keyEpoch`     | The number of the present key                                |
+| `file`         | The encrypted file                                           |
+
+The address of the file does not change. The server stores the new bytes in a different location, and then it deletes the old bytes. If it cannot delete them, the file stays in the list. The server tries again when you get the list.
+
+The conditions of the other items apply. These are the conditions for files only:
+
+| Condition                                           | Answer                     |
+| --------------------------------------------------- | -------------------------- |
+| The request has no file                             | `400 NO_FILE`              |
+| The storage does not have the content of the file   | `404 ITEM_CONTENT_MISSING` |
+| `sourceDigest` does not agree with the stored bytes | `409 ITEM_CHANGED`         |
+| The file is larger than the limit for uploads       | `413 ITEM_TOO_LARGE`       |
+| The file storage failed                             | `503 STORAGE_FAILED`       |
 
 ### Recovery with the recovery key (`POST /encryption/recover`)
 

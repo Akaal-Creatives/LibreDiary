@@ -116,7 +116,7 @@ function digestOf(item: StoredItem, state: OpenedState): string {
 }
 
 /** @throws UPGRADE_NOT_RUNNING */
-async function lockRunningUpgrade(
+export async function lockRunningUpgrade(
   tx: Prisma.TransactionClient,
   organizationId: string
 ): Promise<number> {
