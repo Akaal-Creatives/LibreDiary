@@ -41,7 +41,16 @@ describe('settings of live adoption', () => {
     expect(env).toMatchObject({ LIVE_ADOPTION_ENABLED: true, ADOPTION_MAX_BYTES: 1000 });
   });
 
+  it('keeps the upgrade of encrypted workspaces off unless it is turned on', async () => {
+    const off = await load({ E2EE_UPGRADE_ENABLED: undefined });
+    expect(off.env).toMatchObject({ E2EE_UPGRADE_ENABLED: false });
+    const on = await load({ E2EE_UPGRADE_ENABLED: 'true' });
+    expect(on.env).toMatchObject({ E2EE_UPGRADE_ENABLED: true });
+  });
+
   it.each([
+    ['E2EE_UPGRADE_ENABLED', ''],
+    ['E2EE_UPGRADE_ENABLED', '1'],
     ['LIVE_ADOPTION_ENABLED', ''],
     ['LIVE_ADOPTION_ENABLED', 'yes'],
     ['LIVE_ADOPTION_ENABLED', '1'],

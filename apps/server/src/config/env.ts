@@ -161,6 +161,13 @@ const baseSchema = z.object({
   // state of a page, so the entry limit is also the largest page that can be compacted
   // Not set: 4 MiB, or less when WEBSOCKET_MAX_PAYLOAD_BYTES cannot hold that
   E2EE_ENTRY_MAX_BYTES: z.coerce.number().int().positive().optional(),
+  // The upgrade of an encrypted workspace to content format 2. Not complete: for test servers
+  // only. There is no way back to an older release after an upgrade has started.
+  // Only the words "true" and "false" are valid: anything else stops the start.
+  E2EE_UPGRADE_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
   // All entries of one page together
   E2EE_DOCUMENT_MAX_BYTES: z.coerce.number().int().positive().default(33554432), // 32 MiB
 
