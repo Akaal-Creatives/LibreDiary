@@ -52,17 +52,16 @@ async function organizationOfMember(
   return membership?.organization ?? null;
 }
 
-/**
- * The number of the key that sealed a file, for a member. Before the workspace got a second
- * key there is nothing to look up: this route also serves each image of a readable workspace.
- */
-async function keyEpochOf(uploadPath: string, orgId: string, present: number) {
-  if (present === FIRST_KEY_EPOCH) return FIRST_KEY_EPOCH;
+/** The key that sealed a file, and the object with its bytes. The address is not always that. */
+async function storedFile(uploadPath: string, orgId: string) {
   const file = await prisma.file.findFirst({
     where: { organizationId: orgId, storagePath: uploadPath },
-    select: { keyEpoch: true },
+    select: { keyEpoch: true, contentPath: true },
   });
-  return file?.keyEpoch ?? FIRST_KEY_EPOCH;
+  return {
+    keyEpoch: file?.keyEpoch ?? FIRST_KEY_EPOCH,
+    object: file?.contentPath ?? uploadPath,
+  };
 }
 
 /**
@@ -86,18 +85,28 @@ export async function uploadsRoutes(fastify: FastifyInstance): Promise<void> {
 
       const uploadPath = `${orgId}/${file}`;
       const { exp, sig } = request.query;
+      let object = uploadPath;
       // A signed URL is for a public page: its reader has no workspace key to choose
-      if (!verifyUploadSig(uploadPath, exp, sig)) {
+      if (verifyUploadSig(uploadPath, exp, sig)) {
+        ({ object } = await storedFile(uploadPath, orgId));
+      } else {
         const organization = await organizationOfMember(request, orgId);
         if (!organization) return notFound(reply);
-        const keyEpoch = await keyEpochOf(uploadPath, orgId, organization.keyEpoch);
-        if (keyEpoch !== FIRST_KEY_EPOCH) reply.header(KEY_EPOCH_HEADER, String(keyEpoch));
+        // Before the workspace got a second key there is nothing to look up: this route also
+        // serves each image of a readable workspace
+        if (organization.keyEpoch !== FIRST_KEY_EPOCH) {
+          const file = await storedFile(uploadPath, orgId);
+          object = file.object;
+          if (file.keyEpoch !== FIRST_KEY_EPOCH) {
+            reply.header(KEY_EPOCH_HEADER, String(file.keyEpoch));
+          }
+        }
       }
 
       reply.header('Cache-Control', `private, max-age=${env.UPLOAD_URL_TTL_SECONDS}`);
       reply.header('X-Content-Type-Options', 'nosniff');
       reply.header('Cross-Origin-Resource-Policy', 'same-site');
-      return reply.sendFile(uploadPath);
+      return reply.sendFile(object);
     }
   );
 }

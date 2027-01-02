@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { prisma } from '../../lib/prisma.js';
 import { env } from '../../config/index.js';
 import { PageContentChangedError } from '../../utils/errors.js';
+import { FIRST_KEY_EPOCH, holdKey } from '../../utils/key-epoch.js';
 import { assertFitsWorkspace } from '../../utils/content-form.js';
 import { isSealedContent } from '@librediary/shared/utils';
 import { logger } from '../../lib/logger.js';
@@ -55,6 +56,7 @@ export async function storeIncomingCopy(input: IncomingCopyInput): Promise<void>
   const contentHash = createHash('sha256').update(payload).digest('hex');
 
   const becamePending = await prisma.$transaction(async (tx) => {
+    if (encrypted) await holdKey(tx, organizationId, input.keyEpoch ?? FIRST_KEY_EPOCH);
     // FOR UPDATE holds the row, so that two copies cannot both pass the count
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "Page"

@@ -89,6 +89,19 @@ function syncedPage({ organizationId, pageId, lineage, format, keyEpoch }: SyncT
 }
 
 /**
+ * The pages that take the state of an open document. While the workspace is upgraded, a page
+ * that is not converted yet also takes the last state of a document that was open at the start:
+ * without it, the edits that were only in memory would be lost. Nothing is loaded that way.
+ */
+function storablePage(target: SyncTarget) {
+  const present = syncedPage(target);
+  if (target.format !== CONTENT_FORMAT_READABLE) return present;
+  const { organization, ...page } = present;
+  const upgrading = { contentUpgradeStartedAt: { not: null }, contentUpgradedAt: null };
+  return { ...page, organization: { OR: [organization, upgrading] } };
+}
+
+/**
  * Load Yjs document state for a page
  * Used by Hocuspocus onLoadDocument hook
  * @throws PAGE_NOT_SYNCED when the page may not sync under this lineage
@@ -119,7 +132,7 @@ export async function storeDocument(
   userId: string
 ): Promise<boolean> {
   const { count } = await prisma.page.updateMany({
-    where: syncedPage(target),
+    where: storablePage(target),
     data: {
       yjsState: yjsState as unknown as Uint8Array<ArrayBuffer>,
       updatedById: userId,

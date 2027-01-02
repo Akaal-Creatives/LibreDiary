@@ -53,6 +53,7 @@ const { prisma, writes } = vi.hoisted(() => {
     user: row('user'),
     auditLog: { create: vi.fn(async () => ({})) },
     idempotencyKey: row('idempotencyKey'),
+    $queryRaw: vi.fn(async () => []),
     $queryRawUnsafe: vi.fn(),
     $transaction: vi.fn(),
   };

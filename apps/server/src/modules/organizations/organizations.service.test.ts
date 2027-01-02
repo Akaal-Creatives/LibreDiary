@@ -51,6 +51,7 @@ const {
     user: mockPrismaUser,
     invite: mockPrismaInvite,
     auditLog: { create: vi.fn().mockResolvedValue({}) },
+    retiredKeyShare: { deleteMany: vi.fn() },
     workspaceKeyShare: { updateMany: vi.fn() },
     $transaction: vi.fn(),
   };

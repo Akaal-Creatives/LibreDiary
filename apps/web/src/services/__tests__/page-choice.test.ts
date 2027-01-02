@@ -18,10 +18,12 @@ vi.mock('../pages.service', () => ({ pagesService: service }));
 const cipher = vi.hoisted(() => ({
   currentWorkspaceKey: vi.fn(),
   encryptContent: vi.fn(),
+  sealAndSend: vi.fn(),
 }));
 vi.mock('@/composables/useWorkspaceCipher', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   currentWorkspaceKey: cipher.currentWorkspaceKey,
+  sealAndSend: cipher.sealAndSend,
 }));
 vi.mock('@/composables/useEncryption', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -51,6 +53,7 @@ vi.mock('../content-merge', async (original) => {
 });
 
 import { ApiError } from '../api';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 import { applyChoice, loadCopies } from '../page-choice';
 import { resetAdoptionOff } from '../page-adoption';
 import { blocksOfHtml, blocksOfYjs, docFromState } from '../content-merge';
@@ -164,30 +167,25 @@ describe('applyChoice', () => {
     expect(blocksOfHtml(request.htmlContent, schema)).toEqual(chosen);
   });
 
-  it('seals the text in an encrypted workspace, and sends nothing while it is locked', async () => {
+  it('seals the text and names its key, and sends nothing while the workspace is locked', async () => {
     serverHas(docOf(['Older']));
-    cipher.currentWorkspaceKey.mockResolvedValue({
-      kind: 'key',
-      key: new Uint8Array(32),
-      keyEpoch: 1,
+    const key = { key: new Uint8Array(32), keyEpoch: 2 };
+    cipher.currentWorkspaceKey.mockResolvedValue({ kind: 'key', ...key });
+    cipher.encryptContent.mockResolvedValue({ sealed: 'SEALED-ENVELOPE', keyEpoch: 2 });
+    cipher.sealAndSend.mockImplementation(async (orgId, seal, send) => {
+      expect(orgId).toBe(context('').orgId);
+      return send(await seal(key));
     });
-    cipher.encryptContent.mockResolvedValue({ sealed: 'SEALED-ENVELOPE', keyEpoch: 1 });
     const chosen = blocksOfHtml(html(['Saved']), schema);
-    await applyChoice(context(html(['Saved'])), chosen);
-    expect(service.adoptPage.mock.calls[0]![2].htmlContent).toBe('SEALED-ENVELOPE');
-
-    service.adoptPage.mockClear();
-    // The request cannot name the number of a later key: the server would take it for the first
-    cipher.currentWorkspaceKey.mockResolvedValue({
-      kind: 'key',
-      key: new Uint8Array(32),
+    expect(await applyChoice(context(html(['Saved'])), chosen)).toMatchObject({ kind: 'applied' });
+    expect(service.adoptPage.mock.calls[0]![2]).toMatchObject({
+      htmlContent: 'SEALED-ENVELOPE',
       keyEpoch: 2,
     });
-    expect(await applyChoice(context(html(['Saved'])), chosen)).toEqual({
-      kind: 'skipped',
-      reason: 'unavailable',
-    });
 
+    service.adoptPage.mockClear();
+    cipher.sealAndSend.mockRejectedValue(new WorkspaceLockedError());
+    expect(await applyChoice(context(html(['Saved'])), chosen)).toEqual({ kind: 'locked' });
     cipher.currentWorkspaceKey.mockResolvedValue({ kind: 'locked' });
     expect(await applyChoice(context(html(['Saved'])), chosen)).toEqual({ kind: 'locked' });
     expect(service.adoptPage).not.toHaveBeenCalled();

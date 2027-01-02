@@ -95,6 +95,7 @@ const adoptionSchema = z
     htmlDigest: z.string().min(1).max(64),
     yjsState: z.string().min(1).optional(),
     htmlContent: z.string().min(1).optional(),
+    keyEpoch: z.number().int().min(1).optional(),
   })
   .strict();
 

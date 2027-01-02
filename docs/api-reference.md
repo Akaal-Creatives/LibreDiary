@@ -172,6 +172,7 @@ The column "Request" shows which of the two requests can return the answer:
 | The member already has a key share                                    | `key-shares` | `409 KEY_SHARE_EXISTS`          |
 | `sharedByPublicKey` is not the key of the caller                      | `key-shares` | `400 SENDER_KEY_MISMATCH`       |
 | The caller has no encryption keys                                     | `key-shares` | `400 SENDER_KEY_MISMATCH`       |
+| The share is version 1 and the key does not have the number 1         | `key-shares` | `409 HYBRID_KEY_REQUIRED`       |
 
 Each entry of `GET .../key-shares` has the `version` of the share. A member with version 1 must unlock the workspace one time in a current client. Each entry of `GET .../pending-members` has `pqPublicKey`, or `null` if the member has no hybrid key.
 
@@ -203,11 +204,11 @@ When the new share opens, send `POST .../key-share/confirm` with its `encryptedK
 
 After each `409`, read the key share again.
 
-The server also deletes the copy when it deletes the share, when the workspace gets a new key, and when the member leaves the workspace.
+The server also deletes the copy when it deletes the share, and when the member leaves the workspace.
 
 ### Number of the workspace key
 
-An encrypted workspace can get a new key. Each key has a number. The first key has the number 1, and each new key has the next number. At this time no operation makes a new key, so the number is always 1.
+An encrypted workspace can get a new key. Each key has a number. The first key has the number 1, and each new key has the next number. Only the start of the upgrade to content format 2 makes a new key. If the workspace has no such upgrade, the number is 1.
 
 The server cannot see which key encrypted the content. Thus the client sends the number of the key in `keyEpoch`. If a request has no `keyEpoch`, the server uses the number 1.
 
@@ -215,12 +216,15 @@ The server cannot see which key encrypted the content. Thus the client sends the
 | ------------------------------------------------------------ | ------------------------------------ |
 | `PATCH .../pages/:pageId` with `htmlContent`                 | `htmlContent`                        |
 | `POST .../pages/:pageId/device-copies`                       | `payload`                            |
+| `POST .../pages/:pageId/adoption` with `htmlContent`         | `htmlContent`                        |
 | `POST .../versions/:versionId/restore` with `htmlContent`    | `htmlContent`                        |
 | `POST .../templates/:templateId/use` with `sealedState`      | `sealedState`                        |
 | `POST .../files` with `encrypted` set to `true` (form field) | The file                             |
 | `POST .../key-shares`                                        | Nothing. It is the key in the share  |
 
 If the number is not the number of the present key, the server saves nothing. It returns `409 KEY_EPOCH_OUTDATED`, and `details.keyEpoch` contains the present number. Get your key share again with `GET .../key-share`. Encrypt the content with the new key. Then send the request again.
+
+A restore without `htmlContent` uses the saved text of the version. If that text has an older key and no upgrade is running, the server returns the same error.
 
 A workspace that is not encrypted ignores `keyEpoch`.
 
@@ -249,6 +253,207 @@ You can read only your own shares. The same access rules and limits apply as wit
 The content of a file is not JSON. Thus the number of its key is in the header `X-Key-Epoch`. `GET .../files/:fileId/download` always sends this header. `GET /uploads/...` sends it only if the number is not 1, and only to a member of the workspace. If there is no header, the number is 1.
 
 An upload with an `Idempotency-Key` can succeed while the client does not get the answer. If the workspace gets a new key after that, send the same request again with the same `Idempotency-Key` and the old number. The server returns the first answer and does not save a second file. If the server did not save the file, it returns `409 KEY_EPOCH_OUTDATED`.
+
+### Upgrade to content format 2
+
+In content format 2, the server stores the live copy of a page only as entries that a browser encrypted. The upgrade changes an encrypted workspace from format 1 to format 2. The browser of an owner or an admin does the work, because the server has no keys.
+
+The upgrade is not complete. Use it on a test server only. The server setting `E2EE_UPGRADE_ENABLED` controls the routes. The default is `false`. When it is `false`, each route returns `409 UPGRADE_OFF`. Only the words `true` and `false` are valid. After a change, restart the server. After an upgrade starts, the server cannot go back to an older release.
+
+| Method | Path                                                          | Auth  | Description                             |
+| ------ | ------------------------------------------------------------- | ----- | --------------------------------------- |
+| GET    | `/encryption/workspace/:orgId/upgrade`                        | Admin | Get the state of the upgrade            |
+| POST   | `/encryption/workspace/:orgId/upgrade/start`                  | Admin | Start the upgrade                       |
+| GET    | `/encryption/workspace/:orgId/upgrade/items`                  | Admin | List the items that are not converted   |
+| GET    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId`    | Admin | Get one item                            |
+| PUT    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId`    | Admin | Store the converted item                |
+| GET    | `/encryption/workspace/:orgId/upgrade/files/:fileId`          | Admin | Get the content of one file             |
+| PUT    | `/encryption/workspace/:orgId/upgrade/files/:fileId`          | Admin | Store the encrypted content of the file |
+| DELETE | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId`    | Admin | Delete a copy that does not convert     |
+| PUT    | `/encryption/workspace/:orgId/upgrade/unopened/:kind/:itemId` | Admin | Confirm that an item stays as it is     |
+| POST   | `/encryption/workspace/:orgId/upgrade/finish`                 | Admin | Finish the upgrade                      |
+
+API tokens cannot use these routes.
+
+`GET .../upgrade` returns these fields. The response has the header `Cache-Control: no-store`.
+
+| Field          | Description                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `status`       | `not-started`, `running` or `finished`                                                     |
+| `startedAt`    | The time of the start, or `null`                                                           |
+| `finishedAt`   | The time of the finish, or `null`                                                          |
+| `keyEpoch`     | The number of the present key                                                              |
+| `holders`      | Before the start: the members who have a share of the present key                          |
+| `remaining`    | During the upgrade: the number of items that are not converted. If not, `null`             |
+| `unopened`     | The items that an admin confirmed. Each one has `kind`, `itemId`, `reason` and `createdAt` |
+| `lockedOldKey` | The old key, encrypted with the present key, or `null`                                     |
+
+Each entry of `holders` has `userId`, `name`, `email` and `pqPublicKey`. If the member has no hybrid key, `pqPublicKey` is `null`.
+
+`remaining` has the kinds `PAGE`, `VERSION`, `TEMPLATE`, `SAVED_COPY` and `FILE`. Each kind has two numbers. `exposed` counts the items that the server can possibly read. `sealed` counts the other items. They have an older key, or they are pages that are not live.
+
+To start the upgrade, make a new workspace key in the browser. Then send this body:
+
+| Field          | Type   | Description                                                                              |
+| -------------- | ------ | ---------------------------------------------------------------------------------------- |
+| `keyEpoch`     | number | The number of the present key. If it is absent, the server uses `1`                      |
+| `shares`       | array  | One version 2 share of the new key for each holder with a hybrid key. Include the caller |
+| `waiting`      | array  | The user IDs of the holders with no hybrid key. The admin must accept that they wait     |
+| `lockedOldKey` | string | The present key, encrypted with the new key. It has 61 bytes: version, IV, key and tag   |
+
+Each entry of `shares` has `userId`, `encryptedKey`, `kemCiphertext` and `recipientKeyHash`.
+
+The server makes all these changes in one step, or it makes no change:
+
+1. It gives the workspace the next key number and content format 2.
+2. It keeps the old key shares of the members as shares of an older key. When a member leaves, the server deletes that share. Members read them with `GET .../key-share?keyEpoch=N`.
+3. It stores the new shares.
+
+Then it closes the live pages with the reason `update-or-reload`. It still stores the edits that it has in memory. The response is `201` with the new `keyEpoch`.
+
+A member in `waiting` cannot open the workspace. This member must unlock the workspace one time in a current app. Then an owner or an admin gives the member a new share.
+
+| Condition                                                     | Answer                        |
+| ------------------------------------------------------------- | ----------------------------- |
+| The setting is `false`                                        | `409 UPGRADE_OFF`             |
+| The workspace is not encrypted                                | `400 NOT_ENCRYPTED`           |
+| The upgrade started before                                    | `409 UPGRADE_ALREADY_STARTED` |
+| `keyEpoch` is not the present number                          | `409 KEY_EPOCH_OUTDATED`      |
+| The caller has no share of the present key                    | `409 WORKSPACE_KEY_NOT_HELD`  |
+| `shares` or `waiting` does not agree with the present holders | `409 UPGRADE_MEMBERS_CHANGED` |
+| A share is not for the stored key of the member               | `409 RECIPIENT_KEY_MISMATCH`  |
+| A field is missing, unknown or has a different size           | `400 VALIDATION_ERROR`        |
+
+The error `UPGRADE_MEMBERS_CHANGED` has `details` with `needShare` and `mustWait`. Each one is a list of user IDs. Read the state again. Then make the shares again.
+
+#### Convert the items
+
+`GET .../upgrade/items?kind=PAGE` returns `items`. Each item has `id` and `exposed`. One answer has 200 items at most. For the next items, send the last `id` in `after`. The list includes pages in the trash, and saved copies that only their sender sees.
+
+`GET .../upgrade/items/:kind/:itemId` returns one item that is not converted. It is available for the kinds `PAGE`, `VERSION`, `TEMPLATE` and `SAVED_COPY`. The role in the workspace gives access, not the rights on a page. The admin must also hold the present key. If not, each route for items, files and the finish returns `409 WORKSPACE_KEY_NOT_HELD`. The app must not show this content to the admin. The response has the header `Cache-Control: no-store`.
+
+| Field             | Description                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `digest`          | The SHA-256 value of the item. Send it back with the converted item                      |
+| `htmlContent`     | The saved text as stored, or `null`. Its key has the number `htmlKeyEpoch`               |
+| `yjsState`        | The state in base64, or `null`. If `yjsFormat` is 1, a browser did not encrypt it        |
+| `yjsKeyEpoch`     | The number of the key for a state with `yjsFormat` 2                                     |
+| `stateUnreadable` | `true` if the server cannot open the state with its own key. If not, the field is absent |
+| `type`            | Pages only: `document` or `canvas`                                                       |
+| `syncState`       | Pages only                                                                               |
+| `payloadFormat`   | Saved copies only. The content is in `htmlContent` or in `yjsState`                      |
+
+Encrypt each body with the present key. Then send this body with `PUT`:
+
+| Field             | Description                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------- |
+| `digest`          | The `digest` of the item that you read                                                                   |
+| `keyEpoch`        | The number of the present key                                                                            |
+| `htmlContent`     | The encrypted saved text. Necessary if the item has one                                                  |
+| `yjsState`        | An envelope document in base64. For a saved copy, the encrypted state. Necessary if the item has a state |
+| `needsChoice`     | `true` if the two bodies of a page that is not live are different                                        |
+| `savedTextIsBody` | `true` if the two bodies of a version or a template are different, and the app shows the text            |
+
+If a page has a saved text and no state, make the state from the text. A page becomes `SYNCED`, or `NEEDS_CHOICE` if a member must choose. The server keeps the two bodies in each case. It deletes the old form in the same step. The times of the last edit do not change.
+
+| Condition                                                     | Answer                       |
+| ------------------------------------------------------------- | ---------------------------- |
+| No upgrade is running                                         | `409 UPGRADE_NOT_RUNNING`    |
+| The workspace has no such item                                | `404 ITEM_NOT_FOUND`         |
+| The item is already converted                                 | `409 ITEM_ALREADY_CONVERTED` |
+| The item changed after you read it                            | `409 ITEM_CHANGED`           |
+| `keyEpoch` is not the present number                          | `409 KEY_EPOCH_OUTDATED`     |
+| A body is missing or not encrypted, or a field does not apply | `422 ITEM_REFUSED`           |
+| The state is larger than the limits for envelope documents    | `413 ITEM_TOO_LARGE`         |
+| The server cannot store the last edits of an open page        | `503 PAGE_FLUSH_FAILED`      |
+
+After `ITEM_CHANGED`, read the item again. If you get no answer to a `PUT`, send it again. `ITEM_ALREADY_CONVERTED` then shows that the first request was successful.
+
+#### Convert the files
+
+`GET .../upgrade/items?kind=FILE` lists the files that are not converted. The list does not include the logo of the workspace, because the logo stays readable.
+
+`GET .../upgrade/files/:fileId` returns the stored bytes of one file. The header `X-Key-Epoch` has the number of the key. Some files are not encrypted, so look at the bytes before you decrypt them.
+
+Encrypt the file with the present key. Then send it with `PUT` as `multipart/form-data`. Put the fields before the file:
+
+| Field          | Description                                                  |
+| -------------- | ------------------------------------------------------------ |
+| `sourceDigest` | The SHA-256 value of the bytes that you read, in hexadecimal |
+| `keyEpoch`     | The number of the present key                                |
+| `file`         | The encrypted file                                           |
+
+The address of the file does not change. The server stores the new bytes in a different location, and then it deletes the old bytes. If it cannot delete them, the file stays in the list. The server tries again when you get the list.
+
+The conditions of the other items apply. These are the conditions for files only:
+
+| Condition                                           | Answer                     |
+| --------------------------------------------------- | -------------------------- |
+| The request has no file                             | `400 NO_FILE`              |
+| The storage does not have the content of the file   | `404 ITEM_CONTENT_MISSING` |
+| `sourceDigest` does not agree with the stored bytes | `409 ITEM_CHANGED`         |
+| The file is larger than the limit for uploads       | `413 ITEM_TOO_LARGE`       |
+| The file storage failed                             | `503 STORAGE_FAILED`       |
+
+#### Items that do not convert
+
+An item with the value `true` for `exposed` stops the finish. Convert it, or delete the copy that does not convert. If the answer is `413 ITEM_TOO_LARGE`, first increase the limit on the server:
+
+- For a page, a version or a template, increase `E2EE_ENTRY_MAX_BYTES` and `E2EE_DOCUMENT_MAX_BYTES`.
+- For a file, increase `STORAGE_MAX_FILE_SIZE`.
+
+If no key opens an item with the value `false` for `exposed`, an admin can confirm it. The item then stays as it is. Send `PUT .../upgrade/unopened/:kind/:itemId` with these fields:
+
+| Field    | Description                                                                                |
+| -------- | ------------------------------------------------------------------------------------------ |
+| `digest` | The `digest` of the item. For a file, the SHA-256 value of the bytes                       |
+| `reason` | `DOES_NOT_OPEN` if no key opens it. `NOT_READABLE` if it opens, but its content is damaged |
+
+If the item changes after that, the confirmation is not valid.
+
+`DELETE .../upgrade/items/:kind/:itemId` deletes a copy. You cannot get it back. Send these values in the query:
+
+| Parameter | Description                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------- |
+| `digest`  | The same value as for a confirmation. Omit it only for a file with no content in the storage        |
+| `part`    | `text` or `state`. Necessary for the kinds `PAGE`, `VERSION` and `TEMPLATE`, and not for the others |
+
+The server never deletes a page here. It deletes only the saved text or the state of the page. If a version or a template then has no body, the server deletes it.
+
+| Condition                                              | Answer             |
+| ------------------------------------------------------ | ------------------ |
+| The server can possibly read the item that you confirm | `409 ITEM_EXPOSED` |
+| `part` does not agree with the item                    | `422 ITEM_REFUSED` |
+
+#### Finish the upgrade
+
+The finish deletes the key shares of the old key. Before you send the request, do these steps in the browser:
+
+1. Read `lockedOldKey` from `GET .../upgrade`.
+2. Decrypt it with the present key.
+3. Compare the result with the old key.
+
+Then send `POST .../upgrade/finish` with these fields:
+
+| Field                | Description                                                      |
+| -------------------- | ---------------------------------------------------------------- |
+| `keyEpoch`           | The number of the present key                                    |
+| `lockedOldKeyDigest` | The SHA-256 value of the bytes of `lockedOldKey`, in hexadecimal |
+
+After the finish, `status` is `finished`. The server keeps `lockedOldKey`. A member without a share gets access when an owner or an admin gives the member a new share.
+
+| Condition                                                 | Answer                       |
+| --------------------------------------------------------- | ---------------------------- |
+| No upgrade is running                                     | `409 UPGRADE_NOT_RUNNING`    |
+| An item is not converted and not confirmed                | `409 UPGRADE_ITEMS_LEFT`     |
+| `keyEpoch` is not the present number                      | `409 KEY_EPOCH_OUTDATED`     |
+| `lockedOldKeyDigest` does not agree with the stored value | `409 OLD_KEY_NOT_CHECKED`    |
+| The caller has no share of the present key                | `409 WORKSPACE_KEY_NOT_HELD` |
+| The server cannot delete the old bytes of a file          | `503 STORAGE_FAILED`         |
+
+The error `UPGRADE_ITEMS_LEFT` has `details` with the first such item: `kind`, `itemId` and `exposed`.
+
+The audit log records the start, the finish and each deleted copy.
 
 ### Recovery with the recovery key (`POST /encryption/recover`)
 

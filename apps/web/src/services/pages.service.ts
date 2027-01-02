@@ -41,6 +41,8 @@ export interface AdoptionRequest {
   yjsState?: string;
   /** The saved text that matches `yjsState` (an envelope in an encrypted workspace); for CHOICE only. */
   htmlContent?: string;
+  /** The number of the key that sealed `htmlContent`. */
+  keyEpoch?: number;
 }
 
 /** A copy of this device that the server keeps before anything is changed. */

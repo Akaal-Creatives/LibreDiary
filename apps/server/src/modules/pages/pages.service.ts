@@ -7,7 +7,6 @@ import {
   assertFormat,
   assertReadableWorkspace,
   isEnvelopeState,
-  isEnvelopeWorkspace,
   newLiveHistory,
 } from '../../utils/content-format.js';
 import { yjsDocHasContent } from '../../utils/yjs-to-text.js';
@@ -20,7 +19,7 @@ import { htmlToText } from '../../utils/html-to-text.js';
 import { indexPage, removePage as removePageFromSearch } from '../search/meilisearch.service.js';
 import { TtlCache } from '../../utils/ttl-cache.js';
 import { logger } from '../../lib/logger.js';
-import { checkKeyEpoch } from '../../utils/key-epoch.js';
+import { checkKeyEpoch, holdKey, holdWorkspace } from '../../utils/key-epoch.js';
 import { assertEnvelopeWhenEncrypted, assertFitsWorkspace } from '../../utils/content-form.js';
 import { flushLoadedDocument } from '../collaboration/hocuspocus.js';
 import { requestAccessRecheck } from '../collaboration/live-notifier.js';
@@ -131,20 +130,21 @@ export async function createPage(
   const type = input.type ?? 'document';
   // A new document page has no copy to compare: it is live from the start. A workspace with
   // envelope documents has no adoption, so there each page must be
-  const live =
-    (env.LIVE_ADOPTION_ENABLED && type === 'document') || (await isEnvelopeWorkspace(orgId));
-
-  const page = await prisma.page.create({
-    data: {
-      organizationId: orgId,
-      createdById: userId,
-      title: input.title ?? 'Untitled',
-      parentId: input.parentId ?? null,
-      icon: input.icon ?? null,
-      type,
-      position,
-      ...(live && newLiveHistory()),
-    },
+  const page = await prisma.$transaction(async (tx) => {
+    const { envelope } = await holdWorkspace(tx, orgId);
+    const live = (env.LIVE_ADOPTION_ENABLED && type === 'document') || envelope;
+    return tx.page.create({
+      data: {
+        organizationId: orgId,
+        createdById: userId,
+        title: input.title ?? 'Untitled',
+        parentId: input.parentId ?? null,
+        icon: input.icon ?? null,
+        type,
+        position,
+        ...(live && newLiveHistory()),
+      },
+    });
   });
 
   invalidatePageTreeCache(orgId);
@@ -256,8 +256,12 @@ export async function getPage(orgId: string, pageId: string): Promise<Page | nul
 }
 
 /** The page of this organisation, in the bin or not. */
-async function findOrgPage(orgId: string, pageId: string): Promise<Page> {
-  const page = await prisma.page.findFirst({
+async function findOrgPage(
+  orgId: string,
+  pageId: string,
+  db: Prisma.TransactionClient = prisma
+): Promise<Page> {
+  const page = await db.page.findFirst({
     where: {
       id: pageId,
       organizationId: orgId,
@@ -313,7 +317,8 @@ async function writeBody(
   page: Page,
   expectedRevision: number | undefined,
   data: Prisma.PageUncheckedUpdateManyInput,
-  fromYjs = false
+  fromYjs: boolean | undefined,
+  db: Prisma.TransactionClient
 ): Promise<Page> {
   const target = { id: page.id, organizationId: page.organizationId };
   const unrevisioned = expectedRevision === undefined;
@@ -321,7 +326,7 @@ async function writeBody(
     throw new Error('REVISION_REQUIRED');
   }
 
-  const [updated] = await prisma.page.updateManyAndReturn({
+  const [updated] = await db.page.updateManyAndReturn({
     where: unrevisioned
       ? {
           ...target,
@@ -371,7 +376,8 @@ function assertRevision(page: Page, expectedRevision: number | undefined, fromYj
 async function writeDerivedCopy(
   page: Page,
   { htmlContent, expectedRevision, yjsLineage }: UpdatePageInput,
-  data: Prisma.PageUncheckedUpdateManyInput
+  data: Prisma.PageUncheckedUpdateManyInput,
+  db: Prisma.TransactionClient
 ): Promise<Page> {
   if (page.syncState !== 'SYNCED') {
     // The same order of checks as every body save; only then the state
@@ -381,7 +387,7 @@ async function writeDerivedCopy(
   if (!yjsLineage || yjsLineage !== page.yjsLineage || typeof htmlContent !== 'string') {
     throw new Error('PAGE_NOT_SYNCED');
   }
-  const [updated] = await prisma.page.updateManyAndReturn({
+  const [updated] = await db.page.updateManyAndReturn({
     where: {
       id: page.id,
       organizationId: page.organizationId,
@@ -398,12 +404,13 @@ async function writeDerivedCopy(
 function writePage(
   page: Page,
   input: UpdatePageInput,
-  data: Prisma.PageUncheckedUpdateManyInput
+  data: Prisma.PageUncheckedUpdateManyInput,
+  db: Prisma.TransactionClient
 ): Promise<Page> {
   const { htmlContent, expectedRevision, fromYjs, derived } = input;
-  if (derived) return writeDerivedCopy(page, input, data);
-  if (htmlContent !== undefined) return writeBody(page, expectedRevision, data, fromYjs);
-  return prisma.page.update({ where: { id: page.id }, data });
+  if (derived) return writeDerivedCopy(page, input, data, db);
+  if (htmlContent !== undefined) return writeBody(page, expectedRevision, data, fromYjs, db);
+  return db.page.update({ where: { id: page.id }, data });
 }
 
 /**
@@ -588,7 +595,13 @@ export async function updatePage(
     ...(plainContent !== undefined && { plainContent }),
     updatedById: userId,
   };
-  const updated = await writePage(page, input, data);
+  const updated =
+    encrypted && keyEpoch !== undefined
+      ? await prisma.$transaction(async (tx) => {
+          await holdKey(tx, orgId, keyEpoch);
+          return writePage(page, input, data, tx);
+        })
+      : await writePage(page, input, data, prisma);
 
   announcePageUpdate(updated, encrypted, plainContent);
 
@@ -845,51 +858,56 @@ export async function getPageAncestors(orgId: string, pageId: string): Promise<P
  * Duplicate a page (without children)
  */
 export async function duplicatePage(orgId: string, pageId: string, userId: string): Promise<Page> {
-  let page = await findOrgPage(orgId, pageId);
+  const source = await findOrgPage(orgId, pageId);
 
-  if (page.trashedAt) {
+  if (source.trashedAt) {
     throw new Error('PAGE_IN_TRASH');
   }
 
   // The stored state of a SYNCED page can be behind its open document
-  if (page.syncState === 'SYNCED' && page.yjsLineage) {
+  if (source.syncState === 'SYNCED' && source.yjsLineage) {
     await flushLoadedDocument({
       organizationId: orgId,
       pageId,
-      lineage: page.yjsLineage,
+      lineage: source.yjsLineage,
       userId,
     });
-    page = await findOrgPage(orgId, pageId);
   }
-  assertFormat(page, await isEnvelopeWorkspace(orgId));
+  const position = await getNextPosition(orgId, source.parentId);
 
-  const position = await getNextPosition(orgId, page.parentId);
+  return prisma.$transaction(async (tx) => {
+    const { envelope } = await holdWorkspace(tx, orgId);
+    // After the hold: an upgrade can convert the page until then
+    const page = await findOrgPage(orgId, pageId, tx);
+    if (page.trashedAt) throw new Error('PAGE_IN_TRASH');
+    assertFormat(page, envelope);
 
-  return prisma.page.create({
-    data: {
-      organizationId: orgId,
-      createdById: userId,
-      parentId: page.parentId,
-      title: `${page.title} (copy)`,
-      icon: page.icon,
-      coverUrl: page.coverUrl,
-      type: page.type,
-      // Both copies of the body, as stored (ciphertext in an encrypted workspace).
-      // yjsState also holds the annotations and the elements of a canvas
-      htmlContent: page.htmlContent,
-      plainContent: page.plainContent,
-      yjsState: page.yjsState,
-      yjsFormat: page.yjsFormat,
-      htmlKeyEpoch: page.htmlKeyEpoch,
-      yjsKeyEpoch: page.yjsKeyEpoch,
-      htmlFromYjs: page.htmlFromYjs,
-      // A SYNCED page has the Yjs history of its source: the copy gets a history of
-      // its own, so that no device copy of one is merged into the other. A page that
-      // waits for a choice keeps both copies and stays so. A LEGACY page needs no field
-      ...(page.syncState === 'SYNCED' && newLiveHistory()),
-      ...(page.syncState === 'NEEDS_CHOICE' && { syncState: 'NEEDS_CHOICE' }),
-      position,
-    },
+    return tx.page.create({
+      data: {
+        organizationId: orgId,
+        createdById: userId,
+        parentId: page.parentId,
+        title: `${page.title} (copy)`,
+        icon: page.icon,
+        coverUrl: page.coverUrl,
+        type: page.type,
+        // Both copies of the body, as stored (ciphertext in an encrypted workspace).
+        // yjsState also holds the annotations and the elements of a canvas
+        htmlContent: page.htmlContent,
+        plainContent: page.plainContent,
+        yjsState: page.yjsState,
+        yjsFormat: page.yjsFormat,
+        htmlKeyEpoch: page.htmlKeyEpoch,
+        yjsKeyEpoch: page.yjsKeyEpoch,
+        htmlFromYjs: page.htmlFromYjs,
+        // A SYNCED page has the Yjs history of its source: the copy gets a history of
+        // its own, so that no device copy of one is merged into the other. A page that
+        // waits for a choice keeps both copies and stays so. A LEGACY page needs no field
+        ...(page.syncState === 'SYNCED' && newLiveHistory()),
+        ...(page.syncState === 'NEEDS_CHOICE' && { syncState: 'NEEDS_CHOICE' }),
+        position,
+      },
+    });
   });
 }
 

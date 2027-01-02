@@ -17,10 +17,13 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
       findFirst: vi.fn(),
       create: vi.fn(),
     },
+    $transaction: vi.fn((work: (tx: unknown) => unknown): unknown => work(mockPrisma)),
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
   };
 
   function resetMocks() {
-    for (const model of Object.values(mockPrisma)) {
+    const { $transaction: _transaction, $queryRaw: _queryRaw, ...models } = mockPrisma;
+    for (const model of Object.values(models)) {
       for (const method of Object.values(model)) {
         (method as ReturnType<typeof vi.fn>).mockReset();
       }

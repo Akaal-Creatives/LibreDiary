@@ -514,6 +514,10 @@ export async function shareWorkspaceKey(input: ShareWorkspaceKeyInput) {
   try {
     return await prisma.$transaction(async (tx) => {
       const keyEpoch = await lockKeyEpoch(tx, input.organizationId, input.keyEpoch);
+      // Only the first key may stand in a classical share
+      if (keyEpoch !== FIRST_KEY_EPOCH && data.version === KEY_SHARE_VERSION.CLASSICAL) {
+        throw new Error('Hybrid key required');
+      }
       const existing = await tx.workspaceKeyShare.findUnique({ where });
       if (!existing) {
         return tx.workspaceKeyShare.create({

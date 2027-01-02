@@ -8,6 +8,7 @@ import { logAudit } from '../audit/audit.service.js';
 import type { TarEntry } from './utils/compress.js';
 import { logger } from '../../lib/logger.js';
 import { ENCRYPTED_CONTENT_NOTE, savedCopiesForExport } from '../pages/saved-copy-admin.service.js';
+import { contentPathOf } from '../files/file-content.js';
 
 export interface CreateBackupOptions {
   encrypt?: boolean;
@@ -97,6 +98,7 @@ export async function executeOrgBackup(backupId: string, password?: string): Pro
           mimeType: true,
           size: true,
           storagePath: true,
+          contentPath: true,
           pageId: true,
           createdAt: true,
         },
@@ -179,7 +181,7 @@ export async function executeOrgBackup(backupId: string, password?: string): Pro
     );
     for (const file of files) {
       try {
-        const fileData = await storageProvider.download(file.storagePath);
+        const fileData = await storageProvider.download(contentPathOf(file));
         entries.push({
           name: `files/${file.name}`,
           data: fileData,

@@ -4,9 +4,10 @@ import { fileTypeFromBuffer } from 'file-type';
 import { FILE_ENVELOPE_OVERHEAD, isBlockedUpload, isSealedFile } from '@librediary/shared/utils';
 import type { FileLimits } from '@librediary/shared';
 import { prisma } from '../../lib/prisma.js';
-import { checkKeyEpoch } from '../../utils/key-epoch.js';
+import { checkKeyEpoch, holdKey } from '../../utils/key-epoch.js';
 import { env } from '../../config/index.js';
 import { assertCanChange } from '../permissions/permissions.service.js';
+import { contentPathOf, objectsOf, WITHOUT_OBJECT_PATHS } from './file-content.js';
 import { getStorageProvider } from './storage/index.js';
 import { logger } from '../../lib/logger.js';
 import {
@@ -16,7 +17,7 @@ import {
   releaseIdempotencyKey,
   type IdempotencyTarget,
 } from '../../utils/idempotency.js';
-import type { StorageType } from '../../generated/prisma/client.js';
+import type { Prisma, StorageType } from '../../generated/prisma/client.js';
 
 export interface FileUploadData {
   buffer: Buffer;
@@ -181,6 +182,21 @@ async function storeUpload(
   };
 }
 
+/** @throws KeyEpochError when the workspace got another key while the bytes were stored */
+async function createFile(
+  tx: Prisma.TransactionClient,
+  data: Awaited<ReturnType<typeof storeUpload>>
+) {
+  try {
+    if (data.keyEpoch !== undefined) await holdKey(tx, data.organizationId, data.keyEpoch);
+  } catch (error) {
+    // No row names the bytes: nothing would ever delete them
+    await getStorageProvider().delete(data.storagePath);
+    throw error;
+  }
+  return tx.file.create({ data, omit: WITHOUT_OBJECT_PATHS });
+}
+
 export async function uploadFile(
   orgId: string,
   userId: string,
@@ -191,7 +207,7 @@ export async function uploadFile(
   const mimeType = await checkUpload(orgId, data, options);
   const checked = { mimeType, keyEpoch: await uploadKeyEpoch(orgId, options) };
   const fileData = await storeUpload(orgId, userId, data, checked, options);
-  return prisma.file.create({ data: fileData });
+  return prisma.$transaction((tx) => createFile(tx, fileData));
 }
 
 export interface UploadOnceResult {
@@ -243,7 +259,7 @@ export async function uploadFileOnce(
     const checked = { mimeType, keyEpoch: await uploadKeyEpoch(orgId, options) };
     const fileData = await storeUpload(orgId, userId, data, checked, options);
     const file = await prisma.$transaction(async (tx) => {
-      const created = await tx.file.create({ data: fileData });
+      const created = await createFile(tx, fileData);
       await markIdempotencySucceeded(tx, target, 201, { file: created });
       return created;
     });
@@ -259,21 +275,16 @@ export async function uploadFileOnce(
 export async function getFile(orgId: string, fileId: string) {
   const file = await prisma.file.findFirst({
     where: { id: fileId, organizationId: orgId },
+    omit: WITHOUT_OBJECT_PATHS,
   });
-
-  if (!file) {
-    const error = new Error('FILE_NOT_FOUND');
-    error.name = 'FILE_NOT_FOUND';
-    throw error;
-  }
-
-  return file;
+  return file ?? refuse('FILE_NOT_FOUND');
 }
 
 export async function downloadFile(orgId: string, fileId: string): Promise<FileDownloadResult> {
-  const file = await getFile(orgId, fileId);
+  const file = await prisma.file.findFirst({ where: { id: fileId, organizationId: orgId } });
+  if (!file) refuse('FILE_NOT_FOUND');
   const provider = getStorageProvider();
-  const buffer = await provider.download(file.storagePath);
+  const buffer = await provider.download(contentPathOf(file));
 
   return {
     buffer,
@@ -292,6 +303,7 @@ export async function listFiles(orgId: string, options?: FileListOptions) {
   return prisma.file.findMany({
     where,
     orderBy: { createdAt: 'desc' },
+    omit: WITHOUT_OBJECT_PATHS,
   });
 }
 
@@ -309,8 +321,11 @@ export async function deleteFile(orgId: string, fileId: string, userId: string):
   await assertMayAttach(orgId, userId, file.pageId);
 
   const provider = getStorageProvider();
-  await provider.delete(file.storagePath);
-  await prisma.file.delete({ where: { id: fileId } });
+  await prisma.$transaction(async (tx) => {
+    // The row as it is now: the upgrade can move the bytes to another object at this moment
+    const deleted = await tx.file.delete({ where: { id: fileId } });
+    for (const object of objectsOf(deleted)) await provider.delete(object);
+  });
 }
 
 export async function getStorageInfo(): Promise<StorageInfo> {

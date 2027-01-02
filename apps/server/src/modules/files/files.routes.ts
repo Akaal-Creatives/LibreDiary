@@ -1,5 +1,4 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import type { MultipartFields } from '@fastify/multipart';
 import { z } from 'zod';
 import * as filesService from './files.service.js';
 import type { FileUploadOptions } from './files.service.js';
@@ -15,6 +14,7 @@ import {
   type ErrorMap,
 } from '../../utils/errors.js';
 import { KEY_EPOCH_HEADER } from '../../utils/key-epoch.js';
+import { textFields } from '../../utils/multipart.js';
 import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/idempotency.js';
 
 // ===========================================
@@ -44,15 +44,6 @@ const uploadFieldsSchema = z.object({
     .transform(Number)
     .optional(),
 });
-
-/** The text fields of a multipart request, by name. */
-function textFields(fields: MultipartFields): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(fields).flatMap(([name, part]) =>
-      part && 'value' in part ? [[name, part.value]] : []
-    )
-  );
-}
 
 /** Undefined for an upload with no field that matters. Only an owner or admin sends a logo. */
 function uploadOptions(

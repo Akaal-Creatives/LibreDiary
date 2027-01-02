@@ -327,11 +327,21 @@ describe.skipIf(!databaseUrl)('the number of the workspace key on PostgreSQL', (
       expect((await restore('v2', { ...fromBrowser, keyEpoch: 2 })).statusCode).toBe(200);
       expect(await current()).toMatchObject({ htmlKeyEpoch: 2, contentRevision: 1 });
 
+      // A text of an older key: the upgrade seals it again. After it, nothing would
+      expect((await restore('v1', { expectedRevision: 1 })).json()).toMatchObject(OUTDATED);
+      await db.organization.update({
+        where: { id: ORG },
+        data: { contentUpgradeStartedAt: new Date() },
+      });
       expect((await restore('v1', { expectedRevision: 1 })).statusCode).toBe(200);
       expect(await current()).toMatchObject({ htmlContent: text, htmlKeyEpoch: 1 });
       // The text that this restore replaced keeps its own number
       const replaced = await db.pageVersion.findFirstOrThrow({ where: { beforeRestoreOf: 1 } });
       expect(replaced.htmlKeyEpoch).toBe(2);
+      await db.organization.update({
+        where: { id: ORG },
+        data: { contentUpgradeStartedAt: null },
+      });
     });
   });
 
@@ -661,8 +671,14 @@ describe.skipIf(!databaseUrl)('the number of the workspace key on PostgreSQL', (
     });
 
     it('is stored with the number of the present key', async () => {
-      await grant(2);
-      expect(await share()).toMatchObject({ encryptedKey: 'granted', keyEpoch: 2 });
+      await db.organization.update({ where: { id: ORG }, data: { keyEpoch: 1 } });
+      await grant(1);
+      expect(await share()).toMatchObject({ encryptedKey: 'granted', keyEpoch: 1 });
+    });
+
+    it('is refused in the classical form after the first key', async () => {
+      await expect(grant(2)).rejects.toThrow('Hybrid key required');
+      expect(await share()).toBeNull();
     });
 
     it('waits for a new key that is being made, and is then refused', async () => {

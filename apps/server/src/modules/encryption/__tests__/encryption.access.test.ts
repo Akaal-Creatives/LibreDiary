@@ -82,6 +82,16 @@ const ROUTES: Route[] = [
   { method: 'POST', path: 'disable', adminOnly: true },
   { method: 'POST', path: 'cancel-disable', adminOnly: true },
   { method: 'GET', path: 'pending-members', adminOnly: true },
+  { method: 'GET', path: 'upgrade', adminOnly: true },
+  { method: 'POST', path: 'upgrade/start', adminOnly: true },
+  { method: 'GET', path: 'upgrade/items', adminOnly: true },
+  { method: 'GET', path: 'upgrade/items/:kind/:itemId', adminOnly: true },
+  { method: 'PUT', path: 'upgrade/items/:kind/:itemId', adminOnly: true },
+  { method: 'DELETE', path: 'upgrade/items/:kind/:itemId', adminOnly: true },
+  { method: 'PUT', path: 'upgrade/unopened/:kind/:itemId', adminOnly: true },
+  { method: 'POST', path: 'upgrade/finish', adminOnly: true },
+  { method: 'GET', path: 'upgrade/files/:fileId', adminOnly: true },
+  { method: 'PUT', path: 'upgrade/files/:fileId', adminOnly: true },
 ];
 
 describe('workspace encryption route access', () => {

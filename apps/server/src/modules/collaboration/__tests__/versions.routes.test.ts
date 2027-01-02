@@ -38,7 +38,8 @@ const {
     organizationMember: mockPrismaOrganizationMember,
     auditLog: { create: vi.fn(async () => ({})) },
     webhook: { findMany: vi.fn(async () => []) },
-    $transaction: vi.fn(),
+    $transaction: vi.fn((work: (tx: unknown) => unknown): unknown => work(mockPrisma)),
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
     pagePermission: { findFirst: vi.fn(async () => null) },
   };
 
@@ -168,6 +169,7 @@ describe('Versions Routes', () => {
     // Default auth setup - valid session and org access
     vi.mocked(sessionService.getSessionByToken).mockResolvedValue(mockSessionWithUser as never);
     mockPrismaOrganization.findFirst.mockResolvedValue(mockOrganization);
+    mockPrismaOrganization.findUnique.mockResolvedValue(mockOrganization);
     mockPrismaOrganizationMember.findUnique.mockResolvedValue(mockMembership);
   });
 

@@ -23,6 +23,7 @@ import {
   CONTENT_FORMAT_ERROR,
   isEnvelopeState,
 } from '../../utils/content-format.js';
+import { FIRST_KEY_EPOCH, holdWorkspace, KeyEpochError } from '../../utils/key-epoch.js';
 import { yjsDocToText } from '../../utils/yjs-to-text.js';
 import { announcePageUpdate } from './pages.service.js';
 import { logAudit } from '../audit/audit.service.js';
@@ -71,6 +72,8 @@ export interface AdoptionInput {
   yjsState?: string;
   /** The saved text that matches the state (an envelope in an encrypted workspace), for CHOICE only. */
   htmlContent?: string;
+  /** The number of the key that sealed htmlContent. */
+  keyEpoch?: number;
   idempotencyKey: string;
 }
 
@@ -410,7 +413,9 @@ function requestHashOf(input: AdoptionInput): string {
     input.stateDigest,
     input.htmlDigest,
     input.yjsState ?? '',
-    input.htmlContent ?? ''
+    input.htmlContent ?? '',
+    // A request with no number keeps the hash that it had before there were numbers
+    ...(input.keyEpoch === undefined ? [] : [String(input.keyEpoch)])
   );
 }
 
@@ -472,6 +477,7 @@ function buildUpdate(args: {
   }
   if (input.outcome === 'CHOICE') {
     data.htmlContent = input.htmlContent as string;
+    if (isEncrypted) data.htmlKeyEpoch = input.keyEpoch ?? FIRST_KEY_EPOCH;
     data.htmlFromYjs = true;
   }
   // Guard the invariant: an adopted page holds some state or none by choice
@@ -486,7 +492,7 @@ function buildUpdate(args: {
  * page row. A repeat of a request that worked gets the first answer and stores nothing.
  * @throws ADOPTION_OFF, PAGE_NOT_FOUND, PAGE_IN_TRASH, PAGE_READ_ONLY, PAGE_NOT_ADOPTABLE,
  *   CONTENT_FORMAT_NOT_SUPPORTED, PAGE_ALREADY_SYNCED, ADOPTION_REFUSED, ADOPTION_TOO_LARGE, IDEMPOTENCY_KEY_REUSED,
- *   ADOPTION_IN_PROGRESS, AdoptionConflictError
+ *   ADOPTION_IN_PROGRESS, AdoptionConflictError, KeyEpochError
  */
 export async function adoptPage(
   orgId: string,
@@ -515,14 +521,17 @@ export async function adoptPage(
   let encrypted: boolean;
   try {
     ({ result, plainContent, encrypted } = await prisma.$transaction(async (tx) => {
-      const org = await tx.organization.findUnique({
-        where: { id: orgId },
-        select: { isEncrypted: true },
-      });
-      const isEncrypted = org?.isEncrypted ?? false;
+      // Before the lock of the page: an upgrade takes them in this order too
+      const { isEncrypted, envelope, keyEpoch } = await holdWorkspace(tx, orgId);
       const page = await lockForAdoption(tx, orgId, pageId, input.expectedRevision);
-      // After the lock: a change of the format cannot convert this page meanwhile
-      await assertReadableWorkspace(orgId, tx);
+      if (envelope) throw new Error(CONTENT_FORMAT_ERROR.code);
+      if (
+        isEncrypted &&
+        input.htmlContent !== undefined &&
+        (input.keyEpoch ?? FIRST_KEY_EPOCH) !== keyEpoch
+      ) {
+        throw new KeyEpochError(keyEpoch);
+      }
       const opened = openStored(page.yjsState, orgId);
       const seen = digests(page, opened);
       // A writer that does not raise the revision still cannot slip a copy past this

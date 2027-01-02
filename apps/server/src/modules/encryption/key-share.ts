@@ -101,3 +101,11 @@ export function dropPreviousShares(
 ) {
   return tx.workspaceKeyShare.updateMany({ where, data: NO_PREVIOUS_SHARE });
 }
+
+/** Delete the shares of older keys: the person left the workspace, and opens nothing there. */
+export function dropRetiredShares(
+  tx: Prisma.TransactionClient,
+  where: Prisma.RetiredKeyShareWhereInput & { userId: string }
+) {
+  return tx.retiredKeyShare.deleteMany({ where });
+}

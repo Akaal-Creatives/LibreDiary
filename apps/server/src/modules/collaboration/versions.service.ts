@@ -18,7 +18,7 @@ import {
   CONTENT_FORMAT_ERROR,
   isEnvelopeState,
 } from '../../utils/content-format.js';
-import { checkKeyEpoch } from '../../utils/key-epoch.js';
+import { checkKeyEpoch, holdWorkspace, KeyEpochError } from '../../utils/key-epoch.js';
 import { fitsWorkspace } from '../../utils/content-form.js';
 import { htmlToText } from '../../utils/html-to-text.js';
 import { logger } from '../../lib/logger.js';
@@ -76,40 +76,39 @@ async function findWritablePage(organizationId: string, pageId: string, userId: 
  * Create a new version snapshot of a page
  */
 export async function createVersion(organizationId: string, pageId: string, userId: string) {
-  let page = await findWritablePage(organizationId, pageId, userId);
+  const source = await findWritablePage(organizationId, pageId, userId);
 
   // The stored state of a SYNCED page can be behind its open document: store that
   // first, so that the version holds every edit the server has. A failure stops here
-  if (page.syncState === 'SYNCED' && page.yjsLineage) {
+  if (source.syncState === 'SYNCED' && source.yjsLineage) {
     await flushLoadedDocument({
       organizationId,
       pageId,
-      lineage: page.yjsLineage,
+      lineage: source.yjsLineage,
       userId,
     });
-    page = await findWritablePage(organizationId, pageId, userId);
   }
 
-  // Get current version count to determine next version number
-  const versionCount = await prisma.pageVersion.count({
-    where: { pageId },
-  });
+  const version = await prisma.$transaction(async (tx) => {
+    await holdWorkspace(tx, organizationId);
+    // After the hold: an upgrade can convert the page until then
+    const page = await tx.page.findFirst({ where: { id: pageId, organizationId } });
+    if (!page) throw new Error('PAGE_NOT_FOUND');
+    if (page.trashedAt) throw new Error('PAGE_IN_TRASH');
 
-  const nextVersion = versionCount + 1;
-
-  // Create the version snapshot
-  const version = await prisma.pageVersion.create({
-    data: {
-      pageId,
-      version: nextVersion,
-      title: page.title,
-      htmlContent: page.htmlContent,
-      yjsState: page.yjsState,
-      yjsFormat: page.yjsFormat,
-      htmlKeyEpoch: page.htmlKeyEpoch,
-      yjsKeyEpoch: page.yjsKeyEpoch,
-      createdById: userId,
-    },
+    return tx.pageVersion.create({
+      data: {
+        pageId,
+        version: (await tx.pageVersion.count({ where: { pageId } })) + 1,
+        title: page.title,
+        htmlContent: page.htmlContent,
+        yjsState: page.yjsState,
+        yjsFormat: page.yjsFormat,
+        htmlKeyEpoch: page.htmlKeyEpoch,
+        yjsKeyEpoch: page.yjsKeyEpoch,
+        createdById: userId,
+      },
+    });
   });
 
   return withSavedTextFlag(version);
@@ -306,7 +305,12 @@ export async function restoreVersion(
   const target = { id: pageId, organizationId };
 
   const restored = await prisma.$transaction(async (tx) => {
-    // First, and conditional: it locks the row, so that no save comes between
+    const org = await holdWorkspace(tx, organizationId);
+    // An older key: the upgrade seals the page again. Without one, no member could open it
+    if (org.isEncrypted && org.keyEpoch !== htmlKeyEpoch && !org.upgrading) {
+      throw new KeyEpochError(org.keyEpoch);
+    }
+    // Before the rest, and conditional: it locks the row, so that no save comes between
     const [present] = await tx.page.updateManyAndReturn({
       where: {
         ...target,

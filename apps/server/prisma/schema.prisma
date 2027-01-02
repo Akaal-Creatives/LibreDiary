@@ -176,6 +176,12 @@ model Organization {
   contentFormat      Int       @default(1)
   /// The number of the present workspace key. A new key gets the next number
   keyEpoch           Int       @default(1)
+  /// Set when the upgrade to content format 2 starts. contentFormat is 2 from that moment
+  contentUpgradeStartedAt DateTime?
+  /// Set when no item is left that the server can read
+  contentUpgradedAt       DateTime?
+  /// The key with the number before keyEpoch, sealed with the present key by the browser (Base64)
+  lockedOldKey            String?
 
   // Timestamps
   createdAt DateTime  @default(now())
@@ -194,6 +200,7 @@ model Organization {
   automations    Automation[]
   keyShares              WorkspaceKeyShare[]
   retiredKeyShares       RetiredKeyShare[]
+  unopenedItems            UnopenedItem[]
   encryptionChangeRequests EncryptionChangeRequest[]
   idempotencyKeys  IdempotencyKey[]
 
@@ -333,6 +340,8 @@ model PageVersion {
   // workspace). Null: the page had none, or the version was made before
   // versions kept the saved text
   htmlContent String?
+  // The two bodies differ and the saved text is the one that the app shows
+  savedTextIsBody Boolean  @default(false)
   // Set on a version that a restore made of the text it replaced: the number
   // of the version that was brought back
   beforeRestoreOf Int?
@@ -834,6 +843,10 @@ model File {
   encrypted      Boolean     @default(false)
   /// The workspace key that sealed the content
   keyEpoch       Int         @default(1)
+  /// Where the bytes are now, when they were sealed again. storagePath stays: sealed pages name it
+  contentPath    String?
+  /// The bytes before that, until they are deleted from the storage
+  replacedPath   String?
   uploadedById   String
 
   // Timestamps
@@ -873,6 +886,8 @@ model Template {
   yjsKeyEpoch  Int @default(1)
   // The saved text of the page the template was made from, in that workspace's stored form
   htmlContent String?
+  // The two bodies differ and the saved text is the one that the app shows
+  savedTextIsBody Boolean @default(false)
 
   // Audit
   createdById String
@@ -1178,6 +1193,32 @@ model RetiredKeyShare {
   @@index([userId])
 }
 
+enum UpgradeItemKind {
+  PAGE
+  VERSION
+  TEMPLATE
+  SAVED_COPY
+  FILE
+}
+
+/// A sealed item that no key opened in the upgrade to content format 2. An owner or admin
+/// confirmed that it stays as it is
+model UnopenedItem {
+  id             String          @id @default(cuid())
+  organizationId String
+  kind           UpgradeItemKind
+  itemId         String
+  /// SHA-256 of the stored item. An item that changed after this is not confirmed any more
+  contentDigest  String
+  reason         String
+  confirmedById  String
+  createdAt      DateTime        @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, kind, itemId])
+}
+
 // ============================================
 // E2EE Change Requests (OTP verification)
 // ============================================
@@ -1312,6 +1353,9 @@ enum AuditAction {
   E2EE_WORKSPACE_DECRYPTED
   E2EE_KEY_SHARED
   E2EE_KEY_REVOKED
+  E2EE_UPGRADE_STARTED
+  E2EE_UPGRADE_ITEM_DELETED
+  E2EE_UPGRADE_FINISHED
 
   // GDPR
   GDPR_DATA_EXPORT_REQUESTED

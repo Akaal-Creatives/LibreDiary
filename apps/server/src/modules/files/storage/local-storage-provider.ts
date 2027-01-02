@@ -14,14 +14,18 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   /**
-   * Validate that a key contains no traversal sequences and return the
-   * joined (but not yet canonicalised) path for further processing.
+   * Validate that a key contains no traversal sequences and names something below the base
+   * directory. The path is not canonicalised yet: a link on the way can still lead out of it.
    */
   private preliminaryPath(key: string): string {
     if (/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(key) || path.isAbsolute(key)) {
       throw new Error('Invalid storage key: path traversal detected');
     }
-    return path.join(this.canonicalBase, path.normalize(key));
+    const target = path.resolve(this.canonicalBase, key);
+    if (!target.startsWith(this.canonicalBase + path.sep)) {
+      throw new Error('Invalid storage key: path traversal detected');
+    }
+    return target;
   }
 
   /**

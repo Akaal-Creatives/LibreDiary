@@ -1,3 +1,4 @@
+import { contentPathOf, objectsOf } from './file-content.js';
 import { prisma } from '../../lib/prisma.js';
 import { env } from '../../config/index.js';
 import { createStorageProvider } from './storage/index.js';
@@ -70,7 +71,8 @@ export async function migrateStorage(options: MigrateStorageOptions): Promise<Mi
 
     try {
       // Download from source
-      const buffer = await sourceProvider.download(file.storagePath);
+      const source = contentPathOf(file);
+      const buffer = await sourceProvider.download(source);
 
       // Upload to target
       const newStoragePath = await targetProvider.upload(file.storagePath, buffer, file.mimeType);
@@ -83,11 +85,14 @@ export async function migrateStorage(options: MigrateStorageOptions): Promise<Mi
           storageType: targetType as StorageType,
           storagePath: newStoragePath,
           url: newUrl,
+          // In the new storage the bytes are at the address of the file
+          contentPath: null,
+          replacedPath: null,
         },
       });
 
       // Delete from source
-      await sourceProvider.delete(file.storagePath);
+      for (const object of objectsOf(file)) await sourceProvider.delete(object);
 
       result.migrated++;
       onProgress?.({

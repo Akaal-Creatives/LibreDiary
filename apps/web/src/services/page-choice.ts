@@ -28,9 +28,13 @@ import {
   sendAdoption,
   toBase64,
 } from './page-adoption';
-import { currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
+import {
+  currentWorkspaceKey,
+  sealAndSend,
+  WaitingForKeyError,
+  WorkspaceLockedError,
+} from '@/composables/useWorkspaceCipher';
 import { useEncryption } from '@/composables/useEncryption';
-import { FIRST_KEY_EPOCH } from './workspace-key';
 
 export interface ChoiceContext {
   orgId: string;
@@ -96,22 +100,28 @@ export async function loadCopies(context: ChoiceContext): Promise<LoadedCopies> 
   }
 }
 
-/**
- * The saved text for the chosen blocks, in the form that the workspace stores, or why there is none.
- * The request of an adoption names no key number, so the server would record the text as one of
- * an older key. Only the first key may seal here.
- */
-async function textToStore(html: string): Promise<string | ChoiceResult> {
+/** Send the choice with its saved text in the form that the workspace stores. */
+async function sendChoice(
+  context: ChoiceContext,
+  request: AdoptionRequest,
+  html: string
+): Promise<ChoiceResult> {
+  const send = async (text: Pick<AdoptionRequest, 'htmlContent' | 'keyEpoch'>) => {
+    const answer = await sendAdoption(context, { ...request, ...text });
+    return { kind: 'applied' as const, lineage: answer.yjsLineage };
+  };
   const key = await currentWorkspaceKey();
   switch (key.kind) {
     case 'plain':
-      return html;
+      return send({ htmlContent: html });
     case 'locked':
       return { kind: 'locked' };
-    case 'key': {
-      if (key.keyEpoch !== FIRST_KEY_EPOCH) return { kind: 'skipped', reason: 'unavailable' };
-      return (await useEncryption().encryptContent(html, key)).sealed;
-    }
+    case 'key':
+      return sealAndSend(
+        context.orgId,
+        (present) => useEncryption().encryptContent(html, present),
+        ({ sealed, keyEpoch }) => send({ htmlContent: sealed, keyEpoch })
+      );
     default: {
       const unknown: never = key;
       throw new Error(`Unknown workspace key state: ${JSON.stringify(unknown)}`);
@@ -177,20 +187,19 @@ export async function applyChoice(
     }
     if (!sameBlocks(blocksOfHtml(html, context.schema), chosen)) return { kind: 'unreadable' };
 
-    const stored = await textToStore(html);
-    if (typeof stored !== 'string') return stored;
     const request: AdoptionRequest = {
       expectedRevision: read.state.contentRevision,
       outcome: 'CHOICE',
       stateDigest: read.state.stateDigest,
       htmlDigest: read.state.htmlDigest,
       yjsState: toBase64(built),
-      htmlContent: stored,
     };
-    const answer = await sendAdoption(context, request);
-    return { kind: 'applied', lineage: answer.yjsLineage };
+    return await sendChoice(context, request, html);
   } catch (error) {
     if (error instanceof UnmergeableError) return { kind: 'unreadable' };
+    if (error instanceof WorkspaceLockedError || error instanceof WaitingForKeyError) {
+      return { kind: 'locked' };
+    }
     return answerOf(error);
   }
 }

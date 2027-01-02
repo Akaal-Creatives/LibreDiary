@@ -12,6 +12,18 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { HYBRID_KEY_BYTES, KEY_SHARE_VERSION, isBase64OfSize } from '@librediary/shared/utils';
 import * as encryptionService from './encryption.service.js';
+import { getUpgradeState, startUpgrade, UpgradeMembersError } from './upgrade.service.js';
+import { listItems, readItem, submitItem } from './upgrade-convert.service.js';
+import { listFileItems, readFileItem, submitFileItem } from './upgrade-files.service.js';
+import {
+  confirmUnopened,
+  deleteItem,
+  finishUpgrade,
+  ITEM_PARTS,
+  UNOPENED_REASONS,
+  UpgradeItemsLeftError,
+} from './upgrade-finish.service.js';
+import { UPGRADE_KINDS } from './upgrade-items.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess, requireOrgRole } from '../organizations/organizations.middleware.js';
 import {
@@ -21,6 +33,8 @@ import {
   SEARCH_INDEX_UNAVAILABLE_ERROR,
   type ErrorMap,
 } from '../../utils/errors.js';
+import { KEY_EPOCH_HEADER } from '../../utils/key-epoch.js';
+import { textFields } from '../../utils/multipart.js';
 import { logAudit } from '../audit/audit.service.js';
 import { env } from '../../config/index.js';
 import { routeRateLimit } from '../../lib/route-rate-limit.js';
@@ -143,6 +157,76 @@ const upgradeKeyShareSchema = z
 
 const confirmKeyShareSchema = z.object({ encryptedKey: hybridShareFields.encryptedKey }).strict();
 
+// A workspace key in the envelope of crypto/symmetric.ts: a version byte, an IV, 32 bytes, a tag
+const LOCKED_KEY_BYTES = 1 + 12 + 32 + 16;
+
+const startUpgradeSchema = z
+  .object({
+    keyEpoch: targetUser.keyEpoch,
+    shares: z.array(z.object({ userId: z.string().min(1), ...hybridShareFields }).strict()).min(1),
+    waiting: z.array(z.string().min(1)),
+    lockedOldKey: base64Of(LOCKED_KEY_BYTES),
+  })
+  .strict();
+
+const listItemsSchema = z
+  .object({ kind: z.enum(UPGRADE_KINDS), after: z.string().min(1).optional() })
+  .strict();
+
+const itemParamsSchema = z.object({
+  organizationId: z.string(),
+  // The bytes of a file are not in the database: files have routes of their own
+  kind: z.enum(UPGRADE_KINDS).exclude(['FILE']),
+  itemId: z.string().min(1),
+});
+
+const anyItemParamsSchema = itemParamsSchema.extend({ kind: z.enum(UPGRADE_KINDS) });
+const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
+
+const confirmUnopenedSchema = z
+  .object({ digest: sha256Hex, reason: z.enum(UNOPENED_REASONS) })
+  .strict();
+
+const deleteItemSchema = z
+  .object({ digest: sha256Hex.optional(), part: z.enum(ITEM_PARTS).optional() })
+  .strict();
+
+const finishSchema = z
+  .object({ keyEpoch: targetUser.keyEpoch, lockedOldKeyDigest: sha256Hex })
+  .strict();
+
+const base64Bytes = z
+  .string()
+  .min(1)
+  .refine((text) => Buffer.from(text, 'base64').toString('base64') === text, 'Must be base64')
+  .transform((text) => new Uint8Array(Buffer.from(text, 'base64')));
+
+const submitItemSchema = z
+  .object({
+    digest: z.string().regex(/^[0-9a-f]{64}$/),
+    keyEpoch: targetUser.keyEpoch,
+    htmlContent: z.string().min(1).optional(),
+    yjsState: base64Bytes.optional(),
+    needsChoice: z.boolean().optional(),
+    savedTextIsBody: z.boolean().optional(),
+  })
+  .strict();
+
+const fileFieldsSchema = z
+  .object({
+    sourceDigest: z.string().regex(/^[0-9a-f]{64}$/),
+    keyEpoch: z
+      .string()
+      .regex(/^[1-9]\d{0,8}$/)
+      .transform(Number)
+      .optional(),
+  })
+  .strict();
+
+// A document of the largest size and its saved text, both in base64
+const SUBMIT_BODY_LIMIT =
+  Math.ceil(((env.E2EE_DOCUMENT_MAX_BYTES + env.E2EE_ENTRY_MAX_BYTES) * 4) / 3) + 4096;
+
 const requestChangeSchema = z.object({
   workspaceName: z.string().min(1),
 });
@@ -243,6 +327,11 @@ const ownShareErrorMap: ErrorMap = {
 
 const workspaceErrorMap: ErrorMap = {
   ...RECIPIENT_KEY_ERROR,
+  'Hybrid key required': {
+    status: 409,
+    code: 'HYBRID_KEY_REQUIRED',
+    message: 'This member must unlock the workspace one time in a current app first.',
+  },
   'Key share version too old': {
     status: 409,
     code: 'KEY_SHARE_VERSION_TOO_OLD',
@@ -299,6 +388,84 @@ const workspaceErrorMap: ErrorMap = {
     status: 400,
     code: 'NOT_A_MEMBER',
     message: 'Target user is not a member of this organisation',
+  },
+};
+
+const upgradeErrorMap: ErrorMap = {
+  ...RECIPIENT_KEY_ERROR,
+  UPGRADE_OFF: {
+    status: 409,
+    code: 'UPGRADE_OFF',
+    message: 'The upgrade is turned off on this server. Nothing was changed.',
+  },
+  UPGRADE_ALREADY_STARTED: {
+    status: 409,
+    code: 'UPGRADE_ALREADY_STARTED',
+    message: 'The upgrade of this workspace has already started. Nothing was changed.',
+  },
+  UPGRADE_NOT_RUNNING: {
+    status: 409,
+    code: 'UPGRADE_NOT_RUNNING',
+    message: 'No upgrade of this workspace is running',
+  },
+  ITEM_NOT_FOUND: { status: 404, code: 'ITEM_NOT_FOUND', message: 'Item not found' },
+  ITEM_ALREADY_CONVERTED: {
+    status: 409,
+    code: 'ITEM_ALREADY_CONVERTED',
+    message: 'This item is already converted',
+  },
+  ITEM_CHANGED: {
+    status: 409,
+    code: 'ITEM_CHANGED',
+    message: 'The item changed after you read it. Nothing was saved. Read it again.',
+  },
+  ITEM_EXPOSED: {
+    status: 409,
+    code: 'ITEM_EXPOSED',
+    message: 'The server could still read this item. Convert it or delete it.',
+  },
+  OLD_KEY_NOT_CHECKED: {
+    status: 409,
+    code: 'OLD_KEY_NOT_CHECKED',
+    message: 'The locked old key is not the one that you checked. Nothing was changed.',
+  },
+  ITEM_REFUSED: {
+    status: 422,
+    code: 'ITEM_REFUSED',
+    message: 'The content is not complete or not encrypted. Nothing was saved.',
+  },
+  ITEM_TOO_LARGE: {
+    status: 413,
+    code: 'ITEM_TOO_LARGE',
+    message: 'The item is larger than this server allows. Nothing was saved.',
+  },
+  // The multipart plugin cut the file off before the size check
+  'request file too large': {
+    status: 413,
+    code: 'ITEM_TOO_LARGE',
+    message: 'The item is larger than this server allows. Nothing was saved.',
+  },
+  ITEM_CONTENT_MISSING: {
+    status: 404,
+    code: 'ITEM_CONTENT_MISSING',
+    message: 'The storage of the server does not have the content of this file',
+  },
+  STORAGE_FAILED: {
+    status: 503,
+    code: 'STORAGE_FAILED',
+    message: 'The file storage of the server failed. Try again.',
+  },
+  PAGE_FLUSH_FAILED: {
+    status: 503,
+    code: 'PAGE_FLUSH_FAILED',
+    message: 'The last edits of this page could not be saved. Try again.',
+  },
+  'Organisation not found': workspaceErrorMap['Organisation not found']!,
+  'Workspace is not encrypted': workspaceErrorMap['Workspace is not encrypted']!,
+  'You do not hold the key of this workspace': {
+    status: 409,
+    code: 'WORKSPACE_KEY_NOT_HELD',
+    message: 'You do not hold the key of this workspace. Ask an owner or admin who does.',
   },
 };
 
@@ -690,6 +857,242 @@ export async function encryptionRoutes(app: FastifyInstance) {
     ) => {
       const result = await encryptionService.listWorkspaceKeyShares(request.params.organizationId);
       return reply.send({ success: true, data: result });
+    }
+  );
+
+  // GET /encryption/workspace/:organizationId/upgrade
+  app.get(
+    '/workspace/:organizationId/upgrade',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string } }>,
+      reply: FastifyReply
+    ) => {
+      try {
+        const data = await getUpgradeState(request.params.organizationId);
+        return reply.header('Cache-Control', 'no-store').send({ success: true, data });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // POST /encryption/workspace/:organizationId/upgrade/start
+  app.post(
+    '/workspace/:organizationId/upgrade/start',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string } }>,
+      reply: FastifyReply
+    ) => {
+      const parsed = startUpgradeSchema.safeParse(request.body);
+      if (!parsed.success) return sendValidationError(reply, parsed.error);
+      const { organizationId } = request.params;
+      const userId = getAuthUser(request).id;
+      try {
+        const data = await startUpgrade({ ...parsed.data, organizationId, userId });
+        logAudit({
+          action: 'E2EE_WORKSPACE_ENCRYPTED',
+          userId,
+          organizationId,
+          metadata: { contentUpgrade: 'started', waiting: parsed.data.waiting },
+        });
+        return reply.status(201).send({ success: true, data });
+      } catch (error) {
+        if (error instanceof UpgradeMembersError) {
+          return reply.status(409).send({
+            success: false,
+            error: {
+              code: error.message,
+              message: 'The members changed. Nothing was changed. Read the list again.',
+              details: { needShare: error.needShare, mustWait: error.mustWait },
+            },
+          });
+        }
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // GET /encryption/workspace/:organizationId/upgrade/items?kind=PAGE&after=ID
+  app.get(
+    '/workspace/:organizationId/upgrade/items',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string } }>,
+      reply: FastifyReply
+    ) => {
+      const parsed = listItemsSchema.safeParse(request.query);
+      if (!parsed.success) return sendValidationError(reply, parsed.error);
+      try {
+        const { kind, after } = parsed.data;
+        const { organizationId } = request.params;
+        const userId = getAuthUser(request).id;
+        const items = await (kind === 'FILE'
+          ? listFileItems(organizationId, userId, after)
+          : listItems(organizationId, userId, kind, after));
+        return reply.header('Cache-Control', 'no-store').send({ success: true, data: { items } });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // GET /encryption/workspace/:organizationId/upgrade/items/:kind/:itemId
+  app.get(
+    '/workspace/:organizationId/upgrade/items/:kind/:itemId',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = itemParamsSchema.safeParse(request.params);
+      if (!params.success) return sendValidationError(reply, params.error);
+      const { organizationId, kind, itemId } = params.data;
+      try {
+        const data = await readItem(organizationId, getAuthUser(request).id, kind, itemId);
+        return reply.header('Cache-Control', 'no-store').send({ success: true, data });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // PUT /encryption/workspace/:organizationId/upgrade/items/:kind/:itemId
+  app.put(
+    '/workspace/:organizationId/upgrade/items/:kind/:itemId',
+    { bodyLimit: SUBMIT_BODY_LIMIT },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = itemParamsSchema.safeParse(request.params);
+      if (!params.success) return sendValidationError(reply, params.error);
+      const body = submitItemSchema.safeParse(request.body);
+      if (!body.success) return sendValidationError(reply, body.error);
+      const { organizationId, kind, itemId } = params.data;
+      try {
+        await submitItem(organizationId, getAuthUser(request).id, kind, itemId, body.data);
+        return reply.send({ success: true });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // DELETE /encryption/workspace/:organizationId/upgrade/items/:kind/:itemId?digest=HEX&part=state
+  app.delete(
+    '/workspace/:organizationId/upgrade/items/:kind/:itemId',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = anyItemParamsSchema.safeParse(request.params);
+      if (!params.success) return sendValidationError(reply, params.error);
+      const query = deleteItemSchema.safeParse(request.query);
+      if (!query.success) return sendValidationError(reply, query.error);
+      const { organizationId, kind, itemId: id } = params.data;
+      const { digest = null, part } = query.data;
+      try {
+        const userId = getAuthUser(request).id;
+        await deleteItem({ organizationId, userId, kind, id }, { digest, part });
+        return reply.send({ success: true });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // PUT /encryption/workspace/:organizationId/upgrade/unopened/:kind/:itemId
+  app.put(
+    '/workspace/:organizationId/upgrade/unopened/:kind/:itemId',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = anyItemParamsSchema.safeParse(request.params);
+      if (!params.success) return sendValidationError(reply, params.error);
+      const body = confirmUnopenedSchema.safeParse(request.body);
+      if (!body.success) return sendValidationError(reply, body.error);
+      const { organizationId, kind, itemId: id } = params.data;
+      try {
+        const userId = getAuthUser(request).id;
+        await confirmUnopened({ organizationId, userId, kind, id }, body.data);
+        return reply.send({ success: true });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // POST /encryption/workspace/:organizationId/upgrade/finish
+  app.post(
+    '/workspace/:organizationId/upgrade/finish',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string } }>,
+      reply: FastifyReply
+    ) => {
+      const body = finishSchema.safeParse(request.body);
+      if (!body.success) return sendValidationError(reply, body.error);
+      const { organizationId } = request.params;
+      try {
+        await finishUpgrade({ organizationId, userId: getAuthUser(request).id, ...body.data });
+        return reply.send({ success: true });
+      } catch (error) {
+        if (error instanceof UpgradeItemsLeftError) {
+          const { kind, itemId, exposed } = error;
+          return reply.status(409).send({
+            success: false,
+            error: {
+              code: error.message,
+              message: 'An item is not converted and not confirmed. Nothing was changed.',
+              details: { kind, itemId, exposed },
+            },
+          });
+        }
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // GET /encryption/workspace/:organizationId/upgrade/files/:fileId
+  app.get(
+    '/workspace/:organizationId/upgrade/files/:fileId',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string; fileId: string } }>,
+      reply: FastifyReply
+    ) => {
+      try {
+        const { organizationId, fileId } = request.params;
+        const { bytes, keyEpoch } = await readFileItem(
+          organizationId,
+          getAuthUser(request).id,
+          fileId
+        );
+        return reply
+          .header('Cache-Control', 'no-store')
+          .header('X-Content-Type-Options', 'nosniff')
+          .header(KEY_EPOCH_HEADER, String(keyEpoch))
+          .type('application/octet-stream')
+          .send(bytes);
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // PUT /encryption/workspace/:organizationId/upgrade/files/:fileId (multipart)
+  app.put(
+    '/workspace/:organizationId/upgrade/files/:fileId',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string; fileId: string } }>,
+      reply: FastifyReply
+    ) => {
+      try {
+        // The fields come before the file, so that they are read when the file is
+        const part = request.isMultipart() ? await request.file() : undefined;
+        if (!part) {
+          return reply.status(400).send({
+            success: false,
+            error: { code: 'NO_FILE', message: 'No file provided' },
+          });
+        }
+        const bytes = await part.toBuffer();
+        const fields = fileFieldsSchema.safeParse(textFields(part.fields));
+        if (!fields.success) return sendValidationError(reply, fields.error);
+        const { organizationId, fileId } = request.params;
+        await submitFileItem(organizationId, getAuthUser(request).id, fileId, {
+          bytes,
+          ...fields.data,
+        });
+        return reply.send({ success: true });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
     }
   );
 

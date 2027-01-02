@@ -151,8 +151,28 @@ describe('Storage Migration Service', () => {
           storageType: 'S3',
           storagePath: 'org-1/abc123.pdf',
           url: 'https://s3.example.com/org-1/abc123.pdf',
+          contentPath: null,
+          replacedPath: null,
         },
       });
+    });
+
+    it('should move the bytes that were sealed again, and delete each old object', async () => {
+      const file = {
+        ...createMockFile(),
+        contentPath: 'org-1/new.pdf',
+        replacedPath: 'org-1/old.pdf',
+      };
+      mockPrisma.file.findMany.mockResolvedValue([file]);
+      mockSourceProvider.download.mockResolvedValue(Buffer.from('content'));
+      mockTargetProvider.upload.mockResolvedValue(file.storagePath);
+      mockTargetProvider.getUrl.mockResolvedValue('url');
+
+      await migrateStorage({ targetType: 'S3' });
+
+      expect(mockSourceProvider.download).toHaveBeenCalledWith('org-1/new.pdf');
+      expect(mockTargetProvider.upload.mock.calls[0]![0]).toBe(file.storagePath);
+      expect(mockSourceProvider.delete.mock.calls).toEqual([['org-1/new.pdf'], ['org-1/old.pdf']]);
     });
 
     it('should delete source file after successful migration', async () => {
