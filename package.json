@@ -50,7 +50,7 @@
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "semantic-release": "^26.0.3",
-    "turbo": "^2.11.17",
+    "turbo": "^2.11.18",
     "typescript": "^6.0.3"
   },
   "lint-staged": {
