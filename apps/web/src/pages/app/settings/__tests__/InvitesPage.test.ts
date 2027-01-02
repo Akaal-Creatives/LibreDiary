@@ -116,7 +116,8 @@ describe('InvitesPage', () => {
   describe('loading state', () => {
     it('shows loading state while invites are being fetched', () => {
       mockOrgsStore.fetchOrganization.mockImplementation(
-        () => new Promise((resolve) => setTimeout(() => resolve(undefined), 100))
+        // Never ends: a late answer would count in the test that runs then
+        () => new Promise(() => undefined)
       );
       const wrapper = mountPage();
 
