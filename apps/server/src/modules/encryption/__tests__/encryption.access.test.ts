@@ -87,6 +87,9 @@ const ROUTES: Route[] = [
   { method: 'GET', path: 'upgrade/items', adminOnly: true },
   { method: 'GET', path: 'upgrade/items/:kind/:itemId', adminOnly: true },
   { method: 'PUT', path: 'upgrade/items/:kind/:itemId', adminOnly: true },
+  { method: 'DELETE', path: 'upgrade/items/:kind/:itemId', adminOnly: true },
+  { method: 'PUT', path: 'upgrade/unopened/:kind/:itemId', adminOnly: true },
+  { method: 'POST', path: 'upgrade/finish', adminOnly: true },
   { method: 'GET', path: 'upgrade/files/:fileId', adminOnly: true },
   { method: 'PUT', path: 'upgrade/files/:fileId', adminOnly: true },
 ];

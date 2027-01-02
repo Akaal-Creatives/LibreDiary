@@ -257,29 +257,33 @@ In content format 2, the server stores the live copy of a page only as entries t
 
 The upgrade is not complete. Use it on a test server only. The server setting `E2EE_UPGRADE_ENABLED` controls the routes. The default is `false`. When it is `false`, each route returns `409 UPGRADE_OFF`. Only the words `true` and `false` are valid. After a change, restart the server. After an upgrade starts, the server cannot go back to an older release.
 
-| Method | Path                                                       | Auth  | Description                             |
-| ------ | ---------------------------------------------------------- | ----- | --------------------------------------- |
-| GET    | `/encryption/workspace/:orgId/upgrade`                     | Admin | Get the state of the upgrade            |
-| POST   | `/encryption/workspace/:orgId/upgrade/start`               | Admin | Start the upgrade                       |
-| GET    | `/encryption/workspace/:orgId/upgrade/items`               | Admin | List the items that are not converted   |
-| GET    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId` | Admin | Get one item                            |
-| PUT    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId` | Admin | Store the converted item                |
-| GET    | `/encryption/workspace/:orgId/upgrade/files/:fileId`       | Admin | Get the content of one file             |
-| PUT    | `/encryption/workspace/:orgId/upgrade/files/:fileId`       | Admin | Store the encrypted content of the file |
+| Method | Path                                                          | Auth  | Description                             |
+| ------ | ------------------------------------------------------------- | ----- | --------------------------------------- |
+| GET    | `/encryption/workspace/:orgId/upgrade`                        | Admin | Get the state of the upgrade            |
+| POST   | `/encryption/workspace/:orgId/upgrade/start`                  | Admin | Start the upgrade                       |
+| GET    | `/encryption/workspace/:orgId/upgrade/items`                  | Admin | List the items that are not converted   |
+| GET    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId`    | Admin | Get one item                            |
+| PUT    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId`    | Admin | Store the converted item                |
+| GET    | `/encryption/workspace/:orgId/upgrade/files/:fileId`          | Admin | Get the content of one file             |
+| PUT    | `/encryption/workspace/:orgId/upgrade/files/:fileId`          | Admin | Store the encrypted content of the file |
+| DELETE | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId`    | Admin | Delete a copy that does not convert     |
+| PUT    | `/encryption/workspace/:orgId/upgrade/unopened/:kind/:itemId` | Admin | Confirm that an item stays as it is     |
+| POST   | `/encryption/workspace/:orgId/upgrade/finish`                 | Admin | Finish the upgrade                      |
 
 API tokens cannot use these routes.
 
 `GET .../upgrade` returns these fields. The response has the header `Cache-Control: no-store`.
 
-| Field          | Description                                                                    |
-| -------------- | ------------------------------------------------------------------------------ |
-| `status`       | `not-started`, `running` or `finished`                                         |
-| `startedAt`    | The time of the start, or `null`                                               |
-| `finishedAt`   | The time of the finish, or `null`                                              |
-| `keyEpoch`     | The number of the present key                                                  |
-| `holders`      | Before the start: the members who have a share of the present key              |
-| `remaining`    | During the upgrade: the number of items that are not converted. If not, `null` |
-| `lockedOldKey` | The old key, encrypted with the present key, or `null`                         |
+| Field          | Description                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `status`       | `not-started`, `running` or `finished`                                                     |
+| `startedAt`    | The time of the start, or `null`                                                           |
+| `finishedAt`   | The time of the finish, or `null`                                                          |
+| `keyEpoch`     | The number of the present key                                                              |
+| `holders`      | Before the start: the members who have a share of the present key                          |
+| `remaining`    | During the upgrade: the number of items that are not converted. If not, `null`             |
+| `unopened`     | The items that an admin confirmed. Each one has `kind`, `itemId`, `reason` and `createdAt` |
+| `lockedOldKey` | The old key, encrypted with the present key, or `null`                                     |
 
 Each entry of `holders` has `userId`, `name`, `email` and `pqPublicKey`. If the member has no hybrid key, `pqPublicKey` is `null`.
 
@@ -387,6 +391,66 @@ The conditions of the other items apply. These are the conditions for files only
 | `sourceDigest` does not agree with the stored bytes | `409 ITEM_CHANGED`         |
 | The file is larger than the limit for uploads       | `413 ITEM_TOO_LARGE`       |
 | The file storage failed                             | `503 STORAGE_FAILED`       |
+
+#### Items that do not convert
+
+An item with the value `true` for `exposed` stops the finish. Convert it, or delete the copy that does not convert. If the answer is `413 ITEM_TOO_LARGE`, first increase the limit on the server:
+
+- For a page, a version or a template, increase `E2EE_ENTRY_MAX_BYTES` and `E2EE_DOCUMENT_MAX_BYTES`.
+- For a file, increase `STORAGE_MAX_FILE_SIZE`.
+
+If no key opens an item with the value `false` for `exposed`, an admin can confirm it. The item then stays as it is. Send `PUT .../upgrade/unopened/:kind/:itemId` with these fields:
+
+| Field    | Description                                                                                |
+| -------- | ------------------------------------------------------------------------------------------ |
+| `digest` | The `digest` of the item. For a file, the SHA-256 value of the bytes                       |
+| `reason` | `DOES_NOT_OPEN` if no key opens it. `NOT_READABLE` if it opens, but its content is damaged |
+
+If the item changes after that, the confirmation is not valid.
+
+`DELETE .../upgrade/items/:kind/:itemId` deletes a copy. You cannot get it back. Send these values in the query:
+
+| Parameter | Description                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------- |
+| `digest`  | The same value as for a confirmation. Omit it only for a file with no content in the storage        |
+| `part`    | `text` or `state`. Necessary for the kinds `PAGE`, `VERSION` and `TEMPLATE`, and not for the others |
+
+The server never deletes a page here. It deletes only the saved text or the state of the page. If a version or a template then has no body, the server deletes it.
+
+| Condition                                              | Answer             |
+| ------------------------------------------------------ | ------------------ |
+| The server can possibly read the item that you confirm | `409 ITEM_EXPOSED` |
+| `part` does not agree with the item                    | `422 ITEM_REFUSED` |
+
+#### Finish the upgrade
+
+The finish deletes the key shares of the old key. Before you send the request, do these steps in the browser:
+
+1. Read `lockedOldKey` from `GET .../upgrade`.
+2. Decrypt it with the present key.
+3. Compare the result with the old key.
+
+Then send `POST .../upgrade/finish` with these fields:
+
+| Field                | Description                                                      |
+| -------------------- | ---------------------------------------------------------------- |
+| `keyEpoch`           | The number of the present key                                    |
+| `lockedOldKeyDigest` | The SHA-256 value of the bytes of `lockedOldKey`, in hexadecimal |
+
+After the finish, `status` is `finished`. The server keeps `lockedOldKey`. A member without a share gets access when an owner or an admin gives the member a new share.
+
+| Condition                                                 | Answer                       |
+| --------------------------------------------------------- | ---------------------------- |
+| No upgrade is running                                     | `409 UPGRADE_NOT_RUNNING`    |
+| An item is not converted and not confirmed                | `409 UPGRADE_ITEMS_LEFT`     |
+| `keyEpoch` is not the present number                      | `409 KEY_EPOCH_OUTDATED`     |
+| `lockedOldKeyDigest` does not agree with the stored value | `409 OLD_KEY_NOT_CHECKED`    |
+| The caller has no share of the present key                | `409 WORKSPACE_KEY_NOT_HELD` |
+| The server cannot delete the old bytes of a file          | `503 STORAGE_FAILED`         |
+
+The error `UPGRADE_ITEMS_LEFT` has `details` with the first such item: `kind`, `itemId` and `exposed`.
+
+The audit log records the start, the finish and each deleted copy.
 
 ### Recovery with the recovery key (`POST /encryption/recover`)
 

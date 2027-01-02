@@ -17,7 +17,7 @@ import type { File, Prisma } from '../../generated/prisma/client.js';
 import { FIRST_KEY_EPOCH, KeyEpochError } from '../../utils/key-epoch.js';
 import { contentPathOf } from '../files/file-content.js';
 import { getStorageProvider } from '../files/storage/index.js';
-import { listItems, lockRunningUpgrade } from './upgrade-convert.service.js';
+import { forgetUnopened, listItems, lockRunningUpgrade } from './upgrade-convert.service.js';
 import { listUnconverted, type UnconvertedItem } from './upgrade-items.js';
 import { assertUpgradeOn } from './upgrade.service.js';
 
@@ -77,7 +77,7 @@ export async function listFileItems(
 }
 
 /** @throws ITEM_NOT_FOUND, ITEM_ALREADY_CONVERTED */
-async function findUnconverted(
+export async function findUnconverted(
   tx: Prisma.TransactionClient,
   organizationId: string,
   id: string
@@ -104,7 +104,7 @@ async function readBytes(file: File): Promise<Buffer> {
 }
 
 /** The file with its bytes. An old object that is still there goes first. */
-async function openFile(organizationId: string, id: string) {
+export async function openFile(organizationId: string, id: string) {
   await clearReplacedFiles(organizationId, id);
   const file = await prisma.$transaction(async (tx) => {
     await lockRunningUpgrade(tx, organizationId);
@@ -189,6 +189,7 @@ export async function submitFileItem(
           size: bytes.byteLength,
         },
       });
+      await forgetUnopened(tx, organizationId, 'FILE', id);
     });
   } catch (error) {
     await dropNewObject(id, newPath);

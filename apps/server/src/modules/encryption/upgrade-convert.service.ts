@@ -179,7 +179,7 @@ function copyAsItem(row: {
 }
 
 /** @throws ITEM_NOT_FOUND, ITEM_ALREADY_CONVERTED */
-async function lockUnconverted(
+export async function lockUnconverted(
   tx: Prisma.TransactionClient,
   organizationId: string,
   kind: RowKind,
@@ -363,8 +363,27 @@ async function writeItem(
   }
 }
 
+/** The digest of a stored item, as readItem gives it. */
+export function digestOfItem(item: StoredItem, organizationId: string, name: string): string {
+  return digestOf(item, openState(item, organizationId, name));
+}
+
+/** An item that is converted or deleted is not one that stays unopened. */
+export async function forgetUnopened(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  kind: UpgradeKind,
+  itemId: string
+): Promise<void> {
+  await tx.unopenedItem.deleteMany({ where: { organizationId, kind, itemId } });
+}
+
 /** Store what an open document of the old format still has in memory, so that the digest sees it. */
-async function flushPage(organizationId: string, pageId: string, userId: string): Promise<void> {
+export async function flushPage(
+  organizationId: string,
+  pageId: string,
+  userId: string
+): Promise<void> {
   const page = await prisma.page.findFirst({
     where: { id: pageId, organizationId, syncState: 'SYNCED', yjsFormat: 1 },
     select: { yjsLineage: true },
@@ -395,10 +414,11 @@ export async function submitItem(
     const keyEpoch = await lockRunningUpgrade(tx, organizationId);
     if ((input.keyEpoch ?? FIRST_KEY_EPOCH) !== keyEpoch) throw new KeyEpochError(keyEpoch);
     const item = await lockUnconverted(tx, organizationId, kind, id);
-    const state = openState(item, organizationId, `${kind} ${id}`);
-    if (digestOf(item, state) !== input.digest) throw new Error('ITEM_CHANGED');
+    if (digestOfItem(item, organizationId, `${kind} ${id}`) !== input.digest)
+      throw new Error('ITEM_CHANGED');
     assertBodies(item, input);
     await writeItem(tx, kind, id, item, input, keyEpoch);
+    await forgetUnopened(tx, organizationId, kind, id);
     // The rule has the last word: what it still lists was not converted
     const [left] = await listUnconverted(organizationId, kind, { limit: 1, id }, tx);
     if (left) throw new Error(`Invariant broken: ${kind} ${id} is not converted after its submit`);

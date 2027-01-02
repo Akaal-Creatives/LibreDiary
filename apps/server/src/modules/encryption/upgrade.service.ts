@@ -13,9 +13,9 @@ import {
 } from '@librediary/shared/utils';
 import { env } from '../../config/index.js';
 import { prisma } from '../../lib/prisma.js';
-import type { Prisma } from '../../generated/prisma/client.js';
-import type { WorkspaceKeyShare } from '../../generated/prisma/client.js';
+import type { Prisma, UnopenedItem, WorkspaceKeyShare } from '../../generated/prisma/client.js';
 import { FIRST_KEY_EPOCH, KeyEpochError } from '../../utils/key-epoch.js';
+import { logAudit } from '../audit/audit.service.js';
 import { requestAccessRecheck } from '../collaboration/live-notifier.js';
 import { newShareColumns, type HybridShareFields } from './key-share.js';
 import { countUnconverted, type UnconvertedCounts } from './upgrade-items.js';
@@ -38,8 +38,10 @@ export interface UpgradeState {
   keyEpoch: number;
   /** Before the start: for whom the browser has to make a share of the new key. */
   holders: KeyHolder[];
-  /** During the upgrade: what is left. */
+  /** During the upgrade: what is left. The unopened items count as sealed ones. */
   remaining: UnconvertedCounts | null;
+  /** The sealed items that an admin confirmed: no key opened them, and they stay. */
+  unopened: Pick<UnopenedItem, 'kind' | 'itemId' | 'reason' | 'createdAt'>[];
   lockedOldKey: string | null;
 }
 
@@ -111,6 +113,11 @@ export async function getUpgradeState(organizationId: string): Promise<UpgradeSt
     keyEpoch: org.keyEpoch,
     holders: status === 'not-started' ? await listHolders(organizationId) : [],
     remaining: status === 'running' ? await countUnconverted(organizationId) : null,
+    unopened: await prisma.unopenedItem.findMany({
+      where: { organizationId },
+      select: { kind: true, itemId: true, reason: true, createdAt: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
     lockedOldKey: org.lockedOldKey,
   };
 }
@@ -221,5 +228,6 @@ export async function startUpgrade(input: StartUpgradeInput): Promise<{ keyEpoch
   // Close the live pages: their browsers must load them again under the new key. What the server
   // has in memory is still stored (storeDocument)
   requestAccessRecheck(null);
+  logAudit({ action: 'E2EE_UPGRADE_STARTED', userId, organizationId });
   return { keyEpoch };
 }

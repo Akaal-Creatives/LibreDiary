@@ -15,6 +15,14 @@ import * as encryptionService from './encryption.service.js';
 import { getUpgradeState, startUpgrade, UpgradeMembersError } from './upgrade.service.js';
 import { listItems, readItem, submitItem } from './upgrade-convert.service.js';
 import { listFileItems, readFileItem, submitFileItem } from './upgrade-files.service.js';
+import {
+  confirmUnopened,
+  deleteItem,
+  finishUpgrade,
+  ITEM_PARTS,
+  UNOPENED_REASONS,
+  UpgradeItemsLeftError,
+} from './upgrade-finish.service.js';
 import { UPGRADE_KINDS } from './upgrade-items.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess, requireOrgRole } from '../organizations/organizations.middleware.js';
@@ -171,6 +179,21 @@ const itemParamsSchema = z.object({
   kind: z.enum(UPGRADE_KINDS).exclude(['FILE']),
   itemId: z.string().min(1),
 });
+
+const anyItemParamsSchema = itemParamsSchema.extend({ kind: z.enum(UPGRADE_KINDS) });
+const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
+
+const confirmUnopenedSchema = z
+  .object({ digest: sha256Hex, reason: z.enum(UNOPENED_REASONS) })
+  .strict();
+
+const deleteItemSchema = z
+  .object({ digest: sha256Hex.optional(), part: z.enum(ITEM_PARTS).optional() })
+  .strict();
+
+const finishSchema = z
+  .object({ keyEpoch: targetUser.keyEpoch, lockedOldKeyDigest: sha256Hex })
+  .strict();
 
 const base64Bytes = z
   .string()
@@ -395,6 +418,16 @@ const upgradeErrorMap: ErrorMap = {
     status: 409,
     code: 'ITEM_CHANGED',
     message: 'The item changed after you read it. Nothing was saved. Read it again.',
+  },
+  ITEM_EXPOSED: {
+    status: 409,
+    code: 'ITEM_EXPOSED',
+    message: 'The server could still read this item. Convert it or delete it.',
+  },
+  OLD_KEY_NOT_CHECKED: {
+    status: 409,
+    code: 'OLD_KEY_NOT_CHECKED',
+    message: 'The locked old key is not the one that you checked. Nothing was changed.',
   },
   ITEM_REFUSED: {
     status: 422,
@@ -931,6 +964,75 @@ export async function encryptionRoutes(app: FastifyInstance) {
         await submitItem(organizationId, getAuthUser(request).id, kind, itemId, body.data);
         return reply.send({ success: true });
       } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // DELETE /encryption/workspace/:organizationId/upgrade/items/:kind/:itemId?digest=HEX&part=state
+  app.delete(
+    '/workspace/:organizationId/upgrade/items/:kind/:itemId',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = anyItemParamsSchema.safeParse(request.params);
+      if (!params.success) return sendValidationError(reply, params.error);
+      const query = deleteItemSchema.safeParse(request.query);
+      if (!query.success) return sendValidationError(reply, query.error);
+      const { organizationId, kind, itemId: id } = params.data;
+      const { digest = null, part } = query.data;
+      try {
+        const userId = getAuthUser(request).id;
+        await deleteItem({ organizationId, userId, kind, id }, { digest, part });
+        return reply.send({ success: true });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // PUT /encryption/workspace/:organizationId/upgrade/unopened/:kind/:itemId
+  app.put(
+    '/workspace/:organizationId/upgrade/unopened/:kind/:itemId',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = anyItemParamsSchema.safeParse(request.params);
+      if (!params.success) return sendValidationError(reply, params.error);
+      const body = confirmUnopenedSchema.safeParse(request.body);
+      if (!body.success) return sendValidationError(reply, body.error);
+      const { organizationId, kind, itemId: id } = params.data;
+      try {
+        const userId = getAuthUser(request).id;
+        await confirmUnopened({ organizationId, userId, kind, id }, body.data);
+        return reply.send({ success: true });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // POST /encryption/workspace/:organizationId/upgrade/finish
+  app.post(
+    '/workspace/:organizationId/upgrade/finish',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string } }>,
+      reply: FastifyReply
+    ) => {
+      const body = finishSchema.safeParse(request.body);
+      if (!body.success) return sendValidationError(reply, body.error);
+      const { organizationId } = request.params;
+      try {
+        await finishUpgrade({ organizationId, userId: getAuthUser(request).id, ...body.data });
+        return reply.send({ success: true });
+      } catch (error) {
+        if (error instanceof UpgradeItemsLeftError) {
+          const { kind, itemId, exposed } = error;
+          return reply.status(409).send({
+            success: false,
+            error: {
+              code: error.message,
+              message: 'An item is not converted and not confirmed. Nothing was changed.',
+              details: { kind, itemId, exposed },
+            },
+          });
+        }
         return mapServiceError(error, reply, upgradeErrorMap);
       }
     }
