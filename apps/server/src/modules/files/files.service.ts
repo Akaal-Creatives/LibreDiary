@@ -39,6 +39,7 @@ export interface FileDownloadResult {
   buffer: Buffer;
   mimeType: string;
   filename: string;
+  keyEpoch: number;
 }
 
 export interface FileListOptions {
@@ -98,14 +99,14 @@ interface CheckedUpload {
 }
 
 /**
- * Checks size, type and encryption; returns the MIME type. For a readable file
- * that is the type detected from the content, for a sealed one the claimed type.
+ * Checks size, type and encryption, but not the number of the key; returns the MIME type. For a
+ * readable file that is the type detected from the content, for a sealed one the claimed type.
  */
 async function checkUpload(
   orgId: string,
   data: FileUploadData,
   options: FileUploadOptions = {}
-): Promise<CheckedUpload> {
+): Promise<string> {
   const allowance = options.encrypted ? FILE_ENVELOPE_OVERHEAD : 0;
   if (data.size > env.STORAGE_MAX_FILE_SIZE + allowance) refuse('FILE_TOO_LARGE');
 
@@ -122,9 +123,16 @@ async function checkUpload(
 
   // Block dangerous file types that could enable XSS or code execution
   if (isBlockedUpload(mimeType, data.originalName)) refuse('FILE_TYPE_NOT_ALLOWED');
-  // Last: a file that no key makes acceptable must not be sealed and sent again
-  const keyEpoch = options.encrypted ? await checkKeyEpoch(orgId, options.keyEpoch) : undefined;
-  return { mimeType, keyEpoch };
+  return mimeType;
+}
+
+/**
+ * The number to store with a sealed file. Called after checkUpload: a file that no key makes
+ * acceptable must not be sealed and sent again.
+ * @throws KeyEpochError
+ */
+async function uploadKeyEpoch(orgId: string, options: FileUploadOptions = {}) {
+  return options.encrypted ? checkKeyEpoch(orgId, options.keyEpoch) : undefined;
 }
 
 /**
@@ -180,7 +188,8 @@ export async function uploadFile(
   options?: FileUploadOptions
 ) {
   await assertMayAttach(orgId, userId, options?.pageId);
-  const checked = await checkUpload(orgId, data, options);
+  const mimeType = await checkUpload(orgId, data, options);
+  const checked = { mimeType, keyEpoch: await uploadKeyEpoch(orgId, options) };
   const fileData = await storeUpload(orgId, userId, data, checked, options);
   return prisma.file.create({ data: fileData });
 }
@@ -203,7 +212,7 @@ export async function uploadFileOnce(
   options?: FileUploadOptions
 ): Promise<UploadOnceResult> {
   await assertMayAttach(orgId, userId, options?.pageId);
-  const checked = await checkUpload(orgId, data, options);
+  const mimeType = await checkUpload(orgId, data, options);
   const target: IdempotencyTarget = {
     organizationId: orgId,
     scope: `file-upload:${userId}`,
@@ -229,6 +238,9 @@ export async function uploadFileOnce(
   }
 
   try {
+    // After the claim: a file that was stored before the key changed gets its first answer
+    // again, so that a browser that lost the answer does not store it a second time
+    const checked = { mimeType, keyEpoch: await uploadKeyEpoch(orgId, options) };
     const fileData = await storeUpload(orgId, userId, data, checked, options);
     const file = await prisma.$transaction(async (tx) => {
       const created = await tx.file.create({ data: fileData });
@@ -267,6 +279,7 @@ export async function downloadFile(orgId: string, fileId: string): Promise<FileD
     buffer,
     mimeType: file.mimeType,
     filename: file.originalName,
+    keyEpoch: file.keyEpoch,
   };
 }
 

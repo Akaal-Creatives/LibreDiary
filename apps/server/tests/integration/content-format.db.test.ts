@@ -268,7 +268,7 @@ describe.skipIf(!databaseUrl)('content format on PostgreSQL', () => {
       expect(made.statusCode).toBe(201);
       const id = made.json().data.id;
       const version = await request('GET', `${PAGE}/versions/${id}/yjs-state`);
-      expect(version.json().data).toEqual({ state, yjsFormat: 2 });
+      expect(version.json().data).toEqual({ state, yjsFormat: 2, yjsKeyEpoch: 1 });
 
       const diff = await request('GET', `${PAGE}/versions/${id}/diff?compareWith=current`);
       expect(diff.statusCode).toBe(409);

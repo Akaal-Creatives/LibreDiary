@@ -53,7 +53,7 @@ describe('logout clears the E2EE keys', () => {
     encryption.pqPrivateKey.value = seed;
     encryption.isUnlocked.value = true;
     encryption.isSetUp.value = true;
-    workspaceKey = (await encryption.getWorkspaceKey('org-1'))!;
+    workspaceKey = (await encryption.getWorkspaceKey('org-1'))!.key;
     expect(workspaceKey).not.toBeNull();
   });
 

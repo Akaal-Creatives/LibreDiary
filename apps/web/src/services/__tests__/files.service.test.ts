@@ -130,8 +130,27 @@ describe('Files Service', () => {
 
       const result = await filesService.downloadFile('org-1', 'file-1');
 
-      expect(result).toBeInstanceOf(Blob);
+      expect(result.blob).toBeInstanceOf(Blob);
+      // A server that does not name the key: the first one
+      expect(result.keyEpoch).toBe(1);
     });
+
+    it.each(['filesService.downloadFile', 'by path'])(
+      'reads the number of the key (%s)',
+      async (way) => {
+        const headers = { 'X-Key-Epoch': '3' };
+        vi.spyOn(globalThis, 'fetch').mockImplementation(
+          async () => new Response('x', { headers })
+        );
+        const read = () =>
+          way === 'by path'
+            ? filesService.downloadUpload('/uploads/org-1/a.png')
+            : filesService.downloadFile('org-1', 'file-1');
+        expect((await read()).keyEpoch).toBe(3);
+        headers['X-Key-Epoch'] = 'nonsense';
+        await expect(read()).rejects.toThrow();
+      }
+    );
   });
 
   describe('deleteFile', () => {

@@ -194,7 +194,7 @@ export async function getVersionState(
   pageId: string,
   versionId: string,
   userId: string
-): Promise<{ state: string; yjsFormat?: number }> {
+): Promise<{ state: string; yjsFormat?: number; yjsKeyEpoch?: number }> {
   await findWritablePage(organizationId, pageId, userId);
   const version = await findVersion(pageId, versionId);
 
@@ -208,6 +208,7 @@ export async function getVersionState(
     return {
       state: Buffer.from(version.yjsState).toString('base64'),
       yjsFormat: version.yjsFormat,
+      yjsKeyEpoch: version.yjsKeyEpoch,
     };
   }
   await assertReadableWorkspace(organizationId);

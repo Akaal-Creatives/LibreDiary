@@ -114,7 +114,7 @@ const ORG = 'org-1';
 const PAGE = 'page-1';
 const LINEAGE = 'lineage-1';
 const READABLE_NAME = `${ORG}/${PAGE}/${LINEAGE}`;
-const NAME = envelopeDocumentName(ORG, PAGE, LINEAGE);
+const NAME = envelopeDocumentName(ORG, PAGE, LINEAGE, 1);
 const MARKER = 'MARKER-only-the-browsers-may-read-this';
 const KEY = randomBytes(32);
 

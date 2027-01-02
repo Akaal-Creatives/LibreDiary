@@ -31,16 +31,31 @@ import {
   replayUploads,
   type QueueKeys,
 } from '../upload-offline';
+import type { WorkspaceKey } from '../workspace-key';
+import { WaitingForKeyError } from '@/composables/useWorkspaceCipher';
 
 const USER = 'user-1';
 
 const noKey = async () => null;
+const first = (key: Uint8Array): WorkspaceKey => ({ key, keyEpoch: 1 });
+const neverSeals: QueueKeys['sealAndSend'] = async () => {
+  throw new Error('Nothing is sealed here');
+};
 /** A plain workspace. */
-const plain: QueueKeys = { state: async () => ({ kind: 'plain' }), key: noKey };
-const locked: QueueKeys = { state: async () => ({ kind: 'locked' }), key: noKey };
+const plain: QueueKeys = {
+  state: async () => ({ kind: 'plain' }),
+  key: noKey,
+  sealAndSend: neverSeals,
+};
+const locked: QueueKeys = {
+  state: async () => ({ kind: 'locked' }),
+  key: noKey,
+  sealAndSend: neverSeals,
+};
 const unlocked = (key: Uint8Array): QueueKeys => ({
-  state: async () => ({ kind: 'key', key }),
-  key: async () => key,
+  state: async () => ({ kind: 'key', ...first(key) }),
+  key: async () => first(key),
+  sealAndSend: async (_orgId, seal, send) => send(await seal(first(key))),
 });
 
 function image(name = 'a.png', text = 'png-bytes'): File {
@@ -48,7 +63,7 @@ function image(name = 'a.png', text = 'png-bytes'): File {
 }
 
 async function queue(id: string, key: Uint8Array | null = null, file = image()) {
-  return queueUpload(USER, { id, orgId: 'org-1', pageId: null, file, key });
+  return queueUpload(USER, { id, orgId: 'org-1', pageId: null, file, key: key && first(key) });
 }
 
 describe('upload-offline', () => {
@@ -86,7 +101,7 @@ describe('upload-offline', () => {
     expect(isSealedFile(entry!.data)).toBe(true);
 
     expect(await loadUploadBlob(USER, 'img-00000001', noKey)).toBeNull();
-    const blob = await loadUploadBlob(USER, 'img-00000001', async () => key);
+    const blob = await loadUploadBlob(USER, 'img-00000001', async () => first(key));
     expect(await blob!.text()).toBe('png-bytes');
   });
 
@@ -178,8 +193,8 @@ describe('upload-offline', () => {
         expect(second).toEqual(first);
         expect(new TextDecoder().decode(await openFile(first, key, 'org-1'))).toBe('png-bytes');
         expect(uploadFile.mock.calls.map((c) => [c[2], c[4]])).toEqual([
-          [{ encrypted: true }, 'img-00000001-sealed'],
-          [{ encrypted: true }, 'img-00000001-sealed'],
+          [{ encrypted: true, keyEpoch: 1 }, 'img-00000001-sealed'],
+          [{ encrypted: true, keyEpoch: 1 }, 'img-00000001-sealed'],
         ]);
       });
 
@@ -205,7 +220,7 @@ describe('upload-offline', () => {
 
       it('shows the preview of an entry of an earlier release', async () => {
         await queueOld(await oldEnvelope(PNG, key), true);
-        const blob = await loadUploadBlob(USER, 'img-00000001', async () => key);
+        const blob = await loadUploadBlob(USER, 'img-00000001', async () => first(key));
         expect(new Uint8Array(await blob!.arrayBuffer())).toEqual(PNG);
       });
 
@@ -226,7 +241,7 @@ describe('upload-offline', () => {
 
       it('sends the image readable after an owner turned the encryption off', async () => {
         await queue('img-00000001', key);
-        await replayUploads(USER, { ...plain, key: async () => key });
+        await replayUploads(USER, { ...plain, key: async () => first(key) });
         expect(new TextDecoder().decode(await sentBytes(0))).toBe('png-bytes');
         expect(uploadFile.mock.calls[0]![2]).toEqual({});
       });
@@ -243,6 +258,7 @@ describe('upload-offline', () => {
         let calls = 0;
         const result = await replayUploads(USER, {
           key: noKey,
+          sealAndSend: neverSeals,
           state: async () => (calls++ === 0 ? { kind: 'unknown' } : { kind: 'plain' }),
         });
         expect(result.uploaded.map(({ id }) => id)).toEqual(['img-00000002']);
@@ -340,6 +356,42 @@ describe('upload-offline', () => {
 
       expect(result.stopped).toBe(true);
       expect(uploadFile).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['has no key', locked],
+      [
+        'has a new key that this member cannot open yet',
+        {
+          ...unlocked(new Uint8Array(32).fill(7)),
+          sealAndSend: async () => {
+            throw new WaitingForKeyError();
+          },
+        } satisfies QueueKeys,
+      ],
+    ])('a workspace that %s does not hold up the images of another one', async (_why, waiting) => {
+      await queue('img-00000001', new Uint8Array(32).fill(7));
+      await queue('img-00000003', new Uint8Array(32).fill(7));
+      await queueUpload(USER, {
+        id: 'img-00000002',
+        orgId: 'org-2',
+        pageId: null,
+        file: image(),
+        key: null,
+      });
+      uploadFile.mockResolvedValue({ file: { id: 'f2', url: '/uploads/org-2/a.png' } });
+
+      const state = vi.fn<QueueKeys['state']>(async (orgId) =>
+        orgId === 'org-2' ? { kind: 'plain' } : waiting.state(orgId)
+      );
+      const result = await replayUploads(USER, { ...waiting, state });
+
+      expect(result.uploaded.map((e) => e.id)).toEqual(['img-00000002']);
+      // Two images wait, and their key was asked for one time
+      expect(state.mock.calls.filter(([orgId]) => orgId === 'org-1')).toHaveLength(1);
+      // The queue must try again later
+      expect(result).toMatchObject({ stopped: true, dropped: [] });
+      expect((await listUploads(USER)).find((e) => e.id === 'img-00000001')?.url).toBeUndefined();
     });
 
     it('does not treat a programmer error as a server answer', async () => {

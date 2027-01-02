@@ -21,6 +21,10 @@ ALTER TABLE "PageContentBackup" ADD COLUMN IF NOT EXISTS "keyEpoch" INTEGER NOT 
 -- AlterTable
 ALTER TABLE "File" ADD COLUMN IF NOT EXISTS "keyEpoch" INTEGER NOT NULL DEFAULT 1;
 
+-- CreateIndex
+-- /uploads finds the key number of a file by its path
+CREATE INDEX IF NOT EXISTS "File_storagePath_idx" ON "File"("storagePath");
+
 -- AlterTable
 ALTER TABLE "Template" ADD COLUMN IF NOT EXISTS "htmlKeyEpoch" INTEGER NOT NULL DEFAULT 1,
 ADD COLUMN IF NOT EXISTS "yjsKeyEpoch" INTEGER NOT NULL DEFAULT 1;

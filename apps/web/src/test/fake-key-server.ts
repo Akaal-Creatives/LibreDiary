@@ -28,6 +28,8 @@ interface StoredKeys {
 
 export interface StoredShare {
   version: number;
+  /** The number of the workspace key in it. Absent: the first key */
+  keyEpoch?: number;
   encryptedKey: string;
   nonce: string;
   sharedByPublicKey: string;
@@ -40,7 +42,8 @@ type Body = Record<string, unknown>;
 class Refusal extends Error {
   constructor(
     readonly status: number,
-    readonly code: string
+    readonly code: string,
+    readonly details?: Record<string, unknown>
   ) {
     super(code);
   }
@@ -54,6 +57,11 @@ export function fakeKeyServer() {
   const shares = new Map<string, StoredShare>();
   const members = new Map<string, string[]>();
   const encrypted = new Set<string>();
+  /** The number of the present key of a workspace that got a new one */
+  const epochs = new Map<string, number>();
+  /** Shares of older keys, by workspace, member and number */
+  const retired = new Map<string, StoredShare>();
+  const epochOf = (org: string) => epochs.get(org) ?? 1;
   /** Every request that arrived, as `METHOD path` with no workspace id */
   const requests: string[] = [];
   const bodies: { route: string; body: Body }[] = [];
@@ -170,11 +178,15 @@ export function fakeKeyServer() {
       }
       Object.assign(keys, rest);
     },
-    'GET /key-share': (_body, org) => ({
-      ...ownShare(org),
-      organizationId: org,
-      userId: signedIn,
-    }),
+    'GET /key-share': (_body, org, query) => {
+      const asked = query.get('keyEpoch');
+      const share =
+        asked === null || Number(asked) === epochOf(org)
+          ? ownShare(org)
+          : retired.get(`${shareId(org, signedIn)}/${asked}`);
+      if (!share) throw new Refusal(404, 'KEY_SHARE_NOT_FOUND');
+      return { ...share, keyEpoch: share.keyEpoch ?? 1, organizationId: org, userId: signedIn };
+    },
     'POST /key-share/upgrade': async (body, org) => {
       const share = ownShare(org);
       if (share.encryptedKey !== body.currentEncryptedKey) {
@@ -215,7 +227,11 @@ export function fakeKeyServer() {
       if (body.version !== 2 && users.get(signedIn)?.publicKey !== body.sharedByPublicKey) {
         throw new Refusal(400, 'SENDER_KEY_MISMATCH');
       }
+      if ((body.keyEpoch ?? 1) !== epochOf(org)) {
+        throw new Refusal(409, 'KEY_EPOCH_OUTDATED', { keyEpoch: epochOf(org) });
+      }
       const share = await newShare(body, users.get(target)?.pqPublicKey ?? null);
+      share.keyEpoch = epochOf(org);
       if (shares.has(shareId(org, target))) throw new Refusal(409, 'KEY_SHARE_EXISTS');
       shares.set(shareId(org, target), share);
     },
@@ -270,8 +286,8 @@ export function fakeKeyServer() {
       return Response.json({ success: true, data });
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
-      const { status, code } = error;
-      return Response.json({ success: false, error: { code, message: code } }, { status });
+      const { status, code, details } = error;
+      return Response.json({ success: false, error: { code, message: code, details } }, { status });
     }
   }
 
@@ -289,6 +305,19 @@ export function fakeKeyServer() {
     share: (org = ORG, user = signedIn) => shares.get(shareId(org, user)),
     setShare: (share: StoredShare, org = ORG, user = signedIn) =>
       shares.set(shareId(org, user), share),
+    /** The workspace gets a new key. The old shares are kept aside, and `next` takes their place. */
+    rotate(next: Record<string, StoredShare>, org = ORG) {
+      const old = epochOf(org);
+      for (const [id, share] of [...shares]) {
+        if (!id.startsWith(`${org}/`)) continue;
+        retired.set(`${id}/${old}`, share);
+        shares.delete(id);
+      }
+      epochs.set(org, old + 1);
+      for (const [user, share] of Object.entries(next)) {
+        shares.set(shareId(org, user), { ...share, keyEpoch: old + 1 });
+      }
+    },
     signIn: (user: string) => (signedIn = user),
     /** Called before each request is handled; it may wait or change the server */
     onRequest: (next: typeof gate) => (gate = next),
@@ -322,7 +351,7 @@ export async function sealPage(workspaceKey: Uint8Array): Promise<string> {
 /** What a member of `org` reads of a page, or null with no key. */
 export async function readPage(tab: Tab, page: string, org = ORG): Promise<string | null> {
   const key = await tab.getWorkspaceKey(org);
-  return key && tab.decryptContent(page, key);
+  return key && tab.decryptContent(page, key.key);
 }
 
 /** The version 1 share that the earlier release wrote. */

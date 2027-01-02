@@ -35,7 +35,6 @@ describe('readEntryKind', () => {
 
 describe('envelopeDocumentName', () => {
   it('joins the parts and the format', () => {
-    expect(envelopeDocumentName('org', 'page', 'line')).toBe('org/page/line/e2ee2');
     expect(envelopeDocumentName('org', 'page', 'line', 1)).toBe('org/page/line/e2ee2');
     expect(envelopeDocumentName('org', 'page', 'line', 12)).toBe('org/page/line/e2ee2.12');
     for (const wrong of [0, -1, 1.5, NaN]) {
@@ -53,6 +52,6 @@ describe('envelopeDocumentName', () => {
     ['org', 'a/b', 'line'],
     ['org', 'page', ''],
   ])('refuses the parts %j %j %j', (org, page, lineage) => {
-    expect(() => envelopeDocumentName(org, page, lineage)).toThrow();
+    expect(() => envelopeDocumentName(org, page, lineage, 1)).toThrow();
   });
 });

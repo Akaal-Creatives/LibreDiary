@@ -29,7 +29,10 @@ describe('the format of a workspace', () => {
   });
 
   it('gives sealed copies a name of their own on the device', () => {
-    expect(copyLineage('readable', 'L1')).toBe('L1');
-    expect(copyLineage('envelope', 'L1')).toBe('L1~e2ee2');
+    expect(copyLineage('L1', null)).toBe('L1');
+    expect(copyLineage('L1', 1)).toBe('L1~e2ee2');
+    // Each later key has a name of its own: its entries never meet those of another key
+    expect(copyLineage('L1', 2)).toBe('L1~e2ee2.2');
+    expect(() => copyLineage('L1', 0)).toThrow();
   });
 });

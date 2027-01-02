@@ -228,6 +228,27 @@ The server keeps the number with the content:
 
 - Pages, versions and templates have `htmlKeyEpoch` for the saved text, and `yjsKeyEpoch` for an envelope document.
 - Files, key shares and saved copies have `keyEpoch`.
+- The answer of `GET .../versions/:versionId/yjs-state` has `yjsKeyEpoch` if the state is an envelope document.
+- The content of an encrypted saved copy has `keyEpoch`. The same applies to an encrypted incoming copy, in the list and in the answer to a claim.
+
+Decrypt each item with the key that has the number of the item. If an item has no number, use the key with the number 1.
+
+`GET .../key-share` returns the share of the present key. To get your share of an older key, send its number:
+
+```
+GET /api/v1/encryption/workspace/:orgId/key-share?keyEpoch=1
+```
+
+You can read only your own shares. The same access rules and limits apply as without the number.
+
+| Condition                                                | Answer                    |
+| -------------------------------------------------------- | ------------------------- |
+| `keyEpoch` is not a whole number from 1 to 2147483647    | `400 VALIDATION_ERROR`    |
+| You have no share of that key, or no key has that number | `404 KEY_SHARE_NOT_FOUND` |
+
+The content of a file is not JSON. Thus the number of its key is in the header `X-Key-Epoch`. `GET .../files/:fileId/download` always sends this header. `GET /uploads/...` sends it only if the number is not 1, and only to a member of the workspace. If there is no header, the number is 1.
+
+An upload with an `Idempotency-Key` can succeed while the client does not get the answer. If the workspace gets a new key after that, send the same request again with the same `Idempotency-Key` and the old number. The server returns the first answer and does not save a second file. If the server did not save the file, it returns `409 KEY_EPOCH_OUTDATED`.
 
 ### Recovery with the recovery key (`POST /encryption/recover`)
 

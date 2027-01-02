@@ -8,7 +8,11 @@ import type * as Y from 'yjs';
 import type { Editor } from '@tiptap/vue-3';
 import type { Schema } from '@tiptap/pm/model';
 import { ApiError } from '@/services/api';
-import { pagesService, type SavedCopySummary } from '@/services/pages.service';
+import {
+  pagesService,
+  type SavedCopyPayload,
+  type SavedCopySummary,
+} from '@/services/pages.service';
 import { fromBase64 } from '@/services/page-adoption';
 import {
   blockEntriesOfDocument,
@@ -17,14 +21,15 @@ import {
   docFromState,
   type BlockEntry,
 } from '@/services/content-merge';
-import { buildSavedCopy, deviceLabel } from '@/services/held-copy';
+import { keepCopyOnServer } from '@/services/held-copy';
 import { putIntoPage } from '@/services/apply-blocks';
 import { uniteDocs } from '@/services/unite-maps';
 import {
-  currentWorkspaceKey,
-  WorkspaceLockedError,
-  type WorkspaceKeyState,
+  isPlainWorkspace,
+  workspaceKeyOf,
+  workspaceKeyState,
 } from '@/composables/useWorkspaceCipher';
+import { FIRST_KEY_EPOCH } from '@/services/workspace-key';
 import { useEncryption } from '@/composables/useEncryption';
 import { docText, htmlText } from '@/utils/heldText';
 import { yjsStateToHtml } from '@/services/yjs-to-html';
@@ -45,8 +50,6 @@ export type SavedCopyContent =
     };
 
 const decoder = new TextDecoder();
-
-type OpenKey = Exclude<WorkspaceKeyState, { kind: 'locked' }>;
 
 function htmlContent(html: string, schema: Schema | null): SavedCopyContent {
   let blocks: BlockEntry[] | null = null;
@@ -75,24 +78,31 @@ function stateContent(state: Uint8Array, schema: Schema | null): SavedCopyConten
 }
 
 async function open(
-  format: 'HTML_PLAIN' | 'HTML_ENVELOPE' | 'YJS_PLAIN' | 'YJS_CLIENT_ENCRYPTED',
-  bytes: Uint8Array,
-  key: OpenKey,
+  orgId: string,
+  copy: SavedCopyPayload,
   schema: Schema | null
 ): Promise<SavedCopyContent> {
+  const { format, keyEpoch = FIRST_KEY_EPOCH } = copy;
+  const bytes = fromBase64(copy.payload);
+  // Ciphertext in a workspace that is no longer encrypted cannot be read
+  const noKey: SavedCopyContent = isPlainWorkspace(orgId)
+    ? { kind: 'unreadable', why: 'unreadable' }
+    : { kind: 'locked' };
+  const keyOf = () => (isPlainWorkspace(orgId) ? null : workspaceKeyOf(orgId, keyEpoch));
   switch (format) {
     case 'HTML_PLAIN':
       return htmlContent(decoder.decode(bytes), schema);
     case 'HTML_ENVELOPE': {
-      // Ciphertext in a workspace that is no longer encrypted cannot be read
-      if (key.kind !== 'key') return { kind: 'unreadable', why: 'unreadable' };
+      const key = await keyOf();
+      if (!key) return noKey;
       const html = await useEncryption().decryptContent(decoder.decode(bytes), key.key);
       return htmlContent(html, schema);
     }
     case 'YJS_PLAIN':
       return stateContent(bytes, schema);
     case 'YJS_CLIENT_ENCRYPTED': {
-      if (key.kind !== 'key') return { kind: 'unreadable', why: 'unreadable' };
+      const key = await keyOf();
+      if (!key) return noKey;
       return stateContent(await useEncryption().decryptBinary(bytes, key.key), schema);
     }
     default: {
@@ -109,9 +119,8 @@ export async function readSavedCopy(
   copy: SavedCopySummary,
   schema: Schema | null
 ): Promise<SavedCopyContent> {
-  const key = await currentWorkspaceKey();
-  if (key.kind === 'locked') return { kind: 'locked' };
-  let read;
+  if ((await workspaceKeyState(orgId)).kind === 'locked') return { kind: 'locked' };
+  let read: SavedCopyPayload;
   try {
     read = await pagesService.readSavedCopy(orgId, pageId, copy.id);
   } catch (error) {
@@ -124,7 +133,7 @@ export async function readSavedCopy(
     throw error;
   }
   try {
-    return await open(read.format, fromBase64(read.payload), key, schema);
+    return await open(orgId, read, schema);
   } catch (error) {
     console.warn('Failed to open a saved copy:', error);
     return { kind: 'unreadable', why: 'unreadable' };
@@ -164,19 +173,12 @@ export interface RestorePlan {
  * Bring a copy back into a live page. The present page is kept as a saved copy first: if that
  * fails, nothing changes. On a canvas the elements of the copy are added: none are removed. Returns the number of places that changed meanwhile and did not
  * take the copy (zero: all of it is in).
- * @throws WorkspaceLockedError, StaleRestoreError, or the error of the request that keeps the present page
+ * @throws WorkspaceLockedError (also while the member waits for a new key), StaleRestoreError, or the error of the request that keeps the present page
  */
 export async function restoreIntoLivePage(page: LivePage, plan: RestorePlan): Promise<number> {
   // A canvas takes the copy only through its shared maps
   if (!page.editor && !plan.copyDoc) throw new Error('A canvas restore needs the Yjs copy');
-  const key = await currentWorkspaceKey();
-  const request = await buildSavedCopy(
-    { kind: 'device', doc: page.doc },
-    key,
-    deviceLabel(navigator.userAgent, new Date())
-  );
-  if (!request) throw new WorkspaceLockedError();
-  await pagesService.storeDeviceCopy(page.orgId, page.pageId, { ...request, reason: 'RESTORE' });
+  await keepCopyOnServer(page, { kind: 'device', doc: page.doc }, { reason: 'RESTORE' });
   if (!page.current()) throw new StaleRestoreError();
 
   const skipped = page.editor

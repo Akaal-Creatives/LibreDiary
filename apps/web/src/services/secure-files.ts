@@ -14,16 +14,18 @@ import { onKeysCleared, useEncryption } from '@/composables/useEncryption';
 import { useToast } from '@/composables/useToast';
 import {
   mayHoldSealedFiles,
+  sealAndSend,
   WorkspaceLockedError,
+  workspaceKeyOf,
   workspaceKeyState,
-  workspaceRawKey,
 } from '@/composables/useWorkspaceCipher';
 import { i18n } from '@/i18n';
 import { useAuthStore } from '@/stores/auth';
 import { parseUploadUrl } from '@/utils/uploadUrl';
 import { ApiError, type UploadProgressCallback } from './api';
-import { filesService, type UploadFields } from './files.service';
+import { filesService, type StoredFile, type UploadFields } from './files.service';
 import { onLocalWipe } from './local-db';
+import type { WorkspaceKey } from './workspace-key';
 
 /** The bytes are encrypted, but not with the key of this workspace, or they are damaged. */
 export class FileUnreadableError extends Error {
@@ -42,6 +44,8 @@ export interface SealedUpload {
   bytes: Uint8Array;
   /** The type read from the plain bytes, else the one that the browser gave. */
   type: string;
+  /** The number of the workspace key that sealed them. */
+  keyEpoch: number;
 }
 
 async function detectType(bytes: Uint8Array): Promise<string | undefined> {
@@ -57,13 +61,14 @@ async function detectType(bytes: Uint8Array): Promise<string | undefined> {
 export async function sealForUpload(
   orgId: string,
   file: { name: string; type: string; bytes: Uint8Array },
-  key: Uint8Array
+  key: WorkspaceKey
 ): Promise<SealedUpload> {
   const type = (await detectType(file.bytes)) ?? file.type;
   if (isBlockedUpload(type, file.name)) {
     throw new ApiError('FILE_TYPE_NOT_ALLOWED', 'This file type is not allowed');
   }
-  return { bytes: await useEncryption().sealFile(file.bytes, key, orgId), type };
+  const { sealed, keyEpoch } = await useEncryption().sealFile(file.bytes, key, orgId);
+  return { bytes: sealed, type, keyEpoch };
 }
 
 let uploadLimit: number | null = null;
@@ -88,7 +93,7 @@ async function assertWithinLimit(orgId: string, size: number): Promise<void> {
   if (size > uploadLimit) throw new ApiError('FILE_TOO_LARGE', 'The file is too large');
 }
 
-/** Send bytes that sealForUpload() made. A retry must send the same bytes and the same key. */
+/** Send bytes that sealForUpload() made. A retry with the same key must send the same bytes. */
 export async function uploadSealedFile(
   orgId: string,
   name: string,
@@ -99,7 +104,11 @@ export async function uploadSealedFile(
 ): Promise<{ file: FileInfo }> {
   if (!isSealedFile(sealed.bytes)) throw new Error('Refusing to send a file that is not encrypted');
   const file = new File([sealed.bytes as BlobPart], name, { type: sealed.type });
-  const fields: UploadFields = { ...options, encrypted: true };
+  const fields: UploadFields = {
+    ...options,
+    encrypted: true,
+    keyEpoch: sealed.keyEpoch,
+  };
   return filesService.uploadFile(orgId, file, fields, onProgress, idempotencyKey);
 }
 
@@ -137,17 +146,17 @@ export async function uploadReadableFile(
 /**
  * Upload a file: encrypted in an encrypted workspace, as it is in a plain one.
  * The workspace logo is never encrypted: people who hold no key see it too.
- * @throws WorkspaceLockedError before any request, when the workspace is locked or not known
+ * @throws WorkspaceLockedError before any request, when the workspace is locked or not known.
+ *   Else as sealAndSend()
  */
 export async function uploadWorkspaceFile(
   orgId: string,
   file: File,
   options: { pageId?: string; purpose?: 'logo' } = {},
-  onProgress?: UploadProgressCallback,
-  idempotencyKey?: string
+  onProgress?: UploadProgressCallback
 ): Promise<{ file: FileInfo }> {
   if (options.purpose === 'logo') {
-    return filesService.uploadFile(orgId, file, options, onProgress, idempotencyKey);
+    return filesService.uploadFile(orgId, file, options, onProgress);
   }
   const state = await workspaceKeyState(orgId);
   switch (state.kind) {
@@ -155,21 +164,20 @@ export async function uploadWorkspaceFile(
       throw new WorkspaceLockedError();
     case 'plain':
       try {
-        return await uploadReadableFile(orgId, file, options, onProgress, idempotencyKey);
+        return await uploadReadableFile(orgId, file, options, onProgress);
       } catch (error) {
         if (!(error instanceof WorkspaceEncryptedError)) throw error;
         // The state is not 'plain' any more, so this encrypts the file or refuses it
-        return uploadWorkspaceFile(orgId, file, options, onProgress, idempotencyKey);
+        return uploadWorkspaceFile(orgId, file, options, onProgress);
       }
     case 'key': {
       await assertWithinLimit(orgId, file.size);
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const sealed = await sealForUpload(
+      return sealAndSend(
         orgId,
-        { name: file.name, type: file.type, bytes },
-        state.key
+        (key) => sealForUpload(orgId, { name: file.name, type: file.type, bytes }, key),
+        (sealed) => uploadSealedFile(orgId, file.name, sealed, options, onProgress)
       );
-      return uploadSealedFile(orgId, file.name, sealed, options, onProgress, idempotencyKey);
     }
     default: {
       const unknown: never = state;
@@ -253,12 +261,13 @@ function isOldEnvelope(bytes: Uint8Array): boolean {
 
 /**
  * The bytes say if they are encrypted. A file from before the workspace was encrypted is
- * readable and stays as it is, also while the workspace is locked.
+ * readable and stays as it is, also while the workspace is locked. The number says which key
+ * opens the others.
  */
-async function openBytes(orgId: string, bytes: Uint8Array): Promise<Uint8Array> {
+async function openBytes(orgId: string, bytes: Uint8Array, keyEpoch: number): Promise<Uint8Array> {
   const sealed = isSealedFile(bytes);
   if (!sealed && !isOldEnvelope(bytes)) return bytes;
-  const key = await workspaceRawKey(orgId);
+  const key = (await workspaceKeyOf(orgId, keyEpoch))?.key;
   if (!key) throw new WorkspaceLockedError();
   const encryption = useEncryption();
   try {
@@ -282,7 +291,7 @@ async function displayType(bytes: Uint8Array): Promise<string> {
   return type && safe ? type : 'application/octet-stream';
 }
 
-function download(orgId: string, source: FileSource): Promise<Blob> {
+function download(orgId: string, source: FileSource): Promise<StoredFile> {
   return 'fileId' in source
     ? filesService.downloadFile(orgId, source.fileId)
     : filesService.downloadUpload(source.path);
@@ -295,15 +304,19 @@ function download(orgId: string, source: FileSource): Promise<Blob> {
  * @throws FileUnreadableError when the key does not open it
  */
 export async function openWorkspaceFile(orgId: string, source: FileSource): Promise<Blob> {
-  if (!mayHoldSealedFiles(orgId)) return download(orgId, source);
+  if (!mayHoldSealedFiles(orgId)) return (await download(orgId, source)).blob;
 
   const id = `${orgId}|${'fileId' in source ? source.fileId : source.path}`;
   const cached = readCache(id);
   if (cached) return cached;
 
   const age = cacheAge;
-  const stored = new Uint8Array(await (await download(orgId, source)).arrayBuffer());
-  const bytes = await openBytes(orgId, stored);
+  const stored = await download(orgId, source);
+  const bytes = await openBytes(
+    orgId,
+    new Uint8Array(await stored.blob.arrayBuffer()),
+    stored.keyEpoch
+  );
   const blob = new Blob([bytes as BlobPart], { type: await displayType(bytes) });
   // Locked or signed out meanwhile: what was opened must not show
   if (age !== cacheAge) throw new WorkspaceLockedError();

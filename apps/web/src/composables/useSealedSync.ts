@@ -1,9 +1,9 @@
 import { computed, ref, shallowRef, watch } from 'vue';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { i18n } from '@/i18n';
 import { useAuthStore } from '@/stores';
 import { useToast } from '@/composables/useToast';
-import type { BridgeProblem } from '@/services/e2ee-doc';
+import { openEnvelopeState, type BridgeProblem } from '@/services/e2ee-doc';
 import {
   EnvelopeSession,
   NoWorkspaceKeyError,
@@ -11,10 +11,12 @@ import {
 } from '@/services/envelope-session';
 import { updateRequired } from '@/services/client-version';
 import { containsState } from '@/services/contains-state';
-import { readLocalCopy } from '@/services/local-ydoc';
+import { readLocalCopy, removeLocalCopy } from '@/services/local-ydoc';
 import { markCopyLocalOnly } from '@/services/offline-cache';
 import { copyLineage, syncFormatOf, type SyncFormat } from '@/services/sync-format';
+import { FIRST_KEY_EPOCH } from '@/services/workspace-key';
 import { localCopyOwner } from './localCopyOwner';
+import { useEncryption } from './useEncryption';
 import { useLocalPageCopy } from './useLocalPageCopy';
 import { workspaceEntryCipher } from './useWorkspaceCipher';
 
@@ -23,6 +25,28 @@ import { workspaceEntryCipher } from './useWorkspaceCipher';
  * to send. `page-full`: the page is. `refused`: the server does not take what this app sends.
  */
 export type SaveProblem = 'too-large' | 'page-full' | 'refused';
+
+/** Whether a copy sealed with an older key holds no more than the page. Ends the copy. */
+async function holdsNothingNew(
+  envelope: Y.Doc,
+  page: Y.Doc,
+  orgId: string,
+  keyEpoch: number
+): Promise<boolean> {
+  try {
+    const cipher = await workspaceEntryCipher(orgId, keyEpoch);
+    // Without its key nobody can say what the copy holds
+    if (!cipher) return false;
+    const { doc, complete } = await openEnvelopeState(Y.encodeStateAsUpdate(envelope), cipher);
+    try {
+      return complete && containsState(page, doc);
+    } finally {
+      doc.destroy();
+    }
+  } finally {
+    envelope.destroy();
+  }
+}
 
 /** The part of a session that useCollaboration follows. */
 type SessionHooks = Pick<EnvelopeSessionOptions, 'onChange' | 'onAborted'>;
@@ -47,6 +71,8 @@ export interface SealedSync {
   /** The server took the first state of this page, and the page holds all of it. */
   opened: () => void;
   saveProblem: (problem: SaveProblem) => void;
+  /** After a refusal of the name: the workspace has another key than this one now. */
+  keyChanged: (docName: string, keyEpoch: number) => Promise<boolean>;
 }
 
 /**
@@ -109,11 +135,11 @@ export function useSealedSync(deps: { canWrite: () => boolean | null; onLocked?:
   }
 
   /** The copy is the only one of its content: the cache limit must not delete it. */
-  async function keepForeignCopy(docName: string, lineage: string) {
+  async function keepForeignCopy(docName: string, copy: string) {
     const owner = await localCopyOwner();
     const [orgId, pageId] = docName.split('/');
     if (!owner || !orgId || !pageId) return;
-    await markCopyLocalOnly(owner.userId, orgId, pageId, copyLineage('envelope', lineage), true);
+    await markCopyLocalOnly(owner.userId, orgId, pageId, copy, true);
   }
 
   const open: SealedSync['open'] = async ({ docName, lineage, inner, hooks }) => {
@@ -132,6 +158,8 @@ export function useSealedSync(deps: { canWrite: () => boolean | null; onLocked?:
         if (shown === mine) run(...args);
       };
     };
+    // Named by the key of the session, which is not known yet
+    let copy: string | null = null;
     const made = await EnvelopeSession.open({
       ...hooks,
       key: `${userId}:${docName}/${lineage}`,
@@ -140,21 +168,22 @@ export function useSealedSync(deps: { canWrite: () => boolean | null; onLocked?:
       maxEntryBytes,
       inner,
       readOnly: deps.canWrite() !== true,
-      openLocal: (envelope) =>
-        openLocalCopy(envelope, `${docName}/${copyLineage('envelope', lineage)}`).catch(
-          (error: unknown) => {
-            // No local copy (private mode, quota): go on with the server only
-            console.warn('Failed to load the local copy of the document:', error);
-            return null;
-          }
-        ),
+      openLocal: (envelope, keyEpoch) => {
+        copy = copyLineage(lineage, keyEpoch);
+        return openLocalCopy(envelope, `${docName}/${copy}`).catch((error: unknown) => {
+          // No local copy (private mode, quota): go on with the server only
+          console.warn('Failed to load the local copy of the document:', error);
+          return null;
+        });
+      },
       onProblem: ours(onProblem),
       onFinish: ours(() => {
         finishing.value = true;
       }),
       onForeignCopy: ours(() => {
         unusedCopy.value = true;
-        keepForeignCopy(docName, lineage).catch((error: unknown) =>
+        if (copy === null) throw new Error('A foreign copy without a name');
+        keepForeignCopy(docName, copy).catch((error: unknown) =>
           console.warn('Failed to mark a copy that must stay on this device:', error)
         );
       }),
@@ -195,10 +224,56 @@ export function useSealedSync(deps: { canWrite: () => boolean | null; onLocked?:
     }
   }
 
+  /**
+   * The copies from before the workspace changed its key. Edits that were not sent by then are
+   * only there: they are never sent under the new key's name. A copy whose content is in the
+   * page can go. For any other one the member is told.
+   */
+  async function lookAtOlderKeys() {
+    const mine = shown;
+    const open = session.value;
+    const owner = await localCopyOwner();
+    if (!mine || !open || !owner) return;
+    const pageId = mine.docName.split('/')[1]!;
+    for (let keyEpoch = open.keyEpoch - 1; keyEpoch >= FIRST_KEY_EPOCH; keyEpoch--) {
+      const target = { ...owner, pageId, lineage: copyLineage(mine.lineage, keyEpoch) };
+      const envelope = await readLocalCopy(target);
+      if (!envelope) continue;
+      const isInPage = await holdsNothingNew(envelope, open.inner, owner.orgId, keyEpoch);
+      if (shown !== mine) return;
+      if (isInPage) await removeLocalCopy({ ...target, encrypted: true });
+      else unusedCopy.value = true;
+    }
+  }
+
   function opened() {
-    lookAtFormerCopy().catch((error: unknown) =>
-      console.warn('Failed to look at an older copy of the page on this device:', error)
-    );
+    for (const look of [lookAtFormerCopy, lookAtOlderKeys]) {
+      look().catch((error: unknown) =>
+        console.warn('Failed to look at an older copy of the page on this device:', error)
+      );
+    }
+  }
+
+  /**
+   * Whether the workspace has another key than the one of the open page, or none for this
+   * member. The page must then be opened again. The server is asked: it just refused the name.
+   */
+  async function keyChanged(docName: string, keyEpoch: number): Promise<boolean> {
+    const result = await useEncryption().readWorkspaceKey(docName.split('/')[0]!, { fresh: true });
+    switch (result.kind) {
+      case 'key':
+        return result.keyEpoch !== keyEpoch;
+      case 'noShare':
+      case 'notOpened':
+        return true;
+      case 'locked':
+      case 'unread':
+        return false;
+      default: {
+        const unknown: never = result;
+        throw new Error(`Unknown key result ${JSON.stringify(unknown)}`);
+      }
+    }
   }
 
   watch(
@@ -216,6 +291,7 @@ export function useSealedSync(deps: { canWrite: () => boolean | null; onLocked?:
     reset,
     open,
     opened,
+    keyChanged,
     saveProblem: (problem) => {
       saveProblem.value = problem;
     },

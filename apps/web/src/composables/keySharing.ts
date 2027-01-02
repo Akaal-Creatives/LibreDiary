@@ -8,13 +8,13 @@ import { sealKeyShare, sealOwnKeyShare, type MemberKeys } from '@/services/key-s
 import { fromBase64, toBase64 } from '@/utils/bytes';
 import {
   KeysClearedError,
-  assertNotZeroed,
   dropWorkspaceKey,
   loadHybridKey,
   useEncryption,
   withKeys,
   type BorrowedKeys,
 } from './useEncryption';
+import { sealAndSend } from './useWorkspaceCipher';
 
 /** The server names public keys for this user that are not the user's own. */
 export class OtherKeyError extends Error {
@@ -72,22 +72,28 @@ export async function grantAccess(
   const result = await useEncryption().readWorkspaceKey(orgId, { fresh: true });
   if (result.kind === 'locked') throw new KeysClearedError();
   if (result.kind !== 'key') throw new Error(`No workspace key to share: ${result.kind}`);
-  const workspaceKey = result.key;
   await withKeys(async (keys) => {
     const { publicKey } = await ownPublicKeys();
     // Version 1 names its maker, and the member opens it with that public key
     if (!member.pqPublicKey) await assertOwnKeys({ publicKey, pqPublicKey: null }, keys);
     keys.check();
-    const share = await sealKeyShare(
-      workspaceKey,
-      member,
-      { organizationId: orgId, userId: member.userId },
-      { publicKey, privateKey: keys.privateKey }
+    // The workspace may get another key between the read above and the request
+    await sealAndSend(
+      orgId,
+      async ({ key, keyEpoch }) => {
+        const share = await sealKeyShare(
+          key,
+          member,
+          { organizationId: orgId, userId: member.userId },
+          { publicKey, privateKey: keys.privateKey }
+        );
+        // After a lock the workspace key is zeroed: such a share must not leave
+        keys.check();
+        return { ...share, keyEpoch };
+      },
+      (share) =>
+        encryptionService.shareWorkspaceKey(orgId, { targetUserId: member.userId, ...share })
     );
-    // After a lock the workspace key is zeroed: such a share must not leave
-    keys.check();
-    assertNotZeroed(workspaceKey);
-    await encryptionService.shareWorkspaceKey(orgId, { targetUserId: member.userId, ...share });
   });
 }
 

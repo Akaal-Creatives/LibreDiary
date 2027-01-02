@@ -12,8 +12,9 @@ import {
   serialise,
 } from '@librediary/shared/crypto';
 import { useEncryption } from '@/composables/useEncryption';
-import { encryptionService } from '@/services/encryption.service';
-import { FileDownloadError, filesService } from '@/services/files.service';
+import { ApiError } from '@/services/api';
+import { encryptionService, type WorkspaceKeyShare } from '@/services/encryption.service';
+import { FileDownloadError, filesService, type StoredFile } from '@/services/files.service';
 import { useAuthStore } from '@/stores/auth';
 
 export const ORG = 'org-1';
@@ -58,23 +59,89 @@ export function signIn(
   auth.setCurrentOrganization(Object.keys(workspaces)[0]!);
 }
 
+/** The key shares of the member on the server, by key number, and the number of the present key. */
+interface KeyServer {
+  present: number;
+  /** False: the workspace has the key, and this member has no share of it yet. */
+  hasShare: boolean;
+  shares: Map<number, WorkspaceKeyShare>;
+  publicKey: Uint8Array;
+}
+let keyServer: KeyServer | null = null;
+
+async function addShare(server: KeyServer, keyEpoch: number, workspaceKey: Uint8Array) {
+  const sender = await generateKeyPair();
+  const share = await encryptForRecipient(workspaceKey, sender.privateKey, server.publicKey);
+  server.shares.set(keyEpoch, {
+    version: 1,
+    keyEpoch,
+    encryptedKey: base64(share.encryptedKey),
+    nonce: base64(share.nonce),
+    sharedByPublicKey: base64(sender.publicKey),
+  } as WorkspaceKeyShare);
+}
+
 /** Unlock this tab with a workspace key, which the server hands out as a real key share. */
 export async function unlockWith(key?: Uint8Array): Promise<Uint8Array> {
   const workspaceKey = key ?? (await generateKey());
   const own = await generateKeyPair();
-  const sender = await generateKeyPair();
-  const share = await encryptForRecipient(workspaceKey, sender.privateKey, own.publicKey);
-  vi.spyOn(encryptionService, 'getWorkspaceKeyShare').mockResolvedValue({
-    version: 1,
-    encryptedKey: base64(share.encryptedKey),
-    nonce: base64(share.nonce),
-    sharedByPublicKey: base64(sender.publicKey),
-  } as never);
+  const server: KeyServer = {
+    present: 1,
+    hasShare: true,
+    shares: new Map(),
+    publicKey: own.publicKey,
+  };
+  keyServer = server;
+  await addShare(server, 1, workspaceKey);
+  vi.spyOn(encryptionService, 'getWorkspaceKeyShare').mockImplementation(
+    async (_orgId, olderEpoch) => {
+      const isPresent = olderEpoch === undefined || olderEpoch === server.present;
+      const share =
+        isPresent && !server.hasShare ? undefined : server.shares.get(olderEpoch ?? server.present);
+      if (!share) throw new ApiError('KEY_SHARE_NOT_FOUND', 'No key share');
+      return share;
+    }
+  );
   const encryption = useEncryption();
   encryption.clearKeys();
   encryption.privateKey.value = own.privateKey;
   encryption.isUnlocked.value = true;
   return workspaceKey;
+}
+
+/**
+ * The workspace gets a new key on the server. This tab does not hear of it. The older shares
+ * stay, as in the table RetiredKeyShare. `hasShare` false: nobody gave this member the new key.
+ */
+export async function rotateKey({ hasShare = true } = {}): Promise<Uint8Array> {
+  if (!keyServer) throw new Error('Unlock the workspace first');
+  const next = await generateKey();
+  keyServer.present += 1;
+  keyServer.hasShare = hasShare;
+  await addShare(keyServer, keyServer.present, next);
+  return next;
+}
+
+/** An admin gives this member a share of the present key. */
+export function grantKey(): void {
+  if (!keyServer) throw new Error('Unlock the workspace first');
+  keyServer.hasShare = true;
+}
+
+/** The public key of the member, in the form of the server. */
+export function ownPublicKey(): string {
+  if (!keyServer) throw new Error('Unlock the workspace first');
+  return base64(keyServer.publicKey);
+}
+
+/** What the server answers to content that was sealed with the number of another key. */
+export function checkKeyEpoch(named: number | undefined): void {
+  if (!keyServer) throw new Error('Unlock the workspace first');
+  if ((named ?? 1) !== keyServer.present) {
+    throw new ApiError('KEY_EPOCH_OUTDATED', 'Nothing was saved', {
+      keyEpoch: keyServer.present,
+    });
+  }
 }
 
 export function lockWorkspace(): void {
@@ -96,7 +163,14 @@ interface StoredUpload {
 export function fakeFileServer(maxFileSize = 10_485_760) {
   const stored: StoredUpload[] = [];
 
-  function put(bytes: Uint8Array, name: string, type: string, encrypted: boolean, orgId = ORG) {
+  function put(
+    bytes: Uint8Array,
+    name: string,
+    type: string,
+    encrypted: boolean,
+    orgId = ORG,
+    keyEpoch = 1
+  ) {
     const n = stored.length + 1;
     const extension = name.slice(name.lastIndexOf('.'));
     const info: FileInfo = {
@@ -111,6 +185,7 @@ export function fakeFileServer(maxFileSize = 10_485_760) {
       storagePath: `${orgId}/stored-${n}${extension}`,
       url: `/uploads/${orgId}/stored-${n}${extension}`,
       encrypted,
+      keyEpoch,
       uploadedById: USER,
       createdAt: '2026-12-31T10:00:00.000Z',
     };
@@ -118,16 +193,24 @@ export function fakeFileServer(maxFileSize = 10_485_760) {
     return stored[stored.length - 1]!;
   }
 
-  function blobOf(entry: StoredUpload | undefined): Blob {
+  function fileOfEntry(entry: StoredUpload | undefined): StoredFile {
     if (!entry) throw new FileDownloadError(404);
-    return new Blob([entry.bytes as BlobPart], { type: entry.info.mimeType });
+    return {
+      blob: new Blob([entry.bytes as BlobPart], { type: entry.info.mimeType }),
+      keyEpoch: entry.info.keyEpoch ?? 1,
+    };
   }
 
   const uploadFile = vi
     .spyOn(filesService, 'uploadFile')
     .mockImplementation(async (orgId, file, options, _onProgress, key) => {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const entry = put(bytes, file.name, file.type, options?.encrypted ?? false, orgId);
+      // As uploadFileOnce() of the server: the first answer comes before the check of the key
+      const known = key === undefined ? undefined : stored.find((entry) => entry.key === key);
+      if (known) return { file: known.info };
+      const encrypted = options?.encrypted ?? false;
+      if (encrypted) checkKeyEpoch(options?.keyEpoch);
+      const entry = put(bytes, file.name, file.type, encrypted, orgId, options?.keyEpoch);
       entry.key = key;
       return { file: entry.info };
     });
@@ -136,10 +219,12 @@ export function fakeFileServer(maxFileSize = 10_485_760) {
     .mockResolvedValue({ limits: { maxFileSize } });
   const downloadUpload = vi
     .spyOn(filesService, 'downloadUpload')
-    .mockImplementation(async (path) => blobOf(stored.find(({ info }) => info.url === path)));
+    .mockImplementation(async (path) => fileOfEntry(stored.find(({ info }) => info.url === path)));
   const downloadFile = vi
     .spyOn(filesService, 'downloadFile')
-    .mockImplementation(async (_orgId, id) => blobOf(stored.find(({ info }) => info.id === id)));
+    .mockImplementation(async (_orgId, id) =>
+      fileOfEntry(stored.find(({ info }) => info.id === id))
+    );
 
   return { stored, put, uploadFile, getLimits, downloadUpload, downloadFile };
 }

@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -137,6 +137,10 @@ describe.skipIf(!databaseUrl)('the number of the workspace key on PostgreSQL', (
       headers: { 'x-csrf-token': 'csrf' },
       payload,
     });
+
+  const read = (path: string, sessionToken = token) =>
+    app.inject({ method: 'GET', url: path, cookies: { session_token: sessionToken } });
+  const inOrg = (path: string) => `/api/v1/organizations/${ORG}/${path}`;
 
   async function seal(text: string): Promise<string> {
     const envelope = await encrypt(new TextEncoder().encode(text), key);
@@ -356,6 +360,259 @@ describe.skipIf(!databaseUrl)('the number of the workspace key on PostgreSQL', (
     expect(await db.file.count()).toBe(0);
     expect((await upload({ encrypted: 'true', keyEpoch: '2' })).statusCode).toBe(201);
     expect(await db.file.findFirstOrThrow()).toMatchObject({ encrypted: true, keyEpoch: 2 });
+  });
+
+  describe('an upload that is sent again after the key changed', () => {
+    const ID_KEY = 'queued-0001-sealed';
+    const send = async (content: Uint8Array, keyEpoch: string, idempotencyKey: string) => {
+      const form = new FormData();
+      form.append('encrypted', 'true');
+      form.append('keyEpoch', keyEpoch);
+      form.append('file', new Blob([new Uint8Array(content)], { type: 'image/png' }), 'a.png');
+      const encoded = new Response(form);
+      return app.inject({
+        method: 'POST',
+        url: inOrg('files'),
+        cookies: { session_token: token, csrf_token: 'csrf' },
+        headers: {
+          'x-csrf-token': 'csrf',
+          'idempotency-key': idempotencyKey,
+          'content-type': encoded.headers.get('content-type')!,
+        },
+        payload: Buffer.from(await encoded.arrayBuffer()),
+      });
+    };
+    beforeEach(async () => {
+      await db.file.deleteMany();
+      await db.idempotencyKey.deleteMany();
+    });
+
+    it('gets the first answer when the file was stored and only the answer was lost', async () => {
+      await given({ keyEpoch: 1 });
+      const content = await sealFile(new TextEncoder().encode('file'), key, ORG);
+      const first = await send(content, '1', ID_KEY);
+      expect(first.statusCode).toBe(201);
+      await given({ keyEpoch: 2 });
+
+      const again = await send(content, '1', ID_KEY);
+      expect(again.statusCode).toBe(201);
+      expect(again.json()).toEqual(first.json());
+      expect(await db.file.count()).toBe(1);
+    });
+
+    it('is refused when it was never stored, and the same key can be used again', async () => {
+      const content = await sealFile(new TextEncoder().encode('file'), key, ORG);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const refused = await send(content, '1', ID_KEY);
+        expect(refused.statusCode).toBe(409);
+        expect(refused.json()).toMatchObject(OUTDATED);
+      }
+      expect(await db.file.count()).toBe(0);
+      expect((await send(content, '2', `${ID_KEY}-2`)).statusCode).toBe(201);
+      expect(await db.file.findFirstOrThrow()).toMatchObject({ keyEpoch: 2 });
+    });
+  });
+
+  describe("a member's own share of an older key", () => {
+    const OTHER = 'u-other';
+    const STRANGER = 'u-stranger';
+    const SHARE = `/api/v1/encryption/workspace/${ORG}/key-share`;
+    const columns = { nonce: 'nonce', sharedByPublicKey: 'sender' };
+    let otherToken: string;
+    let strangerToken: string;
+
+    beforeAll(async () => {
+      const { createSession } = await import('../../src/services/session.service.js');
+      await db.user.create({
+        data: {
+          id: OTHER,
+          email: 'other@example.com',
+          emailVerified: true,
+          memberships: { create: { organizationId: ORG, role: 'MEMBER' } },
+        },
+      });
+      await db.user.create({
+        data: { id: STRANGER, email: 'stranger@example.com', emailVerified: true },
+      });
+      otherToken = (await createSession({ userId: OTHER })).token;
+      strangerToken = (await createSession({ userId: STRANGER })).token;
+    });
+    beforeEach(async () => {
+      await given({ keyEpoch: 3 });
+      await db.retiredKeyShare.deleteMany();
+      await db.workspaceKeyShare.deleteMany();
+      await db.workspaceKeyShare.create({
+        data: { organizationId: ORG, userId: USER, encryptedKey: 'third', keyEpoch: 3, ...columns },
+      });
+      for (const [userId, keyEpoch, encryptedKey] of [
+        [USER, 1, 'first'],
+        [USER, 2, 'second'],
+        [OTHER, 1, 'first of the other member'],
+      ] as const) {
+        await db.retiredKeyShare.create({
+          data: { organizationId: ORG, userId, keyEpoch, version: 1, encryptedKey, ...columns },
+        });
+      }
+    });
+    afterAll(async () => {
+      await db.user.deleteMany({ where: { id: { in: [OTHER, STRANGER] } } });
+    });
+
+    it.each([
+      [1, 'first'],
+      [2, 'second'],
+      [3, 'third'],
+    ])('is given for number %i', async (keyEpoch, encryptedKey) => {
+      const answer = await read(`${SHARE}?keyEpoch=${keyEpoch}`);
+      expect(answer.statusCode).toBe(200);
+      expect(answer.json().data).toMatchObject({
+        userId: USER,
+        keyEpoch,
+        encryptedKey,
+        version: 1,
+        previousShare: null,
+        ...columns,
+      });
+    });
+
+    it('is not needed for the present share: without a number the answer is as before', async () => {
+      const answer = await read(SHARE);
+      expect(answer.statusCode).toBe(200);
+      expect(answer.json()).toEqual((await read(`${SHARE}?keyEpoch=3`)).json());
+      expect(answer.json().data).toMatchObject({ encryptedKey: 'third', keyEpoch: 3 });
+    });
+
+    it('is only the own one: the share of another member is never given', async () => {
+      expect((await read(`${SHARE}?keyEpoch=1`, otherToken)).json().data).toMatchObject({
+        userId: OTHER,
+        encryptedKey: 'first of the other member',
+      });
+      // The owner has a share of number 2, this member has none
+      const refused = await read(`${SHARE}?keyEpoch=2&userId=${USER}`, otherToken);
+      expect(refused.statusCode).toBe(404);
+      expect(refused.json().error.code).toBe('KEY_SHARE_NOT_FOUND');
+    });
+
+    it('is refused to a person who is no member', async () => {
+      const answers = [
+        await read(SHARE, strangerToken),
+        await read(`${SHARE}?keyEpoch=1`, strangerToken),
+      ];
+      expect(answers[0]!.statusCode).toBeGreaterThanOrEqual(403);
+      expect(answers[1]!.statusCode).toBe(answers[0]!.statusCode);
+      expect(answers[1]!.body).not.toContain('first');
+    });
+
+    it('is not found for a number that no key has', async () => {
+      expect((await read(`${SHARE}?keyEpoch=4`)).statusCode).toBe(404);
+    });
+
+    it.each(['0', '-1', '1.5', 'two', '', '99999999999999', '1&keyEpoch=2'])(
+      'refuses the number "%s"',
+      async (number) => {
+        expect((await read(`${SHARE}?keyEpoch=${number}`)).statusCode).toBe(400);
+      }
+    );
+  });
+
+  describe('the answers that give sealed content name its key', () => {
+    beforeEach(async () => {
+      await given({ keyEpoch: 2 }, { syncState: 'SYNCED', yjsLineage: LINEAGE });
+      await db.pageContentBackup.deleteMany();
+    });
+
+    const copy = (data: Partial<Prisma.PageContentBackupUncheckedCreateInput>) =>
+      db.pageContentBackup.create({
+        data: {
+          organizationId: ORG,
+          pageId: PAGE,
+          kind: 'DEVICE_COPY',
+          reason: 'DEVICE_MERGE',
+          payloadFormat: 'HTML_ENVELOPE',
+          payload: Buffer.from('sealed'),
+          contentHash: 'a'.repeat(64),
+          createdById: USER,
+          ...data,
+        },
+      });
+
+    it('a saved copy', async () => {
+      const { id } = await copy({ keyEpoch: 2 });
+      const { id: old } = await copy({ contentHash: 'b'.repeat(64) });
+      const answer = async (copyId: string) =>
+        (await read(inOrg(`pages/${PAGE}/saved-copies/${copyId}`))).json().data;
+      expect(await answer(id)).toMatchObject({ format: 'HTML_ENVELOPE', keyEpoch: 2 });
+      expect(await answer(old)).toMatchObject({ format: 'HTML_ENVELOPE', keyEpoch: 1 });
+    });
+
+    it('an incoming copy, in the list and in the claim', async () => {
+      const { id } = await copy({
+        kind: 'INCOMING_HTML',
+        reason: 'EXTERNAL_WRITE',
+        pending: true,
+        keyEpoch: 2,
+      });
+      const list = (await read(inOrg(`pages/${PAGE}/incoming-copies`))).json().data;
+      expect(list.copies).toEqual([expect.objectContaining({ id, keyEpoch: 2 })]);
+      const claim = await request('POST', `pages/${PAGE}/incoming-copies/${id}/claim`, {});
+      expect(claim.json().data).toMatchObject({ id, keyEpoch: 2 });
+    });
+
+    it('a page, a version, and the state of a version', async () => {
+      await db.page.update({ where: { id: PAGE }, data: { htmlKeyEpoch: 2, yjsKeyEpoch: 2 } });
+      const version = await db.pageVersion.create({
+        data: {
+          pageId: PAGE,
+          version: 1,
+          title: 'Page',
+          yjsState: Buffer.from([1]),
+          yjsFormat: 2,
+          yjsKeyEpoch: 2,
+          htmlKeyEpoch: 2,
+          createdById: USER,
+        },
+      });
+      const numbers = { htmlKeyEpoch: 2, yjsKeyEpoch: 2 };
+      expect((await read(inOrg(`pages/${PAGE}`))).json().data.page).toMatchObject(numbers);
+      const path = inOrg(`pages/${PAGE}/versions/${version.id}`);
+      expect((await read(path)).json().data).toMatchObject(numbers);
+      expect((await read(`${path}/yjs-state`)).json().data).toMatchObject({
+        yjsFormat: 2,
+        yjsKeyEpoch: 2,
+      });
+    });
+
+    it('a file, by its id and by its path', async () => {
+      await db.file.deleteMany();
+      const name = '0b1c2d3e-aaaa-bbbb-cccc-1234567890ab.png';
+      mkdirSync(join(storage, ORG), { recursive: true });
+      writeFileSync(join(storage, ORG, name), 'sealed');
+      const { id } = await db.file.create({
+        data: {
+          organizationId: ORG,
+          name,
+          originalName: 'a.png',
+          mimeType: 'image/png',
+          size: 6,
+          storageType: 'LOCAL',
+          storagePath: `${ORG}/${name}`,
+          url: `/uploads/${ORG}/${name}`,
+          encrypted: true,
+          keyEpoch: 2,
+          uploadedById: USER,
+        },
+      });
+      for (const path of [inOrg(`files/${id}/download`), `/uploads/${ORG}/${name}`]) {
+        const answer = await read(path);
+        expect(answer.statusCode).toBe(200);
+        expect(answer.headers['x-key-epoch']).toBe('2');
+      }
+      // The first key has no older one: nothing is looked up and nothing is named
+      await db.organization.update({ where: { id: ORG }, data: { keyEpoch: 1 } });
+      const answer = await read(`/uploads/${ORG}/${name}`);
+      expect(answer.statusCode).toBe(200);
+      expect(answer.headers['x-key-epoch']).toBeUndefined();
+    });
   });
 
   describe('a grant of the workspace key', () => {

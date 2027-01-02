@@ -120,6 +120,8 @@ export interface PendingIncomingCopy {
   createdAt: string;
   /** The text as stored: an envelope in an encrypted workspace. */
   htmlContent: string;
+  /** The workspace key that sealed the text. It says nothing about a readable text. */
+  keyEpoch: number;
   contentRevision: number;
 }
 
@@ -163,6 +165,7 @@ export async function listIncomingCopies(
     source: sourceOf(row.reason),
     createdAt: row.createdAt.toISOString(),
     htmlContent: Buffer.from(row.payload).toString('utf8'),
+    keyEpoch: row.keyEpoch,
     contentRevision: page.contentRevision,
   }));
 }
@@ -177,7 +180,7 @@ export async function claimIncomingCopy(
   pageId: string,
   copyId: string,
   userId: string
-): Promise<{ id: string; source: IncomingSource; htmlContent: string }> {
+): Promise<Pick<PendingIncomingCopy, 'id' | 'source' | 'htmlContent' | 'keyEpoch'>> {
   await syncedPageFor(orgId, pageId, userId);
   const { count } = await prisma.pageContentBackup.updateMany({
     where: {
@@ -197,6 +200,7 @@ export async function claimIncomingCopy(
     id: row.id,
     source: sourceOf(row.reason),
     htmlContent: Buffer.from(row.payload).toString('utf8'),
+    keyEpoch: row.keyEpoch,
   };
 }
 

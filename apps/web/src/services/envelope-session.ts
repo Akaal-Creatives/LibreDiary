@@ -42,8 +42,11 @@ export interface EnvelopeSessionOptions {
   maxEntryBytes: number;
   /** The document for the readable page. Absent: a new one. */
   inner?: Y.Doc;
-  /** Load the copy of this device into the envelope document, and keep it saved. */
-  openLocal: (envelope: Y.Doc) => Promise<LocalDocPersistence | null>;
+  /**
+   * Load the copy of this device into the envelope document, and keep it saved. Each key of the
+   * workspace has a copy of its own (see copyLineage()): `keyEpoch` says which one.
+   */
+  openLocal: (envelope: Y.Doc, keyEpoch: number) => Promise<LocalDocPersistence | null>;
   readOnly: boolean;
   onProblem?: (problem: BridgeProblem) => void;
   /** The copy on this device is no envelope document. It stays as it is, and is not used. */
@@ -176,7 +179,7 @@ export class EnvelopeSession {
   }
 
   private async loadCopy(): Promise<void> {
-    const local = await this.options.openLocal(this.envelope);
+    const local = await this.options.openLocal(this.envelope, this.keyEpoch);
     if (this.ended) {
       await local?.stop();
       return;
@@ -195,6 +198,15 @@ export class EnvelopeSession {
   }
 
   // ---- State ----
+
+  /**
+   * The number of the key that seals every entry of this session. The name under which the
+   * envelope document syncs must have it: see envelopeDocumentName().
+   */
+  get keyEpoch(): number {
+    if (!this.cipher) throw new Error('The session of an encrypted page has no key');
+    return this.cipher.keyEpoch;
+  }
 
   get hasEntries(): boolean {
     return this.envelope.getArray(ENVELOPE_ARRAY).length > 0;

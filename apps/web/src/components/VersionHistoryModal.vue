@@ -23,7 +23,11 @@ import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 import { useEncryption } from '@/composables/useEncryption';
 import { savedCopyName } from '@/utils/savedCopyName';
 import { useOrganizationsStore } from '@/stores';
-import { readVersionContent, type VersionContent } from '@/services/version-content';
+import {
+  readVersionContent,
+  restoreVersion as restoreVersionText,
+  type VersionContent,
+} from '@/services/version-content';
 import { isLiveRestoreRefusal, isReadOnlyRefusal, isStaleBodyRefusal } from '@/utils/readOnly';
 import { formatRefusal } from '@/services/format-refusal';
 import { useToast } from '@/composables/useToast';
@@ -294,6 +298,7 @@ async function selectVersion(version: PageVersion) {
 }
 
 const refusalMessage = (e: unknown) => {
+  if (e instanceof WorkspaceLockedError) return t('savedCopies.locked');
   if (isStaleBodyRefusal(e)) return t('versionHistory.changedElsewhere');
   if (isReadOnlyRefusal(e)) return t('pageBody.readOnly');
   if (isLiveRestoreRefusal(e)) return t('versionHistory.liveRestore');
@@ -317,7 +322,7 @@ function restoreTarget() {
   const org = orgId.value;
   if (!org || !version || read?.kind !== 'text' || !read.restorable) return null;
   if (props.access !== 'ready' || restoring.value) return null;
-  return { org, version, htmlContent: read.htmlContent, blocks: read.blocks, doc: read.doc };
+  return { org, version, restoreHtml: read.restoreHtml, blocks: read.blocks, doc: read.doc };
 }
 
 /**
@@ -362,7 +367,7 @@ function startRestore() {
 async function restoreVersion() {
   const target = restoreTarget();
   if (!target) return;
-  const { org, version, htmlContent } = target;
+  const { org, version, restoreHtml } = target;
 
   restoring.value = true;
   status.value = '';
@@ -374,9 +379,9 @@ async function restoreVersion() {
       refuse(t('versionHistory.unsaved'));
       return;
     }
-    await versionsService.restoreVersion(org, pageId, version.id, {
+    await restoreVersionText(org, pageId, version.id, {
       expectedRevision,
-      ...(htmlContent !== undefined && { htmlContent }),
+      ...(restoreHtml !== undefined && { restoreHtml }),
     });
     if (props.pageId !== pageId) return;
     emit('restored');

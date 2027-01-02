@@ -8,6 +8,7 @@
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { DatabaseRow } from '@librediary/shared';
+import type { Sealed } from './workspace-key';
 
 export const LOCAL_DB_PREFIX = 'librediary:';
 export const LOCAL_DB_VERSION = 6;
@@ -28,7 +29,7 @@ export interface LocalDbSchema extends DBSchema {
    */
   encryptedDocs: {
     key: string;
-    value: Uint8Array;
+    value: StoredCopy;
   };
   /**
    * One record per page with a local copy, keyed `{orgId}/{pageId}`: when it
@@ -92,6 +93,8 @@ export interface UploadOutboxEntry {
   /** The file bytes; when `encrypted`, the ciphertext that the queue sends (upload-offline.ts). */
   data: Uint8Array;
   encrypted: boolean;
+  /** The number of the workspace key that sealed `data`. Absent: the first key. */
+  keyEpoch?: number;
   /** ISO 8601 UTC. */
   queuedAt: string;
   /** Set once the server stored the file; the entry then waits for the page to swap the src. */
@@ -146,6 +149,9 @@ export interface DbConflictRecord {
   /** ISO 8601 UTC. */
   at: string;
 }
+
+/** The sealed copy of a page. Bytes alone: the first key of the workspace sealed them. */
+export type StoredCopy = Uint8Array | Sealed<Uint8Array>;
 
 export interface CachedPageRecord {
   orgId: string;

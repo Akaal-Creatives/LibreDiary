@@ -29,7 +29,9 @@ import {
   openLocalDbForWrite,
   type LocalDb,
   type CachedPageRecord,
+  type StoredCopy,
 } from './local-db';
+import { FIRST_KEY_EPOCH, type Sealed } from './workspace-key';
 
 /** meta-store key prefix that records each y-indexeddb database name. */
 export const YDOC_DB_META_PREFIX = 'ydoc-db:';
@@ -40,8 +42,10 @@ const UNSENT_META_PREFIX = 'doc-unsent:';
 export const ENCRYPTED_SAVE_DELAY_MS = 500;
 
 export interface DocCipher {
-  encrypt(data: Uint8Array): Promise<Uint8Array>;
-  decrypt(data: Uint8Array): Promise<Uint8Array>;
+  /** Seal with the present key. The number belongs to the result: keep both, in one write. */
+  encrypt(data: Uint8Array): Promise<Sealed<Uint8Array>>;
+  /** Open with the key that the number names. */
+  decrypt(data: Sealed<Uint8Array>): Promise<Uint8Array>;
 }
 
 export interface LocalDocTarget {
@@ -269,6 +273,13 @@ class PlainDocPersistence implements LocalDocPersistence {
   }
 }
 
+/** A copy from the first key is stored as it always was: the bytes alone. */
+const copyToStore = ({ sealed, keyEpoch }: Sealed<Uint8Array>): StoredCopy =>
+  keyEpoch === FIRST_KEY_EPOCH ? sealed : { sealed, keyEpoch };
+
+const storedCopy = (stored: StoredCopy): Sealed<Uint8Array> =>
+  'keyEpoch' in stored ? stored : { sealed: stored, keyEpoch: FIRST_KEY_EPOCH };
+
 class EncryptedDocPersistence implements LocalDocPersistence {
   private stopped = false;
   private closed: Promise<void> | null = null;
@@ -304,7 +315,7 @@ class EncryptedDocPersistence implements LocalDocPersistence {
     const stored = await db.get('encryptedDocs', this.storeKey);
     if (this.stopped) return;
     if (stored) {
-      const update = await this.cipher.decrypt(stored);
+      const update = await this.cipher.decrypt(storedCopy(stored));
       if (this.stopped) return;
       Y.applyUpdate(this.doc, update, this);
       this.unsent = (await db.get('meta', this.unsentKey)) === true;
@@ -378,7 +389,7 @@ class EncryptedDocPersistence implements LocalDocPersistence {
 
   private async write(state: Uint8Array, changes: number): Promise<void> {
     if (this.stopped) return;
-    let sealed: Uint8Array;
+    let sealed: Sealed<Uint8Array>;
     try {
       sealed = await this.cipher.encrypt(state);
     } catch (error) {
@@ -394,7 +405,8 @@ class EncryptedDocPersistence implements LocalDocPersistence {
     await this.measure(state.byteLength);
   }
 
-  private async put(db: LocalDb, sealed: Uint8Array): Promise<void> {
+  private async put(db: LocalDb, copy: Sealed<Uint8Array>): Promise<void> {
+    const sealed = copyToStore(copy);
     if (!this.unsent && !this.unsentOnDisk) {
       await db.put('encryptedDocs', sealed, this.storeKey);
       return;

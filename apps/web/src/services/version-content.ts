@@ -8,10 +8,14 @@ import { CONTENT_FORMAT_ENVELOPE, isSealedContent } from '@librediary/shared/uti
 import type { Schema } from '@tiptap/pm/model';
 import { ApiError } from '@/services/api';
 import { versionsService, type PageVersion } from '@/services';
+import type { VersionState } from '@/services/versions.service';
+import { FIRST_KEY_EPOCH } from '@/services/workspace-key';
 import {
-  currentWorkspaceKey,
+  sealAndSend,
   workspaceEntryCipher,
-  type WorkspaceKeyState,
+  workspaceKeyOf,
+  workspaceKeyState,
+  WorkspaceLockedError,
 } from '@/composables/useWorkspaceCipher';
 import { useEncryption } from '@/composables/useEncryption';
 import { yjsStateToHtml } from '@/services/yjs-to-html';
@@ -34,8 +38,11 @@ export type VersionContent =
       restorable: boolean;
       /** A part of the version did not open, so a restore would take that part off the page. */
       incomplete?: true;
-      /** What the restore sends. Absent: the server uses the version's text. */
-      htmlContent?: string;
+      /**
+       * The readable text that a restore must send: restoreVersion() seals it. Absent: the
+       * server uses the version's text.
+       */
+      restoreHtml?: string;
       /**
        * The blocks of the version, for a restore in the browser into a live page. Null: no
        * schema, or the version has blocks this editor cannot place.
@@ -44,12 +51,6 @@ export type VersionContent =
       /** The Yjs document of an older version: its annotations are united into the live page. */
       doc: Y.Doc | null;
     };
-
-type OpenKey = Exclude<WorkspaceKeyState, { kind: 'locked' }>;
-
-/** The text in the form the workspace stores. */
-const stored = (html: string, key: OpenKey) =>
-  key.kind === 'key' ? useEncryption().encryptContent(html, key.key) : Promise.resolve(html);
 
 /** The blocks of a version, or null when this editor cannot place them. */
 function blocksOf(read: () => BlockEntry[]): BlockEntry[] | null {
@@ -86,13 +87,16 @@ function forLive(
 }
 
 async function savedContent(
-  html: string,
-  key: OpenKey,
+  orgId: string,
+  { htmlContent: html, htmlKeyEpoch = FIRST_KEY_EPOCH }: PageVersion & { htmlContent: string },
+  isPlain: boolean,
   schema: Schema | null
 ): Promise<VersionContent> {
   if (html !== '' && isSealedContent(html)) {
     // Ciphertext in a workspace that is no longer encrypted cannot be read
-    if (key.kind !== 'key') return { kind: 'unreadable' };
+    if (isPlain) return { kind: 'unreadable' };
+    const key = await workspaceKeyOf(orgId, htmlKeyEpoch);
+    if (!key) return { kind: 'locked' };
     const opened = await useEncryption().decryptContent(html, key.key);
     return {
       kind: 'text',
@@ -110,27 +114,19 @@ async function savedContent(
     doc: null,
   };
   // Readable text from before the encryption: the server must not store it
-  if (key.kind === 'key' && html !== '') {
-    return { ...content, htmlContent: await stored(html, key) };
-  }
-  return content;
+  return !isPlain && html !== '' ? { ...content, restoreHtml: html } : content;
 }
 
 const fromBase64 = (data: string) => Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
 
-async function stateContent(
-  state: Uint8Array,
-  key: OpenKey,
-  schema: Schema | null
-): Promise<VersionContent> {
+function stateContent(state: Uint8Array, schema: Schema | null): VersionContent {
   const html = schema ? yjsStateToHtml(state, schema) : null;
   if (html !== null && schema) {
-    const htmlContent = await stored(html, key);
     return {
       kind: 'text',
       text: htmlText(html),
       restorable: true,
-      htmlContent,
+      restoreHtml: html,
       ...forLive(state, schema),
     };
   }
@@ -149,17 +145,16 @@ async function stateContent(
  * that text has no notes or drawings, and it can be behind the entries.
  */
 async function sealedStateContent(
-  answer: { state: string; yjsFormat?: number },
+  answer: VersionState,
   orgId: string,
-  key: OpenKey,
   schema: Schema | null
 ): Promise<VersionContent> {
   if (answer.yjsFormat !== CONTENT_FORMAT_ENVELOPE) throw new SealedStateError();
-  const cipher = await workspaceEntryCipher(orgId);
+  const cipher = await workspaceEntryCipher(orgId, answer.yjsKeyEpoch ?? FIRST_KEY_EPOCH);
   if (!cipher) return { kind: 'locked' };
   const { doc, complete } = await openEnvelopeState(fromBase64(answer.state), cipher);
   try {
-    if (complete) return await stateContent(Y.encodeStateAsUpdate(doc), key, schema);
+    if (complete) return stateContent(Y.encodeStateAsUpdate(doc), schema);
     return {
       kind: 'text',
       text: docText(doc),
@@ -179,21 +174,22 @@ export async function readVersionContent(
   listed: PageVersion,
   schema: Schema | null
 ): Promise<VersionContent> {
-  const key = await currentWorkspaceKey();
-  if (key.kind === 'locked') return { kind: 'locked' };
+  const workspace = await workspaceKeyState(orgId);
+  if (workspace.kind === 'locked') return { kind: 'locked' };
 
   const readSaved = async () => {
-    const { htmlContent } = await versionsService.getVersion(orgId, pageId, listed.id);
+    const version = await versionsService.getVersion(orgId, pageId, listed.id);
+    const { htmlContent } = version;
     if (typeof htmlContent !== 'string') throw new Error('A version without its saved text');
-    return savedContent(htmlContent, key, schema);
+    return savedContent(orgId, { ...version, htmlContent }, workspace.kind === 'plain', schema);
   };
   const sealed = listed.yjsFormat === CONTENT_FORMAT_ENVELOPE;
   if (listed.hasSavedText && !sealed) return readSaved();
   try {
     const answer = await versionsService.getVersionState(orgId, pageId, listed.id);
     return sealed
-      ? await sealedStateContent(answer, orgId, key, schema)
-      : await stateContent(fromBase64(readableState(answer)), key, schema);
+      ? await sealedStateContent(answer, orgId, schema)
+      : stateContent(fromBase64(readableState(answer)), schema);
   } catch (error) {
     // A member who cannot edit does not get the state
     const noContent =
@@ -203,5 +199,39 @@ export async function readVersionContent(
       );
     if (!noContent) throw error;
     return listed.hasSavedText ? readSaved() : { kind: 'unreadable' };
+  }
+}
+
+/**
+ * Make a version the body of a page that is not live. The server uses the text of the version,
+ * or `restoreHtml` of its content, which is sealed here in an encrypted workspace.
+ * @throws WorkspaceLockedError, or as sealAndSend()
+ */
+export async function restoreVersion(
+  orgId: string,
+  pageId: string,
+  versionId: string,
+  { expectedRevision, restoreHtml }: { expectedRevision: number; restoreHtml?: string }
+): Promise<void> {
+  const send = async (text?: { htmlContent: string; keyEpoch?: number }) => {
+    await versionsService.restoreVersion(orgId, pageId, versionId, { expectedRevision, ...text });
+  };
+  if (restoreHtml === undefined) return send();
+  const workspace = await workspaceKeyState(orgId);
+  switch (workspace.kind) {
+    case 'plain':
+      return send({ htmlContent: restoreHtml });
+    case 'locked':
+      throw new WorkspaceLockedError();
+    case 'key':
+      return sealAndSend(
+        orgId,
+        (key) => useEncryption().encryptContent(restoreHtml, key),
+        ({ sealed, keyEpoch }) => send({ htmlContent: sealed, keyEpoch })
+      );
+    default: {
+      const unknown: never = workspace;
+      throw new Error(`Unknown workspace key state: ${JSON.stringify(unknown)}`);
+    }
   }
 }

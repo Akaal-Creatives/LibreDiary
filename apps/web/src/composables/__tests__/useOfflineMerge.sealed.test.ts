@@ -39,8 +39,11 @@ import {
   type OfflineTarget,
 } from '@/services/offline-base';
 import { useAuthStore } from '@/stores/auth';
-import { ORG, USER, signIn, unlockWith } from '@/test/encrypted-workspace';
-import { textOf } from '@/test/envelope-pages';
+import { ORG, USER, rotateKey, signIn, unlockWith } from '@/test/encrypted-workspace';
+import { cipherOf, textOf } from '@/test/envelope-pages';
+import { openEnvelopeState, sealEnvelopeState } from '@/services/e2ee-doc';
+import { readLocalCopy } from '@/services/local-ydoc';
+import { useEncryption } from '../useEncryption';
 import { body, copyOf, edit, paragraph, trio } from '@/test/yjs-pages';
 
 const NAME = `${ORG}/page-1/L1/e2ee2`;
@@ -108,6 +111,7 @@ function openView() {
           session: () => sealed.session.value,
           hold: () => collab.holdProvider(),
           retry: () => collab.retryGate(),
+          nameRefused: (reason) => collab.nameRefused(reason),
           close: () => collab.disconnect(),
           open: () => collab.connect(),
           sessionExpired: () => undefined,
@@ -181,6 +185,49 @@ async function afterOfflineEdit(mine: number, theirs: number | null) {
   }
   return other;
 }
+
+describe('after the workspace changed its key', () => {
+  const SECOND = `${NAME}.2`;
+  /** The server has the page under the new name only. */
+  async function convert(state: Uint8Array) {
+    const next = await rotateKey();
+    Y.applyUpdate(hub.doc(SECOND), await sealEnvelopeState(state, cipherOf(next, 2)));
+    hub.refuseName = (name) => (name === SECOND ? null : 'update-or-reload');
+  }
+
+  it('offline edits of the old key stop no page: it opens, and they stay with a notice', async () => {
+    const other = await afterOfflineEdit(0, null);
+    await convert(Y.encodeStateAsUpdate(other.inner));
+    const view = openView();
+    await vi.waitFor(() => expect(view.collab.isSynced.value).toBe(true), 5000);
+    expect(view.sealed.session.value!.keyEpoch).toBe(2);
+    expect(textOf(view.collab.ydoc.value!)).toContain('two');
+    await vi.waitFor(() => expect(view.sealed.notices.value.unusedCopy).toBe(true));
+    const old = (await readLocalCopy(await targetNow()))!;
+    const cipher = (await workspaceEntryCipher(ORG, 1))!;
+    const { doc } = await openEnvelopeState(Y.encodeStateAsUpdate(old), cipher);
+    expect(textOf(doc)).toContain('by the device');
+  });
+
+  it('a held offline copy of the old key is found, and the member is asked', async () => {
+    const docs = trio(['one', 'two', 'three']);
+    edit(docs.device, 1, 'by the device');
+    edit(docs.server, 1, 'by the others');
+    await writeHeldOffline(await targetNow(), {
+      device: Y.encodeStateAsUpdate(docs.device),
+      base: Y.encodeStateAsUpdate(docs.base),
+    });
+    await convert(Y.encodeStateAsUpdate(docs.server));
+    await useEncryption().readWorkspaceKey(ORG, { fresh: true });
+    const view = openView();
+    await vi.waitFor(() => expect(view.collab.isSynced.value).toBe(true), 5000);
+    editor.commands.setContent('<p>one</p><p>by the others</p><p>three</p>');
+    await view.merge.scan();
+    expect(view.merge.prompts.value).toHaveLength(1);
+    const words = view.merge.prompts.value[0]!.copy.map((entry) => entry.json).join();
+    expect(words).toContain('by the device');
+  });
+});
 
 describe('offline edits of a page that syncs as sealed entries', () => {
   it('in different places merge with no question', async () => {

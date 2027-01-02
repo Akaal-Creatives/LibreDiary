@@ -57,22 +57,28 @@ export function readEntryKind(entry: Uint8Array): EntryKind {
   return kind;
 }
 
+/** The last part of the name of an envelope document: it says which key seals the entries. */
+export function envelopeNameSuffix(keyEpoch: number): string {
+  if (!Number.isSafeInteger(keyEpoch) || keyEpoch < 1) throw new Error('invalid key number');
+  return keyEpoch === 1 ? ENVELOPE_NAME_SUFFIX : `${ENVELOPE_NAME_SUFFIX}.${keyEpoch}`;
+}
+
 /**
  * The name under which an envelope document syncs. Format 1 uses the first three parts.
- * @param keyEpoch the number of the workspace key that seals the entries. The first key has
- *   no number in the name
+ * @param keyEpoch the number of the workspace key that seals the entries, from the key itself.
+ *   It has no default: a wrong name would mix the entries of two keys. The first key has no
+ *   number in the name
  */
 export function envelopeDocumentName(
   organizationId: string,
   pageId: string,
   lineage: string,
-  keyEpoch = 1
+  keyEpoch: number
 ): string {
-  if (!Number.isSafeInteger(keyEpoch) || keyEpoch < 1) throw new Error('invalid key number');
+  const suffix = envelopeNameSuffix(keyEpoch);
   for (const part of [organizationId, pageId, lineage]) {
     if (!part || part.includes('/')) throw new Error('invalid part of a document name');
   }
-  const suffix = keyEpoch === 1 ? ENVELOPE_NAME_SUFFIX : `${ENVELOPE_NAME_SUFFIX}.${keyEpoch}`;
   return `${organizationId}/${pageId}/${lineage}/${suffix}`;
 }
 

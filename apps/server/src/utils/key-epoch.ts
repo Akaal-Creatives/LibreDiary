@@ -4,6 +4,9 @@ import { prisma } from '../lib/prisma.js';
 /** What a client means that sends no number: it was made before a workspace could get a new key. */
 export const FIRST_KEY_EPOCH = 1;
 
+/** On a download: the number of the key that sealed the file. Absent means the first key. */
+export const KEY_EPOCH_HEADER = 'X-Key-Epoch';
+
 /** Content was sealed with another key than the present one of the workspace. */
 export class KeyEpochError extends Error {
   /** @param keyEpoch the number of the present key */

@@ -1,5 +1,6 @@
 import { api, API_BASE } from './api';
 import { resolveUploadUrl } from '@/utils/uploadUrl';
+import { FIRST_KEY_EPOCH } from './workspace-key';
 import type { UploadProgressCallback } from './api';
 import type {
   FileInfo,
@@ -20,14 +21,33 @@ export interface UploadFields {
   pageId?: string;
   /** The bytes are sealed for an encrypted workspace. */
   encrypted?: boolean;
+  /** With `encrypted`: the number of the workspace key that sealed them. */
+  keyEpoch?: number;
   /** The workspace logo: the one file that an encrypted workspace takes unsealed. */
   purpose?: 'logo';
 }
 
-async function readBlob(url: string): Promise<Blob> {
+/** A file as the server keeps it. */
+export interface StoredFile {
+  blob: Blob;
+  /** The number of the workspace key that sealed it. It says nothing about a readable file. */
+  keyEpoch: number;
+}
+
+/** The server names the number when it is not the first. */
+const KEY_EPOCH_HEADER = 'X-Key-Epoch';
+
+function keyEpochOf(headers: Headers): number {
+  const value = headers.get(KEY_EPOCH_HEADER);
+  if (value === null) return FIRST_KEY_EPOCH;
+  if (!/^[1-9]\d*$/.test(value)) throw new Error(`Invalid ${KEY_EPOCH_HEADER}: "${value}"`);
+  return Number(value);
+}
+
+async function readStored(url: string): Promise<StoredFile> {
   const response = await fetch(url, { credentials: 'include' });
   if (!response.ok) throw new FileDownloadError(response.status);
-  return response.blob();
+  return { blob: await response.blob(), keyEpoch: keyEpochOf(response.headers) };
 }
 
 // ===========================================
@@ -46,9 +66,9 @@ export const filesService = {
   ): Promise<{ file: FileInfo }> {
     const formData = new FormData();
     // The server reads the fields that come before the file
-    if (options?.pageId) formData.append('pageId', options.pageId);
-    if (options?.encrypted) formData.append('encrypted', 'true');
-    if (options?.purpose) formData.append('purpose', options.purpose);
+    for (const [name, value] of Object.entries(options ?? {})) {
+      if (value) formData.append(name, String(value));
+    }
     formData.append('file', file);
     return api.upload<{ file: FileInfo }>(
       `/organizations/${orgId}/files`,
@@ -74,13 +94,13 @@ export const filesService = {
     return api.get<{ limits: FileLimits }>(`/organizations/${orgId}/files/limits`);
   },
 
-  async downloadFile(orgId: string, fileId: string): Promise<Blob> {
-    return readBlob(`${API_BASE}/organizations/${orgId}/files/${fileId}/download`);
+  async downloadFile(orgId: string, fileId: string): Promise<StoredFile> {
+    return readStored(`${API_BASE}/organizations/${orgId}/files/${fileId}/download`);
   },
 
   /** The stored bytes behind an upload path (/uploads/...). Only a member gets them. */
-  async downloadUpload(path: string): Promise<Blob> {
-    return readBlob(resolveUploadUrl(path));
+  async downloadUpload(path: string): Promise<StoredFile> {
+    return readStored(resolveUploadUrl(path));
   },
 
   async deleteFile(orgId: string, fileId: string): Promise<{ message: string }> {

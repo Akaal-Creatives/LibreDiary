@@ -11,12 +11,17 @@
 import type * as Y from 'yjs';
 import { encodeStateAsUpdate } from 'yjs';
 import type { Schema } from '@tiptap/pm/model';
-import type { DeviceCopyRequest } from './pages.service';
+import { pagesService, type DeviceCopyRequest } from './pages.service';
+import type { WorkspaceKey } from './workspace-key';
 import { blockEntriesOfHtml, blockEntriesOfYjs, footprint, type BlockEntry } from './content-merge';
 import { ANNOTATION_MAPS, CANVAS_MAP } from './unite-maps';
 import { toBase64 } from './page-adoption';
 import { useEncryption } from '@/composables/useEncryption';
-import type { WorkspaceKeyState } from '@/composables/useWorkspaceCipher';
+import {
+  sealAndSend,
+  workspaceKeyState,
+  WorkspaceLockedError,
+} from '@/composables/useWorkspaceCipher';
 
 export type HeldSource =
   { kind: 'device'; doc: Y.Doc } | { kind: 'draft'; id: string; html: string; revision?: number };
@@ -130,44 +135,93 @@ export function deviceLabel(userAgent: string, now: Date): string {
   return `${browser}, ${day}/${month}/${now.getUTCFullYear()}`.slice(0, 80);
 }
 
-/**
- * The request that makes the server keep this copy. In an encrypted workspace the browser
- * seals it first, and the hash is keyed. Null while the workspace is locked: nothing may
- * leave the device unsealed.
- */
-export async function buildSavedCopy(
-  source: HeldSource,
-  key: WorkspaceKeyState,
+const plainOf = (source: HeldSource): Uint8Array =>
+  source.kind === 'device' ? encodeStateAsUpdate(source.doc) : encoder.encode(source.html);
+
+type SealedCopy = Extract<DeviceCopyRequest, { keyEpoch: number }>;
+
+/** The hash is keyed, so it is made again with each key. */
+async function sealCopy(
+  kind: HeldSource['kind'],
+  plain: Uint8Array,
+  key: WorkspaceKey,
   label: string
-): Promise<DeviceCopyRequest | null> {
-  if (key.kind === 'locked') return null;
-  const plain =
-    source.kind === 'device' ? encodeStateAsUpdate(source.doc) : encoder.encode(source.html);
-  if (key.kind === 'plain') {
-    return {
-      format: source.kind === 'device' ? 'YJS_PLAIN' : 'HTML_PLAIN',
-      payload: toBase64(plain),
-      deviceLabel: label,
-    };
-  }
+): Promise<SealedCopy> {
   const encryption = useEncryption();
   const contentHash = await keyedHash(key.key, plain);
-  if (source.kind === 'device') {
-    const sealed = await encryption.encryptBinary(plain, key.key);
+  if (kind === 'device') {
+    const { sealed, keyEpoch } = await encryption.encryptBinary(plain, key);
     return {
       format: 'YJS_CLIENT_ENCRYPTED',
       payload: toBase64(sealed),
       deviceLabel: label,
       contentHash,
+      keyEpoch,
     };
   }
-  const envelope = await encryption.encryptContent(source.html, key.key);
+  const { sealed, keyEpoch } = await encryption.encryptContent(
+    new TextDecoder().decode(plain),
+    key
+  );
   return {
     format: 'HTML_ENVELOPE',
-    payload: toBase64(encoder.encode(envelope)),
+    payload: toBase64(encoder.encode(sealed)),
     deviceLabel: label,
     contentHash,
+    keyEpoch,
   };
+}
+
+export interface KeepCopyOptions {
+  reason?: DeviceCopyRequest['reason'];
+  timeoutMs?: number;
+  /** Called after the waits, right before the copy is sent. A throw stops it. */
+  beforeSend?: () => void;
+}
+
+/**
+ * Make the server keep this copy. In an encrypted workspace the browser seals it first.
+ * @throws WorkspaceLockedError while the workspace is locked: nothing leaves the device
+ *   unsealed. Else as sealAndSend(), or the error of the request
+ */
+export async function keepCopyOnServer(
+  page: { orgId: string; pageId: string },
+  source: HeldSource,
+  { reason, timeoutMs, beforeSend }: KeepCopyOptions = {}
+): Promise<void> {
+  // Before the first wait: the document of the copy may be destroyed meanwhile
+  const plain = plainOf(source);
+  const label = deviceLabel(navigator.userAgent, new Date());
+  const send = async (request: DeviceCopyRequest): Promise<void> => {
+    beforeSend?.();
+    await pagesService.storeDeviceCopy(
+      page.orgId,
+      page.pageId,
+      { ...request, ...(reason && { reason }) },
+      ...(timeoutMs === undefined ? [] : [{ timeoutMs }])
+    );
+  };
+  const state = await workspaceKeyState(page.orgId);
+  switch (state.kind) {
+    case 'locked':
+      throw new WorkspaceLockedError();
+    case 'plain':
+      return send({
+        format: source.kind === 'device' ? 'YJS_PLAIN' : 'HTML_PLAIN',
+        payload: toBase64(plain),
+        deviceLabel: label,
+      });
+    case 'key':
+      return sealAndSend<SealedCopy, void>(
+        page.orgId,
+        (key) => sealCopy(source.kind, plain, key, label),
+        send
+      );
+    default: {
+      const unknown: never = state;
+      throw new Error(`Unknown workspace key state: ${JSON.stringify(unknown)}`);
+    }
+  }
 }
 
 export interface FinishCounts {

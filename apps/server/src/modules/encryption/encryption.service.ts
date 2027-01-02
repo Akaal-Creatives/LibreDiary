@@ -546,13 +546,23 @@ export async function shareWorkspaceKey(input: ShareWorkspaceKeyInput) {
 }
 
 /**
- * Get a user's key share for a workspace.
+ * Get a user's key share for a workspace: of the present key, or of the key with that number.
+ * Content that was sealed with an older key is opened with the older share.
  */
-export async function getWorkspaceKeyShare(organizationId: string, userId: string) {
+export async function getWorkspaceKeyShare(
+  organizationId: string,
+  userId: string,
+  keyEpoch?: number
+) {
   const share = await prisma.workspaceKeyShare.findUnique({
     where: { organizationId_userId: { organizationId, userId } },
   });
-  return share && ownShareView(share);
+  if (keyEpoch === undefined || share?.keyEpoch === keyEpoch) return share && ownShareView(share);
+
+  const retired = await prisma.retiredKeyShare.findUnique({
+    where: { organizationId_userId_keyEpoch: { organizationId, userId, keyEpoch } },
+  });
+  return retired && ownShareView(retired);
 }
 
 /**

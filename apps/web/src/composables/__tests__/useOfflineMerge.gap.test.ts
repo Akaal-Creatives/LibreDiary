@@ -24,9 +24,9 @@ const gate = vi.hoisted(() => ({ runGate: vi.fn() }));
 vi.mock('@/services/offline-gate', () => gate);
 vi.mock('@/services/pages.service', () => ({ pagesService: {} }));
 vi.mock('@/services/server-sync', () => ({ readServerState: vi.fn() }));
-vi.mock('../useWorkspaceCipher', () => ({
+vi.mock('../useWorkspaceCipher', async (original) => ({
+  ...(await (await import('@/test/cipher-mocks')).cipherMocks(original, () => ({ kind: 'plain' }))),
   workspaceCipher: vi.fn().mockResolvedValue(null),
-  currentWorkspaceKey: vi.fn().mockResolvedValue({ kind: 'plain' }),
 }));
 
 import {

@@ -16,6 +16,7 @@
  */
 import { localWriteEpoch, openLocalDb, openLocalDbForWrite, type LocalDb } from './local-db';
 import type { DocCipher } from './local-ydoc';
+import { FIRST_KEY_EPOCH } from './workspace-key';
 
 export interface OfflineTarget {
   userId: string;
@@ -50,15 +51,17 @@ function nameOf(target: Pick<OfflineTarget, 'orgId' | 'pageId' | 'lineage'>): st
 interface SealedState {
   sealed: boolean;
   data: Uint8Array;
+  /** The number of the workspace key that sealed `data`. Absent: the first key. */
+  keyEpoch?: number;
   at: number;
   /** A base only: the member could edit the page at that sync. It decides offline editing. */
   canEdit?: boolean;
 }
 
 async function seal(target: OfflineTarget, state: Uint8Array): Promise<SealedState> {
-  return target.cipher
-    ? { sealed: true, data: await target.cipher.encrypt(state), at: Date.now() }
-    : { sealed: false, data: state, at: Date.now() };
+  if (!target.cipher) return { sealed: false, data: state, at: Date.now() };
+  const { sealed, keyEpoch } = await target.cipher.encrypt(state);
+  return { sealed: true, data: sealed, keyEpoch, at: Date.now() };
 }
 
 /** Null when the state is sealed and the workspace is locked, or the record is unreadable. */
@@ -66,7 +69,8 @@ async function unseal(target: OfflineTarget, stored: unknown): Promise<Uint8Arra
   if (!isSealedState(stored)) return null;
   const data = bytesOf(stored.data);
   if (!stored.sealed) return data;
-  return target.cipher ? target.cipher.decrypt(data) : null;
+  const { keyEpoch = FIRST_KEY_EPOCH } = stored;
+  return target.cipher ? target.cipher.decrypt({ sealed: data, keyEpoch }) : null;
 }
 
 function isSealedState(value: unknown): value is SealedState {

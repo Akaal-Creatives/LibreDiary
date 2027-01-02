@@ -120,6 +120,45 @@ describe('grantAccess', () => {
   });
 });
 
+describe('a workspace whose key was replaced while this tab had the old one', () => {
+  async function rotated() {
+    const newKey = await e2ee.generateKey();
+    server.rotate({ [USER]: await classicalShare(newKey, admin.keys.publicKey) });
+    page = await sealPage(newKey);
+  }
+  const grants = () => server.bodies.filter(({ route }) => route === 'POST /key-shares');
+
+  it('grants the new key, with the new number', async () => {
+    const tab = await adminTab();
+    await tab.getWorkspaceKey(ORG);
+    await rotated();
+    await tab.grantAccess(ORG, pendingKeys());
+    expect(grants().map(({ body }) => body.keyEpoch)).toEqual([2]);
+    expect(server.share(ORG, MEMBER)?.keyEpoch).toBe(2);
+    expect(await memberReads()).toBe(PAGE_TEXT);
+  });
+
+  it('seals the grant again when the key changes right before the request', async () => {
+    const tab = await adminTab();
+    server.onRequest(async (route) => {
+      if (route !== 'POST /key-shares') return;
+      server.onRequest(null);
+      await rotated();
+    });
+    await tab.grantAccess(ORG, pendingKeys());
+    expect(grants().map(({ body }) => body.keyEpoch)).toEqual([1, 2]);
+    expect(await memberReads()).toBe(PAGE_TEXT);
+  });
+
+  it('grants nothing while the admin has no share of the new key', async () => {
+    const tab = await adminTab();
+    await tab.getWorkspaceKey(ORG);
+    server.rotate({});
+    await expect(tab.grantAccess(ORG, pendingKeys())).rejects.toThrow();
+    expect(grants()).toEqual([]);
+  });
+});
+
 describe('a workspace that got a new key after the purge', () => {
   /** Encryption ended and the purge deleted the shares; this tab still holds the old key. */
   async function tabWithPurgedKey() {
@@ -140,20 +179,20 @@ describe('a workspace that got a new key after the purge', () => {
 
   it('seals with the new key in the tab that enabled it, also after a reload', async () => {
     const tab = await tabWithPurgedKey();
-    const old = (await tab.getWorkspaceKey(ORG))!;
+    const { key: old } = (await tab.getWorkspaceKey(ORG))!;
     await tab.enableWithNewKey(ORG);
     expect(old.every((byte) => byte === 0)).toBe(true);
-    const text = await tab.encryptContent('new text', (await tab.getWorkspaceKey(ORG))!);
+    const { sealed } = await tab.encryptContent('new text', (await tab.getWorkspaceKey(ORG))!);
 
     const reloaded = await openTab();
     await reloaded.unlock('admin passphrase');
-    const key = (await reloaded.getWorkspaceKey(ORG))!;
-    await expect(reloaded.decryptContent(text, key)).resolves.toBe('new text');
+    const { key } = (await reloaded.getWorkspaceKey(ORG))!;
+    await expect(reloaded.decryptContent(sealed, key)).resolves.toBe('new text');
   });
 
   it('drops the old key also when the answer to the enable is lost', async () => {
     const tab = await tabWithPurgedKey();
-    const old = (await tab.getWorkspaceKey(ORG))!;
+    const { key: old } = (await tab.getWorkspaceKey(ORG))!;
     server.onRequest((route) => {
       if (route === 'POST /enable') server.cutAt(1, 'answer');
     });
@@ -161,7 +200,7 @@ describe('a workspace that got a new key after the purge', () => {
     server.onRequest(null);
     server.reconnect();
     expect(server.encrypted.has(ORG)).toBe(true);
-    const key = (await tab.getWorkspaceKey(ORG))!;
+    const { key } = (await tab.getWorkspaceKey(ORG))!;
     expect(key).not.toEqual(old);
     expect(key.some((byte) => byte !== 0)).toBe(true);
   });

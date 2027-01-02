@@ -6,6 +6,8 @@
 import type { EntryKind } from '@librediary/shared/utils';
 
 export interface EntryCipher {
+  /** The number of the one workspace key that this cipher uses: see envelopeDocumentName(). */
+  readonly keyEpoch: number;
   seal(kind: EntryKind, bytes: Uint8Array): Promise<Uint8Array>;
   /**
    * @throws UnreadableEntryError when this entry can never open with the key of the workspace.

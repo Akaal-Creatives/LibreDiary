@@ -1,6 +1,17 @@
 // @vitest-environment jsdom
 // Held copies of a live page, with the real schema of the editor.
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterAll,
+  afterEach,
+  vi,
+  type MockInstance,
+} from 'vitest';
+import { decrypt, deserialise } from '@librediary/shared/crypto';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import * as Y from 'yjs';
@@ -10,13 +21,16 @@ import { i18n } from '@/i18n';
 import TiptapEditor from '@/components/editor/TiptapEditor.vue';
 import {
   analyseHeld,
-  buildSavedCopy,
   deviceLabel,
   finishHeld,
+  keepCopyOnServer,
   keyedHash,
   type HeldSource,
 } from '../held-copy';
 import { blockEntriesOfYjs } from '../content-merge';
+import { pagesService } from '../pages.service';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import { ORG, lockWorkspace, signIn, unlockWith } from '@/test/encrypted-workspace';
 
 let wrapper: VueWrapper;
 let schema: Schema;
@@ -103,46 +117,69 @@ describe('a draft is only equal when it is equal', () => {
   });
 });
 
-describe('buildSavedCopy', () => {
+describe('keepCopyOnServer', () => {
+  const PAGE = { orgId: ORG, pageId: 'page-1' };
+  const decode = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+  let store: MockInstance<typeof pagesService.storeDeviceCopy>;
+  const sent = () => store.mock.calls.map((call) => call[2]);
+
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    signIn({ [ORG]: false });
+    store = vi.spyOn(pagesService, 'storeDeviceCopy').mockResolvedValue({ stored: true });
+  });
+  afterEach(() => {
+    lockWorkspace();
+    vi.restoreAllMocks();
+  });
+
   it('sends a device copy as plain Yjs state in a plain workspace, with no hash of its own', async () => {
-    const doc = docOf('A');
-    const request = await buildSavedCopy({ kind: 'device', doc }, { kind: 'plain' }, 'Firefox');
-    expect(request).toMatchObject({ format: 'YJS_PLAIN', deviceLabel: 'Firefox' });
+    await keepCopyOnServer(PAGE, { kind: 'device', doc: docOf('A') }, { reason: 'RESTORE' });
+    const [request] = sent();
+    expect(request).toMatchObject({ format: 'YJS_PLAIN', reason: 'RESTORE' });
     expect(request).not.toHaveProperty('contentHash');
+    expect(request).not.toHaveProperty('keyEpoch');
     const copy = new Y.Doc();
-    Y.applyUpdate(
-      copy,
-      Uint8Array.from(atob(request!.payload), (c) => c.charCodeAt(0))
-    );
+    Y.applyUpdate(copy, decode(request!.payload));
     expect(blockEntriesOfYjs(copy, schema)).toHaveLength(1);
   });
 
   it('sends a draft as plain text in a plain workspace', async () => {
-    const request = await buildSavedCopy(
-      { kind: 'draft', id: 'd', html: '<p>hi</p>' },
-      { kind: 'plain' },
-      'x'
-    );
-    expect(request?.format).toBe('HTML_PLAIN');
-    expect(atob(request!.payload)).toBe('<p>hi</p>');
+    await keepCopyOnServer(PAGE, { kind: 'draft', id: 'd', html: '<p>hi</p>' });
+    expect(sent()[0]!.format).toBe('HTML_PLAIN');
+    expect(atob(sent()[0]!.payload)).toBe('<p>hi</p>');
   });
 
   it('sends nothing while the workspace is locked', async () => {
-    const doc = docOf('A');
-    expect(await buildSavedCopy({ kind: 'device', doc }, { kind: 'locked' }, 'x')).toBeNull();
+    signIn();
+    await expect(
+      keepCopyOnServer(PAGE, { kind: 'device', doc: docOf('A') })
+    ).rejects.toBeInstanceOf(WorkspaceLockedError);
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing when the page was left before the copy was ready', async () => {
+    const beforeSend = () => {
+      throw new Error('left');
+    };
+    const source = { kind: 'device', doc: docOf('A') } as const;
+    await expect(keepCopyOnServer(PAGE, source, { beforeSend })).rejects.toThrow('left');
+    expect(store).not.toHaveBeenCalled();
   });
 
   it('seals a device copy with a keyed hash in an encrypted workspace, never a plain one', async () => {
-    const key = new Uint8Array(32).fill(7);
+    signIn();
+    const key = await unlockWith();
     const doc = docOf('A');
-    const request = await buildSavedCopy({ kind: 'device', doc }, { kind: 'key', key }, 'x');
-    expect(request?.format).toBe('YJS_CLIENT_ENCRYPTED');
-    expect(request?.contentHash).toMatch(/^[0-9a-f]{64}$/);
+    await keepCopyOnServer(PAGE, { kind: 'device', doc });
+    const [request] = sent();
     const plain = Y.encodeStateAsUpdate(doc);
-    const plainSha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', plain)), (b) =>
-      b.toString(16).padStart(2, '0')
-    ).join('');
-    expect(request?.contentHash).not.toBe(plainSha);
+    expect(request).toMatchObject({
+      format: 'YJS_CLIENT_ENCRYPTED',
+      keyEpoch: 1,
+      contentHash: await keyedHash(key, plain),
+    });
+    expect(await decrypt(deserialise(decode(request!.payload)), key)).toEqual(plain);
   });
 });
 

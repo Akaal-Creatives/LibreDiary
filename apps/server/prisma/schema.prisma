@@ -847,6 +847,7 @@ model File {
   @@index([organizationId])
   @@index([pageId])
   @@index([uploadedById])
+  @@index([storagePath])
 }
 
 // ============================================

@@ -84,8 +84,8 @@ describe('two copies of one page', () => {
     const key = await generateKey();
     const { encryptBinary, decryptBinary } = useEncryption();
     const cipher: DocCipher = {
-      encrypt: (d) => encryptBinary(d, key),
-      decrypt: (d) => decryptBinary(d, key),
+      encrypt: (d) => encryptBinary(d, { key, keyEpoch: 1 }),
+      decrypt: ({ sealed }) => decryptBinary(sealed, key),
     };
     await write(target(null, cipher), 'before');
     await write(target('L1', cipher), 'live');

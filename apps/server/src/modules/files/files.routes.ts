@@ -14,6 +14,7 @@ import {
   sendValidationError,
   type ErrorMap,
 } from '../../utils/errors.js';
+import { KEY_EPOCH_HEADER } from '../../utils/key-epoch.js';
 import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/idempotency.js';
 
 // ===========================================
@@ -237,6 +238,7 @@ export async function filesRoutes(fastify: FastifyInstance): Promise<void> {
         return reply
           .header('content-type', result.mimeType)
           .header('x-content-type-options', 'nosniff')
+          .header(KEY_EPOCH_HEADER, String(result.keyEpoch))
           .header(
             'content-disposition',
             `attachment; filename="${encodeURIComponent(result.filename)}"`

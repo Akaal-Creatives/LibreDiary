@@ -48,13 +48,13 @@ import { useStateConversion } from '@/composables/useStateConversion';
 import { usePageSync } from '@/composables/usePageSync';
 import { useSealedSync } from '@/composables/useSealedSync';
 import SealedSyncNotices from '@/components/SealedSyncNotices.vue';
-import { copyLineageIn } from '@/services/sync-format';
+import { copyLineage, syncFormatOf } from '@/services/sync-format';
 import { useDerivedSave } from '@/composables/useDerivedSave';
 import { isGateRefusal } from '@/composables/useCollaboration';
 import { caretColour } from '@/utils/caretColour';
 import { adoptOnOpen, isAdoptionOff } from '@/services/page-adoption';
 import { useDeviceCopy } from '@/composables/useDeviceCopy';
-import { currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
+import { currentWorkspaceKey, workspaceKey } from '@/composables/useWorkspaceCipher';
 import { localCopyOwner } from '@/composables/localCopyOwner';
 import type { BodyMode } from '@/components/PageBodyNotices.vue';
 import { bodySavesSettled, queueBodySave, saveFromBase, type BodyBase } from '@/services/page-body';
@@ -242,6 +242,7 @@ const offlineMerge = useOfflineMerge({
   session: () => sealed.session.value,
   hold: () => collab.holdProvider(),
   retry: () => collab.retryGate(),
+  nameRefused: (reason) => collab.nameRefused(reason),
   close: () => {
     // The next document is empty until it syncs: a check of it now would take the page for deleted
     bodySynced.value = false;
@@ -968,16 +969,25 @@ async function openOfflineLive(pageId: string, load: number): Promise<boolean> {
   return true;
 }
 
+/** The copy of a live page on this device, or null while there is no key for it. */
+async function liveCopyOf(pageId: string, history: string) {
+  const owner = await localCopyOwner();
+  if (!owner) return null;
+  const { userId, orgId, cipher } = owner;
+  const target = { userId, orgId, pageId, encrypted: !!cipher };
+  const org = authStore.currentOrganization;
+  if (!org || syncFormatOf(org) !== 'envelope') return { ...target, lineage: history };
+  const key = await workspaceKey(org.id);
+  return key && { ...target, lineage: copyLineage(history, key.keyEpoch) };
+}
+
 /** The cached live page and its history, when this device may edit its copy offline. */
 async function editableOfflineCopy(pageId: string) {
   const cached = pagesStore.pages.get(pageId);
   const lineage = cached?.syncState === 'SYNCED' ? cached.yjsLineage : null;
   if (!cached || !lineage || pagesStore.isCiphertext(pageId)) return null;
-  const owner = await localCopyOwner();
-  if (!owner) return null;
-  const { userId, orgId, cipher } = owner;
-  const copy = copyLineageIn(authStore.currentOrganization, lineage);
-  const target = { userId, orgId, pageId, lineage: copy, encrypted: !!cipher };
+  const target = await liveCopyOf(pageId, lineage);
+  if (!target) return null;
   const editable = (await baseAllowsEditing(target)) && (await hasLocalCopy(target));
   return editable ? { cached, lineage } : null;
 }

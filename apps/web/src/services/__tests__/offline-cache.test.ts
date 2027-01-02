@@ -196,8 +196,8 @@ describe('offline-cache', () => {
       const { encryptBinary, decryptBinary } = useEncryption();
       const key = await generateKey();
       const cipher: DocCipher = {
-        encrypt: (d) => encryptBinary(d, key),
-        decrypt: (d) => decryptBinary(d, key),
+        encrypt: (d) => encryptBinary(d, { key, keyEpoch: 1 }),
+        decrypt: ({ sealed }) => decryptBinary(sealed, key),
       };
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       await cachePage('page-enc', 1000, 1000, cipher);

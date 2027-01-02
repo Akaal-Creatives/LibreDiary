@@ -12,9 +12,10 @@ import type { FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 
 const state = vi.hoisted(() => ({ root: '' }));
-const { mockGetSessionByToken, mockFindMember } = vi.hoisted(() => ({
+const { mockGetSessionByToken, mockFindMember, mockFindFile } = vi.hoisted(() => ({
   mockGetSessionByToken: vi.fn(),
   mockFindMember: vi.fn(),
+  mockFindFile: vi.fn(),
 }));
 
 vi.mock('../../../config/index.js', () => ({
@@ -30,7 +31,7 @@ vi.mock('../../../services/session.service.js', () => ({
   getSessionByToken: mockGetSessionByToken,
 }));
 vi.mock('../../../lib/prisma.js', () => ({
-  prisma: { organizationMember: { findFirst: mockFindMember } },
+  prisma: { organizationMember: { findFirst: mockFindMember }, file: { findFirst: mockFindFile } },
 }));
 
 import { uploadsRoutes } from '../uploads.routes.js';
@@ -73,7 +74,8 @@ describe('GET /uploads/:orgId/:file', () => {
       id: 'session-1',
       user: { id: 'user-1', deletedAt: null },
     });
-    mockFindMember.mockReset().mockResolvedValue({ id: 'member-1' });
+    mockFindMember.mockReset().mockResolvedValue({ organization: { keyEpoch: 1 } });
+    mockFindFile.mockReset().mockResolvedValue({ keyEpoch: 2 });
   });
 
   describe('allows', () => {
@@ -104,6 +106,30 @@ describe('GET /uploads/:orgId/:file', () => {
       expect(response.body).toBe(CONTENT);
       expect(response.headers['cache-control']).toBe('private, max-age=3600');
       expect(mockGetSessionByToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the number of the key that sealed the file', () => {
+    const asMember = () =>
+      app.inject({
+        method: 'GET',
+        url: `/uploads/${KEY}`,
+        cookies: { session_token: 'valid-session' },
+      });
+
+    it('is not looked up in a workspace that has only its first key', async () => {
+      expect((await asMember()).headers['x-key-epoch']).toBeUndefined();
+      expect(mockFindFile).not.toHaveBeenCalled();
+    });
+
+    it('comes from the record of the file after the workspace got another key', async () => {
+      mockFindMember.mockResolvedValue({ organization: { keyEpoch: 3 } });
+      expect((await asMember()).headers['x-key-epoch']).toBe('2');
+      expect(mockFindFile).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { organizationId: 'org-1', storagePath: KEY } })
+      );
+      mockFindFile.mockResolvedValue({ keyEpoch: 1 });
+      expect((await asMember()).headers['x-key-epoch']).toBeUndefined();
     });
   });
 

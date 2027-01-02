@@ -7,11 +7,22 @@ import { workspaceEntryCipher, WorkspaceLockedError } from '@/composables/useWor
 import { sealEnvelopeState } from './e2ee-doc';
 import { fromBase64, toBase64 } from './page-adoption';
 import { templatesService } from './templates.service';
+import type { WorkspaceKey } from './workspace-key';
+
+export interface SealedTemplateState {
+  sealedState: string;
+  keyEpoch: number;
+}
 
 /** @throws WorkspaceLockedError */
-export async function sealedBuiltInState(orgId: string, templateId: string): Promise<string> {
-  const cipher = await workspaceEntryCipher(orgId);
+export async function sealedBuiltInState(
+  orgId: string,
+  templateId: string,
+  key: WorkspaceKey
+): Promise<SealedTemplateState> {
+  const cipher = await workspaceEntryCipher(orgId, key.keyEpoch);
   if (!cipher) throw new WorkspaceLockedError();
   const { state } = await templatesService.getBuiltInState(orgId, templateId);
-  return toBase64(await sealEnvelopeState(fromBase64(state), cipher));
+  const sealed = await sealEnvelopeState(fromBase64(state), cipher);
+  return { sealedState: toBase64(sealed), keyEpoch: cipher.keyEpoch };
 }

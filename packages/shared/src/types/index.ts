@@ -191,6 +191,13 @@ export interface Page {
   syncState?: PageSyncState;
   /** The Yjs history of a SYNCED page; null otherwise. */
   yjsLineage?: string | null;
+  /**
+   * The number of the workspace key that sealed htmlContent, and of the one that sealed the
+   * entries of a page that syncs in format 2. Absent: the first key. They say nothing about
+   * content that no browser sealed.
+   */
+  htmlKeyEpoch?: number;
+  yjsKeyEpoch?: number;
   isPublic: boolean;
   publicSlug: string | null;
   trashedAt: string | null;
@@ -407,6 +414,8 @@ export interface FileInfo {
   url: string | null;
   /** The browser encrypted the content: `size` is that of the encrypted bytes. */
   encrypted: boolean;
+  /** The number of the workspace key that sealed the content. Absent: the first key. */
+  keyEpoch?: number;
   uploadedById: string;
   createdAt: string;
 }

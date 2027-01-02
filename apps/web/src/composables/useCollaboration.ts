@@ -453,7 +453,10 @@ export function useCollaboration(options: UseCollaborationOptions) {
     connection = new HocuspocusProvider({
       // The route has two parts; the lineage is part of the document name only
       url: getWebSocketUrl(docName),
-      name: open ? envelopeDocumentName(orgId!, pageId!, lineage) : `${docName}/${lineage}`,
+      // The number comes from the cipher that seals the entries, and from nowhere else
+      name: open
+        ? envelopeDocumentName(orgId!, pageId!, lineage, open.keyEpoch)
+        : `${docName}/${lineage}`,
       document: open?.envelope ?? doc,
       token: provideToken,
       // Connection handlers
@@ -502,15 +505,14 @@ export function useCollaboration(options: UseCollaborationOptions) {
         if (event.code === 1000 && event.reason === 'Reset Connection') options.onServerReset?.();
         if (!isShown() || event.code !== 1000) return;
         if (open) onSealedClose(event.reason);
-        // The workspace changed its format: this document takes no more edits under this name
-        if (event.reason === 'update-or-reload') {
-          detachProvider();
-          options.onAuthenticationFailed?.(event.reason);
-        }
+        // The workspace changed its format or its key: this document takes no more edits under
+        // this name
+        if (event.reason === 'update-or-reload') onNameRefused(event.reason);
       },
       onAuthenticationFailed: ({ reason }) => {
         if (!isShown()) return;
         isConnecting.value = false;
+        if (reason === 'update-or-reload') return onNameRefused(reason);
         if (isGateRefusal(reason)) detachProvider();
         else connectionError.value = reason || 'Authentication failed';
         options.onAuthenticationFailed?.(reason);
@@ -532,6 +534,35 @@ export function useCollaboration(options: UseCollaborationOptions) {
     });
     provider.value = connection;
     open?.setProvider({ synced: false, unsynced: 1 });
+  }
+
+  /**
+   * The server takes nothing under the name of the open document any more. An encrypted page
+   * is made for one key: when the workspace has another one, it is closed with its local copy,
+   * which keeps the edits that were not sent, and opened again under the new name. Then the
+   * owner reads the page again, as after any refusal.
+   */
+  function onNameRefused(reason: GateRefusal) {
+    detachProvider();
+    const open = session;
+    const docName = currentDocumentName;
+    const tell = () => options.onAuthenticationFailed?.(reason);
+    if (!open || !docName || !options.sealed) return tell();
+    options.sealed
+      .keyChanged(docName, open.keyEpoch)
+      .catch((error: unknown) => {
+        console.warn('Failed to ask for the key of the workspace:', error);
+        return false;
+      })
+      .then((changed) => {
+        // Left, locked or opened again meanwhile
+        if (session !== open) return;
+        if (changed) {
+          void disconnect();
+          void connect();
+        }
+        tell();
+      });
   }
 
   /** Stop syncing. A refused provider keeps its lineage until that changes. */
@@ -676,5 +707,6 @@ export function useCollaboration(options: UseCollaborationOptions) {
     disconnect,
     holdProvider,
     retryGate,
+    nameRefused: onNameRefused,
   };
 }

@@ -5,7 +5,6 @@ import { getHTMLFromFragment } from '@tiptap/core';
 import { i18n } from '@/i18n';
 import { useAuthStore } from '@/stores';
 import { useToast } from '@/composables/useToast';
-import { pagesService } from '@/services/pages.service';
 import { snapshotBeforeReplacing } from '@/services/live-snapshot';
 import { putIntoPage } from '@/services/apply-blocks';
 import {
@@ -15,11 +14,12 @@ import {
   docFromState,
   type BlockEntry,
 } from '@/services/content-merge';
-import { buildSavedCopy, deviceLabel, finishHeld } from '@/services/held-copy';
+import { finishHeld, keepCopyOnServer } from '@/services/held-copy';
 import { markHeldCopy, unmarkHeldCopy } from '@/services/held-index';
 import { readServerState } from '@/services/server-sync';
 import type { EnvelopeSession } from '@/services/envelope-session';
-import { copyLineageIn } from '@/services/sync-format';
+import { copyLineage, syncFormatOf } from '@/services/sync-format';
+import { FIRST_KEY_EPOCH } from '@/services/workspace-key';
 import { envelopeDocumentName } from '@librediary/shared/utils';
 import { removeLocalCopy } from '@/services/local-ydoc';
 import {
@@ -43,10 +43,10 @@ import {
   mergeMaps,
   type OfflineCheck,
 } from '@/services/offline-merge';
-import { currentWorkspaceKey } from './useWorkspaceCipher';
 import { localCopyOwner } from './localCopyOwner';
 import { downloadHtml } from '@/utils/downloadHtml';
-import { SessionExpiredError } from './useCollaboration';
+import { SessionExpiredError, type GateRefusal } from './useCollaboration';
+import { workspaceKey } from './useWorkspaceCipher';
 import type { HeldPromptModel, ViewOnlyCopy } from './useHeldCopies';
 
 /** How long a document must be in sync, with nothing waiting to be sent, before its base is kept. */
@@ -73,6 +73,8 @@ export interface OfflineMergeDeps {
   hold: () => void;
   /** Ask the gate again. */
   retry: () => void;
+  /** The server refused the name of the encrypted document when the gate read the page. */
+  nameRefused?: (reason: GateRefusal) => void;
   /** Close the working document and its local copy. */
   close: () => Promise<void>;
   /** Open the working document again, from the server. */
@@ -156,11 +158,15 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
   // ------------------------------------------------------------------ target
 
   async function targetOf(pageId: string, lineage: string): Promise<OfflineTarget | null> {
-    const owner = await localCopyOwner();
+    const open = deps.session?.();
     const org = authStore.currentOrganization;
+    const owner = await localCopyOwner();
     // Without the format of the workspace, nobody knows which copy is the right one
     if (!owner || !org) return null;
-    return { ...owner, pageId, lineage: copyLineageIn(org, lineage) };
+    if (syncFormatOf(org) !== 'envelope') return { ...owner, pageId, lineage };
+    // The open page says which key its entries have. Without one: the key that would open it
+    const keyEpoch = open?.keyEpoch ?? (await workspaceKey(org.id))?.keyEpoch;
+    return keyEpoch ? { ...owner, pageId, lineage: copyLineage(lineage, keyEpoch) } : null;
   }
 
   /**
@@ -171,7 +177,7 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
     const session = deps.session?.();
     if (!session) return readServerState(`${orgId}/${pageId}/${lineage}`);
     return session.openServer(
-      await readServerState(envelopeDocumentName(orgId ?? '', pageId, lineage))
+      await readServerState(envelopeDocumentName(orgId ?? '', pageId, lineage, session.keyEpoch))
     );
   }
 
@@ -296,13 +302,7 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
   }
 
   async function keepOnServer(run: Run, doc: Y.Doc, options?: { timeoutMs: number }) {
-    const request = await buildSavedCopy(
-      { kind: 'device', doc },
-      await currentWorkspaceKey(),
-      deviceLabel(navigator.userAgent, new Date())
-    );
-    if (!request) throw new Error('The workspace is locked');
-    await pagesService.storeDeviceCopy(run.orgId, run.pageId, request, options);
+    await keepCopyOnServer(run, { kind: 'device', doc }, options);
   }
 
   const copyName = ({ orgId, pageId, lineage }: OfflineTarget) => `${orgId}/${pageId}/${lineage}`;
@@ -498,6 +498,10 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
   ): Promise<void> {
     if (outcome.reason === 'offline') {
       if (outcome.error instanceof SessionExpiredError) deps.sessionExpired(true);
+      // Trying again with the same key would go on for ever
+      const { error } = outcome;
+      const refusedName = error instanceof Error && error.message === 'update-or-reload';
+      if (refusedName && deps.session?.()) return deps.nameRefused?.('update-or-reload');
       if (!(await readGap(target))) await writeGap(target, { since: Date.now(), edited: true });
     }
     startRetry();
@@ -735,12 +739,22 @@ export function useOfflineMerge(deps: OfflineMergeDeps) {
     return { device, base, server };
   }
 
+  /** Names of a copy that was kept before the workspace changed its key, or its format. */
+  function olderNames(present: string, lineage: string): string[] {
+    const names: string[] = [];
+    const keyEpoch = deps.session?.()?.keyEpoch ?? FIRST_KEY_EPOCH;
+    for (let number = keyEpoch - 1; number >= FIRST_KEY_EPOCH; number--) {
+      names.push(copyLineage(lineage, number));
+    }
+    return present === lineage ? names : [...names, lineage];
+  }
+
   async function scanRun(run: Run, own: OfflineTarget, editor: Editor) {
     let target = own;
     let held = await readHeldOffline(target);
-    if (!held && own.lineage !== run.lineage) {
-      // Kept before the workspace changed its format
-      target = { ...own, lineage: run.lineage };
+    for (const older of olderNames(own.lineage, run.lineage)) {
+      if (held) break;
+      target = { ...own, lineage: older };
       held = await readHeldOffline(target);
     }
     assertCurrent(run);

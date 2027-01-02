@@ -12,6 +12,7 @@ import type { HybridKeyShare } from '@librediary/shared/crypto';
 import { E2EE_CLIENT_VERSION, KEY_SHARE_VERSION } from '@librediary/shared/utils';
 import { api } from './api';
 import { checkKeyFormats, noteRefusedClient } from './client-version';
+import { FIRST_KEY_EPOCH } from './workspace-key';
 
 // =============================================
 // Types
@@ -94,6 +95,8 @@ export interface WorkspaceKeyShare {
   organizationId: string;
   userId: string;
   version: number;
+  /** The number of the workspace key in the share */
+  keyEpoch: number;
   encryptedKey: string;
   nonce: string;
   sharedByPublicKey: string;
@@ -107,7 +110,7 @@ export type UpgradeKeyShareInput = HybridKeyShare & {
   currentEncryptedKey: string;
 };
 
-export type ShareKeyInput = KeyShareInput & { targetUserId: string };
+export type ShareKeyInput = KeyShareInput & { targetUserId: string; keyEpoch: number };
 
 export interface PendingMember {
   userId: string;
@@ -165,13 +168,21 @@ export const encryptionService = {
     return api.post(`/encryption/workspace/${orgId}/enable`, input);
   },
 
-  /** Get current user's key share for a workspace */
-  async getWorkspaceKeyShare(orgId: string): Promise<WorkspaceKeyShare> {
-    const share = await api.get<Omit<WorkspaceKeyShare, 'version'> & { version?: number }>(
-      `/encryption/workspace/${orgId}/key-share`
+  /** Get current user's key share for a workspace: of the present key, or of an older one */
+  async getWorkspaceKeyShare(orgId: string, olderEpoch?: number): Promise<WorkspaceKeyShare> {
+    const share = await api.get<
+      Omit<WorkspaceKeyShare, 'version' | 'keyEpoch'> &
+        Partial<Pick<WorkspaceKeyShare, 'version' | 'keyEpoch'>>
+    >(
+      `/encryption/workspace/${orgId}/key-share${olderEpoch === undefined ? '' : `?keyEpoch=${olderEpoch}`}`
     );
-    // A server from before the hybrid shares has only version 1, and does not name it
-    return { ...share, version: share.version ?? KEY_SHARE_VERSION.CLASSICAL };
+    // A server from before the hybrid shares has only version 1, and does not name it. One from
+    // before the key numbers has only the first key
+    return {
+      ...share,
+      version: share.version ?? KEY_SHARE_VERSION.CLASSICAL,
+      keyEpoch: share.keyEpoch ?? FIRST_KEY_EPOCH,
+    };
   },
 
   /** Replace the user's own version 1 share, or a damaged version 2 share */

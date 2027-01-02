@@ -49,6 +49,8 @@ export interface UseTemplateInput {
   parentId?: string | null;
   /** The content of a built-in template, sealed (base64): see built-in-template.ts. */
   sealedState?: string;
+  /** The number of the workspace key that sealed `sealedState`. */
+  keyEpoch?: number;
 }
 
 // ===========================================
