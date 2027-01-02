@@ -543,7 +543,8 @@
     "library": "Libreria modelli",
     "createFrom": "Inizia con un modello",
     "useTemplate": "Usa modello",
-    "saveAsTemplate": "Salva come modello"
+    "saveAsTemplate": "Salva come modello",
+    "locked": "Sblocca l’area di lavoro per usare questo modello."
   },
   "backups": {
     "create": "Crea backup",
@@ -641,6 +642,7 @@
     "changedElsewhere": "Qualcun altro ha modificato questa pagina, quindi non è stato ripristinato nulla. Controlla la pagina e riprova.",
     "unsaved": "L’ultima modifica non è salvata, quindi non è stato ripristinato nulla.",
     "cannotRestore": "L’editor non può contenere tutta questa versione. Puoi leggerla e copiarla, ma non ripristinarla.",
+    "incomplete": "Non è stato possibile leggere una parte di questa versione. Puoi leggere e copiare il resto, ma non ripristinarla.",
     "unreadable": "Impossibile leggere questa versione.",
     "locked": "Sblocca l’area di lavoro per leggere questa versione.",
     "restoreUnavailable": "Riapri la pagina prima di ripristinare una versione.",

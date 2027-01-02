@@ -3,6 +3,7 @@ import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useTemplatesStore } from '@/stores/templates';
 import { useToast } from '@/composables/useToast';
+import { templateRefusal } from '@/utils/templateRefusal';
 import CloseButton from '@/components/ui/CloseButton.vue';
 
 const props = defineProps<{
@@ -63,7 +64,7 @@ async function handleSubmit() {
     emit('close');
   } catch (e) {
     console.error('Failed to save template:', e);
-    error.value = 'Failed to save template. Please try again.';
+    error.value = templateRefusal(e) ?? 'Failed to save template. Please try again.';
   } finally {
     submitting.value = false;
   }

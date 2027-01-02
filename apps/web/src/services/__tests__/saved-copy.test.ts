@@ -12,16 +12,22 @@ import { ApiError } from '@/services/api';
 import { blockEntriesOfDocument, blockEntriesOfHtml } from '../content-merge';
 import { CANVAS_MAP } from '../unite-maps';
 import type { SavedCopySummary } from '../pages.service';
+import { sealEnvelopeState } from '../e2ee-doc';
+import type { EntryCipher } from '../entry-cipher';
+import { OTHER_KEY, cipherOf, holds, relayServer } from '@/test/envelope-pages';
+import { body, paragraph } from '@/test/yjs-pages';
 
 const service = vi.hoisted(() => ({ readSavedCopy: vi.fn(), storeDeviceCopy: vi.fn() }));
 vi.mock('@/services/pages.service', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   pagesService: service,
 }));
+const sealing = vi.hoisted(() => ({ cipher: null as EntryCipher | null }));
 const key = vi.hoisted(() => ({ state: { kind: 'plain' } as Record<string, unknown> }));
 vi.mock('@/composables/useWorkspaceCipher', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   currentWorkspaceKey: async () => key.state,
+  workspaceEntryCipher: async () => sealing.cipher,
 }));
 const encryption = vi.hoisted(() => ({
   decryptContent: vi.fn(),
@@ -456,5 +462,98 @@ describe('restoreVersionIntoLivePage', () => {
       restoreVersionIntoLivePage({ ...page(), editor: null }, { blocks: [], doc: null })
     ).rejects.toThrow('editor');
     expect(service.storeDeviceCopy).not.toHaveBeenCalled();
+  });
+});
+
+describe('a version of a page that syncs sealed entries', () => {
+  const sealedVersion = (hasSavedText: boolean) =>
+    ({ id: 'v-1', pageId: 'page-1', version: 1, hasSavedText, yjsFormat: 2 }) as PageVersion;
+  const notes = (doc: Y.Doc) => Object.fromEntries(doc.getMap('annotations').entries());
+  const MARKER = 'ZEBRA-VERSION-MARKER';
+  let net: ReturnType<typeof relayServer>;
+
+  beforeEach(() => {
+    net = relayServer();
+    sealing.cipher = cipherOf();
+    key.state = { kind: 'key', key: new Uint8Array(32).fill(7) };
+    encryption.encryptBinary.mockResolvedValue(new Uint8Array([9]));
+    encryption.encryptContent.mockResolvedValue('sealed');
+  });
+  afterEach(() => net.stopAll());
+
+  /** The server holds a version with a body and a note, as sealed entries. */
+  async function store(cipher = cipherOf()) {
+    const doc = new Y.Doc();
+    body(doc).insert(0, [paragraph(MARKER)]);
+    doc.getMap('annotations').set('block-1|note-v', '{"id":"note-v"}');
+    const state = await sealEnvelopeState(Y.encodeStateAsUpdate(doc), cipher);
+    versions.getVersionState.mockResolvedValue({ state: b64(state), yjsFormat: 2 });
+  }
+  const read = (hasSavedText = false) =>
+    readVersionContent('org-1', 'page-1', sealedVersion(hasSavedText), editor.schema);
+
+  it.each([false, true])(
+    'comes back with its notes for each member, and stays (saved text: %s)',
+    async (hasSavedText) => {
+      await store();
+      const mine = net.client({ inner: live });
+      const theirs = net.client();
+      await net.settle();
+
+      const version = await read(hasSavedText);
+      if (version.kind !== 'text' || !version.blocks) throw new Error('No blocks');
+      expect(version).toMatchObject({ text: MARKER, restorable: true });
+      await restoreVersionIntoLivePage(page(), { blocks: version.blocks, doc: version.doc });
+      // The other member types before the restore reaches them
+      body(theirs.inner).push([paragraph('Typed meanwhile')]);
+      await net.settle();
+
+      expect(textOf(theirs.inner)).toBe(textOf(mine.inner));
+      for (const text of [MARKER, 'Typed meanwhile']) {
+        expect(textOf(theirs.inner)).toContain(text);
+      }
+      expect(textOf(theirs.inner)).not.toContain('Shared body.');
+      // A reload: only what the server holds
+      const later = net.client();
+      await net.settle();
+      expect(textOf(later.inner)).toBe(textOf(mine.inner));
+      expect(notes(later.inner)).toEqual({ 'block-1|note-v': '{"id":"note-v"}' });
+      expect(holds(Y.encodeStateAsUpdate(net.server), MARKER)).toBe(false);
+      // The saved text has no notes, so it is not what comes back
+      expect(versions.getVersion).not.toHaveBeenCalled();
+    }
+  );
+
+  it('with a part that does not open is for reading only: a restore would remove that part', async () => {
+    await store(cipherOf(OTHER_KEY));
+    expect(await read()).toMatchObject({
+      kind: 'text',
+      incomplete: true,
+      restorable: false,
+      blocks: null,
+      doc: null,
+    });
+  });
+
+  it('shows its saved text to a member who may only read', async () => {
+    versions.getVersionState.mockRejectedValue(new ApiError('PAGE_READ_ONLY', 'x'));
+    expect(await read(false)).toEqual({ kind: 'unreadable' });
+    versions.getVersion.mockResolvedValue({ htmlContent: '<p>Saved words.</p>' });
+    expect(await read(true)).toMatchObject({ kind: 'text', text: 'Saved words.' });
+  });
+
+  it('is not fetched while the workspace is locked, and not shown when it locks meanwhile', async () => {
+    key.state = { kind: 'locked' };
+    expect(await read()).toEqual({ kind: 'locked' });
+    expect(versions.getVersionState).not.toHaveBeenCalled();
+    key.state = { kind: 'key', key: new Uint8Array(32) };
+    sealing.cipher = null;
+    await store();
+    expect(await read()).toEqual({ kind: 'locked' });
+  });
+
+  it('of an unknown format is refused', async () => {
+    versions.getVersionState.mockResolvedValue({ state: 'AQID', yjsFormat: 3 });
+    await expect(read()).rejects.toThrow('sealed entries');
   });
 });

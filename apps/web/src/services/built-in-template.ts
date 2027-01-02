@@ -1,0 +1,17 @@
+/**
+ * A built-in template for a workspace whose pages are sealed entries (content format 2). The
+ * server can neither seal its content nor store it readable, so the browser seals it and sends
+ * it with the request that makes the page: no page is ever left without its content.
+ */
+import { workspaceEntryCipher, WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import { sealEnvelopeState } from './e2ee-doc';
+import { fromBase64, toBase64 } from './page-adoption';
+import { templatesService } from './templates.service';
+
+/** @throws WorkspaceLockedError */
+export async function sealedBuiltInState(orgId: string, templateId: string): Promise<string> {
+  const cipher = await workspaceEntryCipher(orgId);
+  if (!cipher) throw new WorkspaceLockedError();
+  const { state } = await templatesService.getBuiltInState(orgId, templateId);
+  return toBase64(await sealEnvelopeState(fromBase64(state), cipher));
+}

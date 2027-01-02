@@ -543,7 +543,8 @@
     "library": "Bibliothèque de modèles",
     "createFrom": "Commencer avec un modèle",
     "useTemplate": "Utiliser le modèle",
-    "saveAsTemplate": "Enregistrer comme modèle"
+    "saveAsTemplate": "Enregistrer comme modèle",
+    "locked": "Déverrouillez l’espace de travail pour utiliser ce modèle."
   },
   "backups": {
     "create": "Créer une sauvegarde",
@@ -641,6 +642,7 @@
     "changedElsewhere": "Quelqu’un d’autre a modifié cette page, rien n’a donc été rétabli. Consultez la page puis réessayez.",
     "unsaved": "Votre dernière modification n’est pas enregistrée, rien n’a donc été rétabli.",
     "cannotRestore": "L’éditeur ne peut pas contenir toute cette version. Vous pouvez la lire et la copier, mais pas la rétablir.",
+    "incomplete": "Une partie de cette version n’a pas pu être lue. Vous pouvez lire et copier le reste, mais pas la rétablir.",
     "unreadable": "Cette version est illisible.",
     "locked": "Déverrouillez l’espace de travail pour lire cette version.",
     "restoreUnavailable": "Rouvrez la page avant de rétablir une version.",

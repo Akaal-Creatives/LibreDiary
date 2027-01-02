@@ -543,7 +543,8 @@
     "library": "模板库",
     "createFrom": "从模板开始",
     "useTemplate": "使用模板",
-    "saveAsTemplate": "保存为模板"
+    "saveAsTemplate": "保存为模板",
+    "locked": "请解锁工作区以使用此模板。"
   },
   "backups": {
     "create": "创建备份",
@@ -641,6 +642,7 @@
     "changedElsewhere": "其他人修改了此页面，因此未恢复任何内容。请查看页面后重试。",
     "unsaved": "您最近的编辑尚未保存，因此未恢复任何内容。",
     "cannotRestore": "编辑器无法容纳此版本的全部内容。您可以阅读和复制，但不能恢复。",
+    "incomplete": "无法读取此版本的一部分。您可以阅读和复制其余内容，但不能恢复此版本。",
     "unreadable": "无法读取此版本。",
     "locked": "请解锁工作区以阅读此版本。",
     "restoreUnavailable": "请重新打开页面后再恢复版本。",

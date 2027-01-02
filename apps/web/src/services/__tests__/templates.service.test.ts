@@ -100,6 +100,14 @@ describe('Templates Service', () => {
     });
   });
 
+  it('reads the state of a built-in template', async () => {
+    mockApi.get.mockResolvedValue({ state: 'AQID' });
+    await expect(templatesService.getBuiltInState('org-1', 'tpl-1')).resolves.toEqual({
+      state: 'AQID',
+    });
+    expect(mockApi.get).toHaveBeenCalledWith('/organizations/org-1/templates/tpl-1/yjs-state');
+  });
+
   describe('createPageFromTemplate', () => {
     it('should POST to correct endpoint', async () => {
       mockApi.post.mockResolvedValue({ page: { id: 'page-1' } });

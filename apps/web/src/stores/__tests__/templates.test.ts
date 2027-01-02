@@ -2,6 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useTemplatesStore } from '../templates';
 import { templatesService } from '@/services/templates.service';
+import * as Y from 'yjs';
+import type { Template } from '@librediary/shared';
+import { openEnvelopeState } from '@/services/e2ee-doc';
+import { fromBase64, toBase64 } from '@/services/page-adoption';
+import { cipherOf, holds, textOf } from '@/test/envelope-pages';
+import { pageOf } from '@/test/yjs-pages';
+import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 
 vi.mock('@/services/templates.service', () => ({
   templatesService: {
@@ -12,7 +19,14 @@ vi.mock('@/services/templates.service', () => ({
     updateTemplate: vi.fn(),
     deleteTemplate: vi.fn(),
     createPageFromTemplate: vi.fn(),
+    getBuiltInState: vi.fn(),
   },
+}));
+
+const workspace = vi.hoisted(() => ({ contentFormat: 1, locked: false }));
+vi.mock('@/composables/useWorkspaceCipher', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  workspaceEntryCipher: async () => (workspace.locked ? null : cipherOf()),
 }));
 
 // Mock localStorage
@@ -28,6 +42,7 @@ Object.defineProperty(window, 'localStorage', { value: localStorageMock });
 vi.mock('../auth', () => ({
   useAuthStore: () => ({
     currentOrganizationId: 'org-1',
+    currentOrganization: { id: 'org-1', contentFormat: workspace.contentFormat },
   }),
 }));
 
@@ -37,6 +52,7 @@ describe('useTemplatesStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    Object.assign(workspace, { contentFormat: 1, locked: false });
   });
 
   // ===========================================
@@ -252,6 +268,49 @@ describe('useTemplatesStore', () => {
         'tpl-1',
         undefined
       );
+    });
+  });
+
+  describe('createPageFromTemplate in a workspace with sealed pages', () => {
+    const MARKER = 'Agenda of the meeting';
+    const use = (isBuiltIn: boolean) => {
+      const store = useTemplatesStore();
+      store.templates = [{ id: 'tpl-1', isBuiltIn } as Template];
+      return store.createPageFromTemplate('tpl-1', { title: 'Mine' });
+    };
+
+    beforeEach(() => {
+      workspace.contentFormat = 2;
+      const state = toBase64(Y.encodeStateAsUpdate(pageOf([MARKER])));
+      mockedService.getBuiltInState.mockResolvedValue({ state });
+      mockedService.createPageFromTemplate.mockResolvedValue({ page: { id: 'p' } as never });
+    });
+
+    it('sends the content of a built-in template sealed, in the request that makes the page', async () => {
+      await use(true);
+
+      expect(mockedService.createPageFromTemplate).toHaveBeenCalledTimes(1);
+      const input = mockedService.createPageFromTemplate.mock.calls[0]![2]!;
+      expect(input.title).toBe('Mine');
+      const sealed = fromBase64(input.sealedState!);
+      expect(holds(sealed, MARKER)).toBe(false);
+      expect(textOf((await openEnvelopeState(sealed, cipherOf())).doc)).toContain(MARKER);
+    });
+
+    it('makes no page while the workspace is locked', async () => {
+      workspace.locked = true;
+      await expect(use(true)).rejects.toBeInstanceOf(WorkspaceLockedError);
+      expect(mockedService.createPageFromTemplate).not.toHaveBeenCalled();
+    });
+
+    it('lets the server copy a template of a member, and any template in format 1', async () => {
+      await use(false);
+      workspace.contentFormat = 1;
+      await use(true);
+      expect(mockedService.getBuiltInState).not.toHaveBeenCalled();
+      for (const [, , input] of mockedService.createPageFromTemplate.mock.calls) {
+        expect(input).toEqual({ title: 'Mine' });
+      }
     });
   });
 

@@ -543,7 +543,8 @@
     "library": "Biblioteca de plantillas",
     "createFrom": "Comenzar con una plantilla",
     "useTemplate": "Usar plantilla",
-    "saveAsTemplate": "Guardar como plantilla"
+    "saveAsTemplate": "Guardar como plantilla",
+    "locked": "Desbloquee el espacio de trabajo para usar esta plantilla."
   },
   "backups": {
     "create": "Crear copia de seguridad",
@@ -641,6 +642,7 @@
     "changedElsewhere": "Otra persona ha cambiado esta página, así que no se ha recuperado nada. Revise la página y vuelva a intentarlo.",
     "unsaved": "Su último cambio no se ha guardado, así que no se ha recuperado nada.",
     "cannotRestore": "El editor no puede contener toda esta versión. Puede leerla y copiarla, pero no recuperarla.",
+    "incomplete": "No se pudo leer una parte de esta versión. Puede leer y copiar el resto, pero no recuperarla.",
     "unreadable": "No se puede leer esta versión.",
     "locked": "Desbloquee el espacio de trabajo para leer esta versión.",
     "restoreUnavailable": "Vuelva a abrir la página antes de recuperar una versión.",

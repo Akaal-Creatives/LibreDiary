@@ -543,7 +543,8 @@
     "library": "Vorlagenbibliothek",
     "createFrom": "Mit einer Vorlage beginnen",
     "useTemplate": "Vorlage verwenden",
-    "saveAsTemplate": "Als Vorlage speichern"
+    "saveAsTemplate": "Als Vorlage speichern",
+    "locked": "Entsperren Sie den Arbeitsbereich, um diese Vorlage zu verwenden."
   },
   "backups": {
     "create": "Sicherung erstellen",
@@ -641,6 +642,7 @@
     "changedElsewhere": "Jemand anderes hat diese Seite geändert, daher wurde nichts wiederhergestellt. Sehen Sie sich die Seite an und versuchen Sie es erneut.",
     "unsaved": "Ihre letzte Änderung ist nicht gespeichert, daher wurde nichts wiederhergestellt.",
     "cannotRestore": "Der Editor kann diese Version nicht vollständig aufnehmen. Sie können sie lesen und kopieren, aber nicht wiederherstellen.",
+    "incomplete": "Ein Teil dieser Version konnte nicht gelesen werden. Sie können den Rest lesen und kopieren, aber die Version nicht wiederherstellen.",
     "unreadable": "Diese Version kann nicht gelesen werden.",
     "locked": "Entsperren Sie den Arbeitsbereich, um diese Version zu lesen.",
     "restoreUnavailable": "Öffnen Sie die Seite erneut, bevor Sie eine Version wiederherstellen.",

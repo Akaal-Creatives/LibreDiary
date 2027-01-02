@@ -556,7 +556,8 @@
     "library": "Template Library",
     "createFrom": "Start with a template",
     "useTemplate": "Use Template",
-    "saveAsTemplate": "Save as Template"
+    "saveAsTemplate": "Save as Template",
+    "locked": "Unlock the workspace to use this template."
   },
   "backups": {
     "create": "Create Backup",
@@ -654,6 +655,7 @@
     "changedElsewhere": "Someone else changed this page, so nothing was brought back. Look at the page, then try again.",
     "unsaved": "Your latest edit is not saved, so nothing was brought back.",
     "cannotRestore": "The editor cannot hold all of this version. You can read and copy it, but you cannot bring it back.",
+    "incomplete": "A part of this version could not be read. You can read and copy the rest, but you cannot bring it back.",
     "unreadable": "This version cannot be read.",
     "locked": "Unlock the workspace to read this version.",
     "restoreUnavailable": "Open the page again before you bring a version back.",

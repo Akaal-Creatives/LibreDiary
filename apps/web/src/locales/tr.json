@@ -543,7 +543,8 @@
     "library": "Şablon Kütüphanesi",
     "createFrom": "Bir şablonla başlayın",
     "useTemplate": "Şablonu Kullan",
-    "saveAsTemplate": "Şablon Olarak Kaydet"
+    "saveAsTemplate": "Şablon Olarak Kaydet",
+    "locked": "Bu şablonu kullanmak için çalışma alanının kilidini açın."
   },
   "backups": {
     "create": "Yedek Oluştur",
@@ -641,6 +642,7 @@
     "changedElsewhere": "Başka biri bu sayfayı değiştirdi, bu yüzden hiçbir şey geri getirilmedi. Sayfaya bakıp yeniden deneyin.",
     "unsaved": "Son düzenlemeniz kaydedilmedi, bu yüzden hiçbir şey geri getirilmedi.",
     "cannotRestore": "Düzenleyici bu sürümün tamamını tutamıyor. Okuyup kopyalayabilirsiniz ama geri getiremezsiniz.",
+    "incomplete": "Bu sürümün bir bölümü okunamadı. Kalanını okuyup kopyalayabilirsiniz ama sürümü geri getiremezsiniz.",
     "unreadable": "Bu sürüm okunamıyor.",
     "locked": "Bu sürümü okumak için çalışma alanının kilidini açın.",
     "restoreUnavailable": "Bir sürümü geri getirmeden önce sayfayı yeniden açın.",

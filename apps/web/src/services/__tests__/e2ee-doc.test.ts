@@ -8,6 +8,7 @@ import {
   EnvelopeBridge,
   assertEnvelopeDocument,
   openEnvelopeState,
+  sealEnvelopeState,
   type BridgeState,
 } from '../e2ee-doc';
 import { UnreadableEntryError, type EntryCipher } from '../entry-cipher';
@@ -67,6 +68,27 @@ async function freshText(): Promise<string> {
   expect(complete).toBe(true);
   return textOf(doc);
 }
+
+describe('sealEnvelopeState', () => {
+  it('makes one snapshot that opens as the same page, and holds no text', async () => {
+    const page = new Y.Doc();
+    write(page, MARKER);
+    const sealed = await sealEnvelopeState(Y.encodeStateAsUpdate(page), cipherOf());
+
+    expect(holds(sealed, MARKER)).toBe(false);
+    const envelope = new Y.Doc();
+    Y.applyUpdate(envelope, sealed);
+    expect(() => assertEnvelopeDocument(envelope)).not.toThrow();
+    expect(entriesOf(envelope).map(readEntryKind)).toEqual([ENTRY_KIND_SNAPSHOT]);
+    const { doc, complete } = await openEnvelopeState(sealed, cipherOf());
+    expect(complete).toBe(true);
+    expect(textOf(doc)).toBe(textOf(page));
+  });
+
+  it('refuses bytes that are no Yjs state: nobody could open the page', async () => {
+    await expect(sealEnvelopeState(new Uint8Array([1, 2, 3]), cipherOf())).rejects.toThrow();
+  });
+});
 
 describe('two clients', () => {
   it('converge when both edit, and no envelope holds the text', async () => {

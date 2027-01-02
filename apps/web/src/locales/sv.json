@@ -543,7 +543,8 @@
     "library": "Mallbibliotek",
     "createFrom": "Börja med en mall",
     "useTemplate": "Använd mall",
-    "saveAsTemplate": "Spara som mall"
+    "saveAsTemplate": "Spara som mall",
+    "locked": "Lås upp arbetsytan för att använda mallen."
   },
   "backups": {
     "create": "Skapa säkerhetskopia",
@@ -641,6 +642,7 @@
     "changedElsewhere": "Någon annan har ändrat sidan, så inget återställdes. Titta på sidan och försök igen.",
     "unsaved": "Din senaste ändring är inte sparad, så inget återställdes.",
     "cannotRestore": "Redigeraren kan inte rymma hela versionen. Du kan läsa och kopiera den, men inte återställa den.",
+    "incomplete": "En del av versionen kunde inte läsas. Du kan läsa och kopiera resten, men inte återställa den.",
     "unreadable": "Den här versionen kan inte läsas.",
     "locked": "Lås upp arbetsytan för att läsa versionen.",
     "restoreUnavailable": "Öppna sidan igen innan du återställer en version.",

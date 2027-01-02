@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import type { Template, Page } from '@librediary/shared';
 import { templatesService } from '@/services/templates.service';
+import { syncFormatOf } from '@/services/sync-format';
 import type {
   CreateTemplateInput,
   CreateTemplateFromPageInput,
@@ -69,6 +70,19 @@ export const useTemplatesStore = defineStore('templates', () => {
     return authStore.currentOrganizationId;
   }
 
+  /** The server cannot make a sealed page from a built-in template, which is readable. */
+  function needsSeal(templateId: string): boolean {
+    const org = useAuthStore().currentOrganization;
+    const template = templates.value.find(({ id }) => id === templateId);
+    return !!org && syncFormatOf(org) === 'envelope' && template?.isBuiltIn === true;
+  }
+
+  /** Loaded when it is needed: it brings Yjs along. */
+  async function sealState(orgId: string, templateId: string): Promise<string> {
+    const { sealedBuiltInState } = await import('@/services/built-in-template');
+    return sealedBuiltInState(orgId, templateId);
+  }
+
   // ===========================================
   // ACTIONS
   // ===========================================
@@ -119,7 +133,11 @@ export const useTemplatesStore = defineStore('templates', () => {
     input?: UseTemplateInput
   ): Promise<Page> {
     const orgId = getOrgId();
-    const data = await templatesService.createPageFromTemplate(orgId, templateId, input);
+    const data = await templatesService.createPageFromTemplate(
+      orgId,
+      templateId,
+      needsSeal(templateId) ? { ...input, sealedState: await sealState(orgId, templateId) } : input
+    );
     return data.page;
   }
 
