@@ -211,7 +211,7 @@ describe('a workspace key in memory is checked again after a day', () => {
   beforeEach(async () => {
     tab = await unlockedTab('first passphrase');
     start = Date.now();
-    held = (await tab.getWorkspaceKey(ORG))!;
+    held = (await tab.getWorkspaceKey(ORG))!.key;
     server.requests.length = 0;
   });
 
@@ -219,14 +219,14 @@ describe('a workspace key in memory is checked again after a day', () => {
 
   it('asks nothing before that', async () => {
     later(DAY / 2);
-    expect(await tab.getWorkspaceKey(ORG)).toBe(held);
+    expect((await tab.getWorkspaceKey(ORG))!.key).toBe(held);
     expect(server.requests).toEqual([]);
   });
 
   it('keeps the same key, and asks once', async () => {
     later(DAY + 60_000);
-    expect(await tab.getWorkspaceKey(ORG)).toBe(held);
-    expect(await tab.getWorkspaceKey(ORG)).toBe(held);
+    expect((await tab.getWorkspaceKey(ORG))!.key).toBe(held);
+    expect((await tab.getWorkspaceKey(ORG))!.key).toBe(held);
     expect(await readPage(tab, page)).toBe(PAGE_TEXT);
     expect(server.requests).toEqual(['GET /key-share']);
   });
@@ -236,7 +236,7 @@ describe('a workspace key in memory is checked again after a day', () => {
     server.setShare(await classicalShare(newKey, old.keys.publicKey));
     later(8 * DAY);
     const reads = await Promise.all([tab.getWorkspaceKey(ORG), tab.getWorkspaceKey(ORG)]);
-    expect(reads).toEqual([newKey, newKey]);
+    expect(reads.map((read) => read!.key)).toEqual([newKey, newKey]);
     expect(held.every((byte) => byte === 0)).toBe(true);
   });
 
@@ -247,7 +247,7 @@ describe('a workspace key in memory is checked again after a day', () => {
     server.setShare(await classicalShare(newKey, old.keys.publicKey));
     later(8 * DAY);
     const sealed = await cipher.encrypt(new Uint8Array([1, 2]));
-    expect(await tab.decryptBinary(sealed, newKey)).toEqual(new Uint8Array([1, 2]));
+    expect(await tab.decryptBinary(sealed.sealed, newKey)).toEqual(new Uint8Array([1, 2]));
     expect(await cipher.decrypt(sealed)).toEqual(new Uint8Array([1, 2]));
     tab.clearKeys();
     await expect(cipher.encrypt(new Uint8Array([1]))).rejects.toThrow('locked');
@@ -263,7 +263,7 @@ describe('a workspace key in memory is checked again after a day', () => {
   it('keeps the key while the server gives no answer: offline work goes on', async () => {
     server.cutAt(1, 'request');
     later(8 * DAY);
-    expect(await tab.getWorkspaceKey(ORG)).toBe(held);
+    expect((await tab.getWorkspaceKey(ORG))!.key).toBe(held);
     server.reconnect();
     server.shares.clear();
     await expect(tab.readWorkspaceKey(ORG)).resolves.toEqual({ kind: 'noShare' });

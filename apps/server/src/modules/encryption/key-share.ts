@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { KEY_SHARE_VERSION } from '@librediary/shared/utils';
-import type { Prisma, WorkspaceKeyShare } from '../../generated/prisma/client.js';
+import type { Prisma, RetiredKeyShare, WorkspaceKeyShare } from '../../generated/prisma/client.js';
 
 /** A share made with the X25519 key of the recipient. Older clients send no version. */
 interface ClassicalShareInput {
@@ -80,7 +80,7 @@ export function newShareColumns(share: KeyShareInput, pqPublicKey: string | null
 }
 
 /** A member's own share, with the version 1 share that their upgrade replaced. */
-export function ownShareView(row: WorkspaceKeyShare) {
+export function ownShareView(row: WorkspaceKeyShare | RetiredKeyShare) {
   const { previousEncryptedKey, previousNonce, previousSharedByPublicKey, ...share } = row;
   return {
     ...share,

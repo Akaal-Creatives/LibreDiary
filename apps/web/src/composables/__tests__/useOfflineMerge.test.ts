@@ -21,9 +21,9 @@ const snapshot = vi.hoisted(() => ({ snapshotBeforeReplacing: vi.fn() }));
 vi.mock('@/services/live-snapshot', () => snapshot);
 const server = vi.hoisted(() => ({ readServerState: vi.fn() }));
 vi.mock('@/services/server-sync', () => server);
-vi.mock('../useWorkspaceCipher', () => ({
+vi.mock('../useWorkspaceCipher', async (original) => ({
+  ...(await (await import('@/test/cipher-mocks')).cipherMocks(original, () => ({ kind: 'plain' }))),
   workspaceCipher: vi.fn().mockResolvedValue(null),
-  currentWorkspaceKey: vi.fn().mockResolvedValue({ kind: 'plain' }),
 }));
 
 import { closeLocalDb } from '@/services/local-db';

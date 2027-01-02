@@ -3,9 +3,10 @@ import { computed, ref } from 'vue';
 import { useAuthStore } from './auth';
 import { useToast } from '@/composables/useToast';
 import {
+  sealAndSend,
   WorkspaceLockedError,
+  workspaceKeyOf,
   workspaceKeyState,
-  workspaceRawKey,
 } from '@/composables/useWorkspaceCipher';
 import { i18n } from '@/i18n';
 import { onLocalWipe } from '@/services/local-db';
@@ -26,7 +27,8 @@ const queueKeys: QueueKeys = {
     useAuthStore().organizations.some(({ id }) => id === orgId)
       ? workspaceKeyState(orgId)
       : { kind: 'unknown' },
-  key: (orgId) => workspaceRawKey(orgId),
+  key: workspaceKeyOf,
+  sealAndSend,
 };
 
 /** Images added offline: the queue, the local previews and the upload replay. */
@@ -62,7 +64,7 @@ export const useUploadsStore = defineStore('uploads', () => {
     if (!userId) throw new Error('Not signed in');
     const state = await workspaceKeyState(orgId);
     if (state.kind === 'locked') throw new WorkspaceLockedError();
-    const key = state.kind === 'key' ? state.key : null;
+    const key = state.kind === 'key' ? state : null;
     const id = crypto.randomUUID();
     if (!(await queueUpload(userId, { id, orgId, pageId, file, key }))) {
       throw new Error('Signed out during the upload');
@@ -78,7 +80,7 @@ export const useUploadsStore = defineStore('uploads', () => {
     if (!preview) {
       const userId = signedInUserId();
       preview = userId
-        ? loadUploadBlob(userId, id, workspaceRawKey).then((blob) =>
+        ? loadUploadBlob(userId, id, workspaceKeyOf).then((blob) =>
             blob ? URL.createObjectURL(blob) : null
           )
         : Promise.resolve(null);

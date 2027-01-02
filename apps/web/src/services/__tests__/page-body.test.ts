@@ -5,15 +5,19 @@ import {
   listPageDrafts,
   queueBodySave,
   removePageDraft,
+  saveFromBase,
   writePageDraft,
   type DraftTarget,
 } from '../page-body';
 import { openLocalDb } from '../local-db';
+import type { Sealed } from '../workspace-key';
+import { ApiError } from '../api';
+import { WaitingForKeyError } from '@/composables/useWorkspaceCipher';
 
 const flip = (data: Uint8Array) => data.map((byte) => byte ^ 0xff);
 const cipher = {
-  encrypt: async (d: Uint8Array) => flip(d),
-  decrypt: async (d: Uint8Array) => flip(d),
+  encrypt: async (d: Uint8Array) => ({ sealed: flip(d), keyEpoch: 1 }),
+  decrypt: async ({ sealed }: Sealed<Uint8Array>) => flip(sealed),
 };
 
 const target = (over: Partial<DraftTarget> = {}): DraftTarget => ({
@@ -27,6 +31,30 @@ const target = (over: Partial<DraftTarget> = {}): DraftTarget => ({
 
 beforeEach(async () => {
   await (await openLocalDb('user-1')).clear('meta');
+});
+
+describe('a save that failed', () => {
+  const failWith = async (error: Error) => {
+    const base = { revision: 3, stale: false };
+    await expect(saveFromBase(base, () => Promise.reject(error))).rejects.toBe(error);
+    return base;
+  };
+
+  it.each([
+    new WaitingForKeyError(),
+    // The server did not answer when the new share was asked for
+    new ApiError('KEY_EPOCH_OUTDATED', 'Nothing was saved'),
+  ])('for the key of the workspace can be sent again from the same text: %s', async (error) => {
+    expect(await failWith(error)).toEqual({ revision: 3, stale: false });
+  });
+
+  it('because the page changed elsewhere is not sent again', async () => {
+    const base = await failWith(new ApiError('CONTENT_CHANGED', 'Changed'));
+    expect(base.stale).toBe(true);
+    await expect(saveFromBase(base, async () => ({ contentRevision: 9 }))).rejects.toMatchObject({
+      code: 'CONTENT_CHANGED',
+    });
+  });
 });
 
 describe('page drafts', () => {

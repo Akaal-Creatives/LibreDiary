@@ -34,6 +34,7 @@ vi.mock('../../../lib/prisma.js', () => {
       if (key === 'OR') return (value as Row[]).some((one) => matches(row, one));
       if (key === 'NOT') return !matches(row, value as Row);
       if (key === 'organization') return matches(row[key] as Row, value as Row);
+      if (value instanceof Object && 'not' in value) return row[key] !== value.not;
       if (value instanceof Uint8Array) {
         return row[key] instanceof Uint8Array && Buffer.from(value).equals(row[key]);
       }
@@ -113,7 +114,7 @@ const ORG = 'org-1';
 const PAGE = 'page-1';
 const LINEAGE = 'lineage-1';
 const READABLE_NAME = `${ORG}/${PAGE}/${LINEAGE}`;
-const NAME = envelopeDocumentName(ORG, PAGE, LINEAGE);
+const NAME = envelopeDocumentName(ORG, PAGE, LINEAGE, 1);
 const MARKER = 'MARKER-only-the-browsers-may-read-this';
 const KEY = randomBytes(32);
 
@@ -224,7 +225,8 @@ describe('sync of envelope documents', () => {
       yjsLineage: LINEAGE,
       yjsState: null,
       yjsFormat: 1,
-      organization: { contentFormat: 2 },
+      yjsKeyEpoch: 1,
+      organization: { contentFormat: 2, keyEpoch: 1 },
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -271,7 +273,7 @@ describe('sync of envelope documents', () => {
     });
 
     it('finds the marker and uses the key of the server for format 1 (control)', async () => {
-      page().organization = { contentFormat: 1 };
+      page().organization = { contentFormat: 1, keyEpoch: 1 };
       const alice = connect('alice', { name: READABLE_NAME });
       await synced(alice);
       alice.doc.getText('probe').insert(0, MARKER);
@@ -318,7 +320,7 @@ describe('sync of envelope documents', () => {
       ['format 1', 1, READABLE_NAME],
       ['format 2', 2, NAME],
     ])('stores an open document before the shutdown ends: %s', async (_label, format, name) => {
-      page().organization = { contentFormat: format };
+      page().organization = { contentFormat: format, keyEpoch: 1 };
       const alice = connect('alice', { name });
       await synced(alice);
       if (format === 1) alice.doc.getText('probe').insert(0, MARKER);
@@ -360,7 +362,7 @@ describe('sync of envelope documents', () => {
     ])('does not store an unedited page at the shutdown: %s', async (_label, format, name) => {
       const before = format === 1 ? readableState('text') : envelopeState('text');
       Object.assign(page(), {
-        organization: { contentFormat: format },
+        organization: { contentFormat: format, keyEpoch: 1 },
         yjsState: before,
         yjsFormat: format,
         updatedById: 'real-editor',
@@ -480,7 +482,7 @@ describe('sync of envelope documents', () => {
     ];
 
     it.each(cases)('refuses %s', async (_label, { contentFormat, name, fields, reason }) => {
-      Object.assign(page(), { organization: { contentFormat }, ...fields });
+      Object.assign(page(), { organization: { contentFormat, keyEpoch: 1 }, ...fields });
       const before = stored();
 
       const client = connect('alice', { name });
@@ -683,23 +685,40 @@ describe('sync of envelope documents', () => {
       ['format 1 to 2', 1, 2, READABLE_NAME],
       ['format 2 to 1', 2, 1, NAME],
     ])('closes the connections of the old name: %s', async (_label, from, to, name) => {
-      page().organization = { contentFormat: from };
+      page().organization = { contentFormat: from, keyEpoch: 1 };
       const alice = connect('alice', { name });
       await synced(alice);
 
-      page().organization = { contentFormat: to };
+      page().organization = { contentFormat: to, keyEpoch: 1 };
       requestAccessRecheck(PAGE);
 
       await closedWith(alice, 'update-or-reload');
     });
 
+    it('closes the connections of an old key, and lets the page sync under the new one', async () => {
+      const alice = connect('alice');
+      await synced(alice);
+      page().organization = { contentFormat: 2, keyEpoch: 2 };
+      requestAccessRecheck(PAGE);
+      await closedWith(alice, 'update-or-reload');
+
+      const again = connect('alice', { name: envelopeDocumentName(ORG, PAGE, LINEAGE, 2) });
+      await synced(again);
+    });
+
     it.each([
-      ['the workspace, from 1', 1, READABLE_NAME, { organization: { contentFormat: 2 } }],
-      ['the workspace, from 2', 2, NAME, { organization: { contentFormat: 1 } }],
+      [
+        'the workspace, from 1',
+        1,
+        READABLE_NAME,
+        { organization: { contentFormat: 2, keyEpoch: 1 } },
+      ],
+      ['the workspace, from 2', 2, NAME, { organization: { contentFormat: 1, keyEpoch: 1 } }],
+      ['the workspace, a new key', 2, NAME, { organization: { contentFormat: 2, keyEpoch: 2 } }],
       ['the page, from 1', 1, READABLE_NAME, { yjsFormat: 2 }],
       ['the page, from 2', 2, NAME, { yjsFormat: 1 }],
     ])('stores nothing under the old name: %s', async (_label, from, name, change) => {
-      page().organization = { contentFormat: from };
+      page().organization = { contentFormat: from, keyEpoch: 1 };
       const alice = connect('alice', { name });
       await synced(alice);
       const state = Buffer.from('the state that the change wrote');

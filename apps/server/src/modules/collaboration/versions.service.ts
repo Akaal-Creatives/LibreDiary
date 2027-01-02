@@ -18,6 +18,7 @@ import {
   CONTENT_FORMAT_ERROR,
   isEnvelopeState,
 } from '../../utils/content-format.js';
+import { checkKeyEpoch } from '../../utils/key-epoch.js';
 import { fitsWorkspace } from '../../utils/content-form.js';
 import { htmlToText } from '../../utils/html-to-text.js';
 import { logger } from '../../lib/logger.js';
@@ -105,6 +106,8 @@ export async function createVersion(organizationId: string, pageId: string, user
       htmlContent: page.htmlContent,
       yjsState: page.yjsState,
       yjsFormat: page.yjsFormat,
+      htmlKeyEpoch: page.htmlKeyEpoch,
+      yjsKeyEpoch: page.yjsKeyEpoch,
       createdById: userId,
     },
   });
@@ -191,7 +194,7 @@ export async function getVersionState(
   pageId: string,
   versionId: string,
   userId: string
-): Promise<{ state: string; yjsFormat?: number }> {
+): Promise<{ state: string; yjsFormat?: number; yjsKeyEpoch?: number }> {
   await findWritablePage(organizationId, pageId, userId);
   const version = await findVersion(pageId, versionId);
 
@@ -205,6 +208,7 @@ export async function getVersionState(
     return {
       state: Buffer.from(version.yjsState).toString('base64'),
       yjsFormat: version.yjsFormat,
+      yjsKeyEpoch: version.yjsKeyEpoch,
     };
   }
   await assertReadableWorkspace(organizationId);
@@ -255,6 +259,8 @@ export interface RestoreInput {
   expectedRevision?: number;
   /** Made by the browser, for a version without saved text. */
   htmlContent?: string;
+  /** The number of the workspace key that sealed htmlContent. */
+  keyEpoch?: number;
 }
 
 /**
@@ -269,7 +275,7 @@ export async function restoreVersion(
   pageId: string,
   versionId: string,
   userId: string,
-  { expectedRevision, htmlContent }: RestoreInput
+  { expectedRevision, htmlContent, keyEpoch }: RestoreInput
 ): Promise<Page> {
   const page = await findWritablePage(organizationId, pageId, userId);
   const version = await findVersion(pageId, versionId);
@@ -291,6 +297,11 @@ export async function restoreVersion(
 
   const encrypted = await isOrgEncrypted(organizationId);
   const text = textToRestore(version, encrypted, htmlContent);
+  // textToRestore refuses a text from the browser beside an own one
+  const htmlKeyEpoch =
+    htmlContent === undefined
+      ? version.htmlKeyEpoch
+      : await checkKeyEpoch(organizationId, keyEpoch);
   const plainContent = encrypted ? undefined : htmlToText(text);
   const target = { id: pageId, organizationId };
 
@@ -321,6 +332,8 @@ export async function restoreVersion(
         htmlContent: present.htmlContent,
         yjsState: present.yjsState,
         yjsFormat: present.yjsFormat,
+        htmlKeyEpoch: present.htmlKeyEpoch,
+        yjsKeyEpoch: present.yjsKeyEpoch,
         beforeRestoreOf: version.version,
         createdById: userId,
       },
@@ -331,6 +344,7 @@ export async function restoreVersion(
       data: {
         title: version.title,
         htmlContent: text,
+        htmlKeyEpoch,
         ...(plainContent !== undefined && { plainContent }),
         // The text no longer comes from the conversion of the page's state
         htmlFromYjs: false,

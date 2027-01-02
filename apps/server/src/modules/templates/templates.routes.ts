@@ -44,6 +44,8 @@ const useTemplateSchema = z.object({
   title: z.string().max(500).optional(),
   parentId: z.string().nullable().optional(),
   sealedState: z.base64().min(1).optional(),
+  // The number of the workspace key that sealed sealedState
+  keyEpoch: z.number().int().min(1).optional(),
 });
 
 // ===========================================

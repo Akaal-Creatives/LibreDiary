@@ -55,7 +55,11 @@ describe('secure files', () => {
       const original = plain ?? (await bytesOf(file));
       expect(isSealedFile(upload!.bytes)).toBe(true);
       expect(upload!.bytes.slice(0, 4)).not.toEqual(original.slice(0, 4));
-      expect(server.uploadFile.mock.calls[0]![2]).toEqual({ pageId: 'page-1', encrypted: true });
+      expect(server.uploadFile.mock.calls[0]![2]).toEqual({
+        pageId: 'page-1',
+        encrypted: true,
+        keyEpoch: 1,
+      });
       expect(upload!.info).toMatchObject({ originalName: file.name, mimeType: file.type });
       expect(await bytesOf(await openWorkspaceFile(ORG, { fileId: info.id }))).toEqual(original);
     });
@@ -105,13 +109,7 @@ describe('secure files', () => {
       signIn();
       const file = fileOf(PNG);
       await uploadWorkspaceFile(ORG, file, { purpose: 'logo' });
-      expect(server.uploadFile).toHaveBeenCalledWith(
-        ORG,
-        file,
-        { purpose: 'logo' },
-        undefined,
-        undefined
-      );
+      expect(server.uploadFile).toHaveBeenCalledWith(ORG, file, { purpose: 'logo' }, undefined);
     });
 
     it('refuses a file over the limit before it encrypts, and permits the limit itself', async () => {
@@ -220,7 +218,7 @@ describe('secure files', () => {
       signIn({ [ORG]: false });
       const { info } = server.put(PDF, 'a.pdf', 'application/pdf', false);
       const blob = await openWorkspaceFile(ORG, { fileId: info.id });
-      expect(blob).toBe(await server.downloadFile.mock.results[0]!.value);
+      expect(blob).toBe((await server.downloadFile.mock.results[0]!.value).blob);
     });
   });
 

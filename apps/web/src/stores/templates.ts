@@ -1,4 +1,6 @@
 import { defineStore } from 'pinia';
+import { sealAndSend } from '@/composables/useWorkspaceCipher';
+import type { WorkspaceKey } from '@/services/workspace-key';
 import { ref, computed } from 'vue';
 import type { Template, Page } from '@librediary/shared';
 import { templatesService } from '@/services/templates.service';
@@ -78,9 +80,9 @@ export const useTemplatesStore = defineStore('templates', () => {
   }
 
   /** Loaded when it is needed: it brings Yjs along. */
-  async function sealState(orgId: string, templateId: string): Promise<string> {
+  async function sealState(orgId: string, templateId: string, key: WorkspaceKey) {
     const { sealedBuiltInState } = await import('@/services/built-in-template');
-    return sealedBuiltInState(orgId, templateId);
+    return sealedBuiltInState(orgId, templateId, key);
   }
 
   // ===========================================
@@ -133,11 +135,15 @@ export const useTemplatesStore = defineStore('templates', () => {
     input?: UseTemplateInput
   ): Promise<Page> {
     const orgId = getOrgId();
-    const data = await templatesService.createPageFromTemplate(
-      orgId,
-      templateId,
-      needsSeal(templateId) ? { ...input, sealedState: await sealState(orgId, templateId) } : input
-    );
+    const create = (request?: UseTemplateInput) =>
+      templatesService.createPageFromTemplate(orgId, templateId, request);
+    const data = needsSeal(templateId)
+      ? await sealAndSend(
+          orgId,
+          (key) => sealState(orgId, templateId, key),
+          (sealed) => create({ ...input, ...sealed })
+        )
+      : await create(input);
     return data.page;
   }
 

@@ -48,6 +48,8 @@ const updatePageFields = z.object({
   htmlContent: z.string().nullish(),
   // Required with htmlContent, unless the stored body is empty
   expectedRevision: z.number().int().min(0).optional(),
+  // The number of the workspace key that sealed htmlContent
+  keyEpoch: z.number().int().min(1).optional(),
   // htmlContent was made from the Yjs state of a page that has no saved text
   fromYjs: z.literal(true).optional(),
   // The copy that the editor of a SYNCED page derives from the shared document
@@ -105,6 +107,7 @@ const deviceCopySchema = z
       .regex(/^[0-9a-f]{64}$/)
       .optional(),
     deviceLabel: z.string().min(1).max(80),
+    keyEpoch: z.number().int().min(1).optional(),
     reason: z.enum(deviceCopies.DEVICE_COPY_REASONS).optional(),
   })
   .strict();
@@ -522,6 +525,7 @@ export async function pagesRoutes(fastify: FastifyInstance): Promise<void> {
             source: body.data.source,
             yjsLineage: body.data.yjsLineage,
             expectedRevision: body.data.expectedRevision,
+            keyEpoch: body.data.keyEpoch,
           }
         );
 

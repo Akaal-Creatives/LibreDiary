@@ -57,7 +57,7 @@ import * as pagesService from '../pages.service.js';
 const ENVELOPE = Buffer.from([1, ...new Array(40).fill(7)]).toString('base64');
 
 const workspace = (isEncrypted: boolean) =>
-  mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted });
+  mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted, keyEpoch: 1 });
 
 const update = (htmlContent: string | null) =>
   pagesService.updatePage('org-1', 'page-1', 'u-1', { htmlContent, expectedRevision: 0 });

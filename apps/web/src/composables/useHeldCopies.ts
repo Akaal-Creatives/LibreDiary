@@ -7,7 +7,6 @@ import { i18n } from '@/i18n';
 import { useAuthStore } from '@/stores';
 import { useToast } from '@/composables/useToast';
 import { snapshotBeforeReplacing } from '@/services/live-snapshot';
-import { pagesService } from '@/services/pages.service';
 import {
   UnmergeableError,
   blockEntriesOfDocument,
@@ -17,8 +16,7 @@ import {
 import { applyBlockEdits, planBlockEdits } from '@/services/apply-blocks';
 import {
   analyseHeld,
-  buildSavedCopy,
-  deviceLabel,
+  keepCopyOnServer,
   finishHeld,
   type FinishCounts,
   type HeldAnalysis,
@@ -150,15 +148,7 @@ export function useHeldCopies(deps: HeldCopiesDeps) {
 
   async function keepOnServer(run: Run, source: HeldSource) {
     assertCurrent(run);
-    const request = await buildSavedCopy(
-      source,
-      await currentWorkspaceKey(),
-      deviceLabel(navigator.userAgent, new Date())
-    );
-    if (!request) throw new Error('The workspace is locked');
-    // The copy may have been destroyed by a new scan while the key was read
-    assertCurrent(run);
-    await pagesService.storeDeviceCopy(run.orgId, run.pageId, request);
+    await keepCopyOnServer(run, source, { beforeSend: () => assertCurrent(run) });
     assertCurrent(run);
   }
 

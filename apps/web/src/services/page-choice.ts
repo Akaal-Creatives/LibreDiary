@@ -30,6 +30,7 @@ import {
 } from './page-adoption';
 import { currentWorkspaceKey } from '@/composables/useWorkspaceCipher';
 import { useEncryption } from '@/composables/useEncryption';
+import { FIRST_KEY_EPOCH } from './workspace-key';
 
 export interface ChoiceContext {
   orgId: string;
@@ -95,16 +96,22 @@ export async function loadCopies(context: ChoiceContext): Promise<LoadedCopies> 
   }
 }
 
-/** The saved text for the chosen blocks, in the form that the workspace stores. Null while locked. */
-async function textToStore(html: string): Promise<string | null> {
+/**
+ * The saved text for the chosen blocks, in the form that the workspace stores, or why there is none.
+ * The request of an adoption names no key number, so the server would record the text as one of
+ * an older key. Only the first key may seal here.
+ */
+async function textToStore(html: string): Promise<string | ChoiceResult> {
   const key = await currentWorkspaceKey();
   switch (key.kind) {
     case 'plain':
       return html;
     case 'locked':
-      return null;
-    case 'key':
-      return useEncryption().encryptContent(html, key.key);
+      return { kind: 'locked' };
+    case 'key': {
+      if (key.keyEpoch !== FIRST_KEY_EPOCH) return { kind: 'skipped', reason: 'unavailable' };
+      return (await useEncryption().encryptContent(html, key)).sealed;
+    }
     default: {
       const unknown: never = key;
       throw new Error(`Unknown workspace key state: ${JSON.stringify(unknown)}`);
@@ -171,7 +178,7 @@ export async function applyChoice(
     if (!sameBlocks(blocksOfHtml(html, context.schema), chosen)) return { kind: 'unreadable' };
 
     const stored = await textToStore(html);
-    if (stored === null) return { kind: 'locked' };
+    if (typeof stored !== 'string') return stored;
     const request: AdoptionRequest = {
       expectedRevision: read.state.contentRevision,
       outcome: 'CHOICE',

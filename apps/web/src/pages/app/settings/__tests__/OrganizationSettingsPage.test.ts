@@ -662,8 +662,7 @@ describe('OrganizationSettingsPage', () => {
         testFile,
         // The logo is the one file that an encrypted workspace takes unencrypted
         { purpose: 'logo' },
-        expect.any(Function),
-        undefined
+        expect.any(Function)
       );
     });
 

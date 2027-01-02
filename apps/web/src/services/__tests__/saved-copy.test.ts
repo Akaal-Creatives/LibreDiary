@@ -25,8 +25,9 @@ vi.mock('@/services/pages.service', async (importOriginal) => ({
 const sealing = vi.hoisted(() => ({ cipher: null as EntryCipher | null }));
 const key = vi.hoisted(() => ({ state: { kind: 'plain' } as Record<string, unknown> }));
 vi.mock('@/composables/useWorkspaceCipher', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  currentWorkspaceKey: async () => key.state,
+  ...(await (
+    await import('@/test/cipher-mocks')
+  ).cipherMocks(importOriginal, () => key.state as WorkspaceKeyState)),
   workspaceEntryCipher: async () => sealing.cipher,
 }));
 const encryption = vi.hoisted(() => ({
@@ -35,7 +36,8 @@ const encryption = vi.hoisted(() => ({
   encryptBinary: vi.fn(),
   encryptContent: vi.fn(),
 }));
-vi.mock('@/composables/useEncryption', () => ({
+vi.mock('@/composables/useEncryption', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   onKeysCleared: vi.fn(),
   useEncryption: () => encryption,
 }));
@@ -54,7 +56,7 @@ import {
   StaleRestoreError,
   type LivePage,
 } from '../saved-copy';
-import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import { WorkspaceLockedError, type WorkspaceKeyState } from '@/composables/useWorkspaceCipher';
 
 const SUMMARY: SavedCopySummary = {
   id: 'copy-1',
@@ -153,7 +155,7 @@ describe('readSavedCopy', () => {
 
   it('opens an envelope and sealed Yjs with the workspace key', async () => {
     const workspaceKey = new Uint8Array([7]);
-    key.state = { kind: 'key', key: workspaceKey };
+    key.state = { kind: 'key', key: workspaceKey, keyEpoch: 1 };
     encryption.decryptContent.mockResolvedValue('<p>Opened.</p>');
     service.readSavedCopy.mockResolvedValue({ format: 'HTML_ENVELOPE', payload: b64('sealed') });
 
@@ -475,9 +477,9 @@ describe('a version of a page that syncs sealed entries', () => {
   beforeEach(() => {
     net = relayServer();
     sealing.cipher = cipherOf();
-    key.state = { kind: 'key', key: new Uint8Array(32).fill(7) };
-    encryption.encryptBinary.mockResolvedValue(new Uint8Array([9]));
-    encryption.encryptContent.mockResolvedValue('sealed');
+    key.state = { kind: 'key', key: new Uint8Array(32).fill(7), keyEpoch: 1 };
+    encryption.encryptBinary.mockResolvedValue({ sealed: new Uint8Array([9]), keyEpoch: 1 });
+    encryption.encryptContent.mockResolvedValue({ sealed: 'sealed', keyEpoch: 1 });
   });
   afterEach(() => net.stopAll());
 
@@ -546,7 +548,7 @@ describe('a version of a page that syncs sealed entries', () => {
     key.state = { kind: 'locked' };
     expect(await read()).toEqual({ kind: 'locked' });
     expect(versions.getVersionState).not.toHaveBeenCalled();
-    key.state = { kind: 'key', key: new Uint8Array(32) };
+    key.state = { kind: 'key', key: new Uint8Array(32), keyEpoch: 1 };
     sealing.cipher = null;
     await store();
     expect(await read()).toEqual({ kind: 'locked' });

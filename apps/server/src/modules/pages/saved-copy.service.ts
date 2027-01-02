@@ -33,6 +33,8 @@ export interface SavedCopyContent {
   format: SavedCopyFormat;
   /** Base64. */
   payload: string;
+  /** The workspace key that sealed the payload, when a browser sealed it. */
+  keyEpoch?: number;
 }
 
 /** Reasons of a copy that a browser held for itself: only its sender sees such a copy. */
@@ -142,9 +144,10 @@ export async function readSavedCopy(
   });
   switch (row.payloadFormat) {
     case 'HTML_PLAIN':
+      return stored('HTML_PLAIN');
     case 'HTML_ENVELOPE':
     case 'YJS_CLIENT_ENCRYPTED':
-      return stored(row.payloadFormat);
+      return { ...stored(row.payloadFormat), keyEpoch: row.keyEpoch };
     case 'YJS_PLAIN':
       await assertReadableWorkspace(orgId);
       return stored('YJS_PLAIN');

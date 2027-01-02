@@ -3,6 +3,7 @@ import fp from 'fastify-plugin';
 import type { FastifyInstance } from 'fastify';
 import { env } from '../config/index.js';
 import { logger } from '../lib/logger.js';
+import { KEY_EPOCH_HEADER } from '../utils/key-epoch.js';
 
 const allowedOrigins = env.CORS_ORIGIN.split(',')
   .map((o) => o.trim())
@@ -53,7 +54,7 @@ export const corsPlugin = fp(
         'X-CSRF-Token',
         'Idempotency-Key',
       ],
-      exposedHeaders: ['X-CSRF-Token', 'Retry-After'],
+      exposedHeaders: ['X-CSRF-Token', 'Retry-After', KEY_EPOCH_HEADER],
     });
   },
   { name: 'cors-plugin' }

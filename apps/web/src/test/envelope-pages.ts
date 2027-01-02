@@ -7,11 +7,12 @@ import { UnreadableEntryError, type EntryCipher } from '@/services/entry-cipher'
 import { body, paragraph } from './yjs-pages';
 
 const ORG = 'org-1';
-const KEY = new Uint8Array(32).fill(7);
+export const KEY = new Uint8Array(32).fill(7);
 export const OTHER_KEY = new Uint8Array(32).fill(8);
 
-export function cipherOf(key: Uint8Array = KEY): EntryCipher {
+export function cipherOf(key: Uint8Array = KEY, keyEpoch = 1): EntryCipher {
   return {
+    keyEpoch,
     seal: (kind, bytes) => sealSyncEntry(key, ORG, kind, bytes),
     open: (entry) =>
       openSyncEntry(key, ORG, entry).catch((error: unknown) => {

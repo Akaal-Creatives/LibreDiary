@@ -112,7 +112,24 @@ const enableWorkspaceSchema = z.union([
   z.object({ ...hybridVersion, ...hybridShareFields }).strict(),
 ]);
 
-const targetUser = { targetUserId: z.string().min(1) };
+// The largest number that the database can hold: a larger one is no number of a key
+const MAX_KEY_EPOCH = 2 ** 31 - 1;
+
+const keyShareQuerySchema = z.object({
+  // Not z.coerce: it reads an empty text as 0 and "1e3" as 1000
+  keyEpoch: z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .transform(Number)
+    .pipe(z.number().max(MAX_KEY_EPOCH))
+    .optional(),
+});
+
+const targetUser = {
+  targetUserId: z.string().min(1),
+  // The number of the workspace key in the share
+  keyEpoch: z.number().int().min(1).optional(),
+};
 
 const shareKeySchema = z.union([
   z.object({ ...targetUser, ...classicalShareFields }),
@@ -546,7 +563,7 @@ export async function encryptionRoutes(app: FastifyInstance) {
     }
   );
 
-  // GET /encryption/workspace/:organizationId/key-share
+  // GET /encryption/workspace/:organizationId/key-share?keyEpoch=N — only the caller's own share
   app.get(
     '/workspace/:organizationId/key-share',
     anyMember,
@@ -554,10 +571,13 @@ export async function encryptionRoutes(app: FastifyInstance) {
       request: FastifyRequest<{ Params: { organizationId: string } }>,
       reply: FastifyReply
     ) => {
+      const parsed = keyShareQuerySchema.safeParse(request.query);
+      if (!parsed.success) return sendValidationError(reply, parsed.error);
       const user = getAuthUser(request);
       const result = await encryptionService.getWorkspaceKeyShare(
         request.params.organizationId,
-        user.id
+        user.id,
+        parsed.data.keyEpoch
       );
 
       if (!result) {

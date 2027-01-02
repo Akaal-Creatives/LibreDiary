@@ -6,7 +6,7 @@ import * as Y from 'yjs';
 import type { Template } from '@librediary/shared';
 import { openEnvelopeState } from '@/services/e2ee-doc';
 import { fromBase64, toBase64 } from '@/services/page-adoption';
-import { cipherOf, holds, textOf } from '@/test/envelope-pages';
+import { KEY, cipherOf, holds, textOf } from '@/test/envelope-pages';
 import { pageOf } from '@/test/yjs-pages';
 import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
 
@@ -24,8 +24,12 @@ vi.mock('@/services/templates.service', () => ({
 }));
 
 const workspace = vi.hoisted(() => ({ contentFormat: 1, locked: false }));
-vi.mock('@/composables/useWorkspaceCipher', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
+vi.mock('@/composables/useWorkspaceCipher', async (original) => ({
+  ...(await (
+    await import('@/test/cipher-mocks')
+  ).cipherMocks(original, () =>
+    workspace.locked ? { kind: 'locked' } : { kind: 'key', key: KEY, keyEpoch: 1 }
+  )),
   workspaceEntryCipher: async () => (workspace.locked ? null : cipherOf()),
 }));
 
@@ -292,6 +296,7 @@ describe('useTemplatesStore', () => {
       expect(mockedService.createPageFromTemplate).toHaveBeenCalledTimes(1);
       const input = mockedService.createPageFromTemplate.mock.calls[0]![2]!;
       expect(input.title).toBe('Mine');
+      expect(input.keyEpoch).toBe(1);
       const sealed = fromBase64(input.sealedState!);
       expect(holds(sealed, MARKER)).toBe(false);
       expect(textOf((await openEnvelopeState(sealed, cipherOf())).doc)).toContain(MARKER);

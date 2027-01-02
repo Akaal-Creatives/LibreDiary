@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { SafeUser } from '../services/session.service.js';
 import type { ZodError } from 'zod';
+import { KeyEpochError, sendKeyEpochError } from './key-epoch.js';
 
 export interface ErrorMapping {
   status: number;
@@ -61,6 +62,7 @@ export function mapServiceError(
   reply: FastifyReply,
   errorMap: ErrorMap
 ): FastifyReply {
+  if (error instanceof KeyEpochError) return sendKeyEpochError(reply, error);
   const message = error instanceof Error ? error.message : 'Unknown error';
 
   const errorInfo = errorMap[message] || DEFAULT_ERROR;

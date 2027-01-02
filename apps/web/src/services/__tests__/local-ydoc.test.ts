@@ -16,6 +16,7 @@ import {
   type DocCipher,
   type LocalDocTarget,
 } from '../local-ydoc';
+import type { Sealed } from '../workspace-key';
 import { closeLocalDb, localDbName, openLocalDb, type CachedPageRecord } from '../local-db';
 import { wipeLocalData } from '../local-wipe';
 import type * as LocalYdoc from '../local-ydoc';
@@ -37,8 +38,8 @@ function text(doc: Y.Doc): string {
 async function cipherFor(key: Uint8Array): Promise<DocCipher> {
   const { encryptBinary, decryptBinary } = useEncryption();
   return {
-    encrypt: (data) => encryptBinary(data, key),
-    decrypt: (data) => decryptBinary(data, key),
+    encrypt: (data) => encryptBinary(data, { key, keyEpoch: 1 }),
+    decrypt: ({ sealed }) => decryptBinary(sealed, key),
   };
 }
 
@@ -217,7 +218,7 @@ describe('local-ydoc', () => {
         ...(await cipherFor(key)),
         encrypt: () => {
           started();
-          return new Promise<Uint8Array>((_resolve, reject) => (refuse = reject));
+          return new Promise<Sealed<Uint8Array>>((_resolve, reject) => (refuse = reject));
         },
       };
       const persistence = await openLocalDoc(doc, { ...plain(), cipher });
@@ -240,7 +241,9 @@ describe('local-ydoc', () => {
       const sealed = await (await openLocalDb('user-1')).get('encryptedDocs', 'org-1/page-1');
       if (!sealed) return null;
       const doc = new Y.Doc();
-      Y.applyUpdate(doc, await cipher.decrypt(sealed));
+      // The first key: the bytes alone
+      if (!(sealed instanceof Uint8Array)) throw new Error('A number on a copy of the first key');
+      Y.applyUpdate(doc, await cipher.decrypt({ sealed, keyEpoch: 1 }));
       return doc.getText('t').toString();
     };
 

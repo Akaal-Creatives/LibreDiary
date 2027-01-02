@@ -233,11 +233,12 @@ describe('useEncryption', () => {
       mockCrypto.serialise.mockReturnValue(mockSerialisedBuffer);
 
       const { encryptContent } = useEncryption();
-      const result = await encryptContent('Hello World', mockKey);
+      const result = await encryptContent('Hello World', { key: mockKey, keyEpoch: 3 });
 
       expect(mockCrypto.encrypt).toHaveBeenCalled();
       expect(mockCrypto.serialise).toHaveBeenCalledWith(mockEncrypted);
-      expect(typeof result).toBe('string'); // Base64 string
+      // Base64, with the number of the key that sealed it
+      expect(result).toEqual({ sealed: expect.any(String), keyEpoch: 3 });
     });
   });
 

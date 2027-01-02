@@ -27,8 +27,11 @@ import { createCacheStorage } from '@/test/cache-storage';
 
 /** Not a real cipher: it only has to change the bytes, and to refuse a changed copy. */
 const cipher: DocCipher = {
-  encrypt: async (data) => Uint8Array.from([...data].reverse().concat([255])),
-  decrypt: async (data) => Uint8Array.from([...data].slice(0, -1).reverse()),
+  encrypt: async (data) => ({
+    sealed: Uint8Array.from([...data].reverse().concat([255])),
+    keyEpoch: 1,
+  }),
+  decrypt: async ({ sealed }) => Uint8Array.from([...sealed].slice(0, -1).reverse()),
 };
 
 const target = (over: Partial<OfflineTarget> = {}): OfflineTarget => ({

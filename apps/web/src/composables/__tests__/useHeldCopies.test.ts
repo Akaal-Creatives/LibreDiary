@@ -26,13 +26,13 @@ vi.mock('@/stores', () => ({
   useAuthStore: () => ({ currentOrganizationId: 'org-1', user: { id: 'u1' } }),
 }));
 const cipher = vi.hoisted(() => ({ calls: 0 }));
-vi.mock('../useWorkspaceCipher', () => ({
-  currentWorkspaceKey: async () => {
+vi.mock('../useWorkspaceCipher', async (original) =>
+  (await import('@/test/cipher-mocks')).cipherMocks(original, () => {
     cipher.calls += 1;
     hooks.onKey?.();
     return { kind: 'plain' };
-  },
-}));
+  })
+);
 vi.mock('@/services/held-index', () => ({
   markHeldCopy: vi.fn().mockResolvedValue(undefined),
   unmarkHeldCopy: vi.fn().mockResolvedValue(undefined),

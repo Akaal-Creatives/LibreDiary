@@ -32,6 +32,8 @@ export const hub = {
   /** How long a connection takes. */
   delayMs: 0,
   readOnly: false,
+  /** Why the server takes no connection to a document with this name, or null. */
+  refuseName: (_name: string): string | null => null,
   /** Why the server refuses an update, or null. */
   refuse: (_update: Uint8Array): string | null => null,
 
@@ -57,6 +59,7 @@ export const hub = {
     this.delayMs = 0;
     this.readOnly = false;
     this.refuse = () => null;
+    this.refuseName = () => null;
   },
 };
 
@@ -91,6 +94,7 @@ export class FakeProvider {
     setTimeout(() => {
       if (this.destroyed || this.linked || !hub.online) return;
       const { document, ...on } = this.options;
+      if (this.isNameRefused()) return;
       this.linked = true;
       on.onStatus?.({ status: 'connected' });
       on.onConnect?.();
@@ -107,6 +111,13 @@ export class FakeProvider {
       on.onSynced?.({ state: true });
       if (this.isTaken()) this.count(0);
     }, hub.delayMs);
+  }
+
+  /** The server takes no connection to this document, and says why. */
+  private isNameRefused(): boolean {
+    const reason = hub.refuseName(this.options.name);
+    if (reason) this.options.onAuthenticationFailed?.({ reason });
+    return reason !== null;
   }
 
   /**

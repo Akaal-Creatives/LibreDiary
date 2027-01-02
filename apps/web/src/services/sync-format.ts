@@ -3,7 +3,7 @@ import type { Organization } from '@librediary/shared';
 import {
   CONTENT_FORMAT_ENVELOPE,
   CONTENT_FORMAT_READABLE,
-  ENVELOPE_NAME_SUFFIX,
+  envelopeNameSuffix,
 } from '@librediary/shared/utils';
 
 /** `unknown`: a newer server set a format that this version of the app cannot handle. */
@@ -23,13 +23,10 @@ export function syncFormatOf(org: Pick<Organization, 'contentFormat'>): SyncForm
 /**
  * The history under which this device keeps the copy of a live page, and its base. An envelope
  * document never has the name of a readable copy: a copy from before the workspace changed its
- * format then cannot be sent, replaced or deleted in its place.
+ * format then cannot be sent, replaced or deleted in its place. The same holds for the key: the
+ * entries of two keys are never in one document, so each key has a copy of its own.
+ * @param keyEpoch the number of the key that seals the entries, or null for a readable document
  */
-export function copyLineage(format: SyncFormat, lineage: string): string {
-  return format === 'envelope' ? `${lineage}~${ENVELOPE_NAME_SUFFIX}` : lineage;
-}
-
-/** copyLineage() for the workspace that is open now, if it is known. */
-export function copyLineageIn(org: Organization | null | undefined, lineage: string): string {
-  return org ? copyLineage(syncFormatOf(org), lineage) : lineage;
+export function copyLineage(lineage: string, keyEpoch: number | null): string {
+  return keyEpoch === null ? lineage : `${lineage}~${envelopeNameSuffix(keyEpoch)}`;
 }

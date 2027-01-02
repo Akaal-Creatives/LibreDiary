@@ -46,7 +46,13 @@ const pageState = vi.hoisted(() => ({
 }));
 vi.mock('@/services/pages.service', () => ({ pagesService: pageState }));
 
-vi.mock('@/composables/useWorkspaceCipher', () => ({
+const held = vi.hoisted(() => ({ key: null as Uint8Array | null }));
+vi.mock('@/composables/useWorkspaceCipher', async (original) => ({
+  ...(await (
+    await import('@/test/cipher-mocks')
+  ).cipherMocks(original, () =>
+    held.key ? { kind: 'key', key: held.key, keyEpoch: 1 } : { kind: 'locked' }
+  )),
   workspaceCipher: vi.fn().mockResolvedValue(null),
 }));
 import { workspaceCipher } from '@/composables/useWorkspaceCipher';
@@ -341,9 +347,10 @@ describe('offline store', () => {
     const key = await generateKey();
     const { encryptBinary, decryptBinary } = useEncryption();
     vi.mocked(workspaceCipher).mockResolvedValueOnce({
-      encrypt: (d) => encryptBinary(d, key),
-      decrypt: (d) => decryptBinary(d, key),
+      encrypt: (d) => encryptBinary(d, { key, keyEpoch: 1 }),
+      decrypt: ({ sealed }) => decryptBinary(sealed, key),
     });
+    held.key = key;
     const store = useOfflineStore();
 
     await store.toggleKeep('page-1');
@@ -354,6 +361,7 @@ describe('offline store', () => {
     const names = (await indexedDB.databases()).map((d) => d.name);
     expect(names.some((n) => n?.startsWith('librediary:ydoc:'))).toBe(false);
     expect(store.keptPageIds.has('page-1')).toBe(true);
+    held.key = null;
   });
 
   it('online, keeping a page with an empty copy downloads it first', async () => {

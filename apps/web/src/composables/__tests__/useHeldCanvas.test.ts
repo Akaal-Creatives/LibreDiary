@@ -15,13 +15,13 @@ const key = vi.hoisted(() => ({
   state: { kind: 'plain' } as { kind: string },
   hook: null as null | (() => void),
 }));
-vi.mock('../useWorkspaceCipher', () => ({
-  currentWorkspaceKey: async () => {
+vi.mock('../useWorkspaceCipher', async (original) =>
+  (await import('@/test/cipher-mocks')).cipherMocks(original, () => {
     key.calls += 1;
     key.hook?.();
-    return key.state;
-  },
-}));
+    return key.state as WorkspaceKeyState;
+  })
+);
 const held = vi.hoisted(() => ({ mark: vi.fn(), unmark: vi.fn() }));
 vi.mock('@/services/held-index', () => ({
   markHeldCopy: held.mark,
@@ -29,6 +29,7 @@ vi.mock('@/services/held-index', () => ({
 }));
 
 import { useHeldCanvas } from '../useHeldCanvas';
+import type { WorkspaceKeyState } from '../useWorkspaceCipher';
 
 const sticky = (id: string, text = 'a') => ({
   id,

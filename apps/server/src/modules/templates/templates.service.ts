@@ -1,3 +1,4 @@
+import { checkKeyEpoch } from '../../utils/key-epoch.js';
 import { prisma } from '../../lib/prisma.js';
 import { logAudit } from '../audit/audit.service.js';
 import { CONTENT_FORMAT_ENVELOPE, isSealedContent } from '@librediary/shared/utils';
@@ -46,6 +47,8 @@ export interface CreatePageFromTemplateInput {
    * readable.
    */
   sealedState?: Uint8Array;
+  /** The number of the workspace key that sealed sealedState. */
+  keyEpoch?: number;
 }
 
 // ===========================================
@@ -121,6 +124,8 @@ export async function createTemplateFromPage(
       category: input?.category,
       yjsState: page.yjsState,
       yjsFormat: page.yjsFormat,
+      htmlKeyEpoch: page.htmlKeyEpoch,
+      yjsKeyEpoch: page.yjsKeyEpoch,
       htmlContent: page.htmlContent,
     },
   });
@@ -300,11 +305,13 @@ export async function createPageFromTemplate(
   const template = await getTemplate(orgId, templateId);
   const envelope = await isEnvelopeWorkspace(orgId);
   const sealedState = input?.sealedState;
+  let { yjsKeyEpoch } = template;
   if (sealedState) {
     if (!envelope || !template.isBuiltIn || isEnvelopeState(template)) {
       throw new Error('SEALED_STATE_NOT_ALLOWED');
     }
     checkSealedState(sealedState);
+    yjsKeyEpoch = await checkKeyEpoch(orgId, input.keyEpoch);
   } else {
     assertFormat(template, envelope);
     // The page would be live, and a live page takes its body from the entries: it would open
@@ -323,6 +330,8 @@ export async function createPageFromTemplate(
       parentId: input?.parentId ?? null,
       yjsState: sealedState ? new Uint8Array(sealedState) : template.yjsState,
       yjsFormat: sealedState ? CONTENT_FORMAT_ENVELOPE : template.yjsFormat,
+      yjsKeyEpoch,
+      htmlKeyEpoch: template.htmlKeyEpoch,
       // Nothing can adopt a page of such a workspace later
       ...(envelope && newLiveHistory()),
       ...(await savedTextFor(orgId, template.htmlContent)),

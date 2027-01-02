@@ -58,7 +58,7 @@ describe('Collaboration Service', () => {
     createdById: 'user-123',
     syncState: 'SYNCED',
     yjsLineage: 'lineage-1',
-    organization: { contentFormat: 1 },
+    organization: { contentFormat: 1, keyEpoch: 1 },
     createdAt: now,
     updatedAt: now,
   };
@@ -162,6 +162,7 @@ describe('Collaboration Service', () => {
         syncState: 'SYNCED',
         yjsLineage: 'lineage-1',
         contentFormat: 1,
+        keyEpoch: 1,
         unconverted: false,
       });
     });
@@ -179,6 +180,7 @@ describe('Collaboration Service', () => {
         syncState: null,
         yjsLineage: null,
         contentFormat: null,
+        keyEpoch: null,
         unconverted: false,
       });
     });
@@ -199,6 +201,7 @@ describe('Collaboration Service', () => {
         syncState: null,
         yjsLineage: null,
         contentFormat: null,
+        keyEpoch: null,
         unconverted: false,
       });
     });
@@ -217,6 +220,7 @@ describe('Collaboration Service', () => {
         syncState: null,
         yjsLineage: null,
         contentFormat: null,
+        keyEpoch: null,
         unconverted: false,
       });
     });

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import { prisma } from '../../lib/prisma.js';
 import { env } from '../../config/index.js';
+import { checkKeyEpoch } from '../../utils/key-epoch.js';
 import { assertFitsWorkspace } from '../../utils/content-form.js';
 import { assertCanChange, checkPageAccess } from '../permissions/permissions.service.js';
 
@@ -34,6 +35,8 @@ export interface DeviceCopyInput {
   /** Plain workspace: optional, and checked. Encrypted workspace: the keyed hash, required. */
   contentHash?: string;
   deviceLabel: string;
+  /** The number of the workspace key that sealed the copy. */
+  keyEpoch?: number;
   /** Absent: DEVICE_MERGE. */
   reason?: DeviceCopyReason;
 }
@@ -165,6 +168,7 @@ export async function storeDeviceCopy(input: DeviceCopyInput): Promise<DeviceCop
   }
   const bytes = decode(input.payload);
   const contentHash = hashOf(input, bytes, kind.yjs, encrypted);
+  const keyEpoch = await checkKeyEpoch(orgId, input.keyEpoch);
 
   return prisma.$transaction(async (tx) => {
     // The row is held, so that two requests cannot both pass the count
@@ -208,6 +212,7 @@ export async function storeDeviceCopy(input: DeviceCopyInput): Promise<DeviceCop
         payloadFormat: format,
         payload: Buffer.from(bytes),
         contentHash,
+        keyEpoch,
         pending: false,
         deviceLabel: input.deviceLabel,
         createdById: userId,

@@ -76,7 +76,11 @@ describe('a tab that does not know that its workspace is encrypted', () => {
     await uploadWorkspaceFile(ORG, fileOf(PNG), { pageId: 'p' });
     expect(sent).toEqual([false, true]);
     expect(await openFile(server.stored[0]!.bytes, key, ORG)).toEqual(PNG);
-    expect(server.uploadFile.mock.calls[1]![2]).toEqual({ pageId: 'p', encrypted: true });
+    expect(server.uploadFile.mock.calls[1]![2]).toEqual({
+      pageId: 'p',
+      encrypted: true,
+      keyEpoch: 1,
+    });
     expect(getOrganization).toHaveBeenCalledWith(ORG);
     expect(organization()).toMatchObject({ name: 'New name', isEncrypted: true });
     expect(toast.info.mock.calls).toEqual([[TOLD]]);

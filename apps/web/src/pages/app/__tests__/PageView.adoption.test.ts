@@ -64,9 +64,12 @@ vi.mock('@/components/editor', async () => ({
   },
 }));
 // The key state does not come from the auth store that this file fakes: an encrypted workspace is locked here
-vi.mock('@/composables/useWorkspaceCipher', () => ({
-  currentWorkspaceKey: async () =>
-    authStore.currentOrganization.isEncrypted ? { kind: 'locked' } : { kind: 'plain' },
+vi.mock('@/composables/useWorkspaceCipher', async (original) => ({
+  ...(await (
+    await import('@/test/cipher-mocks')
+  ).cipherMocks(original, () =>
+    authStore.currentOrganization.isEncrypted ? { kind: 'locked' } : { kind: 'plain' }
+  )),
   workspaceCipher: async () => null,
 }));
 const adoption = vi.hoisted(() => ({ adoptOnOpen: vi.fn() }));

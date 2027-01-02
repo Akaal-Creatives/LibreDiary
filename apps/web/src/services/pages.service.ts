@@ -44,16 +44,23 @@ export interface AdoptionRequest {
 }
 
 /** A copy of this device that the server keeps before anything is changed. */
-export interface DeviceCopyRequest {
-  /** Plain workspace: optional, the server counts it itself. Encrypted: a keyed hash of the plain content. */
-  contentHash?: string;
-  format: 'YJS_PLAIN' | 'YJS_CLIENT_ENCRYPTED' | 'HTML_PLAIN' | 'HTML_ENVELOPE';
+/** The form of a copy: readable, or sealed with the number of its key. */
+export type DeviceCopyForm =
+  | { format: 'YJS_PLAIN' | 'HTML_PLAIN' }
+  | {
+      format: 'YJS_CLIENT_ENCRYPTED' | 'HTML_ENVELOPE';
+      /** A keyed hash of the plain content. */
+      contentHash: string;
+      keyEpoch: number;
+    };
+
+export type DeviceCopyRequest = DeviceCopyForm & {
   /** Base64. */
   payload: string;
   deviceLabel: string;
   /** Absent: DEVICE_MERGE. RESTORE: the page as it was before a restore. */
   reason?: 'DEVICE_MERGE' | 'OFFLINE_MERGE' | 'RESTORE';
-}
+};
 
 /** The saved copies of a whole workspace, for an owner or admin. */
 export interface SavedCopiesSummary {
@@ -87,6 +94,8 @@ export interface SavedCopyPayload {
   format: 'HTML_PLAIN' | 'HTML_ENVELOPE' | 'YJS_PLAIN' | 'YJS_CLIENT_ENCRYPTED';
   /** Base64. */
   payload: string;
+  /** The number of the workspace key that sealed it. Absent: the first key. */
+  keyEpoch?: number;
 }
 
 export interface DeviceCopyAnswer {
@@ -102,6 +111,8 @@ export interface IncomingCopy {
   createdAt: string;
   /** The text as stored: an envelope in an encrypted workspace. */
   htmlContent: string;
+  /** The number of the workspace key that sealed the text. Absent: the first key. */
+  keyEpoch?: number;
   contentRevision?: number;
 }
 

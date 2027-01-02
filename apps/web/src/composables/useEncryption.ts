@@ -25,6 +25,7 @@ import { wipeLocalData } from '../services/local-wipe';
 import { announceKeyClear } from '../services/key-lifecycle';
 import { openPageWork } from '../services/open-page-work';
 import { ApiError, isApiError } from '../services/api';
+import type { Sealed, WorkspaceKey } from '../services/workspace-key';
 import { fromBase64, sameBytes, toBase64 } from '../utils/bytes';
 import { keyHolder } from './keyHolder';
 
@@ -111,15 +112,23 @@ const isUnlocked = ref(false);
 const isSetUp = ref(false);
 
 /**
- * How long a workspace key is used before the server is asked again. A workspace can get a new
- * key only after the purge, 7 days after encryption was turned off (GRACE_PERIOD_MS in
- * apps/server). This must stay shorter: a tab that is open for so long would else go on
- * sealing content with a key that nobody has any more.
+ * How long a workspace key is used before the server is asked again. After a change of the key
+ * this is no safety rule: the server refuses what has the number of an old key, and the key is
+ * read again then. One case still needs it. A workspace that is encrypted again after the purge,
+ * 7 days after encryption was turned off (GRACE_PERIOD_MS in apps/server), gets a new key with
+ * the same number. So this must stay shorter than those 7 days.
  */
 const KEY_RECHECK_MS = 24 * 60 * 60 * 1000;
 
-// Cache for decrypted workspace keys, by workspace. `readAt`: when the server had this key
-const workspaceKeys = new Map<string, { key: Uint8Array; readAt: number }>();
+// Cache for the present workspace keys, by workspace. `readAt`: when the server had this key
+const workspaceKeys = new Map<string, WorkspaceKey & { readAt: number }>();
+
+/** Older keys, by workspace and number. They only open what they sealed. */
+const retiredKeys = new Map<string, WorkspaceKey>();
+/** Reads of older shares that run now: a page with many old images needs one request. */
+const retiredReads = new Map<string, Promise<WorkspaceKeyResult>>();
+
+const retiredId = (orgId: string, keyEpoch: number) => `${orgId}/${keyEpoch}`;
 
 /** The keys left memory while something worked with them. */
 export class KeysClearedError extends Error {
@@ -129,24 +138,42 @@ export class KeysClearedError extends Error {
   }
 }
 
-/** Zero and drop the key of one workspace: the next use reads the share from the server. */
+/** Zero and drop the present key of a workspace: the next use reads the share from the server. */
 export function dropWorkspaceKey(orgId: string): void {
   workspaceKeys.get(orgId)?.key.fill(0);
   workspaceKeys.delete(orgId);
 }
 
-/** Keep a key that the server's share just gave. Returns the array to use. */
-function holdWorkspaceKey(orgId: string, key: Uint8Array): Uint8Array {
-  const held = workspaceKeys.get(orgId);
-  if (held && sameBytes(held.key, key)) {
+function holdRetiredKey(orgId: string, retired: WorkspaceKey): WorkspaceKey {
+  const id = retiredId(orgId, retired.keyEpoch);
+  const held = retiredKeys.get(id);
+  if (held) {
     // Others may use that array
-    key.fill(0);
-    held.readAt = Date.now();
-    return held.key;
+    if (held.key !== retired.key) retired.key.fill(0);
+    return held;
   }
-  dropWorkspaceKey(orgId);
-  workspaceKeys.set(orgId, { key, readAt: Date.now() });
-  return key;
+  retiredKeys.set(id, retired);
+  return retired;
+}
+
+/** Keep a key that the server's share just gave. Returns the one to use. */
+function holdWorkspaceKey(orgId: string, next: WorkspaceKey): WorkspaceKey {
+  const held = workspaceKeys.get(orgId);
+  if (held && held.keyEpoch === next.keyEpoch && sameBytes(held.key, next.key)) {
+    // Others may use that array
+    next.key.fill(0);
+    workspaceKeys.set(orgId, { ...held, readAt: Date.now() });
+    return held;
+  }
+  if (held && held.keyEpoch !== next.keyEpoch) {
+    // Not zeroed: what it seals now has the old number, and the server refuses that
+    workspaceKeys.delete(orgId);
+    holdRetiredKey(orgId, { key: held.key, keyEpoch: held.keyEpoch });
+  } else {
+    dropWorkspaceKey(orgId);
+  }
+  workspaceKeys.set(orgId, { ...next, readAt: Date.now() });
+  return next;
 }
 
 /**
@@ -174,7 +201,13 @@ export interface BorrowedKeys {
 
 /** Why there is a workspace key or not. Only `noShare` means that the user has no access. */
 export type WorkspaceKeyResult =
-  { kind: 'key'; key: Uint8Array } | { kind: 'locked' | 'noShare' | 'notOpened' | 'unread' };
+  ({ kind: 'key' } & WorkspaceKey) | { kind: 'locked' | 'noShare' | 'notOpened' | 'unread' };
+
+const keyResult = ({ key, keyEpoch }: WorkspaceKey): WorkspaceKeyResult => ({
+  kind: 'key',
+  key,
+  keyEpoch,
+});
 
 function holdKeys(next: {
   masterKey: Uint8Array;
@@ -377,6 +410,7 @@ export function useEncryption() {
     if (privateKey.value) privateKey.value.fill(0);
     if (pqPrivateKey.value) pqPrivateKey.value.fill(0);
     workspaceKeys.forEach(({ key }) => key.fill(0));
+    retiredKeys.forEach(({ key }) => key.fill(0));
 
     clearCount++;
     masterKey.value = null;
@@ -385,6 +419,8 @@ export function useEncryption() {
     keySalt = null;
     isUnlocked.value = false;
     workspaceKeys.clear();
+    retiredKeys.clear();
+    retiredReads.clear();
     clearListeners.forEach((listener) => listener());
   }
 
@@ -402,15 +438,18 @@ export function useEncryption() {
 
   /**
    * Encrypt string content with a workspace key.
-   * Returns base64-encoded encrypted buffer.
+   * Returns the base64-encoded encrypted buffer, with the number of the key.
    */
-  async function encryptContent(content: string, key: Uint8Array): Promise<string> {
+  async function encryptContent(
+    content: string,
+    { key, keyEpoch }: WorkspaceKey
+  ): Promise<Sealed<string>> {
     const e2ee = await loadCrypto();
     const plaintext = new TextEncoder().encode(content);
     const encrypted = await e2ee.encrypt(plaintext, key);
     assertNotZeroed(key);
     const buffer = e2ee.serialise(encrypted);
-    return toBase64(buffer);
+    return { sealed: toBase64(buffer), keyEpoch };
   }
 
   /**
@@ -427,14 +466,17 @@ export function useEncryption() {
 
   /**
    * Encrypt binary data with a workspace key.
-   * Returns the serialised encrypted envelope as Uint8Array.
+   * Returns the serialised encrypted envelope, with the number of the key.
    */
-  async function encryptBinary(data: Uint8Array, key: Uint8Array): Promise<Uint8Array> {
+  async function encryptBinary(
+    data: Uint8Array,
+    { key, keyEpoch }: WorkspaceKey
+  ): Promise<Sealed<Uint8Array>> {
     const e2ee = await loadCrypto();
     assertNotZeroed(key);
     const encrypted = await e2ee.encrypt(data, key);
     assertNotZeroed(key);
-    return e2ee.serialise(encrypted);
+    return { sealed: e2ee.serialise(encrypted), keyEpoch };
   }
 
   /**
@@ -448,9 +490,15 @@ export function useEncryption() {
   }
 
   /** Encrypt a file for upload, under a key of its own (see file-envelope.ts). */
-  async function sealFile(data: Uint8Array, key: Uint8Array, orgId: string): Promise<Uint8Array> {
+  async function sealFile(
+    data: Uint8Array,
+    { key, keyEpoch }: WorkspaceKey,
+    orgId: string
+  ): Promise<Sealed<Uint8Array>> {
     const e2ee = await loadCrypto();
-    return e2ee.sealFile(data, key, orgId);
+    const sealed = await e2ee.sealFile(data, key, orgId);
+    assertNotZeroed(key);
+    return { sealed, keyEpoch };
   }
 
   /**
@@ -462,12 +510,22 @@ export function useEncryption() {
     return e2ee.openFile(data, key, orgId);
   }
 
-  /** Open the share that the server has now, and keep its key. */
-  async function fetchWorkspaceKey(orgId: string): Promise<WorkspaceKeyResult> {
+  /**
+   * Open the share that the server has now, or the one of an older key, and keep its key. The
+   * number comes from the share, never from who asked.
+   */
+  async function fetchWorkspaceKey(
+    orgId: string,
+    olderEpoch?: number
+  ): Promise<WorkspaceKeyResult> {
     try {
       return await withKeys(async (keys) => {
-        const share = await encryptionService.getWorkspaceKeyShare(orgId);
+        const share = await encryptionService.getWorkspaceKeyShare(orgId, olderEpoch);
         keys.check();
+        const { keyEpoch } = share;
+        if (olderEpoch !== undefined && keyEpoch !== olderEpoch) {
+          throw new Error(`Asked for the share of key ${olderEpoch}, and got that of ${keyEpoch}`);
+        }
         if (share.version === KEY_SHARE_VERSION.HYBRID && !keys.pqPrivateKey) {
           try {
             await loadHybridKey(keys);
@@ -484,7 +542,8 @@ export function useEncryption() {
           key.fill(0);
           throw error;
         }
-        return { kind: 'key', key: holdWorkspaceKey(orgId, key) };
+        const hold = olderEpoch === undefined ? holdWorkspaceKey : holdRetiredKey;
+        return keyResult(hold(orgId, { key, keyEpoch }));
       });
     } catch (error) {
       return whyNoKey(error);
@@ -502,12 +561,12 @@ export function useEncryption() {
   ): Promise<WorkspaceKeyResult> {
     const held = workspaceKeys.get(orgId);
     const isRecent = held && Math.abs(Date.now() - held.readAt) < KEY_RECHECK_MS;
-    if (isRecent && !fresh) return { kind: 'key', key: held.key };
+    if (isRecent && !fresh) return keyResult(held);
 
     const result = await fetchWorkspaceKey(orgId);
     if (result.kind === 'unread' && !fresh) {
       const still = workspaceKeys.get(orgId);
-      return still ? { kind: 'key', key: still.key } : result;
+      return still ? keyResult(still) : result;
     }
     // The user has no share, or not one of the key in memory
     if (result.kind === 'noShare' || result.kind === 'notOpened') dropWorkspaceKey(orgId);
@@ -515,9 +574,42 @@ export function useEncryption() {
   }
 
   /** The key of a workspace, or null. readWorkspaceKey() says why there is none. */
-  async function getWorkspaceKey(orgId: string): Promise<Uint8Array | null> {
+  async function getWorkspaceKey(orgId: string): Promise<WorkspaceKey | null> {
     const result = await readWorkspaceKey(orgId);
-    return result.kind === 'key' ? result.key : null;
+    return result.kind === 'key' ? { key: result.key, keyEpoch: result.keyEpoch } : null;
+  }
+
+  /**
+   * The key that has this number, to open what it sealed. An older key comes from the share
+   * that the server kept. A number above the one in memory says that the workspace has a new
+   * key, so the share is read again. No other key is ever tried in its place.
+   */
+  async function readWorkspaceKeyOf(orgId: string, keyEpoch: number): Promise<WorkspaceKeyResult> {
+    let present = await readWorkspaceKey(orgId);
+    if (present.kind === 'key' && present.keyEpoch < keyEpoch) {
+      present = await readWorkspaceKey(orgId, { fresh: true });
+      // The server names a key that it gives to nobody yet, or not to this member
+      if (present.kind === 'key' && present.keyEpoch < keyEpoch) return { kind: 'noShare' };
+    }
+    if (present.kind === 'key' && present.keyEpoch === keyEpoch) return present;
+    // A member who waits for the new key can still read what older keys sealed
+    return present.kind === 'key' || present.kind === 'noShare'
+      ? readRetiredKey(orgId, keyEpoch)
+      : present;
+  }
+
+  /** An older key: from memory, or one request for its share at a time. */
+  async function readRetiredKey(orgId: string, keyEpoch: number): Promise<WorkspaceKeyResult> {
+    const id = retiredId(orgId, keyEpoch);
+    const held = retiredKeys.get(id);
+    if (held) return keyResult(held);
+    const running = retiredReads.get(id);
+    if (running) return running;
+    const read = fetchWorkspaceKey(orgId, keyEpoch).finally(() => {
+      if (retiredReads.get(id) === read) retiredReads.delete(id);
+    });
+    retiredReads.set(id, read);
+    return read;
   }
 
   /**
@@ -679,6 +771,7 @@ export function useEncryption() {
     openFile,
     readWorkspaceKey,
     getWorkspaceKey,
+    readWorkspaceKeyOf,
     recoverWithRecoveryKey,
     prefetchOwnPublicKey,
     sealForSelf,

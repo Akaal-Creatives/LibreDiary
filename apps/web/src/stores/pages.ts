@@ -6,7 +6,14 @@ import { pagesService } from '@/services';
 import type { CreatePageInput, UpdatePageInput, MovePageInput, FavoriteWithPage } from '@/services';
 import { useAuthStore } from './auth';
 import { useEncryption } from '@/composables/useEncryption';
-import { currentWorkspaceKey, WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import {
+  isPlainWorkspace,
+  sealAndSend,
+  workspaceKeyOf,
+  workspaceKeyState,
+  WorkspaceLockedError,
+} from '@/composables/useWorkspaceCipher';
+import { FIRST_KEY_EPOCH } from '@/services/workspace-key';
 import { ApiError } from '@/services/api';
 import {
   loadFavoritesSnapshot,
@@ -191,37 +198,52 @@ export const usePagesStore = defineStore('pages', () => {
       return page;
     }
 
-    const state = await currentWorkspaceKey();
-    if (state.kind === 'locked') lockedPageIds.value.add(page.id);
+    const key = isPlainWorkspace(page.organizationId)
+      ? 'plain'
+      : await workspaceKeyOf(page.organizationId, page.htmlKeyEpoch ?? FIRST_KEY_EPOCH);
+    // No key, or not the one that sealed this text: the page shows as locked
+    if (key === null) lockedPageIds.value.add(page.id);
     else lockedPageIds.value.delete(page.id);
-    // Plain or locked: return the page unchanged
-    if (state.kind !== 'key') return page;
+    if (key === null || key === 'plain') return page;
     // Written before encryption was turned on, and not saved since: still readable text
     if (!isSealedContent(page.htmlContent)) return page;
 
     const { decryptContent } = useEncryption();
-    const decrypted = await decryptContent(page.htmlContent, state.key);
+    const decrypted = await decryptContent(page.htmlContent, key.key);
     return { ...page, htmlContent: decrypted };
   }
 
   /**
-   * Encrypt htmlContent in an update payload if the workspace is encrypted.
-   * Returns the input as-is if not encrypted or no htmlContent is present.
-   * @throws WorkspaceLockedError when content would be sent unencrypted
+   * Send a change of a page. A body goes in the form that the workspace stores: sealed, with the
+   * number of the key, in an encrypted workspace. An empty body is not sealed, and names the
+   * number too: the server asks for it with every body.
+   * @throws WorkspaceLockedError when content would be sent unencrypted, or as sealAndSend()
    */
-  async function encryptUpdateInput(input: UpdatePageInput): Promise<UpdatePageInput> {
-    if (!input.htmlContent) return input;
+  async function sendUpdate<T>(
+    orgId: string,
+    input: UpdatePageInput,
+    send: (input: UpdatePageInput) => Promise<T>
+  ): Promise<T> {
+    const { htmlContent } = input;
+    if (htmlContent === undefined) return send(input);
 
-    const state = await currentWorkspaceKey();
+    const state = await workspaceKeyState(orgId);
     switch (state.kind) {
       case 'plain':
-        return input;
+        return send(input);
       case 'locked':
+        if (!htmlContent) return send(input);
         throw new WorkspaceLockedError();
-      case 'key': {
-        const { encryptContent } = useEncryption();
-        return { ...input, htmlContent: await encryptContent(input.htmlContent, state.key) };
-      }
+      case 'key':
+        return sealAndSend(
+          orgId,
+          async (key) => {
+            if (!htmlContent) return { ...input, keyEpoch: key.keyEpoch };
+            const { sealed, keyEpoch } = await useEncryption().encryptContent(htmlContent, key);
+            return { ...input, htmlContent: sealed, keyEpoch };
+          },
+          send
+        );
       default: {
         const unknownState: never = state;
         throw new Error(`Unknown workspace key state: ${JSON.stringify(unknownState)}`);
@@ -476,13 +498,9 @@ export const usePagesStore = defineStore('pages', () => {
     const orgId = getOrgId();
     const userId = useAuthStore().user?.id;
     const epoch = localWriteEpoch();
-    const encryptedInput = await encryptUpdateInput(input);
     const send = async (options?: { timeoutMs: number }) => {
-      const data = await pagesService.updatePage(
-        orgId,
-        pageId,
-        encryptedInput,
-        ...(options ? [options] : [])
+      const data = await sendUpdate(orgId, input, (sealed) =>
+        pagesService.updatePage(orgId, pageId, sealed, ...(options ? [options] : []))
       );
       const decrypted = await decryptPageContent(data.page);
       applyPage(decrypted);

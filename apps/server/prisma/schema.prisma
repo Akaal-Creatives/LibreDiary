@@ -67,6 +67,7 @@ model User {
   dataExports        DataExport[]
   encryption                UserEncryption?
   keyShares                 WorkspaceKeyShare[]
+  retiredKeyShares RetiredKeyShare[]
   encryptionChangeRequests  EncryptionChangeRequest[]
 
   @@index([email])
@@ -173,6 +174,8 @@ model Organization {
   hasFileKeys        Boolean   @default(false)
   /// How live pages sync. 1: the server can read the Yjs state. 2: it holds sealed entries only
   contentFormat      Int       @default(1)
+  /// The number of the present workspace key. A new key gets the next number
+  keyEpoch           Int       @default(1)
 
   // Timestamps
   createdAt DateTime  @default(now())
@@ -190,6 +193,7 @@ model Organization {
   webhooks       Webhook[]
   automations    Automation[]
   keyShares              WorkspaceKeyShare[]
+  retiredKeyShares       RetiredKeyShare[]
   encryptionChangeRequests EncryptionChangeRequest[]
   idempotencyKeys  IdempotencyKey[]
 
@@ -246,6 +250,10 @@ model Page {
   // What yjsState holds. 1: a Yjs state that the server can open. 2: an envelope
   // document, whose entries only the browsers can open
   yjsFormat Int @default(1)
+  // The workspace key that sealed htmlContent, and the one that sealed a state of format 2.
+  // They say nothing about content that no browser sealed
+  htmlKeyEpoch Int @default(1)
+  yjsKeyEpoch  Int @default(1)
 
   // HTML content (for REST-based saving before Yjs integration)
   htmlContent  String?
@@ -317,6 +325,10 @@ model PageVersion {
   yjsState  Bytes?
   // The yjsFormat of the page that the state was copied from
   yjsFormat Int      @default(1)
+  // The workspace key that sealed htmlContent, and the one that sealed a state of format 2.
+  // They say nothing about content that no browser sealed
+  htmlKeyEpoch Int @default(1)
+  yjsKeyEpoch  Int @default(1)
   // The saved text of the page, as stored there (ciphertext in an encrypted
   // workspace). Null: the page had none, or the version was made before
   // versions kept the saved text
@@ -379,6 +391,8 @@ model PageContentBackup {
   payloadFormat  ContentBackupFormat
   payload        Bytes
   contentHash    String
+  // The workspace key that sealed the payload, when a browser sealed it
+  keyEpoch       Int                 @default(1)
   pending        Boolean             @default(false)
   deviceLabel    String?
   // Set while a member applies a pending incoming copy: the claim ends after a lease
@@ -818,6 +832,8 @@ model File {
   url            String?
   /// The browser encrypted the content; mimeType is then what the client sent
   encrypted      Boolean     @default(false)
+  /// The workspace key that sealed the content
+  keyEpoch       Int         @default(1)
   uploadedById   String
 
   // Timestamps
@@ -831,6 +847,7 @@ model File {
   @@index([organizationId])
   @@index([pageId])
   @@index([uploadedById])
+  @@index([storagePath])
 }
 
 // ============================================
@@ -850,6 +867,10 @@ model Template {
   yjsState Bytes?
   // The yjsFormat of the page that the state was copied from
   yjsFormat Int @default(1)
+  // The workspace key that sealed htmlContent, and the one that sealed a state of format 2.
+  // They say nothing about content that no browser sealed
+  htmlKeyEpoch Int @default(1)
+  yjsKeyEpoch  Int @default(1)
   // The saved text of the page the template was made from, in that workspace's stored form
   htmlContent String?
 
@@ -1092,6 +1113,9 @@ model WorkspaceKeyShare {
   organizationId String
   userId         String
 
+  // The number of the workspace key in this share: the present one of the workspace
+  keyEpoch Int @default(1)
+
   // Format of this share: 1 = X25519 box, 2 = X-Wing with AES-256-GCM
   version Int @default(1)
 
@@ -1123,6 +1147,34 @@ model WorkspaceKeyShare {
 
   @@unique([organizationId, userId])
   @@index([organizationId])
+  @@index([userId])
+}
+
+/// The share of an older workspace key. Its member opens content with it that was not sealed
+/// again yet. In a table of its own: a wider unique key on WorkspaceKeyShare would stop
+/// "prisma db push", and so the start of every server that has shares.
+model RetiredKeyShare {
+  id             String @id @default(cuid())
+  organizationId String
+  userId         String
+  keyEpoch       Int
+
+  // As in WorkspaceKeyShare
+  version                   Int
+  encryptedKey              String
+  nonce                     String
+  sharedByPublicKey         String
+  kemCiphertext             String?
+  previousEncryptedKey      String?
+  previousNonce             String?
+  previousSharedByPublicKey String?
+
+  createdAt DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId, keyEpoch])
   @@index([userId])
 }
 

@@ -2,12 +2,19 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import * as Y from 'yjs';
 import { useAuthStore } from './auth';
+import { useEncryption } from '@/composables/useEncryption';
 import { useToast } from '@/composables/useToast';
 import { i18n } from '@/i18n';
-import { workspaceCipher, workspaceEntryCipher } from '@/composables/useWorkspaceCipher';
+import {
+  workspaceCipher,
+  workspaceEntryCipher,
+  workspaceKey,
+} from '@/composables/useWorkspaceCipher';
 import { BridgeStoppedError } from '@/services/e2ee-doc';
 import { EnvelopeSession, NoWorkspaceKeyError } from '@/services/envelope-session';
 import { copyLineage, syncFormatOf } from '@/services/sync-format';
+import type { WorkspaceKey } from '@/services/workspace-key';
+import type { Organization } from '@librediary/shared';
 import { envelopeDocumentName } from '@librediary/shared/utils';
 import { pagesService } from '@/services/pages.service';
 import { readServerState, syncFromServer } from '@/services/server-sync';
@@ -87,11 +94,80 @@ async function refreshKeptCopy(
   );
 }
 
+/**
+ * What seals the copies of a workspace on this device: nothing when it is not encrypted.
+ * @throws KeepOfflineError while it is locked
+ */
+async function sealingOf(org: Organization) {
+  if (!org.isEncrypted) return { cipher: null, key: null };
+  const cipher = await workspaceCipher(org.id);
+  const key = await workspaceKey(org.id);
+  if (!cipher || !key) throw new KeepOfflineError('locked');
+  return { cipher, key };
+}
+
+/** The number of the key that seals the entries of a live page, or null for a readable page. */
+function entryKeyEpoch(org: Organization, key: WorkspaceKey | null): number | null {
+  const format = syncFormatOf(org);
+  switch (format) {
+    case 'readable':
+      return null;
+    case 'envelope':
+      if (!key) throw new Error('A workspace with sealed pages has no key');
+      return key.keyEpoch;
+    case 'unknown':
+      throw new Error('This version of the app cannot sync the page');
+    default: {
+      const other: never = format;
+      throw new Error(`Unknown format ${String(other)}`);
+    }
+  }
+}
+
+/** Whether this device has the copy already. A sealed copy can be there without a record. */
+async function isCopyKnown(target: OfflineTarget, isSealed: boolean): Promise<boolean> {
+  const { userId, orgId, pageId, lineage } = target;
+  const records = await listCachedPages(userId, orgId);
+  if (records.some((r) => r.pageId === pageId && r.lineage === lineage)) return true;
+  return isSealed && hasLocalCopy({ userId, orgId, pageId, lineage, encrypted: true });
+}
+
+/** Delete a copy that this download made. The error of the download is the one to report. */
+async function dropNewCopy(target: OfflineTarget, epoch: number): Promise<void> {
+  const { userId, orgId, pageId, lineage, cipher } = target;
+  const nothing = { bytes: 0, lastOpenedAt: 0, kept: false };
+  const record = { orgId, pageId, lineage, encrypted: !!cipher, ...nothing };
+  await deleteLocalDoc(userId, record, epoch).catch((error: unknown) =>
+    console.warn('Failed to delete a copy that never synced:', error)
+  );
+}
+
+/**
+ * Bring the copy of a page that syncs as readable updates up to date, and close it. No limit
+ * check here: the caller applies it once the page is kept, so a page being kept is not evicted
+ * before it is marked.
+ */
+async function refreshReadableCopy(target: OfflineTarget, docName: string, canEdit: boolean) {
+  const doc = new Y.Doc();
+  try {
+    const persistence = await openLocalDoc(doc, target);
+    try {
+      await refreshKeptCopy(doc, docName, target, canEdit);
+    } finally {
+      await persistence.destroy();
+    }
+  } finally {
+    doc.destroy();
+  }
+}
+
 /** A kept page whose copy and sync are sealed entries (content format 2). */
 interface SealedPage {
   target: OfflineTarget;
   /** The history of the page. `target.lineage` names the copy on this device. */
   lineage: string;
+  /** The number of the key that seals the entries. `target.lineage` has it too. */
+  keyEpoch: number;
   maxEntryBytes: number | null;
 }
 
@@ -100,13 +176,13 @@ interface SealedPage {
  * have the envelope document, and the check compares the readable pages.
  */
 async function refreshSealedCopy(page: SealedPage, canEdit: boolean): Promise<void> {
-  const { target, lineage, maxEntryBytes } = page;
+  const { target, lineage, keyEpoch, maxEntryBytes } = page;
   const { userId, orgId, pageId } = target;
   if (!maxEntryBytes) throw new Error('The server did not say how large an entry may be');
-  const name = envelopeDocumentName(orgId, pageId, lineage);
+  const name = envelopeDocumentName(orgId, pageId, lineage, keyEpoch);
   const session = await EnvelopeSession.open({
     key: `${userId}:${orgId}/${pageId}/${lineage}`,
-    cipher: () => workspaceEntryCipher(orgId),
+    cipher: () => workspaceEntryCipher(orgId, keyEpoch),
     maxEntryBytes,
     // A download has no edit of its own: it only passes on the entries that the copy holds
     readOnly: true,
@@ -186,6 +262,21 @@ export const useOfflineStore = defineStore('offline', () => {
    * @throws KeepOfflineError when offline or when the workspace is locked
    */
   async function downloadPage(pageId: string, epoch = localWriteEpoch()): Promise<void> {
+    const orgId = useAuthStore().currentOrganizationId;
+    const used = orgId ? await workspaceKey(orgId) : null;
+    try {
+      await downloadOnce(pageId, epoch);
+    } catch (error) {
+      // The server takes no document under this name: the workspace may have another key now
+      const refused = error instanceof Error && error.message === 'update-or-reload';
+      if (!refused || !orgId || !used) throw error;
+      const now = await useEncryption().readWorkspaceKey(orgId, { fresh: true });
+      if (now.kind !== 'key' || now.keyEpoch === used.keyEpoch) throw error;
+      await downloadOnce(pageId, epoch);
+    }
+  }
+
+  async function downloadOnce(pageId: string, epoch: number): Promise<void> {
     const authStore = useAuthStore();
     const userId = currentUserId();
     const org = authStore.currentOrganization;
@@ -194,61 +285,27 @@ export const useOfflineStore = defineStore('offline', () => {
     // An open editor already keeps this copy up to date.
     if (isLocalDocOpen(org.id, pageId)) return;
 
-    const cipher = org.isEncrypted ? await workspaceCipher(org.id) : null;
-    if (org.isEncrypted && !cipher) throw new KeepOfflineError('locked');
+    const { cipher, key } = await sealingOf(org);
 
     // Before the local copy is touched: a page that does not sync changes nothing
     // The copy of this history only: a copy of another history is never merged into it
     const { docName, lineage: history, canEdit } = await syncDocName(org.id, pageId);
-    const format = syncFormatOf(org);
-    if (format === 'unknown') throw new Error('This version of the app cannot sync the page');
-    const lineage = copyLineage(format, history);
+    const keyEpoch = entryKeyEpoch(org, key);
+    const lineage = copyLineage(history, keyEpoch);
 
     // Signed out (local data wiped) since the caller started: keep nothing.
     if (!localWriteAllowed(epoch)) return;
-    const doc = new Y.Doc();
-    // Read now: `records` may not be loaded, and a copy must never be taken as new
-    const hadCopy =
-      (await listCachedPages(userId, org.id)).some(
-        (r) => r.pageId === pageId && r.lineage === lineage
-      ) ||
-      (format === 'envelope' &&
-        (await hasLocalCopy({ userId, orgId: org.id, pageId, lineage, encrypted: true })));
-    let persistence: LocalDocPersistence | null = null;
     const target = { userId, orgId: org.id, pageId, lineage, cipher };
+    // Read now: `records` may not be loaded, and a copy must never be taken as new
+    const hadCopy = await isCopyKnown(target, keyEpoch !== null);
     try {
-      if (format === 'envelope') {
-        const maxEntryBytes = authStore.entryMaxBytes;
-        await refreshSealedCopy({ target, lineage: history, maxEntryBytes }, canEdit);
-        return;
-      }
-      // No limit check here: the caller applies it once the page is kept, so a
-      // page being kept is not evicted before it is marked.
-      persistence = await openLocalDoc(doc, target);
-      await refreshKeptCopy(doc, docName, target, canEdit);
+      if (keyEpoch === null) return await refreshReadableCopy(target, docName, canEdit);
+      const maxEntryBytes = authStore.entryMaxBytes;
+      await refreshSealedCopy({ target, lineage: history, keyEpoch, maxEntryBytes }, canEdit);
     } catch (error) {
-      await persistence?.destroy();
-      persistence = null;
       // A new copy that never synced is empty: do not leave it looking cached.
-      if (!hadCopy) {
-        await deleteLocalDoc(
-          userId,
-          {
-            orgId: org.id,
-            pageId,
-            encrypted: !!cipher,
-            bytes: 0,
-            lastOpenedAt: 0,
-            kept: false,
-            lineage,
-          },
-          epoch
-        ).catch(() => undefined);
-      }
+      if (!hadCopy) await dropNewCopy(target, epoch);
       throw error;
-    } finally {
-      await persistence?.destroy();
-      doc.destroy();
     }
   }
 

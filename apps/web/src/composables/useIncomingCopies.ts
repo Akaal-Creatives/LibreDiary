@@ -14,8 +14,9 @@ import {
   type BlockEntry,
 } from '@/services/content-merge';
 import { putIntoPage } from '@/services/apply-blocks';
+import { FIRST_KEY_EPOCH } from '@/services/workspace-key';
 import { useEncryption } from './useEncryption';
-import { currentWorkspaceKey } from './useWorkspaceCipher';
+import { isPlainWorkspace, workspaceKeyOf } from './useWorkspaceCipher';
 import type { HeldPromptModel } from './useHeldCopies';
 
 /** What to do with an incoming copy, from the page as it is and the source of the text. */
@@ -86,11 +87,12 @@ export function useIncomingCopies(deps: IncomingDeps) {
   let again = false;
   let generation = 0;
 
-  async function textOf(stored: string): Promise<string | null> {
-    if (!isSealedContent(stored)) return stored;
-    const key = await currentWorkspaceKey();
-    if (key.kind !== 'key') return null;
-    return useEncryption().decryptContent(stored, key.key);
+  async function textOf(orgId: string, copy: IncomingCopy): Promise<string | null> {
+    const { htmlContent, keyEpoch = FIRST_KEY_EPOCH } = copy;
+    if (!isSealedContent(htmlContent)) return htmlContent;
+    if (isPlainWorkspace(orgId)) return null;
+    const key = await workspaceKeyOf(orgId, keyEpoch);
+    return key && useEncryption().decryptContent(htmlContent, key.key);
   }
 
   /**
@@ -134,8 +136,12 @@ export function useIncomingCopies(deps: IncomingDeps) {
   }
 
   /** The blocks of the text, or null while the text cannot be read (a locked workspace, or no blocks). */
-  async function blocksOf(copy: IncomingCopy, editor: Editor): Promise<BlockEntry[] | null> {
-    const html = await textOf(copy.htmlContent);
+  async function blocksOf(
+    orgId: string,
+    copy: IncomingCopy,
+    editor: Editor
+  ): Promise<BlockEntry[] | null> {
+    const html = await textOf(orgId, copy);
     if (html === null) return null;
     try {
       return blockEntriesOfHtml(html, editor.schema);
@@ -174,8 +180,12 @@ export function useIncomingCopies(deps: IncomingDeps) {
     };
   }
 
-  async function handle(copy: IncomingCopy, editor: Editor): Promise<HeldPromptModel | null> {
-    const incoming = await blocksOf(copy, editor);
+  async function handle(
+    orgId: string,
+    copy: IncomingCopy,
+    editor: Editor
+  ): Promise<HeldPromptModel | null> {
+    const incoming = await blocksOf(orgId, copy, editor);
     if (!incoming) return null;
     const page = blockEntriesOfDocument(editor.state.doc);
     const rule = ruleFor(copy.source, page, incoming);
@@ -201,7 +211,7 @@ export function useIncomingCopies(deps: IncomingDeps) {
     for (const copy of copies) {
       if (mine !== generation) return;
       try {
-        const question = await handle(copy, deps.editor() ?? editor);
+        const question = await handle(orgId, copy, deps.editor() ?? editor);
         if (question) questions.push(question);
       } catch (error) {
         console.warn('Text sent to this page was not handled and stays waiting:', error);

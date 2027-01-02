@@ -105,7 +105,7 @@ describe('Files Service', () => {
     }
 
     beforeEach(() => {
-      mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true });
+      mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true, keyEpoch: 1 });
       mockStorageProvider.upload.mockResolvedValue('org-1/x.png');
       mockStorageProvider.getUrl.mockResolvedValue('/uploads/org-1/x.png');
       mockPrisma.file.create.mockImplementation(async ({ data }) => data);

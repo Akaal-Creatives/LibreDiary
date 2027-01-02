@@ -99,6 +99,7 @@ describe('Hocuspocus Server', () => {
         pageId: 'page-456',
         lineage: null,
         format: 1,
+        keyEpoch: 1,
       });
     });
 
@@ -122,6 +123,7 @@ describe('Hocuspocus Server', () => {
         pageId: 'clp456def',
         lineage: null,
         format: 1,
+        keyEpoch: 1,
       });
     });
   });
@@ -169,6 +171,7 @@ describe('Hocuspocus Server', () => {
         syncState: 'SYNCED',
         yjsLineage: 'lineage-1',
         contentFormat: 1,
+        keyEpoch: 1,
       });
 
       const server = createHocuspocusServer();
@@ -281,6 +284,7 @@ describe('Hocuspocus Server', () => {
         syncState: 'SYNCED',
         yjsLineage: 'lineage-1',
         contentFormat: 1,
+        keyEpoch: 1,
       });
 
       const server = createHocuspocusServer();

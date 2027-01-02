@@ -19,10 +19,12 @@ const cipher = vi.hoisted(() => ({
   currentWorkspaceKey: vi.fn(),
   encryptContent: vi.fn(),
 }));
-vi.mock('@/composables/useWorkspaceCipher', () => ({
+vi.mock('@/composables/useWorkspaceCipher', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
   currentWorkspaceKey: cipher.currentWorkspaceKey,
 }));
-vi.mock('@/composables/useEncryption', () => ({
+vi.mock('@/composables/useEncryption', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
   onKeysCleared: vi.fn(),
   useEncryption: () => ({ encryptContent: cipher.encryptContent }),
 }));
@@ -164,13 +166,28 @@ describe('applyChoice', () => {
 
   it('seals the text in an encrypted workspace, and sends nothing while it is locked', async () => {
     serverHas(docOf(['Older']));
-    cipher.currentWorkspaceKey.mockResolvedValue({ kind: 'key', key: new Uint8Array(32) });
-    cipher.encryptContent.mockResolvedValue('SEALED-ENVELOPE');
+    cipher.currentWorkspaceKey.mockResolvedValue({
+      kind: 'key',
+      key: new Uint8Array(32),
+      keyEpoch: 1,
+    });
+    cipher.encryptContent.mockResolvedValue({ sealed: 'SEALED-ENVELOPE', keyEpoch: 1 });
     const chosen = blocksOfHtml(html(['Saved']), schema);
     await applyChoice(context(html(['Saved'])), chosen);
     expect(service.adoptPage.mock.calls[0]![2].htmlContent).toBe('SEALED-ENVELOPE');
 
     service.adoptPage.mockClear();
+    // The request cannot name the number of a later key: the server would take it for the first
+    cipher.currentWorkspaceKey.mockResolvedValue({
+      kind: 'key',
+      key: new Uint8Array(32),
+      keyEpoch: 2,
+    });
+    expect(await applyChoice(context(html(['Saved'])), chosen)).toEqual({
+      kind: 'skipped',
+      reason: 'unavailable',
+    });
+
     cipher.currentWorkspaceKey.mockResolvedValue({ kind: 'locked' });
     expect(await applyChoice(context(html(['Saved'])), chosen)).toEqual({ kind: 'locked' });
     expect(service.adoptPage).not.toHaveBeenCalled();

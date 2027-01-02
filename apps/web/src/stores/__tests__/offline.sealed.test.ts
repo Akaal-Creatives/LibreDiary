@@ -19,8 +19,8 @@ vi.mock('@/composables/useWorkspaceCipher', async (importOriginal) => {
   const original = await importOriginal<typeof WorkspaceCipher>();
   return {
     ...original,
-    workspaceEntryCipher: async (orgId: string) => {
-      const cipher = await original.workspaceEntryCipher(orgId);
+    workspaceEntryCipher: async (orgId: string, keyEpoch?: number) => {
+      const cipher = await original.workspaceEntryCipher(orgId, keyEpoch);
       keyRead.then();
       return cipher;
     },
@@ -38,8 +38,15 @@ import { openEnvelopeState } from '@/services/e2ee-doc';
 import { closeLocalDb } from '@/services/local-db';
 import { hasLocalCopy, openLocalDoc, readLocalCopy } from '@/services/local-ydoc';
 import { readBase, writeBase } from '@/services/offline-base';
-import { ORG, USER, lockWorkspace, signIn, unlockWith } from '@/test/encrypted-workspace';
-import { holds, textOf, write } from '@/test/envelope-pages';
+import {
+  ORG,
+  USER,
+  lockWorkspace,
+  rotateKey,
+  signIn,
+  unlockWith,
+} from '@/test/encrypted-workspace';
+import { cipherOf, holds, textOf, write } from '@/test/envelope-pages';
 import { copyOf } from '@/test/yjs-pages';
 
 const NAME = `${ORG}/page-1/L1/e2ee2`;
@@ -122,6 +129,18 @@ describe('a kept page that syncs as sealed entries', () => {
     const base = new Y.Doc();
     Y.applyUpdate(base, (await readBase(await target()))!);
     expect(textOf(base)).toContain(MARKER);
+  });
+
+  it('is downloaded under the new name when the workspace changed its key', async () => {
+    const page = await pageOnServer(MARKER);
+    const next = await rotateKey();
+    const entry = await cipherOf(next, 2).seal(ENTRY_KIND_UPDATE, Y.encodeStateAsUpdate(page));
+    array(hub.doc(`${NAME}.2`)).push([entry]);
+    hub.refuseName = (name) => (name === `${NAME}.2` ? null : 'update-or-reload');
+    await useOfflineStore().toggleKeep('page-1');
+    const copy = (await readLocalCopy({ ...(await target()), lineage: 'L1~e2ee2.2' }))!;
+    expect(await opened(copy)).toContain(MARKER);
+    expect(await hasLocalCopy({ ...(await target()), encrypted: true })).toBe(false);
   });
 
   it('sends the offline edits that only this device made, sealed', async () => {

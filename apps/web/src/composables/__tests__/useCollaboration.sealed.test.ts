@@ -8,7 +8,7 @@ import { defineComponent, h, nextTick, ref, type Ref } from 'vue';
 import { mount } from '@vue/test-utils';
 import * as Y from 'yjs';
 import type { Organization } from '@librediary/shared';
-import { generateKey, sealSyncEntry } from '@librediary/shared/crypto';
+import { generateKey, openSyncEntry, sealSyncEntry } from '@librediary/shared/crypto';
 import { ENTRY_KIND_SNAPSHOT, ENVELOPE_ARRAY, readEntryKind } from '@librediary/shared/utils';
 import { hub } from '@/test/fake-hub';
 
@@ -33,9 +33,17 @@ import { EnvelopeSession } from '@/services/envelope-session';
 import { docSyncStates } from '@/services/doc-sync-state';
 import { updateRequired } from '@/services/client-version';
 import { useAuthStore } from '@/stores/auth';
-import { ORG, USER, lockWorkspace, signIn, unlockWith } from '@/test/encrypted-workspace';
+import {
+  ORG,
+  USER,
+  lockWorkspace,
+  rotateKey,
+  signIn,
+  unlockWith,
+} from '@/test/encrypted-workspace';
 import { body, paragraph } from '@/test/yjs-pages';
-import { holds, textOf, write } from '@/test/envelope-pages';
+import { cipherOf, holds, textOf, write } from '@/test/envelope-pages';
+import { openEnvelopeState, sealEnvelopeState } from '@/services/e2ee-doc';
 import { createWebLocks } from '@/test/web-locks';
 
 const MARKER = 'ZEBRA-MARKER-7f3a';
@@ -677,7 +685,9 @@ describe('a refusal of the server', () => {
       const view = openView();
       await synced(view);
       hub.open()[0]!.closeWith('update-or-reload');
-      expect(view.on.onAuthenticationFailed).toHaveBeenCalledExactlyOnceWith('update-or-reload');
+      await vi.waitFor(() =>
+        expect(view.on.onAuthenticationFailed).toHaveBeenCalledExactlyOnceWith('update-or-reload')
+      );
       expect(view.collab.provider.value).toBeNull();
       await view.close();
     }
@@ -763,6 +773,124 @@ describe('a viewer', () => {
   });
 });
 
+describe('the workspace changes its key while the page is open', () => {
+  const SECOND = `${NAME}.2`;
+  /** As the server does it: a new key, the content again under the new name, the old one closed. */
+  async function convert({ hasShare = true } = {}) {
+    const next = await rotateKey({ hasShare });
+    const body = new Y.Doc();
+    Y.applyUpdate(
+      body,
+      hub.docs.has('converted')
+        ? Y.encodeStateAsUpdate(hub.doc('converted'))
+        : new Uint8Array([0, 0])
+    );
+    const state = await sealEnvelopeState(Y.encodeStateAsUpdate(body), cipherOf(next, 2));
+    Y.applyUpdate(hub.doc(SECOND), state);
+    hub.refuseName = (name) => (name === SECOND ? null : 'update-or-reload');
+    return next;
+  }
+  const entriesOf = (name: string) => hub.doc(name).getArray<Uint8Array>(ENVELOPE_ARRAY).toArray();
+  /** Each entry of a document opens with the key of its name, and with no other. */
+  async function expectOnly(name: string, own: Uint8Array, other: Uint8Array) {
+    for (const entry of entriesOf(name)) {
+      await expect(openSyncEntry(own, ORG, entry)).resolves.toBeDefined();
+      await expect(openSyncEntry(other, ORG, entry)).rejects.toThrow();
+    }
+  }
+  /** A page with a text that is on the server, and what the server converts it from. */
+  async function openWith(text: string) {
+    const view = openView();
+    await synced(view);
+    write(inner(view), text);
+    await saved(view);
+    Y.applyUpdate(hub.doc('converted'), Y.encodeStateAsUpdate(inner(view)));
+    return view;
+  }
+  const names = () => hub.providers.map((provider) => provider.options.name);
+
+  it('opens the page again under the new name, and the name and the entries always agree', async () => {
+    const view = await openWith('before');
+    const next = await convert();
+    hub.open()[0]!.closeWith('update-or-reload');
+    await vi.waitFor(() => expect(names()).toEqual([NAME, SECOND]));
+    await synced(view);
+    expect(view.sealed.session.value!.keyEpoch).toBe(2);
+    expect(textOf(inner(view))).toContain('before');
+    write(inner(view), 'after');
+    await saved(view);
+    await expectOnly(NAME, key, next);
+    await expectOnly(SECOND, next, key);
+    expect(entriesOf(SECOND).length).toBeGreaterThan(1);
+    expect(view.on.onAuthenticationFailed).toHaveBeenCalledExactlyOnceWith('update-or-reload');
+  });
+
+  it('goes on under the old name with the old key until the server refuses it', async () => {
+    const view = await openWith('before');
+    const next = await rotateKey();
+    // Another part of the app already has the new key
+    await useEncryption().readWorkspaceKey(ORG, { fresh: true });
+    write(inner(view), 'still the old key');
+    await saved(view);
+    expect(names()).toEqual([NAME]);
+    await expectOnly(NAME, key, next);
+  });
+
+  it('keeps an edit that was not sent in the copy of the old key, and tells the member', async () => {
+    const view = await openWith('before');
+    hub.goOffline();
+    write(inner(view), MARKER);
+    await vi.waitFor(() => expect(view.sealed.session.value?.unsyncedCount).toBeGreaterThan(0));
+    const next = await convert();
+    hub.goOnline();
+    await vi.waitFor(() => expect(names()).toContain(SECOND));
+    await synced(view);
+    await vi.waitFor(() => expect(view.sealed.notices.value.unusedCopy).toBe(true));
+    await expectOnly(SECOND, next, key);
+    const cipher = (await workspaceCipher(ORG))!;
+    const at = { userId: USER, orgId: ORG, pageId: 'page-1', lineage: 'L1~e2ee2', cipher };
+    const old = (await readLocalCopy(at))!;
+    const { doc } = await openEnvelopeState(Y.encodeStateAsUpdate(old), cipherOf(key));
+    expect(textOf(doc)).toContain(MARKER);
+  });
+
+  it('removes the copy of the old key when the page has all of it', async () => {
+    const view = await openWith('before');
+    await convert();
+    hub.open()[0]!.closeWith('update-or-reload');
+    await vi.waitFor(() => expect(names()).toContain(SECOND));
+    await synced(view);
+    const old = {
+      userId: USER,
+      orgId: ORG,
+      pageId: 'page-1',
+      lineage: 'L1~e2ee2',
+      encrypted: true,
+    };
+    await vi.waitFor(async () => expect(await hasLocalCopy(old)).toBe(false));
+    expect(view.sealed.notices.value.unusedCopy).toBe(false);
+  });
+
+  it('shows the page as locked when this member has no share of the new key', async () => {
+    const view = await openWith('before');
+    await convert({ hasShare: false });
+    hub.open()[0]!.closeWith('update-or-reload');
+    await vi.waitFor(() => expect(view.sealed.locked.value).toBe(true));
+    await settle();
+    expect(names()).toEqual([NAME]);
+    expect(view.sealed.session.value).toBeNull();
+  });
+
+  it('does not open the page again when the key is the same, or cannot be read', async () => {
+    const view = await openWith('before');
+    hub.open()[0]!.closeWith('update-or-reload');
+    await vi.waitFor(() => expect(view.on.onAuthenticationFailed).toHaveBeenCalledOnce());
+    await settle();
+    expect(names()).toEqual([NAME]);
+    expect(textOf(inner(view))).toContain('before');
+  });
+});
+
 describe('the copy on this device', () => {
   const target = async (lineage: string) => ({
     userId: USER,
@@ -822,7 +950,7 @@ describe('the copy on this device', () => {
     const cipher = (await workspaceCipher(ORG))!;
     await db.put(
       'encryptedDocs',
-      await cipher.encrypt(Y.encodeStateAsUpdate(old)),
+      (await cipher.encrypt(Y.encodeStateAsUpdate(old))).sealed,
       `${ORG}/page-1@L1`
     );
     await view.close();

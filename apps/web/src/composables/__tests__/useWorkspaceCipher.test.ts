@@ -11,15 +11,24 @@ const ORG = 'org-1';
 const TEXT = new TextEncoder().encode('an update');
 const isUnlocked = ref(true);
 let key: Uint8Array | null;
+let keyEpoch: number;
+const state = async () => (key ? { kind: 'key', key, keyEpoch } : { kind: 'noShare' });
 
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({}) }));
 vi.mock('../useEncryption', async (original) => ({
   ...(await original<typeof Encryption>()),
-  useEncryption: () => ({ isUnlocked, getWorkspaceKey: async () => key }),
+  useEncryption: () => ({
+    isUnlocked,
+    getWorkspaceKey: async () => key && { key, keyEpoch },
+    readWorkspaceKey: state,
+    readWorkspaceKeyOf: async (_org: string, number: number) =>
+      number === keyEpoch ? state() : { kind: 'noShare' },
+  }),
 }));
 
 beforeEach(async () => {
   isUnlocked.value = true;
+  keyEpoch = 1;
   key = await generateKey();
 });
 
@@ -41,11 +50,17 @@ describe('workspaceEntryCipher', () => {
     expect(await workspaceEntryCipher(ORG)).toBeNull();
   });
 
-  it('takes the key that the workspace has at each use', async () => {
+  it('stays with one key: it never seals or opens with the next one', async () => {
     const cipher = (await workspaceEntryCipher(ORG))!;
+    expect(cipher.keyEpoch).toBe(1);
+    const old = await cipher.seal(ENTRY_KIND_UPDATE, TEXT);
     key = await generateKey();
-    const entry = await sealSyncEntry(key, ORG, ENTRY_KIND_UPDATE, TEXT);
-    expect((await cipher.open(entry)).bytes).toEqual(TEXT);
+    keyEpoch = 2;
+    // The server has no share of the old key for this member any more
+    await expect(cipher.seal(ENTRY_KIND_UPDATE, TEXT)).rejects.toThrow(WorkspaceLockedError);
+    await expect(cipher.open(old)).rejects.toThrow(WorkspaceLockedError);
+    expect((await workspaceEntryCipher(ORG))!.keyEpoch).toBe(2);
+    expect(await workspaceEntryCipher(ORG, 1)).toBeNull();
   });
 
   it('says that an entry is unreadable only when the entry is the reason', async () => {

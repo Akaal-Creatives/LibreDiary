@@ -14,6 +14,7 @@ import {
   sendValidationError,
   type ErrorMap,
 } from '../../utils/errors.js';
+import { KEY_EPOCH_HEADER } from '../../utils/key-epoch.js';
 import { INVALID_IDEMPOTENCY_KEY_BODY, readIdempotencyKey } from '../../utils/idempotency.js';
 
 // ===========================================
@@ -36,6 +37,12 @@ const uploadFieldsSchema = z.object({
   pageId: z.string().optional(),
   encrypted: z.enum(['true', 'false']).optional(),
   purpose: z.enum(['logo']).optional(),
+  // The number of the workspace key that sealed the file
+  keyEpoch: z
+    .string()
+    .regex(/^[1-9]\d{0,8}$/)
+    .transform(Number)
+    .optional(),
 });
 
 /** The text fields of a multipart request, by name. */
@@ -49,12 +56,12 @@ function textFields(fields: MultipartFields): Record<string, unknown> {
 
 /** Undefined for an upload with no field that matters. Only an owner or admin sends a logo. */
 function uploadOptions(
-  { pageId, encrypted, purpose }: z.infer<typeof uploadFieldsSchema>,
+  { pageId, encrypted, purpose, keyEpoch }: z.infer<typeof uploadFieldsSchema>,
   role: OrgRole | undefined
 ): FileUploadOptions | undefined {
   const options: FileUploadOptions = {
     ...(pageId && { pageId }),
-    ...(encrypted === 'true' && { encrypted: true }),
+    ...(encrypted === 'true' && { encrypted: true, ...(keyEpoch && { keyEpoch }) }),
     ...(purpose === 'logo' && (role === 'OWNER' || role === 'ADMIN') && { logo: true }),
   };
   return Object.keys(options).length > 0 ? options : undefined;
@@ -231,6 +238,7 @@ export async function filesRoutes(fastify: FastifyInstance): Promise<void> {
         return reply
           .header('content-type', result.mimeType)
           .header('x-content-type-options', 'nosniff')
+          .header(KEY_EPOCH_HEADER, String(result.keyEpoch))
           .header(
             'content-disposition',
             `attachment; filename="${encodeURIComponent(result.filename)}"`

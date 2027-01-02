@@ -273,7 +273,13 @@ describe.skipIf(!databaseUrl)('saved copies on PostgreSQL', () => {
 
         expect(response.statusCode).toBe(200);
         expect(response.headers['cache-control']).toBe('no-store');
-        expect(response.json().data).toEqual({ format: payloadFormat, payload: b64(payload) });
+        // Only what a browser sealed has the number of a key
+        const sealed = ['HTML_ENVELOPE', 'YJS_CLIENT_ENCRYPTED'].includes(payloadFormat);
+        expect(response.json().data).toEqual({
+          format: payloadFormat,
+          payload: b64(payload),
+          ...(sealed && { keyEpoch: 1 }),
+        });
       }
     });
 

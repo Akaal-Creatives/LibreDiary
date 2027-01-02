@@ -125,7 +125,7 @@ beforeEach(() => {
   listFiles.mockReset();
   uploadFile.mockReset();
   renderCalls.length = 0;
-  downloadFile.mockResolvedValue(new Blob(['%PDF-1.7']));
+  downloadFile.mockResolvedValue({ blob: new Blob(['%PDF-1.7']), keyEpoch: 1 });
   listFiles.mockResolvedValue({ files: [] });
   getPdfCommentCounts.mockReset();
   getPdfCommentCounts.mockResolvedValue([]);

@@ -15,6 +15,8 @@ export interface IncomingCopyInput {
   /** The text the caller sent: null clears the body, which is kept as an empty text. */
   htmlContent: string | null;
   encrypted: boolean;
+  /** The number of the workspace key that sealed the text, as the caller checked it. */
+  keyEpoch: number | undefined;
   /** The revision the caller checked: a re-adoption since then moved it. */
   contentRevision: number;
   /** Quick capture says so: its text is "add this to the page", not a replacement. */
@@ -88,6 +90,7 @@ export async function storeIncomingCopy(input: IncomingCopyInput): Promise<void>
         reason,
         payloadFormat: text !== '' && isSealedContent(text) ? 'HTML_ENVELOPE' : 'HTML_PLAIN',
         payload,
+        keyEpoch: input.keyEpoch,
         pending: true,
         createdById: userId,
       },
@@ -117,6 +120,8 @@ export interface PendingIncomingCopy {
   createdAt: string;
   /** The text as stored: an envelope in an encrypted workspace. */
   htmlContent: string;
+  /** The workspace key that sealed the text. It says nothing about a readable text. */
+  keyEpoch: number;
   contentRevision: number;
 }
 
@@ -160,6 +165,7 @@ export async function listIncomingCopies(
     source: sourceOf(row.reason),
     createdAt: row.createdAt.toISOString(),
     htmlContent: Buffer.from(row.payload).toString('utf8'),
+    keyEpoch: row.keyEpoch,
     contentRevision: page.contentRevision,
   }));
 }
@@ -174,7 +180,7 @@ export async function claimIncomingCopy(
   pageId: string,
   copyId: string,
   userId: string
-): Promise<{ id: string; source: IncomingSource; htmlContent: string }> {
+): Promise<Pick<PendingIncomingCopy, 'id' | 'source' | 'htmlContent' | 'keyEpoch'>> {
   await syncedPageFor(orgId, pageId, userId);
   const { count } = await prisma.pageContentBackup.updateMany({
     where: {
@@ -194,6 +200,7 @@ export async function claimIncomingCopy(
     id: row.id,
     source: sourceOf(row.reason),
     htmlContent: Buffer.from(row.payload).toString('utf8'),
+    keyEpoch: row.keyEpoch,
   };
 }
 

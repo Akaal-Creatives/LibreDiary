@@ -3,9 +3,8 @@ import type * as Y from 'yjs';
 import { i18n } from '@/i18n';
 import { useAuthStore } from '@/stores';
 import { CANVAS_MAP, uniteDocs } from '@/services/unite-maps';
-import { buildSavedCopy, deviceLabel, finishHeld, holdsMarks } from '@/services/held-copy';
+import { finishHeld, holdsMarks, keepCopyOnServer } from '@/services/held-copy';
 import { markHeldCopy, unmarkHeldCopy } from '@/services/held-index';
-import { pagesService } from '@/services/pages.service';
 import { currentWorkspaceKey } from './useWorkspaceCipher';
 import { useDeviceCopy } from './useDeviceCopy';
 import type { ViewOnlyCopy } from './useHeldCopies';
@@ -97,14 +96,11 @@ export function useHeldCanvas(deps: HeldCanvasDeps) {
 
   async function keepOnServer(run: Run, doc: Y.Doc) {
     assertCurrent(run);
-    const request = await buildSavedCopy(
+    await keepCopyOnServer(
+      { orgId: run.orgId, pageId: run.canvasId },
       { kind: 'device', doc },
-      await currentWorkspaceKey(),
-      deviceLabel(navigator.userAgent, new Date())
+      { beforeSend: () => assertCurrent(run) }
     );
-    if (!request) throw new Error('The workspace is locked');
-    assertCurrent(run);
-    await pagesService.storeDeviceCopy(run.orgId, run.canvasId, request);
   }
 
   /** A member who can only read the canvas keeps the copy, and may download or delete it. */

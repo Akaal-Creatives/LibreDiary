@@ -26,15 +26,21 @@ const { mockVersionsService } = vi.hoisted(() => ({
 const lock = vi.hoisted(() => ({ isUnlocked: null as unknown as Ref<boolean> }));
 lock.isUnlocked = ref(true);
 const workspace = vi.hoisted(() => ({ state: { kind: 'plain' } as Record<string, unknown> }));
-vi.mock('@/composables/useWorkspaceCipher', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  currentWorkspaceKey: async () => workspace.state,
-}));
-vi.mock('@/composables/useEncryption', () => ({
+vi.mock('@/composables/useWorkspaceCipher', async (original) =>
+  (await import('@/test/cipher-mocks')).cipherMocks(
+    original,
+    () => workspace.state as WorkspaceKeyState
+  )
+);
+vi.mock('@/composables/useEncryption', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
   onKeysCleared: vi.fn(),
   useEncryption: () => ({
     isUnlocked: lock.isUnlocked,
-    encryptContent: async (text: string) => `sealed(${text})`,
+    encryptContent: async (text: string, { keyEpoch }: WorkspaceKey) => ({
+      sealed: `sealed(${text})`,
+      keyEpoch,
+    }),
     decryptContent: async () => '<p>Opened text</p>',
   }),
 }));
@@ -71,6 +77,8 @@ vi.mock('@/stores', async (importOriginal) => {
 });
 
 import VersionHistoryModal from '../VersionHistoryModal.vue';
+import type { WorkspaceKeyState } from '@/composables/useWorkspaceCipher';
+import type { WorkspaceKey } from '@/services/workspace-key';
 
 // ---------------------------------------------------------------------------
 // Test data helpers
@@ -551,7 +559,7 @@ describe('VersionHistoryModal', () => {
     });
 
     it('decrypts the preview, and leaves the stored ciphertext to the server', async () => {
-      workspace.state = { kind: 'key', key: new Uint8Array(32) };
+      workspace.state = { kind: 'key', key: new Uint8Array(32), keyEpoch: 1 };
       mockVersionsService.getVersion.mockResolvedValue({
         htmlContent: 'AXNlYWxlZC1ib2R5LW9mLXRoZS1wYWdlLWluLWJhc2U2NA==',
       });
@@ -575,7 +583,7 @@ describe('VersionHistoryModal', () => {
     });
 
     it('encrypts the text it built before it leaves the browser', async () => {
-      workspace.state = { kind: 'key', key: new Uint8Array(32) };
+      workspace.state = { kind: 'key', key: new Uint8Array(32), keyEpoch: 1 };
       const wrapper = await look(1);
 
       await restore(wrapper);
@@ -583,6 +591,7 @@ describe('VersionHistoryModal', () => {
       expect(mockVersionsService.restoreVersion).toHaveBeenCalledWith('org-1', 'page-1', 'v-2', {
         expectedRevision: 7,
         htmlContent: 'sealed(<p>Frozen words</p>)',
+        keyEpoch: 1,
       });
     });
 

@@ -17,7 +17,9 @@ export interface PageAccessResult {
   yjsLineage: string | null;
   /** The contentFormat of the workspace. Null when the user has no access. */
   contentFormat: number | null;
-  /** The workspace has format 2, and the page still holds a state of format 1. */
+  /** The keyEpoch of the workspace. Null when the user has no access. */
+  keyEpoch: number | null;
+  /** The workspace has format 2, and the page still holds a state of format 1 or of an old key. */
   unconverted: boolean;
 }
 
@@ -42,18 +44,23 @@ export interface SyncedPageRef {
 /** The page, the Yjs history and the format that a collaboration document names. */
 export interface SyncTarget extends SyncedPageRef {
   format: ContentFormat;
+  /** The workspace key that seals the entries. Format 1 has none: the number says nothing. */
+  keyEpoch: number;
 }
 
 /** A page that has no Yjs state yet. Its yjsFormat says nothing. */
 const NO_STATE = [{ yjsState: null }, { yjsState: new Uint8Array(0) }];
 
 /** The pages whose state may be read and written under a name of this format. */
-function stateOfFormat(format: ContentFormat) {
+function stateOfFormat(format: ContentFormat, keyEpoch: number) {
   switch (format) {
     case CONTENT_FORMAT_READABLE:
       return { yjsFormat: CONTENT_FORMAT_READABLE };
     case CONTENT_FORMAT_ENVELOPE:
-      return { OR: [{ yjsFormat: CONTENT_FORMAT_ENVELOPE }, ...NO_STATE] };
+      // Entries of two keys in one document: no member could open all of them
+      return {
+        OR: [{ yjsFormat: CONTENT_FORMAT_ENVELOPE, yjsKeyEpoch: keyEpoch }, ...NO_STATE],
+      };
     default: {
       const unknown: never = format;
       throw new Error(`Unknown content format ${String(unknown)}`);
@@ -66,15 +73,18 @@ function stateOfFormat(format: ContentFormat) {
  * query, so that a page that stops being SYNCED, or a page or workspace that changes
  * its format, cannot be stored in between.
  */
-function syncedPage({ organizationId, pageId, lineage, format }: SyncTarget) {
+function syncedPage({ organizationId, pageId, lineage, format, keyEpoch }: SyncTarget) {
   return {
     id: pageId,
     organizationId,
     trashedAt: null,
     syncState: 'SYNCED' as const,
     yjsLineage: lineage,
-    organization: { contentFormat: format },
-    ...stateOfFormat(format),
+    organization: {
+      contentFormat: format,
+      ...(format === CONTENT_FORMAT_ENVELOPE && { keyEpoch }),
+    },
+    ...stateOfFormat(format, keyEpoch),
   };
 }
 
@@ -113,17 +123,24 @@ export async function storeDocument(
     data: {
       yjsState: yjsState as unknown as Uint8Array<ArrayBuffer>,
       updatedById: userId,
-      ...(target.format === CONTENT_FORMAT_ENVELOPE && { yjsFormat: CONTENT_FORMAT_ENVELOPE }),
+      ...(target.format === CONTENT_FORMAT_ENVELOPE && {
+        yjsFormat: CONTENT_FORMAT_ENVELOPE,
+        yjsKeyEpoch: target.keyEpoch,
+      }),
     },
   });
 
   return count > 0;
 }
 
-/** Whether the page holds a state of format 1. */
-async function holdsReadableState(pageId: string): Promise<boolean> {
+/** Whether the page holds a state that is not an envelope document under the present key. */
+async function holdsUnconvertedState(pageId: string, keyEpoch: number): Promise<boolean> {
   const count = await prisma.page.count({
-    where: { id: pageId, yjsFormat: CONTENT_FORMAT_READABLE, NOT: { OR: NO_STATE } },
+    where: {
+      id: pageId,
+      OR: [{ yjsFormat: CONTENT_FORMAT_READABLE }, { yjsKeyEpoch: { not: keyEpoch } }],
+      NOT: { OR: NO_STATE },
+    },
   });
   return count > 0;
 }
@@ -143,7 +160,7 @@ export async function validatePageAccess(
       trashedAt: true,
       syncState: true,
       yjsLineage: true,
-      organization: { select: { contentFormat: true } },
+      organization: { select: { contentFormat: true, keyEpoch: true } },
     },
   });
 
@@ -155,6 +172,7 @@ export async function validatePageAccess(
     syncState: null,
     yjsLineage: null,
     contentFormat: null,
+    keyEpoch: null,
     unconverted: false,
   };
 
@@ -175,7 +193,7 @@ export async function validatePageAccess(
     return denied;
   }
 
-  const { contentFormat } = page.organization;
+  const { contentFormat, keyEpoch } = page.organization;
   return {
     hasAccess: true,
     organizationId: page.organizationId,
@@ -184,7 +202,9 @@ export async function validatePageAccess(
     syncState: page.syncState,
     yjsLineage: page.yjsLineage,
     contentFormat,
-    unconverted: contentFormat === CONTENT_FORMAT_ENVELOPE && (await holdsReadableState(pageId)),
+    keyEpoch,
+    unconverted:
+      contentFormat === CONTENT_FORMAT_ENVELOPE && (await holdsUnconvertedState(pageId, keyEpoch)),
   };
 }
 

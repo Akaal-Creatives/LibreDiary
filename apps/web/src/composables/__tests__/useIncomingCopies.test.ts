@@ -24,9 +24,9 @@ vi.mock('@/stores', () => ({
 vi.mock('@/services/versions.service', () => ({
   versionsService: { createVersion: vi.fn().mockResolvedValue({}) },
 }));
-vi.mock('../useWorkspaceCipher', () => ({
-  currentWorkspaceKey: async () => ({ kind: 'plain' }),
-}));
+vi.mock('../useWorkspaceCipher', async (original) =>
+  (await import('@/test/cipher-mocks')).cipherMocks(original, () => ({ kind: 'plain' }))
+);
 
 import { ruleFor, useIncomingCopies } from '../useIncomingCopies';
 

@@ -4,6 +4,7 @@ import fastifyStatic from '@fastify/static';
 import { env } from '../../config/index.js';
 import { prisma } from '../../lib/prisma.js';
 import { verifyUploadSig } from '../../lib/upload-signing.js';
+import { FIRST_KEY_EPOCH, KEY_EPOCH_HEADER } from '../../utils/key-epoch.js';
 import { getSessionByToken } from '../../services/session.service.js';
 
 const SESSION_COOKIE_NAME = 'session_token';
@@ -31,21 +32,37 @@ function notFound(reply: FastifyReply): FastifyReply {
 }
 
 /**
- * True when the session cookie belongs to an active member of the organisation.
+ * The organisation, when the session cookie belongs to an active member of it, else null.
  * Only the cookie counts: an API token (Bearer) never opens an upload.
  */
-async function isMember(request: FastifyRequest, orgId: string): Promise<boolean> {
+async function organizationOfMember(
+  request: FastifyRequest,
+  orgId: string
+): Promise<{ keyEpoch: number } | null> {
   const token = request.cookies?.[SESSION_COOKIE_NAME];
-  if (!token) return false;
+  if (!token) return null;
 
   const session = await getSessionByToken(token);
-  if (!session || session.user.deletedAt) return false;
+  if (!session || session.user.deletedAt) return null;
 
   const membership = await prisma.organizationMember.findFirst({
     where: { organizationId: orgId, userId: session.user.id, organization: { deletedAt: null } },
-    select: { id: true },
+    select: { organization: { select: { keyEpoch: true } } },
   });
-  return membership !== null;
+  return membership?.organization ?? null;
+}
+
+/**
+ * The number of the key that sealed a file, for a member. Before the workspace got a second
+ * key there is nothing to look up: this route also serves each image of a readable workspace.
+ */
+async function keyEpochOf(uploadPath: string, orgId: string, present: number) {
+  if (present === FIRST_KEY_EPOCH) return FIRST_KEY_EPOCH;
+  const file = await prisma.file.findFirst({
+    where: { organizationId: orgId, storagePath: uploadPath },
+    select: { keyEpoch: true },
+  });
+  return file?.keyEpoch ?? FIRST_KEY_EPOCH;
 }
 
 /**
@@ -69,8 +86,13 @@ export async function uploadsRoutes(fastify: FastifyInstance): Promise<void> {
 
       const uploadPath = `${orgId}/${file}`;
       const { exp, sig } = request.query;
-      const allowed = verifyUploadSig(uploadPath, exp, sig) || (await isMember(request, orgId));
-      if (!allowed) return notFound(reply);
+      // A signed URL is for a public page: its reader has no workspace key to choose
+      if (!verifyUploadSig(uploadPath, exp, sig)) {
+        const organization = await organizationOfMember(request, orgId);
+        if (!organization) return notFound(reply);
+        const keyEpoch = await keyEpochOf(uploadPath, orgId, organization.keyEpoch);
+        if (keyEpoch !== FIRST_KEY_EPOCH) reply.header(KEY_EPOCH_HEADER, String(keyEpoch));
+      }
 
       reply.header('Cache-Control', `private, max-age=${env.UPLOAD_URL_TTL_SECONDS}`);
       reply.header('X-Content-Type-Options', 'nosniff');

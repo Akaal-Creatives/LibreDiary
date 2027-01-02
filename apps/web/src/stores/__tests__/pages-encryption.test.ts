@@ -51,10 +51,12 @@ const mockEncryption = vi.hoisted(() => ({
   encryptContent: vi.fn(),
   decryptContent: vi.fn(),
   getWorkspaceKey: vi.fn(),
+  readWorkspaceKeyOf: vi.fn(),
   recoverWithRecoveryKey: vi.fn(),
 }));
 
-vi.mock('@/composables/useEncryption', () => ({
+vi.mock('@/composables/useEncryption', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
   useEncryption: () => mockEncryption,
 }));
 
@@ -71,7 +73,8 @@ Object.defineProperty(window, 'localStorage', { value: localStorageMock });
 const SEALED = btoa(String.fromCharCode(1) + 'c'.repeat(40));
 
 describe('Pages Store — E2EE integration', () => {
-  const mockWorkspaceKey = new Uint8Array(32).fill(42);
+  const rawKey = new Uint8Array(32).fill(42);
+  const mockWorkspaceKey = { key: rawKey, keyEpoch: 1 };
 
   const makePage = (overrides: Partial<Page> = {}): Page => ({
     id: 'page-1',
@@ -136,7 +139,11 @@ describe('Pages Store — E2EE integration', () => {
     mockEncryption.isUnlocked.value = false;
     mockEncryption.isSetUp.value = false;
     mockEncryption.getWorkspaceKey.mockResolvedValue(null);
-    mockEncryption.encryptContent.mockResolvedValue('ENCRYPTED_BASE64');
+    mockEncryption.encryptContent.mockResolvedValue({ sealed: 'ENCRYPTED_BASE64', keyEpoch: 1 });
+    mockEncryption.readWorkspaceKeyOf.mockImplementation(async (orgId: string) => {
+      const key = await mockEncryption.getWorkspaceKey(orgId);
+      return key ? { kind: 'key', ...key } : { kind: 'noShare' };
+    });
     mockEncryption.decryptContent.mockResolvedValue('<p>Hello World</p>');
   });
 
@@ -162,7 +169,7 @@ describe('Pages Store — E2EE integration', () => {
       const page = await store.fetchPage('page-1');
 
       expect(mockEncryption.getWorkspaceKey).toHaveBeenCalledWith('org-1');
-      expect(mockEncryption.decryptContent).toHaveBeenCalledWith(SEALED, mockWorkspaceKey);
+      expect(mockEncryption.decryptContent).toHaveBeenCalledWith(SEALED, rawKey);
       expect(page.htmlContent).toBe('<p>Decrypted Content</p>');
     });
 
@@ -277,7 +284,7 @@ describe('Pages Store — E2EE integration', () => {
       setupAuthStore(true);
       mockEncryption.isUnlocked.value = true;
       mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
-      mockEncryption.encryptContent.mockResolvedValue('ENCRYPTED_OUTPUT');
+      mockEncryption.encryptContent.mockResolvedValue({ sealed: 'ENCRYPTED_OUTPUT', keyEpoch: 1 });
 
       const savedPage = makePage({ htmlContent: SEALED });
       vi.mocked(pagesService.updatePage).mockResolvedValue({ page: savedPage });
@@ -296,6 +303,7 @@ describe('Pages Store — E2EE integration', () => {
       // The service should receive encrypted content
       expect(pagesService.updatePage).toHaveBeenCalledWith('org-1', 'page-1', {
         htmlContent: 'ENCRYPTED_OUTPUT',
+        keyEpoch: 1,
       });
     });
 
@@ -393,7 +401,7 @@ describe('Pages Store — E2EE integration', () => {
       setupAuthStore(true);
       mockEncryption.isUnlocked.value = true;
       mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
-      mockEncryption.encryptContent.mockResolvedValue('ENCRYPTED_OUTPUT');
+      mockEncryption.encryptContent.mockResolvedValue({ sealed: 'ENCRYPTED_OUTPUT', keyEpoch: 1 });
       mockEncryption.decryptContent.mockResolvedValue('<p>Decrypted result</p>');
 
       const serverPage = makePage({ htmlContent: SEALED });
@@ -485,7 +493,7 @@ describe('Pages Store — E2EE integration', () => {
   describe('the revision of a body save', () => {
     beforeEach(() => {
       vi.mocked(pagesService.updatePage).mockResolvedValue({ page: makePage() });
-      mockEncryption.encryptContent.mockResolvedValue('SEALED');
+      mockEncryption.encryptContent.mockResolvedValue({ sealed: 'SEALED', keyEpoch: 1 });
       mockEncryption.decryptContent.mockResolvedValue('<p>x</p>');
     });
 
@@ -505,6 +513,7 @@ describe('Pages Store — E2EE integration', () => {
       expect(pagesService.updatePage).toHaveBeenCalledWith('org-1', 'page-1', {
         htmlContent: body,
         expectedRevision: 3,
+        ...(isEncrypted && { keyEpoch: 1 }),
       });
     });
   });
@@ -514,7 +523,7 @@ describe('Pages Store — E2EE integration', () => {
       setupAuthStore(true);
       mockEncryption.isUnlocked.value = true;
       mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
-      mockEncryption.encryptContent.mockResolvedValue('SEALED');
+      mockEncryption.encryptContent.mockResolvedValue({ sealed: 'SEALED', keyEpoch: 1 });
       mockEncryption.decryptContent.mockResolvedValue('<p>readable</p>');
     });
 
@@ -531,6 +540,7 @@ describe('Pages Store — E2EE integration', () => {
         htmlContent: 'SEALED',
         expectedRevision: 0,
         fromYjs: true,
+        keyEpoch: 1,
       });
     });
 

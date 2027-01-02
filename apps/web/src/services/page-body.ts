@@ -15,6 +15,7 @@ import { isStaleBodyRefusal } from '@/utils/readOnly';
 import { ApiError } from './api';
 import { localWriteEpoch, openLocalDb, openLocalDbForWrite } from './local-db';
 import type { DocCipher } from './local-ydoc';
+import { FIRST_KEY_EPOCH } from './workspace-key';
 
 const PAGE_DRAFT_PREFIX = 'page-draft:';
 
@@ -71,7 +72,10 @@ export interface PageDraft {
   revision?: number;
 }
 
-type StoredDraft = ({ html: string } | { sealed: Uint8Array }) & { revision?: number };
+/** `keyEpoch`: the number of the workspace key that sealed it. Absent: the first key. */
+type StoredDraft = ({ html: string } | { sealed: Uint8Array; keyEpoch?: number }) & {
+  revision?: number;
+};
 
 const prefixOf = ({ orgId, pageId }: DraftTarget) => `${PAGE_DRAFT_PREFIX}${orgId}/${pageId}/`;
 
@@ -88,7 +92,8 @@ async function readDraft(target: DraftTarget, stored: StoredDraft): Promise<stri
   if ('html' in stored) return stored.html;
   const cipher = await target.cipher();
   if (!cipher) return null;
-  return new TextDecoder().decode(await cipher.decrypt(stored.sealed));
+  const { sealed, keyEpoch = FIRST_KEY_EPOCH } = stored;
+  return new TextDecoder().decode(await cipher.decrypt({ sealed, keyEpoch }));
 }
 
 export function writePageDraft(
@@ -103,7 +108,7 @@ export function writePageDraft(
     if (target.encrypted) {
       const cipher = await target.cipher();
       if (!cipher) return;
-      stored = { sealed: await cipher.encrypt(new TextEncoder().encode(html)) };
+      stored = await cipher.encrypt(new TextEncoder().encode(html));
     }
     const db = await openLocalDbForWrite(target.userId, epoch);
     const draft = revision === undefined ? stored : { ...stored, revision };
