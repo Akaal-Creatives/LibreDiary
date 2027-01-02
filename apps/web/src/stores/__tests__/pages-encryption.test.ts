@@ -69,6 +69,9 @@ const localStorageMock = {
 };
 Object.defineProperty(window, 'localStorage', { value: localStorageMock });
 
+/** Has the form of stored ciphertext: a version byte, an IV, and text with its tag. */
+const SEALED = btoa(String.fromCharCode(1) + 'c'.repeat(40));
+
 describe('Pages Store — E2EE integration', () => {
   const rawKey = new Uint8Array(32).fill(42);
   const mockWorkspaceKey = { key: rawKey, keyEpoch: 1 };
@@ -159,14 +162,14 @@ describe('Pages Store — E2EE integration', () => {
       mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
       mockEncryption.decryptContent.mockResolvedValue('<p>Decrypted Content</p>');
 
-      const encryptedPage = makePage({ htmlContent: 'ENCRYPTED_BLOB_BASE64' });
+      const encryptedPage = makePage({ htmlContent: SEALED });
       vi.mocked(pagesService.getPage).mockResolvedValue({ page: encryptedPage });
 
       const store = usePagesStore();
       const page = await store.fetchPage('page-1');
 
       expect(mockEncryption.getWorkspaceKey).toHaveBeenCalledWith('org-1');
-      expect(mockEncryption.decryptContent).toHaveBeenCalledWith('ENCRYPTED_BLOB_BASE64', rawKey);
+      expect(mockEncryption.decryptContent).toHaveBeenCalledWith(SEALED, rawKey);
       expect(page.htmlContent).toBe('<p>Decrypted Content</p>');
     });
 
@@ -181,6 +184,35 @@ describe('Pages Store — E2EE integration', () => {
 
       expect(mockEncryption.decryptContent).not.toHaveBeenCalled();
       expect(result.htmlContent).toBe('<p>Plain text</p>');
+    });
+
+    it('opens a page that was written before the workspace was encrypted', async () => {
+      setupAuthStore(true);
+      mockEncryption.isUnlocked.value = true;
+      mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
+      // What the real one does with text that is not base64
+      mockEncryption.decryptContent.mockImplementation(async (text: string) => atob(text));
+      vi.mocked(pagesService.getPage).mockResolvedValue({
+        page: makePage({ htmlContent: '<p>Written before</p>' }),
+      });
+
+      const store = usePagesStore();
+      const page = await store.fetchPage('page-1');
+
+      expect(page.htmlContent).toBe('<p>Written before</p>');
+      expect(store.isCiphertext('page-1')).toBe(false);
+    });
+
+    it('still fails on sealed text that the key does not open', async () => {
+      setupAuthStore(true);
+      mockEncryption.isUnlocked.value = true;
+      mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
+      mockEncryption.decryptContent.mockRejectedValue(new Error('wrong key'));
+      vi.mocked(pagesService.getPage).mockResolvedValue({
+        page: makePage({ htmlContent: SEALED }),
+      });
+
+      await expect(usePagesStore().fetchPage('page-1')).rejects.toThrow('wrong key');
     });
 
     it('should NOT decrypt when encryption is not unlocked', async () => {
@@ -254,7 +286,7 @@ describe('Pages Store — E2EE integration', () => {
       mockEncryption.getWorkspaceKey.mockResolvedValue(mockWorkspaceKey);
       mockEncryption.encryptContent.mockResolvedValue({ sealed: 'ENCRYPTED_OUTPUT', keyEpoch: 1 });
 
-      const savedPage = makePage({ htmlContent: 'ENCRYPTED_OUTPUT' });
+      const savedPage = makePage({ htmlContent: SEALED });
       vi.mocked(pagesService.updatePage).mockResolvedValue({ page: savedPage });
 
       const store = usePagesStore();
@@ -372,7 +404,7 @@ describe('Pages Store — E2EE integration', () => {
       mockEncryption.encryptContent.mockResolvedValue({ sealed: 'ENCRYPTED_OUTPUT', keyEpoch: 1 });
       mockEncryption.decryptContent.mockResolvedValue('<p>Decrypted result</p>');
 
-      const serverPage = makePage({ htmlContent: 'ENCRYPTED_OUTPUT' });
+      const serverPage = makePage({ htmlContent: SEALED });
       vi.mocked(pagesService.updatePage).mockResolvedValue({ page: serverPage });
 
       const store = usePagesStore();
@@ -425,7 +457,7 @@ describe('Pages Store — E2EE integration', () => {
 
     beforeEach(() => {
       vi.mocked(pagesService.getPage).mockResolvedValue({
-        page: makePage({ htmlContent: 'CIPHER' }),
+        page: makePage({ htmlContent: SEALED }),
       });
     });
 
@@ -514,7 +546,7 @@ describe('Pages Store — E2EE integration', () => {
 
     it('decrypts the text of a duplicate', async () => {
       vi.mocked(pagesService.duplicatePage).mockResolvedValue({
-        page: makePage({ id: 'page-2', htmlContent: 'SEALED' }),
+        page: makePage({ id: 'page-2', htmlContent: SEALED }),
       });
       const store = usePagesStore();
 
