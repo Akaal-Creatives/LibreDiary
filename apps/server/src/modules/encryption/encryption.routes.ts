@@ -12,6 +12,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { HYBRID_KEY_BYTES, KEY_SHARE_VERSION, isBase64OfSize } from '@librediary/shared/utils';
 import * as encryptionService from './encryption.service.js';
+import { getUpgradeState, startUpgrade, UpgradeMembersError } from './upgrade.service.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess, requireOrgRole } from '../organizations/organizations.middleware.js';
 import {
@@ -143,6 +144,18 @@ const upgradeKeyShareSchema = z
 
 const confirmKeyShareSchema = z.object({ encryptedKey: hybridShareFields.encryptedKey }).strict();
 
+// A workspace key in the envelope of crypto/symmetric.ts: a version byte, an IV, 32 bytes, a tag
+const LOCKED_KEY_BYTES = 1 + 12 + 32 + 16;
+
+const startUpgradeSchema = z
+  .object({
+    keyEpoch: targetUser.keyEpoch,
+    shares: z.array(z.object({ userId: z.string().min(1), ...hybridShareFields }).strict()).min(1),
+    waiting: z.array(z.string().min(1)),
+    lockedOldKey: base64Of(LOCKED_KEY_BYTES),
+  })
+  .strict();
+
 const requestChangeSchema = z.object({
   workspaceName: z.string().min(1),
 });
@@ -243,6 +256,11 @@ const ownShareErrorMap: ErrorMap = {
 
 const workspaceErrorMap: ErrorMap = {
   ...RECIPIENT_KEY_ERROR,
+  'Hybrid key required': {
+    status: 409,
+    code: 'HYBRID_KEY_REQUIRED',
+    message: 'This member must unlock the workspace one time in a current app first.',
+  },
   'Key share version too old': {
     status: 409,
     code: 'KEY_SHARE_VERSION_TOO_OLD',
@@ -299,6 +317,27 @@ const workspaceErrorMap: ErrorMap = {
     status: 400,
     code: 'NOT_A_MEMBER',
     message: 'Target user is not a member of this organisation',
+  },
+};
+
+const upgradeErrorMap: ErrorMap = {
+  ...RECIPIENT_KEY_ERROR,
+  UPGRADE_OFF: {
+    status: 409,
+    code: 'UPGRADE_OFF',
+    message: 'The upgrade is turned off on this server. Nothing was changed.',
+  },
+  UPGRADE_ALREADY_STARTED: {
+    status: 409,
+    code: 'UPGRADE_ALREADY_STARTED',
+    message: 'The upgrade of this workspace has already started. Nothing was changed.',
+  },
+  'Organisation not found': workspaceErrorMap['Organisation not found']!,
+  'Workspace is not encrypted': workspaceErrorMap['Workspace is not encrypted']!,
+  'You do not hold the key of this workspace': {
+    status: 409,
+    code: 'WORKSPACE_KEY_NOT_HELD',
+    message: 'You do not hold the key of this workspace. Ask an owner or admin who does.',
   },
 };
 
@@ -690,6 +729,58 @@ export async function encryptionRoutes(app: FastifyInstance) {
     ) => {
       const result = await encryptionService.listWorkspaceKeyShares(request.params.organizationId);
       return reply.send({ success: true, data: result });
+    }
+  );
+
+  // GET /encryption/workspace/:organizationId/upgrade
+  app.get(
+    '/workspace/:organizationId/upgrade',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string } }>,
+      reply: FastifyReply
+    ) => {
+      try {
+        const data = await getUpgradeState(request.params.organizationId);
+        return reply.header('Cache-Control', 'no-store').send({ success: true, data });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // POST /encryption/workspace/:organizationId/upgrade/start
+  app.post(
+    '/workspace/:organizationId/upgrade/start',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string } }>,
+      reply: FastifyReply
+    ) => {
+      const parsed = startUpgradeSchema.safeParse(request.body);
+      if (!parsed.success) return sendValidationError(reply, parsed.error);
+      const { organizationId } = request.params;
+      const userId = getAuthUser(request).id;
+      try {
+        const data = await startUpgrade({ ...parsed.data, organizationId, userId });
+        logAudit({
+          action: 'E2EE_WORKSPACE_ENCRYPTED',
+          userId,
+          organizationId,
+          metadata: { contentUpgrade: 'started', waiting: parsed.data.waiting },
+        });
+        return reply.status(201).send({ success: true, data });
+      } catch (error) {
+        if (error instanceof UpgradeMembersError) {
+          return reply.status(409).send({
+            success: false,
+            error: {
+              code: error.message,
+              message: 'The members changed. Nothing was changed. Read the list again.',
+              details: { needShare: error.needShare, mustWait: error.mustWait },
+            },
+          });
+        }
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
     }
   );
 

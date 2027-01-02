@@ -26,11 +26,12 @@ const db = vi.hoisted(() => ({
 
 vi.mock('../../../lib/prisma.js', () => {
   const matches = (row: Record<string, unknown>, where: Record<string, unknown>): boolean =>
-    Object.entries(where).every(([key, value]) =>
-      key === 'organization'
+    Object.entries(where).every(([key, value]) => {
+      if (key === 'OR') return (value as (typeof where)[]).some((part) => matches(row, part));
+      return key === 'organization'
         ? matches(row[key] as Record<string, unknown>, value as Record<string, unknown>)
-        : row[key] === value
-    );
+        : row[key] === value;
+    });
   return {
     prisma: {
       page: {

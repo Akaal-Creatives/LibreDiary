@@ -661,8 +661,14 @@ describe.skipIf(!databaseUrl)('the number of the workspace key on PostgreSQL', (
     });
 
     it('is stored with the number of the present key', async () => {
-      await grant(2);
-      expect(await share()).toMatchObject({ encryptedKey: 'granted', keyEpoch: 2 });
+      await db.organization.update({ where: { id: ORG }, data: { keyEpoch: 1 } });
+      await grant(1);
+      expect(await share()).toMatchObject({ encryptedKey: 'granted', keyEpoch: 1 });
+    });
+
+    it('is refused in the classical form after the first key', async () => {
+      await expect(grant(2)).rejects.toThrow('Hybrid key required');
+      expect(await share()).toBeNull();
     });
 
     it('waits for a new key that is being made, and is then refused', async () => {

@@ -129,7 +129,16 @@ describe('Collaboration Service', () => {
       );
 
       expect(mockPrismaPage.updateMany).toHaveBeenCalledWith({
-        where: syncedWhere,
+        where: {
+          ...syncedWhere,
+          // Also the last store of a document that was open when the upgrade started
+          organization: {
+            OR: [
+              syncedWhere.organization,
+              { contentUpgradeStartedAt: { not: null }, contentUpgradedAt: null },
+            ],
+          },
+        },
         data: { yjsState, updatedById: 'user-123' },
       });
     });
