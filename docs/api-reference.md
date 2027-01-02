@@ -661,7 +661,7 @@ A version from an older release has no `htmlContent`. Its `yjsState` can contain
 
 The field `beforeRestoreOf` is not `null` on a version that a restore made. It gives the number of the restored version.
 
-The comparison route uses the text of `htmlContent` when the server can read it. If not, it uses the text of `yjsState`. In a workspace with `contentFormat` 2, the route returns `409 CONTENT_FORMAT_NOT_SUPPORTED`.
+The comparison route uses the text of `htmlContent` when the server can read it. If not, it uses the text of `yjsState`. In a workspace with `contentFormat` 2, the route returns `409 CONTENT_FORMAT_NOT_SUPPORTED`. The server cannot read the text of such a workspace.
 
 ### Restore a version
 
@@ -698,11 +698,11 @@ This rule changes the API. A client that sends no `expectedRevision` cannot rest
 
 `GET .../versions/:versionId/yjs-state` returns `state` (base64) for a version with no `htmlContent`. The member must be able to edit the page. The server removes its own encryption. The response has the header `Cache-Control: no-store`.
 
-For a version with `yjsFormat` 2, `state` is the stored bytes with no change, and the response also has `yjsFormat`.
+For a version with `yjsFormat` 2, `state` is the stored bytes with no change, and the response also has `yjsFormat`. The server sends this state also if the version has `htmlContent`. Use the state for a restore, because `htmlContent` contains no drawings and no notes.
 
 | Condition                                                         | Response                           |
 | ----------------------------------------------------------------- | ---------------------------------- |
-| The version has saved text                                        | `409 VERSION_HAS_SAVED_TEXT`       |
+| The version has saved text and `yjsFormat` 1                      | `409 VERSION_HAS_SAVED_TEXT`       |
 | The version has no state                                          | `404 VERSION_STATE_NOT_FOUND`      |
 | The server cannot read it                                         | `422 VERSION_STATE_UNREADABLE`     |
 | The state has `yjsFormat` 1 in a workspace with `contentFormat` 2 | `409 CONTENT_FORMAT_NOT_SUPPORTED` |
@@ -834,11 +834,32 @@ The server saves all rows in one transaction. If one row fails, the server saves
 | POST   | `.../templates/:templateId/use` | Member | Create page from template |
 | POST   | `.../templates/import/notion`   | Member | Import a Notion export    |
 
-A template that you create from a page contains the `htmlContent` and the `yjsState` of that page. A page that you create from the template contains both. The server does not create a template from a page in the trash (`400 PAGE_IN_TRASH`).
+| Method | Path                                  | Auth   | Description                          |
+| ------ | ------------------------------------- | ------ | ------------------------------------ |
+| GET    | `.../templates/:templateId/yjs-state` | Member | Get the state of a built-in template |
+
+A template that you create from a page contains the `htmlContent` and the `yjsState` of that page. A page that you create from the template contains both. The server does not create a template from a page in the trash (`400 PAGE_IN_TRASH`). In a workspace with `contentFormat` 2, the server stores the open document first. If the server cannot store it, it creates no template (`503 PAGE_FLUSH_FAILED`).
 
 A template can have `htmlContent` from before you changed the encryption of the workspace. A page from such a template gets only the `yjsState`.
 
-A template and a page from it have the `yjsFormat` of their source. If the `yjsFormat` of a template is not the `contentFormat` of the workspace, the server creates no page (`409 CONTENT_FORMAT_NOT_SUPPORTED`). A template with no `yjsState` has no such limit.
+A template and a page from it have the `yjsFormat` of their source. If the `yjsFormat` of a template is not the `contentFormat` of the workspace, the server creates no page (`409 CONTENT_FORMAT_NOT_SUPPORTED`). A template with no `yjsState` and no `htmlContent` has no such limit. In a workspace with `contentFormat` 2, the server also refuses a template that has `htmlContent` but no `yjsState`. The same rule applies when you duplicate a page or create a template from a page.
+
+A built-in template has `yjsFormat` 1, because its content is public. To use it in a workspace with `contentFormat` 2, do these steps in the client:
+
+1. Get the state with `GET .../templates/:templateId/yjs-state`. The response contains `state` (base64).
+2. Encrypt the state as one entry. Put the entry in a new envelope document.
+3. Send the document (base64) in `sealedState` with `POST .../templates/:templateId/use`.
+
+The server creates no page when one of these conditions is true:
+
+| Condition                                                             | Response                           |
+| --------------------------------------------------------------------- | ---------------------------------- |
+| `sealedState` is necessary and the request has none                   | `409 CONTENT_FORMAT_NOT_SUPPORTED` |
+| The template or the workspace does not use `sealedState`              | `400 SEALED_STATE_NOT_ALLOWED`     |
+| `sealedState` is not an envelope document with a minimum of one entry | `400 SEALED_STATE_REFUSED`         |
+| `sealedState` is larger than the limits for an entry or a page        | `400 SEALED_STATE_REFUSED`         |
+
+For a template that is not built-in, the request for the state returns `403 TEMPLATE_NOT_BUILT_IN`.
 
 `POST .../templates/import/notion` imports a Notion export zip as templates. Send the zip as a multipart field named `file`, at most 25 MB. Send an `Idempotency-Key` header with 8 to 128 letters, digits, `-` or `_`. A second request with the same key and the same zip returns the first response and creates no templates. The same key with a different zip returns `422 IDEMPOTENCY_KEY_REUSED`. A request while the first one runs returns `409 IMPORT_IN_PROGRESS`. Other errors: `400 NOT_A_ZIP`, `400 ZIP_UNSAFE_PATH`, `413 ZIP_TOO_LARGE`, `413 ZIP_TOO_MANY_FILES`, `422 NO_PAGES` and `403 ENCRYPTED_ORG`.
 
@@ -1112,6 +1133,7 @@ In a workspace with `contentFormat` 2, these rules apply:
 
 - The document name is `orgId/pageId/yjsLineage/e2ee2`.
 - The server sends and stores the entries with no change.
+- Each new page is `SYNCED` from the start. This includes a canvas and a page from a template.
 - The server does not turn off the encryption of the workspace. The routes `request-disable` and `disable` return `409 CONTENT_FORMAT_NOT_SUPPORTED`.
 
 The server examines each sync message before it applies it. If it refuses the message, it applies no part of it and closes the document on that connection. The socket stays open. The close message has one of these reasons:

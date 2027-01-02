@@ -2,6 +2,7 @@
 // touches one carries the bytes and their format along, or refuses
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as Y from 'yjs';
+import { ENTRY_KIND_SNAPSHOT, ENTRY_VERSION, ENVELOPE_ARRAY } from '@librediary/shared/utils';
 
 const { mockPrisma, readers } = vi.hoisted(() => {
   const model = () => ({
@@ -24,6 +25,7 @@ const { mockPrisma, readers } = vi.hoisted(() => {
     encryptionChangeRequest: model(),
     pageContentBackup: model(),
     idempotencyKey: model(),
+    webhook: model(),
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   };
@@ -70,6 +72,7 @@ import * as templates from '../../templates/templates.service.js';
 import * as encryption from '../../encryption/encryption.service.js';
 import { triggerReindex } from '../../search/search-admin.service.js';
 import { bulkIndex } from '../../search/meilisearch.service.js';
+import { flushLoadedDocument } from '../../collaboration/hocuspocus.js';
 
 const REFUSED = 'CONTENT_FORMAT_NOT_SUPPORTED';
 const ENVELOPE = new Uint8Array([9, 8, 7, 6]);
@@ -136,6 +139,25 @@ describe('the state of a page', () => {
     expect(readers).toEqual([]);
   });
 
+  it.each([
+    ['a readable state in a format 2 workspace', 1, 2],
+    ['an envelope document in a format 1 workspace', 2, 1],
+  ])('refuses to duplicate %s', async (_label, yjsFormat, contentFormat) => {
+    inFormat(contentFormat);
+    mockPrisma.page.findFirst.mockResolvedValue({ ...unconverted, yjsFormat });
+    await expect(pages.duplicatePage('org-1', 'page-1', 'u-1')).rejects.toThrow(REFUSED);
+    expect(mockPrisma.page.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a duplicated canvas a canvas', async () => {
+    mockPrisma.page.findFirst.mockResolvedValue({ ...page, type: 'canvas' });
+    await expect(pages.duplicatePage('org-1', 'page-1', 'u-1')).resolves.toMatchObject({
+      type: 'canvas',
+      yjsState: ENVELOPE,
+      syncState: 'SYNCED',
+    });
+  });
+
   it('counts an envelope document as content, without a look into it', async () => {
     mockPrisma.page.findFirst.mockResolvedValue({
       ...page,
@@ -149,7 +171,34 @@ describe('the state of a page', () => {
   });
 });
 
+describe('a new page', () => {
+  const create = (type: 'document' | 'canvas') => pages.createPage('org-1', 'u-1', { type });
+
+  // Adoption is refused there, so a page that does not start live could never be opened
+  it.each(['document', 'canvas'] as const)('is live in a format 2 workspace (%s)', async (type) => {
+    env.LIVE_ADOPTION_ENABLED = false;
+    await expect(create(type)).resolves.toMatchObject({
+      syncState: 'SYNCED',
+      yjsLineage: expect.any(String),
+    });
+  });
+
+  it('is not live as a canvas in a format 1 workspace', async () => {
+    inFormat(1);
+    expect(await create('canvas')).not.toHaveProperty('syncState');
+  });
+});
+
 describe('versions', () => {
+  // The saved text has no drawings, and it can be behind the entries
+  it('sends the envelope document of a version that also has saved text', async () => {
+    mockPrisma.pageVersion.findFirst.mockResolvedValue({ ...envelopeVersion, htmlContent: SEALED });
+    await expect(versions.getVersionState('org-1', 'page-1', 'v-1', 'u-1')).resolves.toEqual({
+      state: base64,
+      yjsFormat: 2,
+    });
+  });
+
   it('copies the bytes and the format to a new version', async () => {
     await expect(versions.createVersion('org-1', 'page-1', 'u-1')).resolves.toMatchObject({
       yjsState: ENVELOPE,
@@ -224,6 +273,132 @@ describe('templates', () => {
     mockPrisma.template.findFirst.mockResolvedValue({ ...template, yjsFormat });
     await expect(use()).rejects.toThrow(REFUSED);
     expect(mockPrisma.page.create).not.toHaveBeenCalled();
+  });
+
+  it('store the open page before they copy it', async () => {
+    const newer = { ...page, yjsState: new Uint8Array([1]) };
+    mockPrisma.page.findFirst.mockResolvedValueOnce(page).mockResolvedValueOnce(newer);
+    await expect(templates.createTemplateFromPage('org-1', 'u-1', 'page-1')).resolves.toMatchObject(
+      { yjsState: newer.yjsState }
+    );
+    expect(flushLoadedDocument).toHaveBeenCalledWith({
+      organizationId: 'org-1',
+      pageId: 'page-1',
+      lineage: 'L1',
+      userId: 'u-1',
+    });
+  });
+
+  // A page made from the template shows the saved text there, and a newer state beside it would
+  // ask the member to choose between two copies of a new page
+  it('leave the open page alone in a format 1 workspace', async () => {
+    inFormat(1);
+    mockPrisma.page.findFirst.mockResolvedValue({ ...page, yjsFormat: 1 });
+    await templates.createTemplateFromPage('org-1', 'u-1', 'page-1');
+    expect(flushLoadedDocument).not.toHaveBeenCalled();
+  });
+
+  // A live page takes its body from the entries only: it would open empty over the text
+  it('give no page from saved text with no state in a format 2 workspace', async () => {
+    mockPrisma.template.findFirst.mockResolvedValue({
+      ...template,
+      yjsState: null,
+      htmlContent: SEALED,
+    });
+    await expect(use()).rejects.toThrow(REFUSED);
+    expect(mockPrisma.page.create).not.toHaveBeenCalled();
+    inFormat(1);
+    await expect(use()).resolves.toMatchObject({ htmlContent: SEALED });
+  });
+
+  it.each([
+    [1, 2],
+    [2, 1],
+  ])('take no state of format %i in a workspace of format %i', async (yjsFormat, format) => {
+    inFormat(format);
+    mockPrisma.page.findFirst.mockResolvedValue({ ...unconverted, yjsFormat });
+    await expect(templates.createTemplateFromPage('org-1', 'u-1', 'page-1')).rejects.toThrow(
+      REFUSED
+    );
+    expect(mockPrisma.template.create).not.toHaveBeenCalled();
+  });
+
+  it('give a live page with a history of its own in a format 2 workspace only', async () => {
+    mockPrisma.template.findFirst.mockResolvedValue(template);
+    const [first, second] = [await use(), await use()];
+    expect(first).toMatchObject({ syncState: 'SYNCED', yjsLineage: expect.any(String) });
+    expect(second.yjsLineage).not.toBe(first.yjsLineage);
+    inFormat(1);
+    mockPrisma.template.findFirst.mockResolvedValue({ ...template, yjsFormat: 1 });
+    expect(await use()).not.toHaveProperty('syncState');
+  });
+
+  describe('that are built in', () => {
+    const builtIn = { ...template, yjsFormat: 1, isBuiltIn: true };
+    const entry = new Uint8Array(200).fill(7);
+    entry.set([ENTRY_VERSION, ENTRY_KIND_SNAPSHOT]);
+    const stateOf = (change: (doc: Y.Doc) => void) => {
+      const doc = new Y.Doc();
+      change(doc);
+      return Y.encodeStateAsUpdate(doc);
+    };
+    const sealed = stateOf((doc) => doc.getArray(ENVELOPE_ARRAY).push([entry]));
+    const send = (sealedState: Uint8Array) =>
+      templates.createPageFromTemplate('org-1', 'u-1', 't-1', { sealedState });
+
+    beforeEach(() => mockPrisma.template.findFirst.mockResolvedValue(builtIn));
+
+    it('give a page with the entries that the browser sealed', async () => {
+      await expect(send(sealed)).resolves.toMatchObject({
+        yjsState: sealed,
+        yjsFormat: 2,
+        htmlContent: null,
+        syncState: 'SYNCED',
+      });
+      expect(readers).toEqual([]);
+    });
+
+    it('give no page without them: it would be readable, or empty', async () => {
+      await expect(use()).rejects.toThrow(REFUSED);
+      expect(mockPrisma.page.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['readable content', stateOf((doc) => doc.getText('default').insert(0, 'MARKER'))],
+      ['no entry', stateOf(() => undefined)],
+      ['bytes that are no Yjs state', new Uint8Array([1, 2, 3])],
+      [
+        'an entry above the limit',
+        stateOf((doc) => {
+          const large = new Uint8Array(env.E2EE_ENTRY_MAX_BYTES + 1);
+          large.set(entry);
+          doc.getArray(ENVELOPE_ARRAY).push([large]);
+        }),
+      ],
+    ])('refuse %s', async (_label, state) => {
+      await expect(send(state)).rejects.toThrow('SEALED_STATE_REFUSED');
+      expect(mockPrisma.page.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['in a format 1 workspace', builtIn, 1],
+      ['for a template with entries of its own', template, 2],
+      ['for a readable template of a member', { ...builtIn, isBuiltIn: false }, 2],
+    ])('take no sealed state %s', async (_label, row, format) => {
+      inFormat(format);
+      mockPrisma.template.findFirst.mockResolvedValue(row);
+      await expect(send(sealed)).rejects.toThrow('SEALED_STATE_NOT_ALLOWED');
+      expect(mockPrisma.page.create).not.toHaveBeenCalled();
+    });
+
+    it('send their state, which is public, and that of no other template', async () => {
+      const read = () => templates.getBuiltInState('org-1', 't-1');
+      await expect(read()).resolves.toEqual({ state: base64 });
+      mockPrisma.template.findFirst.mockResolvedValue({ ...builtIn, isBuiltIn: false });
+      await expect(read()).rejects.toThrow('TEMPLATE_NOT_BUILT_IN');
+      mockPrisma.template.findFirst.mockResolvedValue(null);
+      await expect(read()).rejects.toThrow('TEMPLATE_NOT_FOUND');
+    });
   });
 
   it('give a page with no state from a template with none, in both formats', async () => {

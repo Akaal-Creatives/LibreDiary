@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { CONTENT_FORMAT_ENVELOPE } from '@librediary/shared/utils';
 import { prisma } from '../lib/prisma.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -14,6 +15,23 @@ export const CONTENT_FORMAT_ERROR: ErrorMapping = {
 export function isEnvelopeState(row: { yjsFormat: number }): boolean {
   return row.yjsFormat === CONTENT_FORMAT_ENVELOPE;
 }
+
+/**
+ * For a copy of a stored state inside its workspace: the server cannot make one format from
+ * the other, and a page with the wrong one never opens.
+ * @throws CONTENT_FORMAT_NOT_SUPPORTED
+ */
+export function assertFormat(
+  row: { yjsState: Uint8Array | null; yjsFormat: number },
+  envelopeWorkspace: boolean
+): void {
+  if (row.yjsState && isEnvelopeState(row) !== envelopeWorkspace) {
+    throw new Error(CONTENT_FORMAT_ERROR.code);
+  }
+}
+
+/** The fields of a new page that is open for live editing from the start. */
+export const newLiveHistory = () => ({ syncState: 'SYNCED' as const, yjsLineage: randomUUID() });
 
 /** Whether the live pages of a workspace are envelope documents. */
 export async function isEnvelopeWorkspace(

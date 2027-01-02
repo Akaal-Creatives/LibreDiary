@@ -176,6 +176,31 @@ export function assertEnvelopeBytes(state: Uint8Array): void {
 }
 
 /**
+ * Refuse bytes that a client sends as the whole state of a new page, unless they are an
+ * envelope document with at least one entry and nothing that waits for a missing part: the
+ * page would open empty.
+ * @throws EnvelopeRefusal
+ */
+export function assertNewEnvelope(state: Uint8Array, limits: EnvelopeLimits): void {
+  const { largestEntry } = checkUpdate(state);
+  if (largestEntry > limits.entryMaxBytes) {
+    throw new EnvelopeRefusal('entry-too-large', `${largestEntry} bytes`);
+  }
+  if (state.byteLength > limits.documentMaxBytes) {
+    throw new EnvelopeRefusal('document-full', `${state.byteLength} bytes`);
+  }
+  const document = new Y.Doc();
+  try {
+    Y.applyUpdate(document, state);
+    const { pendingStructs, pendingDs } = document.store;
+    if (pendingStructs || pendingDs) throw plain('a part that waits for a missing one');
+    if (document.getArray(ENVELOPE_ARRAY).length === 0) throw plain('no entry');
+  } finally {
+    document.destroy();
+  }
+}
+
+/**
  * The bytes of a whole envelope document, also of what waits in it for missing structs. It
  * refuses a document that got other content by a way that checkSyncMessage does not see.
  * @throws EnvelopeRefusal

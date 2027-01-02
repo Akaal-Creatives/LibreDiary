@@ -181,9 +181,10 @@ export async function getVersion(organizationId: string, pageId: string, version
 }
 
 /**
- * The state of a version that has no saved text, for a member who can edit: the
- * browser makes the text from it. The encryption at rest is removed. An envelope document
- * is sent as it is stored, and the answer names the format.
+ * The state of a version, for a member who can edit: the browser makes the text from it. A
+ * readable one is sent only where there is no saved text, with the encryption at rest removed.
+ * An envelope document is always sent, as it is stored, and the answer names the format: the
+ * saved text beside it has no drawings or notes, and it can be behind.
  */
 export async function getVersionState(
   organizationId: string,
@@ -194,7 +195,7 @@ export async function getVersionState(
   await findWritablePage(organizationId, pageId, userId);
   const version = await findVersion(pageId, versionId);
 
-  if (version.htmlContent !== null) {
+  if (version.htmlContent !== null && !isEnvelopeState(version)) {
     throw new Error('VERSION_HAS_SAVED_TEXT');
   }
   if (!version.yjsState) {

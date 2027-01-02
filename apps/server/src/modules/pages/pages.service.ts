@@ -3,7 +3,13 @@ import type { Page, Favorite, Prisma } from '../../generated/prisma/client.js';
 import type { CreatePageRequest, UpdatePageRequest } from '@librediary/shared';
 import { decryptYjsState, isEncryptedYjsState } from '../collaboration/yjs-encrypt.js';
 import * as Y from 'yjs';
-import { assertReadableWorkspace, isEnvelopeState } from '../../utils/content-format.js';
+import {
+  assertFormat,
+  assertReadableWorkspace,
+  isEnvelopeState,
+  isEnvelopeWorkspace,
+  newLiveHistory,
+} from '../../utils/content-format.js';
 import { yjsDocHasContent } from '../../utils/yjs-to-text.js';
 import { generatePublicSlug } from '../public/public.service.js';
 import { assertCanChange } from '../permissions/permissions.service.js';
@@ -18,7 +24,6 @@ import { assertEnvelopeWhenEncrypted, assertFitsWorkspace } from '../../utils/co
 import { flushLoadedDocument } from '../collaboration/hocuspocus.js';
 import { requestAccessRecheck } from '../collaboration/live-notifier.js';
 import { storeIncomingCopy } from './incoming-copy.service.js';
-import { randomUUID } from 'node:crypto';
 import { env } from '../../config/index.js';
 
 // ===========================================
@@ -122,6 +127,11 @@ export async function createPage(
   }
 
   const position = await getNextPosition(orgId, input.parentId ?? null);
+  const type = input.type ?? 'document';
+  // A new document page has no copy to compare: it is live from the start. A workspace with
+  // envelope documents has no adoption, so there each page must be
+  const live =
+    (env.LIVE_ADOPTION_ENABLED && type === 'document') || (await isEnvelopeWorkspace(orgId));
 
   const page = await prisma.page.create({
     data: {
@@ -130,14 +140,9 @@ export async function createPage(
       title: input.title ?? 'Untitled',
       parentId: input.parentId ?? null,
       icon: input.icon ?? null,
-      type: input.type ?? 'document',
+      type,
       position,
-      // A new document page has no copy to compare: it is live from the start
-      ...(env.LIVE_ADOPTION_ENABLED &&
-        (input.type ?? 'document') === 'document' && {
-          syncState: 'SYNCED' as const,
-          yjsLineage: randomUUID(),
-        }),
+      ...(live && newLiveHistory()),
     },
   });
 
@@ -846,6 +851,7 @@ export async function duplicatePage(orgId: string, pageId: string, userId: strin
     });
     page = await findOrgPage(orgId, pageId);
   }
+  assertFormat(page, await isEnvelopeWorkspace(orgId));
 
   const position = await getNextPosition(orgId, page.parentId);
 
@@ -868,7 +874,7 @@ export async function duplicatePage(orgId: string, pageId: string, userId: strin
       // A SYNCED page has the Yjs history of its source: the copy gets a history of
       // its own, so that no device copy of one is merged into the other. A page that
       // waits for a choice keeps both copies and stays so. A LEGACY page needs no field
-      ...(page.syncState === 'SYNCED' && { syncState: 'SYNCED', yjsLineage: randomUUID() }),
+      ...(page.syncState === 'SYNCED' && newLiveHistory()),
       ...(page.syncState === 'NEEDS_CHOICE' && { syncState: 'NEEDS_CHOICE' }),
       position,
     },
