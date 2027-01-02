@@ -196,8 +196,10 @@ describe.skipIf(!databaseUrl)('the start of the upgrade on PostgreSQL', () => {
     );
     expect(after.shares.every((s) => s.previousEncryptedKey === null)).toBe(true);
     // Whole, with the kept copy of a member who did not confirm
-    expect(after.retired).toHaveLength(before.shares.length);
-    for (const [at, { id: _i, createdAt: _c, updatedAt: _u, ...old }] of before.shares.entries()) {
+    // Not the share of the person who left
+    const kept = before.shares.filter((share) => share.userId !== FORMER);
+    expect(after.retired).toHaveLength(kept.length);
+    for (const [at, { id: _i, createdAt: _c, updatedAt: _u, ...old }] of kept.entries()) {
       expect(after.retired[at]).toMatchObject(old);
     }
   });
@@ -211,6 +213,16 @@ describe.skipIf(!databaseUrl)('the start of the upgrade on PostgreSQL', () => {
     expect(pending.map((m: { userId: string }) => m.userId).sort()).toEqual([CLASSICAL, NO_SHARE]);
   });
 
+  it('deletes the old share of a member who leaves during the upgrade', async () => {
+    await start(OWNER);
+    const { removeMember } =
+      await import('../../src/modules/organizations/organizations.service.js');
+    const member = await db.organizationMember.findFirstOrThrow({ where: { userId: HYBRID } });
+    await removeMember(ORG, member.id, OWNER, 'OWNER');
+    const left = (await db.retiredKeyShare.findMany()).map((share) => share.userId).sort();
+    expect(left).toEqual([OWNER, ADMIN, CLASSICAL].sort());
+  });
+
   it('starts once when two admins start at the same moment', async () => {
     const answers = await Promise.all([start(OWNER), start(ADMIN)]);
     expect(answers.map((a) => a.statusCode).sort()).toEqual([201, 409]);
@@ -218,7 +230,7 @@ describe.skipIf(!databaseUrl)('the start of the upgrade on PostgreSQL', () => {
     expect(loser.json().error.code).toBe('UPGRADE_ALREADY_STARTED');
     const after = await everything();
     expect(after.org.keyEpoch).toBe(2);
-    expect(after.retired).toHaveLength(5);
+    expect(after.retired).toHaveLength(4);
     expect(after.shares).toHaveLength(3);
   });
 

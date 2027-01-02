@@ -924,9 +924,10 @@ export async function encryptionRoutes(app: FastifyInstance) {
       try {
         const { kind, after } = parsed.data;
         const { organizationId } = request.params;
+        const userId = getAuthUser(request).id;
         const items = await (kind === 'FILE'
-          ? listFileItems(organizationId, after)
-          : listItems(organizationId, kind, after));
+          ? listFileItems(organizationId, userId, after)
+          : listItems(organizationId, userId, kind, after));
         return reply.header('Cache-Control', 'no-store').send({ success: true, data: { items } });
       } catch (error) {
         return mapServiceError(error, reply, upgradeErrorMap);
@@ -942,7 +943,7 @@ export async function encryptionRoutes(app: FastifyInstance) {
       if (!params.success) return sendValidationError(reply, params.error);
       const { organizationId, kind, itemId } = params.data;
       try {
-        const data = await readItem(organizationId, kind, itemId);
+        const data = await readItem(organizationId, getAuthUser(request).id, kind, itemId);
         return reply.header('Cache-Control', 'no-store').send({ success: true, data });
       } catch (error) {
         return mapServiceError(error, reply, upgradeErrorMap);
@@ -1047,7 +1048,11 @@ export async function encryptionRoutes(app: FastifyInstance) {
     ) => {
       try {
         const { organizationId, fileId } = request.params;
-        const { bytes, keyEpoch } = await readFileItem(organizationId, fileId);
+        const { bytes, keyEpoch } = await readFileItem(
+          organizationId,
+          getAuthUser(request).id,
+          fileId
+        );
         return reply
           .header('Cache-Control', 'no-store')
           .header('X-Content-Type-Options', 'nosniff')
@@ -1080,7 +1085,10 @@ export async function encryptionRoutes(app: FastifyInstance) {
         const fields = fileFieldsSchema.safeParse(textFields(part.fields));
         if (!fields.success) return sendValidationError(reply, fields.error);
         const { organizationId, fileId } = request.params;
-        await submitFileItem(organizationId, fileId, { bytes, ...fields.data });
+        await submitFileItem(organizationId, getAuthUser(request).id, fileId, {
+          bytes,
+          ...fields.data,
+        });
         return reply.send({ success: true });
       } catch (error) {
         return mapServiceError(error, reply, upgradeErrorMap);

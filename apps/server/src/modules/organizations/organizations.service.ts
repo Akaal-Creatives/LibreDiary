@@ -9,7 +9,7 @@ import type {
   User,
   Invite,
 } from '../../generated/prisma/client.js';
-import { dropPreviousShares } from '../encryption/key-share.js';
+import { dropPreviousShares, dropRetiredShares } from '../encryption/key-share.js';
 import { canModifyMember, canAssignRole } from './organizations.middleware.js';
 import { triggerWebhooks } from '../webhooks/webhook-delivery.service.js';
 import { logAudit } from '../audit/audit.service.js';
@@ -334,6 +334,7 @@ async function deleteMembership(member: OrganizationMember): Promise<void> {
       userId,
       previousEncryptedKey: { not: null },
     });
+    await dropRetiredShares(tx, { organizationId, userId });
   });
 }
 

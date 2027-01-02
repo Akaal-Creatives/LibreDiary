@@ -64,6 +64,7 @@ export async function clearReplacedFiles(organizationId: string, fileId?: string
  */
 export async function listFileItems(
   organizationId: string,
+  userId: string,
   afterId?: string
 ): Promise<UnconvertedItem[]> {
   assertUpgradeOn();
@@ -73,7 +74,7 @@ export async function listFileItems(
       logger.error(error, '[upgrade] could not delete the old files of %s', organizationId);
     });
   }
-  return listItems(organizationId, 'FILE', afterId);
+  return listItems(organizationId, userId, 'FILE', afterId);
 }
 
 /** @throws ITEM_NOT_FOUND, ITEM_ALREADY_CONVERTED */
@@ -104,10 +105,10 @@ async function readBytes(file: File): Promise<Buffer> {
 }
 
 /** The file with its bytes. An old object that is still there goes first. */
-export async function openFile(organizationId: string, id: string) {
+export async function openFile(organizationId: string, userId: string, id: string) {
   await clearReplacedFiles(organizationId, id);
   const file = await prisma.$transaction(async (tx) => {
-    await lockRunningUpgrade(tx, organizationId);
+    await lockRunningUpgrade(tx, organizationId, userId);
     return findUnconverted(tx, organizationId, id);
   });
   return { file, bytes: await readBytes(file) };
@@ -118,9 +119,13 @@ export async function openFile(organizationId: string, id: string) {
  * @throws UPGRADE_OFF, UPGRADE_NOT_RUNNING, ITEM_NOT_FOUND, ITEM_ALREADY_CONVERTED,
  *   ITEM_CONTENT_MISSING, STORAGE_FAILED
  */
-export async function readFileItem(organizationId: string, id: string): Promise<FileToConvert> {
+export async function readFileItem(
+  organizationId: string,
+  userId: string,
+  id: string
+): Promise<FileToConvert> {
   assertUpgradeOn();
-  const { file, bytes } = await openFile(organizationId, id);
+  const { file, bytes } = await openFile(organizationId, userId, id);
   return { bytes, keyEpoch: file.keyEpoch };
 }
 
@@ -148,6 +153,7 @@ async function dropNewObject(fileId: string, newPath: string): Promise<void> {
  */
 export async function submitFileItem(
   organizationId: string,
+  userId: string,
   id: string,
   { bytes, sourceDigest, keyEpoch: usedEpoch = FIRST_KEY_EPOCH }: ConvertedFile
 ): Promise<void> {
@@ -157,7 +163,7 @@ export async function submitFileItem(
     throw new Error('ITEM_TOO_LARGE');
   }
 
-  const source = await openFile(organizationId, id);
+  const source = await openFile(organizationId, userId, id);
   // The old bytes go for good. A browser that read only a part of them must not replace them
   if (createHash('sha256').update(source.bytes).digest('hex') !== sourceDigest) {
     throw new Error('ITEM_CHANGED');
@@ -174,7 +180,7 @@ export async function submitFileItem(
 
   try {
     await prisma.$transaction(async (tx) => {
-      const keyEpoch = await lockRunningUpgrade(tx, organizationId);
+      const keyEpoch = await lockRunningUpgrade(tx, organizationId, userId);
       if (usedEpoch !== keyEpoch) throw new KeyEpochError(keyEpoch);
       await tx.$queryRaw`SELECT "id" FROM "File" WHERE "id" = ${id} FOR UPDATE`;
       const file = await findUnconverted(tx, organizationId, id);

@@ -172,16 +172,23 @@ async function takeNextKey(
   throw new KeyEpochError(now.keyEpoch);
 }
 
-/** The old shares stay, apart, until the finish: items of the old key still need them. */
-async function retireShares(tx: Prisma.TransactionClient, organizationId: string): Promise<void> {
+/**
+ * The old shares of the members stay, apart, until the finish: items of the old key still need
+ * them. The share of a person who left goes now.
+ */
+async function retireShares(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  holders: KeyHolder[]
+): Promise<void> {
   // FOR UPDATE: a member may be replacing their own share at this moment
   const shares = await tx.$queryRaw<WorkspaceKeyShare[]>`
     SELECT * FROM "WorkspaceKeyShare" WHERE "organizationId" = ${organizationId}
     ORDER BY "userId" FOR UPDATE`;
   await tx.retiredKeyShare.createMany({
-    data: shares.map(
-      ({ id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...share }) => share
-    ),
+    data: shares
+      .filter((share) => holders.some((holder) => holder.userId === share.userId))
+      .map(({ id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...share }) => share),
   });
   await tx.workspaceKeyShare.deleteMany({ where: { organizationId } });
 }
@@ -208,7 +215,7 @@ export async function startUpgrade(input: StartUpgradeInput): Promise<{ keyEpoch
       throw new Error('You do not hold the key of this workspace');
     }
     assertEveryHolderNamed(holders, input);
-    await retireShares(tx, organizationId);
+    await retireShares(tx, organizationId, holders);
 
     const keys = new Map(holders.map((holder) => [holder.userId, holder.pqPublicKey]));
     await tx.workspaceKeyShare.createMany({

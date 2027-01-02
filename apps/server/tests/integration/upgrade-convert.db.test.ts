@@ -112,6 +112,16 @@ describe.skipIf(!databaseUrl)('converting the items of a workspace', () => {
               { userId: MEMBER, role: 'MEMBER' },
             ],
           },
+          keyShares: {
+            create: {
+              userId: ADMIN,
+              version: 2,
+              keyEpoch: 2,
+              encryptedKey: 'x',
+              nonce: '',
+              sharedByPublicKey: '',
+            },
+          },
         },
       });
     }
@@ -400,6 +410,29 @@ describe.skipIf(!databaseUrl)('converting the items of a workspace', () => {
     expect(answers.map((a) => a.statusCode).sort()).toEqual([200, 409]);
     const winner = sent[answers.findIndex((a) => a.statusCode === 200)];
     expect(Buffer.from((await thePage()).yjsState!).toString('base64')).toBe(winner);
+  });
+
+  it('gives nothing to an admin who does not hold the present key, and takes nothing', async () => {
+    await page({ yjsState: ldye('old') });
+    const before = await thePage();
+    const { digest } = await read('PAGE', 'p');
+    const body = { digest, keyEpoch: 2, yjsState: envelope() };
+    for (const change of [
+      () => db.workspaceKeyShare.updateMany({ data: { keyEpoch: 1 } }),
+      () => db.workspaceKeyShare.deleteMany(),
+    ]) {
+      await change();
+      for (const answer of [
+        await call('GET', '?kind=PAGE'),
+        await call('GET', '?kind=FILE'),
+        await call('GET', '/PAGE/p'),
+        await call('PUT', '/PAGE/p', body),
+      ]) {
+        expect(answer.statusCode).toBe(409);
+        expectError(answer, 'WORKSPACE_KEY_NOT_HELD');
+      }
+    }
+    expect(await thePage()).toEqual(before);
   });
 
   it('gives nothing to a member, of another workspace, or outside an upgrade', async () => {

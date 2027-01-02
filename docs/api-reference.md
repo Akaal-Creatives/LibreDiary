@@ -306,7 +306,7 @@ Each entry of `shares` has `userId`, `encryptedKey`, `kemCiphertext` and `recipi
 The server makes all these changes in one step, or it makes no change:
 
 1. It gives the workspace the next key number and content format 2.
-2. It keeps the old key shares as shares of an older key. Members read them with `GET .../key-share?keyEpoch=N`.
+2. It keeps the old key shares of the members as shares of an older key. When a member leaves, the server deletes that share. Members read them with `GET .../key-share?keyEpoch=N`.
 3. It stores the new shares.
 
 Then it closes the live pages with the reason `update-or-reload`. It still stores the edits that it has in memory. The response is `201` with the new `keyEpoch`.
@@ -330,7 +330,7 @@ The error `UPGRADE_MEMBERS_CHANGED` has `details` with `needShare` and `mustWait
 
 `GET .../upgrade/items?kind=PAGE` returns `items`. Each item has `id` and `exposed`. One answer has 200 items at most. For the next items, send the last `id` in `after`. The list includes pages in the trash, and saved copies that only their sender sees.
 
-`GET .../upgrade/items/:kind/:itemId` returns one item that is not converted. It is available for the kinds `PAGE`, `VERSION`, `TEMPLATE` and `SAVED_COPY`. The role in the workspace gives access, not the rights on a page. The app must not show this content to the admin. The response has the header `Cache-Control: no-store`.
+`GET .../upgrade/items/:kind/:itemId` returns one item that is not converted. It is available for the kinds `PAGE`, `VERSION`, `TEMPLATE` and `SAVED_COPY`. The role in the workspace gives access, not the rights on a page. The admin must also hold the present key. If not, each route for items, files and the finish returns `409 WORKSPACE_KEY_NOT_HELD`. The app must not show this content to the admin. The response has the header `Cache-Control: no-store`.
 
 | Field             | Description                                                                              |
 | ----------------- | ---------------------------------------------------------------------------------------- |

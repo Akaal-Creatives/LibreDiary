@@ -111,6 +111,16 @@ describe.skipIf(!databaseUrl)('converting the files of a workspace', () => {
               { userId: MEMBER, role: 'MEMBER' },
             ],
           },
+          keyShares: {
+            create: {
+              userId: ADMIN,
+              version: 2,
+              keyEpoch: 2,
+              encryptedKey: 'x',
+              nonce: '',
+              sharedByPublicKey: '',
+            },
+          },
         },
       });
     }
@@ -340,6 +350,14 @@ describe.skipIf(!databaseUrl)('converting the files of a workspace', () => {
     expectError(await call('GET', itemUrl()), 'ITEM_CONTENT_MISSING');
     expectError(await put(sealedFile(), fields), 'ITEM_CONTENT_MISSING');
     expect(objects()).toEqual([]);
+  });
+
+  it('gives no file to an admin who does not hold the present key, and takes none', async () => {
+    await given(OLD);
+    await db.workspaceKeyShare.deleteMany();
+    expectError(await call('GET', itemUrl()), 'WORKSPACE_KEY_NOT_HELD');
+    expectError(await put(sealedFile(), fields), 'WORKSPACE_KEY_NOT_HELD');
+    expect(objects()).toEqual(['picture.png']);
   });
 
   it('leaves the logo readable, and refuses others', async () => {

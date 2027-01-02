@@ -115,10 +115,15 @@ function digestOf(item: StoredItem, state: OpenedState): string {
   );
 }
 
-/** @throws UPGRADE_NOT_RUNNING */
+/**
+ * Hold the running upgrade for one step of it. The admin has to hold the present key: without it
+ * nobody can convert, and the routes give out content that the admin could not open.
+ * @throws UPGRADE_NOT_RUNNING, 'You do not hold the key of this workspace'
+ */
 export async function lockRunningUpgrade(
   tx: Prisma.TransactionClient,
-  organizationId: string
+  organizationId: string,
+  userId: string
 ): Promise<number> {
   // FOR SHARE: items are converted side by side, and the finish waits for each
   const [org] = await tx.$queryRaw<{ keyEpoch: number }[]>`
@@ -127,6 +132,11 @@ export async function lockRunningUpgrade(
       AND "contentUpgradeStartedAt" IS NOT NULL AND "contentUpgradedAt" IS NULL
     FOR SHARE`;
   if (!org) throw new Error('UPGRADE_NOT_RUNNING');
+  const share = await tx.workspaceKeyShare.findFirst({
+    where: { organizationId, userId, keyEpoch: org.keyEpoch },
+    select: { id: true },
+  });
+  if (!share) throw new Error('You do not hold the key of this workspace');
   return org.keyEpoch;
 }
 
@@ -199,12 +209,13 @@ export async function lockUnconverted(
  */
 export async function listItems(
   organizationId: string,
+  userId: string,
   kind: UpgradeKind,
   afterId?: string
 ): Promise<UnconvertedItem[]> {
   assertUpgradeOn();
   return prisma.$transaction(async (tx) => {
-    await lockRunningUpgrade(tx, organizationId);
+    await lockRunningUpgrade(tx, organizationId, userId);
     return listUnconverted(organizationId, kind, { limit: LIST_LIMIT, afterId }, tx);
   });
 }
@@ -217,12 +228,13 @@ export async function listItems(
  */
 export async function readItem(
   organizationId: string,
+  userId: string,
   kind: RowKind,
   id: string
 ): Promise<ItemToConvert> {
   assertUpgradeOn();
   const item = await prisma.$transaction(async (tx) => {
-    await lockRunningUpgrade(tx, organizationId);
+    await lockRunningUpgrade(tx, organizationId, userId);
     return lockUnconverted(tx, organizationId, kind, id);
   });
 
@@ -411,7 +423,7 @@ export async function submitItem(
 
   await prisma.$transaction(async (tx) => {
     // Order of the locks: organisation, then the item
-    const keyEpoch = await lockRunningUpgrade(tx, organizationId);
+    const keyEpoch = await lockRunningUpgrade(tx, organizationId, userId);
     if ((input.keyEpoch ?? FIRST_KEY_EPOCH) !== keyEpoch) throw new KeyEpochError(keyEpoch);
     const item = await lockUnconverted(tx, organizationId, kind, id);
     if (digestOfItem(item, organizationId, `${kind} ${id}`) !== input.digest)

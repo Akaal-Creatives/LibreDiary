@@ -67,10 +67,10 @@ export async function confirmUnopened(
   assertUpgradeOn();
   // The bytes of a file are not in the database. An object never changes, so they are read before
   const fileDigest =
-    kind === 'FILE' ? sha256((await openFile(organizationId, id)).bytes) : undefined;
+    kind === 'FILE' ? sha256((await openFile(organizationId, userId, id)).bytes) : undefined;
 
   await prisma.$transaction(async (tx) => {
-    await lockRunningUpgrade(tx, organizationId);
+    await lockRunningUpgrade(tx, organizationId, userId);
     const stored =
       kind === 'FILE'
         ? fileDigest
@@ -151,9 +151,13 @@ async function deleteFileItem(
 }
 
 /** The digest of a file, or null when the storage does not have its bytes. */
-async function digestOfFile(organizationId: string, id: string): Promise<string | null> {
+async function digestOfFile(
+  organizationId: string,
+  userId: string,
+  id: string
+): Promise<string | null> {
   try {
-    return sha256((await openFile(organizationId, id)).bytes);
+    return sha256((await openFile(organizationId, userId, id)).bytes);
   } catch (error) {
     if (error instanceof Error && error.message === 'ITEM_CONTENT_MISSING') return null;
     throw error;
@@ -175,10 +179,10 @@ export async function deleteItem(
   const hasParts = kind !== 'FILE' && kind !== 'SAVED_COPY';
   if (hasParts !== (part !== undefined)) throw refused('the part to delete');
   if (kind === 'PAGE') await flushPage(organizationId, id, userId);
-  const fileDigest = kind === 'FILE' ? await digestOfFile(organizationId, id) : undefined;
+  const fileDigest = kind === 'FILE' ? await digestOfFile(organizationId, userId, id) : undefined;
 
   await prisma.$transaction(async (tx) => {
-    await lockRunningUpgrade(tx, organizationId);
+    await lockRunningUpgrade(tx, organizationId, userId);
     if (kind === 'FILE') {
       if (fileDigest !== digest) throw new Error('ITEM_CHANGED');
       await deleteFileItem(tx, organizationId, id);
@@ -268,7 +272,7 @@ export async function finishUpgrade(input: FinishInput): Promise<void> {
       // Waits for each submit that runs, and holds new ones back
       await tx.$queryRaw`
         SELECT "id" FROM "Organization" WHERE "id" = ${organizationId} FOR NO KEY UPDATE`;
-      const keyEpoch = await lockRunningUpgrade(tx, organizationId);
+      const keyEpoch = await lockRunningUpgrade(tx, organizationId, userId);
       if ((input.keyEpoch ?? FIRST_KEY_EPOCH) !== keyEpoch) throw new KeyEpochError(keyEpoch);
 
       const { lockedOldKey } = await tx.organization.findUniqueOrThrow({
@@ -280,9 +284,6 @@ export async function finishUpgrade(input: FinishInput): Promise<void> {
       }
 
       const shares = await tx.workspaceKeyShare.findMany({ where: { organizationId } });
-      if (!shares.some((share) => share.userId === userId)) {
-        throw new Error('You do not hold the key of this workspace');
-      }
       // Each was made for the hybrid key of its member, which never changes (newShareColumns)
       if (shares.some((s) => s.keyEpoch !== keyEpoch || s.version !== KEY_SHARE_VERSION.HYBRID)) {
         throw new Error('Invariant broken: a present share of another key or version');
