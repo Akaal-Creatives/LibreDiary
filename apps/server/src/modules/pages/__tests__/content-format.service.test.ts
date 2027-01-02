@@ -100,7 +100,11 @@ const version = { id: 'v-1', pageId: 'page-1', version: 1, title: 'V', createdAt
 const envelopeVersion = { ...version, htmlContent: null, yjsState: ENVELOPE, yjsFormat: 2 };
 const base64 = Buffer.from(ENVELOPE).toString('base64');
 const inFormat = (contentFormat: number) =>
-  mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true, contentFormat });
+  mockPrisma.organization.findUnique.mockResolvedValue({
+    isEncrypted: true,
+    keyEpoch: 1,
+    contentFormat,
+  });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -469,7 +473,7 @@ describe('saved copies', () => {
 });
 
 describe('the end of encryption', () => {
-  const org = { id: 'org-1', isEncrypted: true, contentFormat: 2 };
+  const org = { id: 'org-1', isEncrypted: true, keyEpoch: 1, contentFormat: 2 };
   const disable = () =>
     encryption.disableWorkspaceEncryption({ organizationId: 'org-1', userId: 'u-1' });
 

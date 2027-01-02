@@ -112,7 +112,11 @@ const enableWorkspaceSchema = z.union([
   z.object({ ...hybridVersion, ...hybridShareFields }).strict(),
 ]);
 
-const targetUser = { targetUserId: z.string().min(1) };
+const targetUser = {
+  targetUserId: z.string().min(1),
+  // The number of the workspace key in the share
+  keyEpoch: z.number().int().min(1).optional(),
+};
 
 const shareKeySchema = z.union([
   z.object({ ...targetUser, ...classicalShareFields }),

@@ -74,6 +74,7 @@ const { mockPrisma, resetMocks } = vi.hoisted(() => {
     database: mockDatabase,
     databaseRow: mockDatabaseRow,
     encryptionChangeRequest: mockEncryptionChangeRequest,
+    $queryRaw: vi.fn(async () => [{ keyEpoch: 1 }]),
     $transaction: vi.fn((callback: (tx: typeof mockPrisma) => Promise<unknown>) =>
       callback(mockPrisma)
     ),
@@ -506,6 +507,7 @@ describe('Encryption Service', () => {
         data: {
           organizationId: 'org-123',
           userId: 'collab-456',
+          keyEpoch: 1,
           version: 1,
           encryptedKey: 'base64-key-for-collab',
           nonce: 'base64-nonce',

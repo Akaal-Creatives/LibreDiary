@@ -57,14 +57,30 @@ export function readEntryKind(entry: Uint8Array): EntryKind {
   return kind;
 }
 
-/** The name under which an envelope document syncs. Format 1 uses the first three parts. */
+/**
+ * The name under which an envelope document syncs. Format 1 uses the first three parts.
+ * @param keyEpoch the number of the workspace key that seals the entries. The first key has
+ *   no number in the name
+ */
 export function envelopeDocumentName(
   organizationId: string,
   pageId: string,
-  lineage: string
+  lineage: string,
+  keyEpoch = 1
 ): string {
+  if (!Number.isSafeInteger(keyEpoch) || keyEpoch < 1) throw new Error('invalid key number');
   for (const part of [organizationId, pageId, lineage]) {
     if (!part || part.includes('/')) throw new Error('invalid part of a document name');
   }
-  return `${organizationId}/${pageId}/${lineage}/${ENVELOPE_NAME_SUFFIX}`;
+  const suffix = keyEpoch === 1 ? ENVELOPE_NAME_SUFFIX : `${ENVELOPE_NAME_SUFFIX}.${keyEpoch}`;
+  return `${organizationId}/${pageId}/${lineage}/${suffix}`;
+}
+
+/** The key number in the last part of a name, or null when it is not one of an envelope document. */
+export function keyEpochOfSuffix(suffix: string): number | null {
+  if (suffix === ENVELOPE_NAME_SUFFIX) return 1;
+  const match = /^e2ee2\.([1-9]\d{0,8})$/.exec(suffix);
+  const keyEpoch = match ? Number(match[1]) : 1;
+  // One name for each document: "e2ee2.1" would be a second one
+  return keyEpoch === 1 ? null : keyEpoch;
 }

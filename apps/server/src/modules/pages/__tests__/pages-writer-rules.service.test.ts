@@ -103,7 +103,7 @@ describe('a derived save of a SYNCED page', () => {
   });
 
   it('refuses text that is not in the form of an encrypted workspace', async () => {
-    mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true });
+    mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true, keyEpoch: 1 });
 
     await expect(update(derived)).rejects.toThrow('CONTENT_NOT_ENCRYPTED');
     expect(mockPrisma.page.updateManyAndReturn).not.toHaveBeenCalled();
@@ -174,7 +174,7 @@ describe('a save of the body, not derived, of a SYNCED page', () => {
   });
 
   it('keeps an encrypted text as an envelope copy', async () => {
-    mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true });
+    mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true, keyEpoch: 1 });
 
     await update({ htmlContent: SEALED, expectedRevision: 4 });
 
@@ -201,7 +201,7 @@ describe('a save of the body, not derived, of a SYNCED page', () => {
   });
 
   it('is refused text that is not an envelope in an encrypted workspace', async () => {
-    mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true });
+    mockPrisma.organization.findUnique.mockResolvedValue({ isEncrypted: true, keyEpoch: 1 });
 
     await expect(update({ htmlContent: '<p>Plain</p>', expectedRevision: 4 })).rejects.toThrow(
       'CONTENT_NOT_ENCRYPTED'

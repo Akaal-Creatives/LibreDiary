@@ -288,7 +288,7 @@ describe('Pages Service - Write Operations', () => {
     });
 
     it('should skip plainContent computation for encrypted workspaces', async () => {
-      mockPrismaOrganization.findUnique.mockResolvedValue({ isEncrypted: true });
+      mockPrismaOrganization.findUnique.mockResolvedValue({ isEncrypted: true, keyEpoch: 1 });
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
       mockPrismaPage.updateManyAndReturn.mockResolvedValue([
         {
@@ -334,7 +334,7 @@ describe('Pages Service - Write Operations', () => {
     });
 
     it('should reject making page public when org is encrypted', async () => {
-      mockPrismaOrganization.findUnique.mockResolvedValue({ isEncrypted: true });
+      mockPrismaOrganization.findUnique.mockResolvedValue({ isEncrypted: true, keyEpoch: 1 });
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
 
       await expect(
@@ -345,7 +345,7 @@ describe('Pages Service - Write Operations', () => {
     });
 
     it('should allow making page private even when org is encrypted', async () => {
-      mockPrismaOrganization.findUnique.mockResolvedValue({ isEncrypted: true });
+      mockPrismaOrganization.findUnique.mockResolvedValue({ isEncrypted: true, keyEpoch: 1 });
       const publicPage = { ...mockPage, isPublic: true, publicSlug: 'test-slug' };
       mockPrismaPage.findFirst.mockResolvedValue(publicPage);
       mockPrismaPage.update.mockResolvedValue({ ...publicPage, isPublic: false });
@@ -358,7 +358,7 @@ describe('Pages Service - Write Operations', () => {
     });
 
     it('should allow non-public updates when org is encrypted', async () => {
-      mockPrismaOrganization.findUnique.mockResolvedValue({ isEncrypted: true });
+      mockPrismaOrganization.findUnique.mockResolvedValue({ isEncrypted: true, keyEpoch: 1 });
       mockPrismaPage.findFirst.mockResolvedValue(mockPage);
       mockPrismaPage.update.mockResolvedValue({ ...mockPage, title: 'New Title' });
 

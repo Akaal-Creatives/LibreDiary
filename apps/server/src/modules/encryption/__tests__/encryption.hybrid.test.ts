@@ -104,7 +104,7 @@ const { state, mockPrisma } = vi.hoisted(() => {
       (r) => `${r.organizationId}/${r.userId}`
     ),
     // The lock on the membership of an upgrade
-    $queryRaw: vi.fn(async () => [{ id: 'membership' }]),
+    $queryRaw: vi.fn(async () => [{ id: 'membership', keyEpoch: 1 }]),
     page: { count: vi.fn(async () => 0), updateMany: vi.fn() },
     file: { count: vi.fn(async () => 0) },
     database: { findMany: vi.fn(async () => []) },

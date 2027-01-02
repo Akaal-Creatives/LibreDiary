@@ -145,6 +145,7 @@ const mockPrisma = vi.hoisted(() => {
     },
     file: { count: vi.fn(async () => 0) },
     database: { findMany: vi.fn(async () => []) },
+    $queryRaw: vi.fn(async () => [{ keyEpoch: 1 }]),
     $transaction: vi.fn(),
   };
   // A failed transaction writes nothing: restore what the fake changed

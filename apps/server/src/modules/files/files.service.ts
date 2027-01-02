@@ -4,6 +4,7 @@ import { fileTypeFromBuffer } from 'file-type';
 import { FILE_ENVELOPE_OVERHEAD, isBlockedUpload, isSealedFile } from '@librediary/shared/utils';
 import type { FileLimits } from '@librediary/shared';
 import { prisma } from '../../lib/prisma.js';
+import { checkKeyEpoch } from '../../utils/key-epoch.js';
 import { env } from '../../config/index.js';
 import { assertCanChange } from '../permissions/permissions.service.js';
 import { getStorageProvider } from './storage/index.js';
@@ -28,6 +29,8 @@ export interface FileUploadOptions {
   pageId?: string;
   /** The client encrypted the bytes (see file-envelope.ts in the shared package). */
   encrypted?: boolean;
+  /** The number of the workspace key that sealed the bytes. */
+  keyEpoch?: number;
   /** An owner or admin sends the workspace logo, which stays readable (D-8). */
   logo?: boolean;
 }
@@ -88,6 +91,12 @@ async function assertMayStoreReadable(
   refuse('FILE_NOT_ENCRYPTED');
 }
 
+interface CheckedUpload {
+  mimeType: string;
+  /** Undefined for a readable file. */
+  keyEpoch: number | undefined;
+}
+
 /**
  * Checks size, type and encryption; returns the MIME type. For a readable file
  * that is the type detected from the content, for a sealed one the claimed type.
@@ -96,7 +105,7 @@ async function checkUpload(
   orgId: string,
   data: FileUploadData,
   options: FileUploadOptions = {}
-): Promise<string> {
+): Promise<CheckedUpload> {
   const allowance = options.encrypted ? FILE_ENVELOPE_OVERHEAD : 0;
   if (data.size > env.STORAGE_MAX_FILE_SIZE + allowance) refuse('FILE_TOO_LARGE');
 
@@ -113,7 +122,9 @@ async function checkUpload(
 
   // Block dangerous file types that could enable XSS or code execution
   if (isBlockedUpload(mimeType, data.originalName)) refuse('FILE_TYPE_NOT_ALLOWED');
-  return mimeType;
+  // Last: a file that no key makes acceptable must not be sealed and sent again
+  const keyEpoch = options.encrypted ? await checkKeyEpoch(orgId, options.keyEpoch) : undefined;
+  return { mimeType, keyEpoch };
 }
 
 /**
@@ -138,7 +149,7 @@ async function storeUpload(
   orgId: string,
   userId: string,
   data: FileUploadData,
-  mimeType: string,
+  { mimeType, keyEpoch }: CheckedUpload,
   options?: FileUploadOptions
 ) {
   const provider = getStorageProvider();
@@ -157,6 +168,7 @@ async function storeUpload(
     storagePath,
     url,
     encrypted: options?.encrypted ?? false,
+    ...(keyEpoch !== undefined && { keyEpoch }),
     uploadedById: userId,
   };
 }
@@ -168,8 +180,8 @@ export async function uploadFile(
   options?: FileUploadOptions
 ) {
   await assertMayAttach(orgId, userId, options?.pageId);
-  const mimeType = await checkUpload(orgId, data, options);
-  const fileData = await storeUpload(orgId, userId, data, mimeType, options);
+  const checked = await checkUpload(orgId, data, options);
+  const fileData = await storeUpload(orgId, userId, data, checked, options);
   return prisma.file.create({ data: fileData });
 }
 
@@ -191,7 +203,7 @@ export async function uploadFileOnce(
   options?: FileUploadOptions
 ): Promise<UploadOnceResult> {
   await assertMayAttach(orgId, userId, options?.pageId);
-  const mimeType = await checkUpload(orgId, data, options);
+  const checked = await checkUpload(orgId, data, options);
   const target: IdempotencyTarget = {
     organizationId: orgId,
     scope: `file-upload:${userId}`,
@@ -217,7 +229,7 @@ export async function uploadFileOnce(
   }
 
   try {
-    const fileData = await storeUpload(orgId, userId, data, mimeType, options);
+    const fileData = await storeUpload(orgId, userId, data, checked, options);
     const file = await prisma.$transaction(async (tx) => {
       const created = await tx.file.create({ data: fileData });
       await markIdempotencySucceeded(tx, target, 201, { file: created });

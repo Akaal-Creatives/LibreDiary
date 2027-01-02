@@ -6,6 +6,7 @@ import {
   ENTRY_VERSION,
   SyncEntryError,
   envelopeDocumentName,
+  keyEpochOfSuffix,
   readEntryKind,
 } from '../sync-entry';
 
@@ -35,6 +36,16 @@ describe('readEntryKind', () => {
 describe('envelopeDocumentName', () => {
   it('joins the parts and the format', () => {
     expect(envelopeDocumentName('org', 'page', 'line')).toBe('org/page/line/e2ee2');
+    expect(envelopeDocumentName('org', 'page', 'line', 1)).toBe('org/page/line/e2ee2');
+    expect(envelopeDocumentName('org', 'page', 'line', 12)).toBe('org/page/line/e2ee2.12');
+    for (const wrong of [0, -1, 1.5, NaN]) {
+      expect(() => envelopeDocumentName('org', 'page', 'line', wrong)).toThrow();
+    }
+    expect(keyEpochOfSuffix('e2ee2')).toBe(1);
+    expect(keyEpochOfSuffix('e2ee2.12')).toBe(12);
+    for (const wrong of ['', 'e2ee', 'e2ee2.', 'e2ee2.0', 'e2ee2.1', 'e2ee2.02', 'e2ee2.x']) {
+      expect(keyEpochOfSuffix(wrong)).toBeNull();
+    }
   });
 
   it.each([

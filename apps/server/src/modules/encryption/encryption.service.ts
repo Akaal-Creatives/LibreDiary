@@ -20,6 +20,7 @@ import {
 import type { Prisma } from '../../generated/prisma/client.js';
 import { assertReadableWorkspace, CONTENT_FORMAT_ERROR } from '../../utils/content-format.js';
 import { EXPIRATION } from '../../utils/tokens.js';
+import { FIRST_KEY_EPOCH, KeyEpochError } from '../../utils/key-epoch.js';
 import { GRACE_PERIOD_MS } from './constants.js';
 import {
   WITHOUT_PREVIOUS_SHARE,
@@ -78,6 +79,8 @@ type ShareWorkspaceKeyInput = {
   organizationId: string;
   userId: string;
   targetUserId: string;
+  /** The number of the workspace key in the share. None means 1. */
+  keyEpoch?: number;
 } & KeyShareInput;
 
 interface UpgradeKeyShareInput extends HybridShareFields {
@@ -324,7 +327,7 @@ function hashesMatch(a: string, b: string): boolean {
 async function setWorkspaceKey(
   tx: Prisma.TransactionClient,
   organizationId: string,
-  inGracePeriod: boolean,
+  { inGracePeriod, keyEpoch }: { inGracePeriod: boolean; keyEpoch: number },
   input: EnableWorkspaceEncryptionInput
 ): Promise<void> {
   if ('reuseKey' in input) {
@@ -345,7 +348,7 @@ async function setWorkspaceKey(
   // Shares that open nothing any more must not stand beside the new key
   await tx.workspaceKeyShare.deleteMany({ where: { organizationId } });
   await tx.workspaceKeyShare.create({
-    data: { organizationId, userId: input.userId, ...columns },
+    data: { organizationId, userId: input.userId, keyEpoch, ...columns },
   });
 }
 
@@ -416,8 +419,11 @@ export async function enableWorkspaceEncryption(input: EnableWorkspaceEncryption
       data: { plainContent: null },
     });
 
-    const inGracePeriod = lockedOrg.encryptionDisabledAt !== null;
-    await setWorkspaceKey(tx, input.organizationId, inGracePeriod, input);
+    const state = {
+      inGracePeriod: lockedOrg.encryptionDisabledAt !== null,
+      keyEpoch: lockedOrg.keyEpoch,
+    };
+    await setWorkspaceKey(tx, input.organizationId, state, input);
     // Encrypted again: no purge is due any more
     const updatedOrg = await tx.organization.update({
       where: { id: input.organizationId },
@@ -432,12 +438,33 @@ export async function enableWorkspaceEncryption(input: EnableWorkspaceEncryption
 }
 
 /**
+ * Hold the key number of a workspace until the transaction ends. A share with an old key that
+ * is stored as the present one would lock its member out, and the server cannot see which key
+ * a share holds.
+ * @throws KeyEpochError when the client has another key than the present one
+ */
+async function lockKeyEpoch(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  named: number | undefined
+): Promise<number> {
+  const [org] = await tx.$queryRaw<{ keyEpoch: number }[]>`
+    SELECT "keyEpoch" FROM "Organization"
+    WHERE "id" = ${organizationId} AND "isEncrypted"
+    FOR SHARE`;
+  if (!org) throw new Error('Workspace is not encrypted');
+  if ((named ?? FIRST_KEY_EPOCH) !== org.keyEpoch) throw new KeyEpochError(org.keyEpoch);
+  return org.keyEpoch;
+}
+
+/**
  * Share a workspace key with a collaborator.
  * The key is encrypted for the target user's hybrid key, or for the X25519 key of a user who
  * has no hybrid key yet.
  *
  * An existing share is replaced only when the target's keypair is newer than the
  * share, because the target can then no longer open it.
+ * @throws KeyEpochError
  */
 export async function shareWorkspaceKey(input: ShareWorkspaceKeyInput) {
   const org = await prisma.organization.findUnique({
@@ -484,21 +511,30 @@ export async function shareWorkspaceKey(input: ShareWorkspaceKeyInput) {
     },
   };
 
-  const existing = await prisma.workspaceKeyShare.findUnique({ where });
-
-  if (existing) {
-    // createdAt, not updatedAt: a new recovery key moves updatedAt only
-    if (!target || target.createdAt <= existing.updatedAt) {
-      throw new Error('Key share already exists');
-    }
-
-    return prisma.workspaceKeyShare.update({ where, data, omit: WITHOUT_PREVIOUS_SHARE });
-  }
-
   try {
-    return await prisma.workspaceKeyShare.create({
-      data: { organizationId: input.organizationId, userId: input.targetUserId, ...data },
-      omit: WITHOUT_PREVIOUS_SHARE,
+    return await prisma.$transaction(async (tx) => {
+      const keyEpoch = await lockKeyEpoch(tx, input.organizationId, input.keyEpoch);
+      const existing = await tx.workspaceKeyShare.findUnique({ where });
+      if (!existing) {
+        return tx.workspaceKeyShare.create({
+          data: {
+            organizationId: input.organizationId,
+            userId: input.targetUserId,
+            keyEpoch,
+            ...data,
+          },
+          omit: WITHOUT_PREVIOUS_SHARE,
+        });
+      }
+      // createdAt, not updatedAt: a new recovery key moves updatedAt only
+      if (!target || target.createdAt <= existing.updatedAt) {
+        throw new Error('Key share already exists');
+      }
+      return tx.workspaceKeyShare.update({
+        where,
+        data: { ...data, keyEpoch },
+        omit: WITHOUT_PREVIOUS_SHARE,
+      });
     });
   } catch (error) {
     // Another grant for the same member won the race

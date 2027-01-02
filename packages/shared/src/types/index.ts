@@ -223,6 +223,8 @@ export interface UpdatePageRequest {
    * from the caller, never from a cache, which may hold a later one.
    */
   expectedRevision?: number;
+  /** The number of the workspace key that sealed htmlContent. None means 1. */
+  keyEpoch?: number;
   /** htmlContent was made from the Yjs state: stored only while there is no saved text. */
   fromYjs?: true;
   /**

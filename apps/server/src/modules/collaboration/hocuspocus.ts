@@ -3,8 +3,7 @@ import * as Y from 'yjs';
 import {
   CONTENT_FORMAT_ENVELOPE,
   CONTENT_FORMAT_READABLE,
-  ENVELOPE_NAME_SUFFIX,
-  envelopeDocumentName,
+  keyEpochOfSuffix,
 } from '@librediary/shared/utils';
 import * as collaborationService from './collaboration.service.js';
 import { getSessionByToken } from '../../services/session.service.js';
@@ -13,6 +12,7 @@ import { env } from '../../config/index.js';
 import { yjsDocToText } from '../../utils/yjs-to-text.js';
 import { prisma } from '../../lib/prisma.js';
 import { indexPage } from '../search/meilisearch.service.js';
+import { FIRST_KEY_EPOCH } from '../../utils/key-epoch.js';
 import { logger } from '../../lib/logger.js';
 import { encryptYjsState, decryptYjsState, isEncryptedYjsState } from './yjs-encrypt.js';
 import {
@@ -92,6 +92,7 @@ export interface ParsedDocumentName {
   pageId: string;
   lineage: string | null;
   format: collaborationService.ContentFormat;
+  keyEpoch: number;
 }
 
 /**
@@ -110,22 +111,23 @@ export function parseDocumentName(documentName: string): ParsedDocumentName | nu
     string?,
     string?,
   ];
-  if (suffix !== undefined && suffix !== ENVELOPE_NAME_SUFFIX) return null;
+  const keyEpoch = suffix === undefined ? FIRST_KEY_EPOCH : keyEpochOfSuffix(suffix);
+  if (keyEpoch === null) return null;
   return {
     organizationId,
     pageId,
     lineage,
     format: suffix === undefined ? CONTENT_FORMAT_READABLE : CONTENT_FORMAT_ENVELOPE,
+    keyEpoch,
   };
 }
 
-/** Every name under which the live document of a page can be open. */
-function documentNamesOf(page: collaborationService.SyncedPageRef): string[] {
-  const { organizationId, pageId, lineage } = page;
-  return [
-    `${organizationId}/${pageId}/${lineage}`,
-    envelopeDocumentName(organizationId, pageId, lineage),
-  ];
+/** The open documents of a page, of each format and each workspace key. */
+function openDocumentsOf(page: collaborationService.SyncedPageRef) {
+  const name = `${page.organizationId}/${page.pageId}/${page.lineage}`;
+  return [...(serverInstance?.documents ?? [])].filter(
+    ([open]) => open === name || open.startsWith(`${name}/`)
+  );
 }
 
 /** Why a page may not sync; the provider passes it to the web app. */
@@ -133,6 +135,15 @@ type Refusal = 'page-not-synced' | 'update-or-reload';
 
 function refusal(reason: Refusal): Error {
   return Object.assign(new Error(reason), { reason });
+}
+
+/** Whether the name has the format of the workspace and, for an envelope document, its key. */
+function hasPresentName(
+  access: collaborationService.PageAccessResult,
+  name: ParsedDocumentName
+): boolean {
+  if (access.contentFormat !== name.format) return false;
+  return name.format !== CONTENT_FORMAT_ENVELOPE || access.keyEpoch === name.keyEpoch;
 }
 
 /**
@@ -146,7 +157,7 @@ function refusalOf(
   name: ParsedDocumentName
 ): Refusal | null {
   if (access.syncState !== 'SYNCED') return 'page-not-synced';
-  if (access.contentFormat !== name.format) return 'update-or-reload';
+  if (!hasPresentName(access, name)) return 'update-or-reload';
   if (!name.lineage || name.lineage !== access.yjsLineage) return 'update-or-reload';
   // The state of the page is not an envelope document yet: it has nothing that may sync
   if (access.unconverted) return 'page-not-synced';
@@ -207,10 +218,9 @@ async function writeState(
 export async function flushLoadedDocument(
   page: collaborationService.SyncedPageRef & { userId: string }
 ): Promise<void> {
-  for (const name of documentNamesOf(page)) {
-    const document = serverInstance?.documents.get(name);
+  for (const [name, document] of openDocumentsOf(page)) {
     const target = syncTarget(name);
-    if (!document || !target) continue;
+    if (!target) continue;
     try {
       const { stored } = await writeState(document, target, page.userId);
       if (!stored) throw new Error('the page is not SYNCED under this name');
@@ -575,9 +585,7 @@ async function recheckConnection(
     if (!mayRead || refusalOf(access, parsed)) {
       // A browser that used the old name of the page must load it again under the new one
       const reason =
-        mayRead && access.contentFormat !== parsed.format
-          ? 'update-or-reload'
-          : REFUSED_CLOSE.reason;
+        mayRead && !hasPresentName(access, parsed) ? 'update-or-reload' : REFUSED_CLOSE.reason;
       connection.close({ code: REFUSED_CLOSE.code, reason });
     } else if (access.readOnly && !connection.readOnly) {
       connection.readOnly = true;

@@ -9,6 +9,7 @@ import {
   PAGE_READ_ONLY_ERROR,
   sendValidationError,
 } from '../../utils/errors.js';
+import { KeyEpochError, sendKeyEpochError } from '../../utils/key-epoch.js';
 import { CONTENT_FORMAT_ERROR } from '../../utils/content-format.js';
 import { withCanEdit } from '../permissions/permissions.service.js';
 
@@ -23,6 +24,8 @@ const restoreSchema = z.object({
   // Required; the service asks for it after the permission check
   expectedRevision: z.number().int().min(0).optional(),
   htmlContent: z.string().optional(),
+  // The number of the workspace key that sealed htmlContent
+  keyEpoch: z.number().int().min(1).optional(),
 });
 
 const errorMessages: Record<string, string> = {
@@ -66,6 +69,7 @@ function getErrorStatus(error: Error): number {
 }
 
 function sendError(error: Error, reply: FastifyReply) {
+  if (error instanceof KeyEpochError) return sendKeyEpochError(reply, error);
   if (error instanceof PageContentChangedError) {
     return reply.status(409).send({
       success: false,

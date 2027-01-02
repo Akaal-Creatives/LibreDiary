@@ -205,6 +205,30 @@ After each `409`, read the key share again.
 
 The server also deletes the copy when it deletes the share, when the workspace gets a new key, and when the member leaves the workspace.
 
+### Number of the workspace key
+
+An encrypted workspace can get a new key. Each key has a number. The first key has the number 1, and each new key has the next number. At this time no operation makes a new key, so the number is always 1.
+
+The server cannot see which key encrypted the content. Thus the client sends the number of the key in `keyEpoch`. If a request has no `keyEpoch`, the server uses the number 1.
+
+| Request                                                      | `keyEpoch` tells which key encrypted |
+| ------------------------------------------------------------ | ------------------------------------ |
+| `PATCH .../pages/:pageId` with `htmlContent`                 | `htmlContent`                        |
+| `POST .../pages/:pageId/device-copies`                       | `payload`                            |
+| `POST .../versions/:versionId/restore` with `htmlContent`    | `htmlContent`                        |
+| `POST .../templates/:templateId/use` with `sealedState`      | `sealedState`                        |
+| `POST .../files` with `encrypted` set to `true` (form field) | The file                             |
+| `POST .../key-shares`                                        | Nothing. It is the key in the share  |
+
+If the number is not the number of the present key, the server saves nothing. It returns `409 KEY_EPOCH_OUTDATED`, and `details.keyEpoch` contains the present number. Get your key share again with `GET .../key-share`. Encrypt the content with the new key. Then send the request again.
+
+A workspace that is not encrypted ignores `keyEpoch`.
+
+The server keeps the number with the content:
+
+- Pages, versions and templates have `htmlKeyEpoch` for the saved text, and `yjsKeyEpoch` for an envelope document.
+- Files, key shares and saved copies have `keyEpoch`.
+
 ### Recovery with the recovery key (`POST /encryption/recover`)
 
 A user who forgot the passphrase uses the recovery key to set a new passphrase. The browser opens the private key with the recovery key. Then it encrypts the same private key with a key from the new passphrase. It also makes a new recovery key.
@@ -391,7 +415,7 @@ A `PATCH` request that contains `htmlContent` follows these checks in this order
 2. The revision, as in the table of the section "Body revision".
 3. The state of the page.
 
-The editor of a `SYNCED` page sends the copy with `derived: true`, `yjsLineage` and `htmlContent`. The request has no other field. It needs no `expectedRevision`, because all editors make the copy from one document. The server saves the copy only when the page is `SYNCED` and `yjsLineage` is equal to the stored value. The server does not add 1 to `contentRevision`.
+The editor of a `SYNCED` page sends the copy with `derived: true`, `yjsLineage` and `htmlContent`. In an encrypted workspace it also sends `keyEpoch`. The request has no other field. It needs no `expectedRevision`, because all editors make the copy from one document. The server saves the copy only when the page is `SYNCED` and `yjsLineage` is equal to the stored value. The server does not add 1 to `contentRevision`.
 
 | Condition                                               | Response                             |
 | ------------------------------------------------------- | ------------------------------------ |
@@ -880,12 +904,13 @@ For a template that is not built-in, the request for the state returns `403 TEMP
 
 `POST .../files` takes these multipart fields. Send the other fields before `file`.
 
-| Field       | Required | Value                                                               |
-| ----------- | -------- | ------------------------------------------------------------------- |
-| `file`      | Yes      | The file                                                            |
-| `pageId`    | No       | The page that the file belongs to                                   |
-| `encrypted` | No       | `true` if the client encrypted the file, or `false` (the default)   |
-| `purpose`   | No       | `logo` for the workspace logo. The server refuses all other values. |
+| Field       | Required | Value                                                                                   |
+| ----------- | -------- | --------------------------------------------------------------------------------------- |
+| `file`      | Yes      | The file                                                                                |
+| `pageId`    | No       | The page that the file belongs to                                                       |
+| `encrypted` | No       | `true` if the client encrypted the file, or `false` (the default)                       |
+| `keyEpoch`  | No       | The [number of the workspace key](#number-of-the-workspace-key) that encrypted the file |
+| `purpose`   | No       | `logo` for the workspace logo. The server refuses all other values.                     |
 
 The server refuses other values in `encrypted` and `purpose` with `400 VALIDATION_ERROR`.
 
@@ -1131,7 +1156,7 @@ With the value `1`, `yjsState` is a Yjs state that the server can read. With the
 
 In a workspace with `contentFormat` 2, these rules apply:
 
-- The document name is `orgId/pageId/yjsLineage/e2ee2`.
+- The document name is `orgId/pageId/yjsLineage/e2ee2`. If the [number of the workspace key](#number-of-the-workspace-key) is not 1, the name ends with the number: `e2ee2.2` for the second key.
 - The server sends and stores the entries with no change.
 - Each new page is `SYNCED` from the start. This includes a canvas and a page from a template.
 - The server does not turn off the encryption of the workspace. The routes `request-disable` and `disable` return `409 CONTENT_FORMAT_NOT_SUPPORTED`.
