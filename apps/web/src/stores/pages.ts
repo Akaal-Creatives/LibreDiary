@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed, watch } from 'vue';
 import type { Page, PageWithChildren } from '@librediary/shared';
+import { isSealedContent } from '@librediary/shared/utils';
 import { pagesService } from '@/services';
 import type { CreatePageInput, UpdatePageInput, MovePageInput, FavoriteWithPage } from '@/services';
 import { useAuthStore } from './auth';
@@ -195,6 +196,8 @@ export const usePagesStore = defineStore('pages', () => {
     else lockedPageIds.value.delete(page.id);
     // Plain or locked: return the page unchanged
     if (state.kind !== 'key') return page;
+    // Written before encryption was turned on, and not saved since: still readable text
+    if (!isSealedContent(page.htmlContent)) return page;
 
     const { decryptContent } = useEncryption();
     const decrypted = await decryptContent(page.htmlContent, state.key);
