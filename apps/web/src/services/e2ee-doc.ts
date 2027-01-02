@@ -686,3 +686,23 @@ export async function openEnvelopeState(
 
 /** No part of an update waits for another one. */
 const isWhole = ({ store }: Y.Doc) => !store.pendingStructs && !store.pendingDs;
+
+/**
+ * A whole page as a new envelope document with one snapshot, with no provider and no bridge.
+ * The server takes it as the state of a new page.
+ * @throws when `state` is not the state of a page, or the key cannot be used now
+ */
+export async function sealEnvelopeState(
+  state: Uint8Array,
+  cipher: EntryCipher
+): Promise<Uint8Array> {
+  Y.decodeUpdate(state);
+  const entry = await cipher.seal(ENTRY_KIND_SNAPSHOT, state);
+  const envelope = new Y.Doc();
+  try {
+    envelopeArray(envelope).push([entry]);
+    return Y.encodeStateAsUpdate(envelope);
+  } finally {
+    envelope.destroy();
+  }
+}

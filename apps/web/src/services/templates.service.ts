@@ -47,6 +47,8 @@ export interface NotionImportResult {
 export interface UseTemplateInput {
   title?: string;
   parentId?: string | null;
+  /** The content of a built-in template, sealed (base64): see built-in-template.ts. */
+  sealedState?: string;
 }
 
 // ===========================================
@@ -68,6 +70,11 @@ export const templatesService = {
 
   async getTemplate(orgId: string, templateId: string): Promise<{ template: Template }> {
     return api.get<{ template: Template }>(`/organizations/${orgId}/templates/${templateId}`);
+  },
+
+  /** The Yjs state (base64) of a built-in template: public content, so it is not encrypted. */
+  async getBuiltInState(orgId: string, templateId: string): Promise<{ state: string }> {
+    return api.get<{ state: string }>(`/organizations/${orgId}/templates/${templateId}/yjs-state`);
   },
 
   async createTemplate(orgId: string, input: CreateTemplateInput): Promise<{ template: Template }> {

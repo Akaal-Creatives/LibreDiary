@@ -4,11 +4,15 @@
  * state. In an encrypted workspace the text is readable only here.
  */
 import * as Y from 'yjs';
-import { isSealedContent } from '@librediary/shared/utils';
+import { CONTENT_FORMAT_ENVELOPE, isSealedContent } from '@librediary/shared/utils';
 import type { Schema } from '@tiptap/pm/model';
 import { ApiError } from '@/services/api';
 import { versionsService, type PageVersion } from '@/services';
-import { currentWorkspaceKey, type WorkspaceKeyState } from '@/composables/useWorkspaceCipher';
+import {
+  currentWorkspaceKey,
+  workspaceEntryCipher,
+  type WorkspaceKeyState,
+} from '@/composables/useWorkspaceCipher';
 import { useEncryption } from '@/composables/useEncryption';
 import { yjsStateToHtml } from '@/services/yjs-to-html';
 import {
@@ -17,7 +21,8 @@ import {
   docFromState,
   type BlockEntry,
 } from '@/services/content-merge';
-import { readableState } from '@/services/format-refusal';
+import { readableState, SealedStateError } from '@/services/format-refusal';
+import { openEnvelopeState } from '@/services/e2ee-doc';
 import { docText, htmlText } from '@/utils/heldText';
 
 export type VersionContent =
@@ -27,6 +32,8 @@ export type VersionContent =
       kind: 'text';
       text: string;
       restorable: boolean;
+      /** A part of the version did not open, so a restore would take that part off the page. */
+      incomplete?: true;
       /** What the restore sends. Absent: the server uses the version's text. */
       htmlContent?: string;
       /**
@@ -137,6 +144,35 @@ async function stateContent(
   }
 }
 
+/**
+ * A version with an envelope document. Its state comes first, also where it has saved text:
+ * that text has no notes or drawings, and it can be behind the entries.
+ */
+async function sealedStateContent(
+  answer: { state: string; yjsFormat?: number },
+  orgId: string,
+  key: OpenKey,
+  schema: Schema | null
+): Promise<VersionContent> {
+  if (answer.yjsFormat !== CONTENT_FORMAT_ENVELOPE) throw new SealedStateError();
+  const cipher = await workspaceEntryCipher(orgId);
+  if (!cipher) return { kind: 'locked' };
+  const { doc, complete } = await openEnvelopeState(fromBase64(answer.state), cipher);
+  try {
+    if (complete) return await stateContent(Y.encodeStateAsUpdate(doc), key, schema);
+    return {
+      kind: 'text',
+      text: docText(doc),
+      restorable: false,
+      incomplete: true,
+      blocks: null,
+      doc: null,
+    };
+  } finally {
+    doc.destroy();
+  }
+}
+
 export async function readVersionContent(
   orgId: string,
   pageId: string,
@@ -146,23 +182,26 @@ export async function readVersionContent(
   const key = await currentWorkspaceKey();
   if (key.kind === 'locked') return { kind: 'locked' };
 
-  if (listed.hasSavedText) {
+  const readSaved = async () => {
     const { htmlContent } = await versionsService.getVersion(orgId, pageId, listed.id);
     if (typeof htmlContent !== 'string') throw new Error('A version without its saved text');
     return savedContent(htmlContent, key, schema);
-  }
+  };
+  const sealed = listed.yjsFormat === CONTENT_FORMAT_ENVELOPE;
+  if (listed.hasSavedText && !sealed) return readSaved();
   try {
-    const state = readableState(await versionsService.getVersionState(orgId, pageId, listed.id));
-    return await stateContent(fromBase64(state), key, schema);
+    const answer = await versionsService.getVersionState(orgId, pageId, listed.id);
+    return sealed
+      ? await sealedStateContent(answer, orgId, key, schema)
+      : await stateContent(fromBase64(readableState(answer)), key, schema);
   } catch (error) {
+    // A member who cannot edit does not get the state
     const noContent =
       error instanceof ApiError &&
-      ['VERSION_STATE_NOT_FOUND', 'VERSION_STATE_UNREADABLE'].includes(error.code);
-    if (noContent) return { kind: 'unreadable' };
-    // A member who cannot edit does not get the state
-    if (error instanceof ApiError && error.code === 'PAGE_READ_ONLY') {
-      return { kind: 'unreadable' };
-    }
-    throw error;
+      ['VERSION_STATE_NOT_FOUND', 'VERSION_STATE_UNREADABLE', 'PAGE_READ_ONLY'].includes(
+        error.code
+      );
+    if (!noContent) throw error;
+    return listed.hasSavedText ? readSaved() : { kind: 'unreadable' };
   }
 }

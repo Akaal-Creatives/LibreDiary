@@ -15,6 +15,9 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type { FastifyInstance } from 'fastify';
+import * as Y from 'yjs';
+import { ENTRY_KIND_SNAPSHOT, ENVELOPE_ARRAY } from '@librediary/shared/utils';
+import { openSyncEntry, sealSyncEntry } from '@librediary/shared/crypto';
 import { PrismaClient, type Prisma } from '../../src/generated/prisma/client.js';
 import type * as CollaborationService from '../../src/modules/collaboration/collaboration.service.js';
 import type * as EncryptionService from '../../src/modules/encryption/encryption.service.js';
@@ -347,6 +350,138 @@ describe.skipIf(!databaseUrl)('content format on PostgreSQL', () => {
       ).rejects.toThrow(REFUSED);
       const org = await db.organization.findUniqueOrThrow({ where: { id: 'org-1' } });
       expect(org.isEncrypted).toBe(true);
+    });
+  });
+
+  describe('templates and copies in a format 2 workspace', () => {
+    const KEY = new Uint8Array(32).fill(7);
+    const call = (method: 'GET' | 'POST', path: string, payload?: object) =>
+      app.inject({
+        method,
+        url: `/api/v1/organizations/org-1/${path}`,
+        cookies: { session_token: token, csrf_token: 'csrf' },
+        headers: { 'x-csrf-token': 'csrf' },
+        payload,
+      });
+    /** How many rows hold the text, in a state or in the saved text. */
+    const rowsWith = async (table: 'Page' | 'Template', text: string) => {
+      const { rows } = await sql.query(
+        `SELECT count(*)::int AS found FROM "${table}"
+         WHERE position($1::bytea IN coalesce("yjsState", ''::bytea)) > 0
+            OR coalesce("htmlContent", '') LIKE '%' || $2 || '%'`,
+        [Buffer.from(text), text]
+      );
+      return rows[0].found as number;
+    };
+    async function seal(state: Uint8Array): Promise<Buffer> {
+      const doc = new Y.Doc();
+      doc
+        .getArray(ENVELOPE_ARRAY)
+        .push([await sealSyncEntry(KEY, 'org-1', ENTRY_KIND_SNAPSHOT, state)]);
+      return Buffer.from(Y.encodeStateAsUpdate(doc));
+    }
+    async function open(state: Uint8Array): Promise<Y.Doc> {
+      const envelope = new Y.Doc();
+      Y.applyUpdate(envelope, state);
+      const page = new Y.Doc();
+      for (const entry of envelope.getArray<Uint8Array>(ENVELOPE_ARRAY)) {
+        Y.applyUpdate(page, (await openSyncEntry(KEY, 'org-1', entry)).bytes);
+      }
+      return page;
+    }
+
+    beforeEach(async () => {
+      await db.template.deleteMany();
+      await given(2, { yjsFormat: 2, yjsState: STATE });
+    });
+
+    it('leave no readable text of a built-in template in a page', async () => {
+      expect((await call('POST', 'templates/seed')).statusCode).toBe(201);
+      const template = await db.template.findFirstOrThrow({ where: { name: 'Meeting Notes' } });
+      const answer = await call('GET', `templates/${template.id}/yjs-state`);
+      const state = Buffer.from(answer.json().data.state, 'base64');
+      const source = new Y.Doc();
+      Y.applyUpdate(source, state);
+      const text = 'Attendees';
+      expect(source.getXmlFragment('default').toString()).toContain(text);
+      // Control: the search finds it in the template, which is public content
+      expect(await rowsWith('Template', text)).toBeGreaterThan(0);
+
+      const plain = await call('POST', `templates/${template.id}/use`, {});
+      expect(plain.json().error.code).toBe('CONTENT_FORMAT_NOT_SUPPORTED');
+      const readable = await call('POST', `templates/${template.id}/use`, {
+        sealedState: state.toString('base64'),
+      });
+      expect(readable.json().error.code).toBe('SEALED_STATE_REFUSED');
+      const made = await call('POST', `templates/${template.id}/use`, {
+        sealedState: (await seal(state)).toString('base64'),
+      });
+      expect(made.statusCode).toBe(201);
+
+      expect(await rowsWith('Page', text)).toBe(0);
+      const page = await db.page.findUniqueOrThrow({ where: { id: made.json().data.page.id } });
+      expect(page).toMatchObject({ yjsFormat: 2, syncState: 'SYNCED', htmlContent: null });
+      const opened = await open(page.yjsState!);
+      expect(opened.getXmlFragment('default').toString()).toBe(
+        source.getXmlFragment('default').toString()
+      );
+      // The new page loads under its own name
+      await expect(
+        service.loadDocument({
+          organizationId: 'org-1',
+          pageId: page.id,
+          lineage: page.yjsLineage!,
+          format: 2,
+        })
+      ).resolves.toBeTruthy();
+    });
+
+    it('keep the content of a page and of a canvas, and a duplicate the type', async () => {
+      for (const type of ['document', 'canvas']) {
+        const made = await call('POST', 'pages', { title: type, type });
+        const { id, yjsLineage, syncState } = made.json().data.page;
+        expect(syncState).toBe('SYNCED');
+        const content = new Y.Doc();
+        content.getMap('canvas-elements').set('el-1', '{"id":"el-1"}');
+        const sealed = await seal(Y.encodeStateAsUpdate(content));
+        const own = {
+          organizationId: 'org-1',
+          pageId: id,
+          lineage: yjsLineage,
+          format: 2 as const,
+        };
+        await expect(service.storeDocument(own, sealed, USER)).resolves.toBe(true);
+
+        const copyId = (await call('POST', `pages/${id}/duplicate`)).json().data.page.id;
+        const template = (await call('POST', 'templates/from-page', { pageId: id })).json().data
+          .template.id;
+        const usedId = (await call('POST', `templates/${template}/use`, {})).json().data.page.id;
+
+        const copy = await db.page.findUniqueOrThrow({ where: { id: copyId } });
+        expect(copy.type).toBe(type);
+        const used = await db.page.findUniqueOrThrow({ where: { id: usedId } });
+        // A template has no type, so a page from one is always a document
+        expect(used.type).toBe('document');
+        for (const page of [copy, used]) {
+          expect(page).toMatchObject({ yjsFormat: 2, syncState: 'SYNCED' });
+          expect(page.yjsLineage).not.toBe(yjsLineage);
+          const opened = await open(page.yjsState!);
+          expect(opened.getMap('canvas-elements').get('el-1')).toBe('{"id":"el-1"}');
+        }
+      }
+    });
+
+    it('refuse to copy a readable state', async () => {
+      await given(2, { yjsFormat: 1, yjsState: STATE });
+      for (const answer of [
+        await call('POST', `pages/${PAGE}/duplicate`),
+        await call('POST', 'templates/from-page', { pageId: PAGE }),
+      ]) {
+        expect(answer.statusCode).toBe(409);
+        expect(answer.json().error.code).toBe('CONTENT_FORMAT_NOT_SUPPORTED');
+      }
+      expect(await db.template.count()).toBe(0);
+      expect(await db.page.count({ where: { id: { not: 'old' } } })).toBe(1);
     });
   });
 

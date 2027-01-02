@@ -543,7 +543,8 @@
     "library": "Biblioteka szablonów",
     "createFrom": "Zacznij od szablonu",
     "useTemplate": "Użyj szablonu",
-    "saveAsTemplate": "Zapisz jako szablon"
+    "saveAsTemplate": "Zapisz jako szablon",
+    "locked": "Odblokuj obszar roboczy, aby użyć tego szablonu."
   },
   "backups": {
     "create": "Utwórz kopię zapasową",
@@ -641,6 +642,7 @@
     "changedElsewhere": "Ktoś inny zmienił tę stronę, więc nic nie przywrócono. Sprawdź stronę i spróbuj ponownie.",
     "unsaved": "Ostatnia zmiana nie jest zapisana, więc nic nie przywrócono.",
     "cannotRestore": "Edytor nie może pomieścić całej tej wersji. Można ją czytać i kopiować, ale nie przywrócić.",
+    "incomplete": "Nie udało się odczytać części tej wersji. Resztę można czytać i kopiować, ale wersji nie można przywrócić.",
     "unreadable": "Nie można odczytać tej wersji.",
     "locked": "Odblokuj obszar roboczy, aby przeczytać tę wersję.",
     "restoreUnavailable": "Otwórz stronę ponownie przed przywróceniem wersji.",

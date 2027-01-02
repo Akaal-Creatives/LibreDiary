@@ -543,7 +543,8 @@
     "library": "Sjabloonbibliotheek",
     "createFrom": "Begin met een sjabloon",
     "useTemplate": "Sjabloon gebruiken",
-    "saveAsTemplate": "Opslaan als sjabloon"
+    "saveAsTemplate": "Opslaan als sjabloon",
+    "locked": "Ontgrendel de werkruimte om dit sjabloon te gebruiken."
   },
   "backups": {
     "create": "Back-up maken",
@@ -641,6 +642,7 @@
     "changedElsewhere": "Iemand anders heeft deze pagina gewijzigd, dus er is niets teruggezet. Bekijk de pagina en probeer het opnieuw.",
     "unsaved": "Uw laatste wijziging is niet opgeslagen, dus er is niets teruggezet.",
     "cannotRestore": "De editor kan niet alles van deze versie bevatten. U kunt haar lezen en kopiëren, maar niet terugzetten.",
+    "incomplete": "Een deel van deze versie kon niet worden gelezen. U kunt de rest lezen en kopiëren, maar de versie niet terugzetten.",
     "unreadable": "Deze versie kan niet worden gelezen.",
     "locked": "Ontgrendel de werkruimte om deze versie te lezen.",
     "restoreUnavailable": "Open de pagina opnieuw voordat u een versie terugzet.",

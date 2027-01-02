@@ -43,6 +43,7 @@ const updateTemplateSchema = z.object({
 const useTemplateSchema = z.object({
   title: z.string().max(500).optional(),
   parentId: z.string().nullable().optional(),
+  sealedState: z.base64().min(1).optional(),
 });
 
 // ===========================================
@@ -77,6 +78,31 @@ const errorMap: ErrorMap = {
     status: 404,
     code: 'PAGE_NOT_FOUND',
     message: 'Page not found',
+  },
+  PAGE_FLUSH_FAILED: {
+    status: 503,
+    code: 'PAGE_FLUSH_FAILED',
+    message: 'Nothing was saved. The open page could not be stored. Try again.',
+  },
+  TEMPLATE_NOT_BUILT_IN: {
+    status: 403,
+    code: 'TEMPLATE_NOT_BUILT_IN',
+    message: 'The server sends the state of a built-in template only',
+  },
+  TEMPLATE_STATE_NOT_FOUND: {
+    status: 404,
+    code: 'TEMPLATE_STATE_NOT_FOUND',
+    message: 'This template has no stored state',
+  },
+  SEALED_STATE_NOT_ALLOWED: {
+    status: 400,
+    code: 'SEALED_STATE_NOT_ALLOWED',
+    message: 'Nothing was created. This template does not take a sealed state.',
+  },
+  SEALED_STATE_REFUSED: {
+    status: 400,
+    code: 'SEALED_STATE_REFUSED',
+    message: 'Nothing was created. The sealed state is not correct or it is too large.',
   },
   PAGE_IN_TRASH: {
     status: 400,
@@ -244,6 +270,20 @@ export async function templatesRoutes(fastify: FastifyInstance): Promise<void> {
     }
   );
 
+  // --- Get the state of a built-in template ---
+
+  fastify.get<{ Params: TemplateParams }>(
+    '/:templateId/yjs-state',
+    async (request: FastifyRequest<{ Params: TemplateParams }>, reply: FastifyReply) => {
+      try {
+        const { orgId, templateId } = request.params;
+        return { success: true, data: await templatesService.getBuiltInState(orgId, templateId) };
+      } catch (error) {
+        return mapServiceError(error, reply, errorMap);
+      }
+    }
+  );
+
   // --- Update template ---
 
   fastify.patch<{ Params: TemplateParams }>(
@@ -332,11 +372,12 @@ export async function templatesRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       try {
+        const { sealedState, ...input } = body.data;
         const page = await templatesService.createPageFromTemplate(
           request.params.orgId,
           getAuthUser(request).id,
           request.params.templateId,
-          body.data
+          { ...input, ...(sealedState && { sealedState: Buffer.from(sealedState, 'base64') }) }
         );
 
         return reply.status(201).send({

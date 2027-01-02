@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises, DOMWrapper } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
+import { ref, type Ref } from 'vue';
 import * as Y from 'yjs';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -22,6 +23,8 @@ const { mockVersionsService } = vi.hoisted(() => ({
     getVersionState: vi.fn(),
   },
 }));
+const lock = vi.hoisted(() => ({ isUnlocked: null as unknown as Ref<boolean> }));
+lock.isUnlocked = ref(true);
 const workspace = vi.hoisted(() => ({ state: { kind: 'plain' } as Record<string, unknown> }));
 vi.mock('@/composables/useWorkspaceCipher', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -30,6 +33,7 @@ vi.mock('@/composables/useWorkspaceCipher', async (importOriginal) => ({
 vi.mock('@/composables/useEncryption', () => ({
   onKeysCleared: vi.fn(),
   useEncryption: () => ({
+    isUnlocked: lock.isUnlocked,
     encryptContent: async (text: string) => `sealed(${text})`,
     decryptContent: async () => '<p>Opened text</p>',
   }),
@@ -1152,5 +1156,31 @@ describe('VersionHistoryModal on a canvas', () => {
 
     expect(wrapper.find('.restore-status').text()).toContain('nothing was changed');
     expect(wrapper.emitted('close')).toBeFalsy();
+  });
+
+  describe('a version with sealed entries', () => {
+    const readable = makeVersions()[1]!;
+
+    it('has no note that its text can be older', async () => {
+      const wrapper = await mountAndOpen({}, [{ ...readable, id: 's', yjsFormat: 2 }, readable]);
+      const [first, second] = wrapper.findAll('.version-item');
+      expect(first!.find('.version-note').exists()).toBe(false);
+      expect(second!.find('.version-note').exists()).toBe(true);
+    });
+  });
+
+  it('takes the text of a version off the screen when the workspace is locked', async () => {
+    mockVersionsService.getVersion.mockResolvedValue({ htmlContent: '<p>Secret</p>' });
+    const wrapper = await mountAndOpen();
+    await wrapper.find('.version-item').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.preview-text').text()).toBe('Secret');
+
+    lock.isUnlocked.value = false;
+    await flushPromises();
+
+    expect(wrapper.find('.preview-text').exists()).toBe(false);
+    expect(wrapper.html()).not.toContain('Secret');
+    lock.isUnlocked.value = true;
   });
 });

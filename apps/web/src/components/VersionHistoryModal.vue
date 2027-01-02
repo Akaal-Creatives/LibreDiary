@@ -20,6 +20,7 @@ import { blockEntriesOfDocument, type BlockEntry } from '@/services/content-merg
 import type { Choice } from '@/services/compare-blocks';
 import { ApiError } from '@/services/api';
 import { WorkspaceLockedError } from '@/composables/useWorkspaceCipher';
+import { useEncryption } from '@/composables/useEncryption';
 import { savedCopyName } from '@/utils/savedCopyName';
 import { useOrganizationsStore } from '@/stores';
 import { readVersionContent, type VersionContent } from '@/services/version-content';
@@ -111,6 +112,11 @@ watch(
     closeButton.value?.focus();
   }
 );
+
+// A lock takes the keys away: no text that was opened with them stays on the screen
+watch(useEncryption().isUnlocked, (unlocked) => {
+  if (!unlocked && orgStore.currentOrganization?.isEncrypted !== false) showList();
+});
 
 async function loadVersions() {
   if (!orgId.value) return;

@@ -2,6 +2,7 @@
 /** The versions of a page, newest first, and the saved copies of its text. */
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { CONTENT_FORMAT_ENVELOPE } from '@librediary/shared/utils';
 import type { PageVersion } from '@/services';
 import type { SavedCopySummary } from '@/services/pages.service';
 import { formatHistoryDate } from '@/utils/historyDate';
@@ -58,7 +59,10 @@ const formatDate = (dateString: string) => formatHistoryDate(dateString, t);
             <span v-if="version.beforeRestoreOf" class="version-note">
               {{ $t('versionHistory.beforeRestore') }}
             </span>
-            <span v-if="!version.hasSavedText" class="version-note">
+            <span
+              v-if="!version.hasSavedText && version.yjsFormat !== CONTENT_FORMAT_ENVELOPE"
+              class="version-note"
+            >
               {{ $t('versionHistory.olderNote') }}
             </span>
           </span>

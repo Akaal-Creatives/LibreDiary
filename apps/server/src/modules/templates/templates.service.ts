@@ -1,10 +1,16 @@
 import { prisma } from '../../lib/prisma.js';
 import { logAudit } from '../audit/audit.service.js';
-import { isSealedContent } from '@librediary/shared/utils';
+import { CONTENT_FORMAT_ENVELOPE, isSealedContent } from '@librediary/shared/utils';
+import { env } from '../../config/index.js';
+import { logger } from '../../lib/logger.js';
+import { flushLoadedDocument } from '../collaboration/hocuspocus.js';
+import { assertNewEnvelope } from '../collaboration/envelope-guard.js';
 import {
   CONTENT_FORMAT_ERROR,
+  assertFormat,
   isEnvelopeState,
   isEnvelopeWorkspace,
+  newLiveHistory,
 } from '../../utils/content-format.js';
 import { htmlToText } from '../../utils/html-to-text.js';
 
@@ -34,6 +40,12 @@ export interface GetTemplatesOptions {
 export interface CreatePageFromTemplateInput {
   title?: string;
   parentId?: string | null;
+  /**
+   * The content of a built-in template as an envelope document, made by the browser: for a
+   * workspace whose pages are such documents. The server cannot seal it, and must not store it
+   * readable.
+   */
+  sealedState?: Uint8Array;
 }
 
 // ===========================================
@@ -67,8 +79,16 @@ export async function createTemplate(orgId: string, userId: string, input: Creat
   return template;
 }
 
+async function findPageToCopy(orgId: string, pageId: string) {
+  const page = await prisma.page.findFirst({ where: { id: pageId, organizationId: orgId } });
+  if (!page) throw new Error('PAGE_NOT_FOUND');
+  if (page.trashedAt) throw new Error('PAGE_IN_TRASH');
+  return page;
+}
+
 /**
  * Create a template from an existing page
+ * @throws PAGE_NOT_FOUND, PAGE_IN_TRASH, PAGE_FLUSH_FAILED, CONTENT_FORMAT_NOT_SUPPORTED
  */
 export async function createTemplateFromPage(
   orgId: string,
@@ -76,19 +96,20 @@ export async function createTemplateFromPage(
   pageId: string,
   input?: Partial<CreateTemplateInput>
 ) {
-  const page = await prisma.page.findFirst({
-    where: {
-      id: pageId,
+  let page = await findPageToCopy(orgId, pageId);
+  const envelope = await isEnvelopeWorkspace(orgId);
+  // The stored entries of a page can be behind its open document. Not in a readable workspace:
+  // there a page from the template shows the saved text, which a newer state would not match
+  if (envelope && page.syncState === 'SYNCED' && page.yjsLineage) {
+    await flushLoadedDocument({
       organizationId: orgId,
-    },
-  });
-
-  if (!page) {
-    throw new Error('PAGE_NOT_FOUND');
+      pageId,
+      lineage: page.yjsLineage,
+      userId,
+    });
+    page = await findPageToCopy(orgId, pageId);
   }
-  if (page.trashedAt) {
-    throw new Error('PAGE_IN_TRASH');
-  }
+  assertFormat(page, envelope);
 
   return prisma.template.create({
     data: {
@@ -237,9 +258,38 @@ async function savedTextFor(orgId: string, htmlContent: string | null) {
 }
 
 /**
+ * The stored state of a built-in template, for a browser that seals it. It is public content.
+ * @throws TEMPLATE_NOT_FOUND, TEMPLATE_NOT_BUILT_IN, TEMPLATE_STATE_NOT_FOUND
+ */
+export async function getBuiltInState(
+  orgId: string,
+  templateId: string
+): Promise<{ state: string }> {
+  const template = await getTemplate(orgId, templateId);
+  if (!template.isBuiltIn) throw new Error('TEMPLATE_NOT_BUILT_IN');
+  if (!template.yjsState || isEnvelopeState(template)) throw new Error('TEMPLATE_STATE_NOT_FOUND');
+  return { state: Buffer.from(template.yjsState).toString('base64') };
+}
+
+/** @throws SEALED_STATE_REFUSED */
+function checkSealedState(sealedState: Uint8Array): void {
+  try {
+    assertNewEnvelope(sealedState, {
+      entryMaxBytes: env.E2EE_ENTRY_MAX_BYTES,
+      documentMaxBytes: env.E2EE_DOCUMENT_MAX_BYTES,
+    });
+  } catch (error) {
+    logger.warn(error, '[templates] refused the sealed state of a new page');
+    throw new Error('SEALED_STATE_REFUSED', { cause: error });
+  }
+}
+
+/**
  * Create a page from a template. The state of the template must have the format of the
- * workspace: the server cannot make an envelope document from a readable state.
- * @throws TEMPLATE_NOT_FOUND, CONTENT_FORMAT_NOT_SUPPORTED
+ * workspace. For a built-in template, which is readable, the browser of a workspace with
+ * envelope documents sends the state sealed.
+ * @throws TEMPLATE_NOT_FOUND, CONTENT_FORMAT_NOT_SUPPORTED, SEALED_STATE_NOT_ALLOWED,
+ *   SEALED_STATE_REFUSED
  */
 export async function createPageFromTemplate(
   orgId: string,
@@ -247,18 +297,21 @@ export async function createPageFromTemplate(
   templateId: string,
   input?: CreatePageFromTemplateInput
 ) {
-  const template = await prisma.template.findFirst({
-    where: {
-      id: templateId,
-      organizationId: orgId,
-    },
-  });
-
-  if (!template) {
-    throw new Error('TEMPLATE_NOT_FOUND');
-  }
-  if (template.yjsState && isEnvelopeState(template) !== (await isEnvelopeWorkspace(orgId))) {
-    throw new Error(CONTENT_FORMAT_ERROR.code);
+  const template = await getTemplate(orgId, templateId);
+  const envelope = await isEnvelopeWorkspace(orgId);
+  const sealedState = input?.sealedState;
+  if (sealedState) {
+    if (!envelope || !template.isBuiltIn || isEnvelopeState(template)) {
+      throw new Error('SEALED_STATE_NOT_ALLOWED');
+    }
+    checkSealedState(sealedState);
+  } else {
+    assertFormat(template, envelope);
+    // The page would be live, and a live page takes its body from the entries: it would open
+    // empty, and the first edit would write over the text
+    if (envelope && !template.yjsState && template.htmlContent) {
+      throw new Error(CONTENT_FORMAT_ERROR.code);
+    }
   }
 
   return prisma.page.create({
@@ -268,8 +321,10 @@ export async function createPageFromTemplate(
       title: input?.title ?? template.name,
       icon: template.icon,
       parentId: input?.parentId ?? null,
-      yjsState: template.yjsState,
-      yjsFormat: template.yjsFormat,
+      yjsState: sealedState ? new Uint8Array(sealedState) : template.yjsState,
+      yjsFormat: sealedState ? CONTENT_FORMAT_ENVELOPE : template.yjsFormat,
+      // Nothing can adopt a page of such a workspace later
+      ...(envelope && newLiveHistory()),
       ...(await savedTextFor(orgId, template.htmlContent)),
     },
   });

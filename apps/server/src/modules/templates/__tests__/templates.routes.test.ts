@@ -23,6 +23,7 @@ const { mockService, resetMocks } = vi.hoisted(() => {
     updateTemplate: vi.fn(),
     deleteTemplate: vi.fn(),
     createPageFromTemplate: vi.fn(),
+    getBuiltInState: vi.fn(),
   };
 
   function resetMocks() {
@@ -300,6 +301,41 @@ describe('Templates Routes', () => {
       expect(body.data.page.title).toBe('Meeting Notes');
     });
 
+    it('passes a sealed state on as bytes, and refuses text that is not base64', async () => {
+      mockService.createPageFromTemplate.mockResolvedValue({ id: 'page-1' });
+      const use = (sealedState: string) =>
+        app.inject({
+          method: 'POST',
+          url: '/organizations/org-123/templates/tpl-1/use',
+          payload: { title: 'T', sealedState },
+        });
+
+      expect((await use('AQID')).statusCode).toBe(201);
+      expect(mockService.createPageFromTemplate).toHaveBeenCalledWith(
+        'org-123',
+        'user-123',
+        'tpl-1',
+        { title: 'T', sealedState: Buffer.from([1, 2, 3]) }
+      );
+      for (const wrong of ['not base64!', '']) expect((await use(wrong)).statusCode).toBe(400);
+      expect(mockService.createPageFromTemplate).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['SEALED_STATE_NOT_ALLOWED', 400],
+      ['SEALED_STATE_REFUSED', 400],
+      ['CONTENT_FORMAT_NOT_SUPPORTED', 409],
+    ])('answers %s with %i', async (code, status) => {
+      mockService.createPageFromTemplate.mockRejectedValue(new Error(code));
+      const response = await app.inject({
+        method: 'POST',
+        url: '/organizations/org-123/templates/tpl-1/use',
+        payload: {},
+      });
+      expect(response.statusCode).toBe(status);
+      expect(response.json().error.code).toBe(code);
+    });
+
     it('should return 404 when template not found', async () => {
       mockService.createPageFromTemplate.mockRejectedValue(new Error('TEMPLATE_NOT_FOUND'));
 
@@ -310,6 +346,29 @@ describe('Templates Routes', () => {
       });
 
       expect(response.statusCode).toBe(404);
+    });
+  });
+
+  describe('GET /organizations/:orgId/templates/:templateId/yjs-state', () => {
+    const read = () =>
+      app.inject({ url: '/organizations/org-123/templates/tpl-1/yjs-state', method: 'GET' });
+
+    it('sends the state of a built-in template', async () => {
+      mockService.getBuiltInState.mockResolvedValue({ state: 'AQID' });
+      const response = await read();
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data).toEqual({ state: 'AQID' });
+    });
+
+    it.each([
+      ['TEMPLATE_NOT_BUILT_IN', 403],
+      ['TEMPLATE_STATE_NOT_FOUND', 404],
+      ['TEMPLATE_NOT_FOUND', 404],
+    ])('answers %s with %i', async (code, status) => {
+      mockService.getBuiltInState.mockRejectedValue(new Error(code));
+      const response = await read();
+      expect(response.statusCode).toBe(status);
+      expect(response.json().error.code).toBe(code);
     });
   });
 

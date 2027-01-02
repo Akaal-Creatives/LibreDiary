@@ -22,6 +22,7 @@ vi.mock('@/composables/useToast', () => ({
   useToast: () => mockToast,
 }));
 
+import { ApiError } from '@/services/api';
 import SaveAsTemplateModal from '../SaveAsTemplateModal.vue';
 
 const defaultProps = {
@@ -127,6 +128,18 @@ describe('SaveAsTemplateModal', () => {
     expect(wrapper.text()).toContain('Failed to save template. Please try again.');
     expect(wrapper.emitted('saved')).toBeUndefined();
     expect(wrapper.emitted('close')).toBeUndefined();
+  });
+
+  it('says why, where another try cannot help', async () => {
+    mockTemplatesStore.createTemplateFromPage.mockRejectedValue(
+      new ApiError('CONTENT_FORMAT_NOT_SUPPORTED', 'x')
+    );
+    const wrapper = mountModal();
+    await wrapper.find('#template-name').setValue('Some Template');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.text()).toContain('not available yet');
+    expect(wrapper.text()).not.toContain('try again');
   });
 
   it('shows "Saving..." and disables button during submission', async () => {

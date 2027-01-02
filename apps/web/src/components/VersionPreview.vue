@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** What one version holds, with the choice to bring it back. */
 import { computed } from 'vue';
+import { CONTENT_FORMAT_ENVELOPE } from '@librediary/shared/utils';
 import type { PageVersion } from '@/services';
 import type { VersionContent } from '@/services/version-content';
 import { usePreviewContent } from '@/composables/usePreviewContent';
@@ -28,6 +29,11 @@ const { text, absent } = usePreviewContent(
       : 'versionHistory.unreadable'
 );
 
+// Sealed entries have the age of the version, with saved text or not
+const mayBeOlder = computed(
+  () => !props.version.hasSavedText && props.version.yjsFormat !== CONTENT_FORMAT_ENVELOPE
+);
+
 const advice = computed(() => {
   if (props.access === 'unavailable') return 'versionHistory.restoreUnavailable';
   if (props.access !== 'ready' || !text.value?.restorable) return null;
@@ -45,7 +51,7 @@ const offersRestore = computed(
     <h3 ref="heading" class="preview-title" tabindex="-1">
       v{{ version.version }} · {{ version.title }}
     </h3>
-    <p v-if="!version.hasSavedText" class="preview-note">{{ $t('versionHistory.olderNote') }}</p>
+    <p v-if="mayBeOlder" class="preview-note">{{ $t('versionHistory.olderNote') }}</p>
     <p v-if="absent" class="preview-note">{{ $t(absent) }}</p>
     <template v-else-if="text">
       <pre
@@ -55,7 +61,9 @@ const offersRestore = computed(
         :aria-label="$t('versionHistory.previewLabel')"
         >{{ text.text }}</pre>
       <p v-else class="preview-note">{{ $t('versionHistory.previewEmpty') }}</p>
-      <p v-if="!text.restorable" class="preview-note">{{ $t('versionHistory.cannotRestore') }}</p>
+      <p v-if="!text.restorable" class="preview-note">
+        {{ $t(text.incomplete ? 'versionHistory.incomplete' : 'versionHistory.cannotRestore') }}
+      </p>
     </template>
     <p v-if="advice" class="preview-note">{{ $t(advice) }}</p>
     <div class="preview-actions">

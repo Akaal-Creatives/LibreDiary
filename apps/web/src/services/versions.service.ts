@@ -8,6 +8,8 @@ export interface PageVersion {
   createdAt: string;
   /** False: only the browser can make the text of this version. */
   hasSavedText: boolean;
+  /** 2: the state is an envelope document, which only the browser can open. */
+  yjsFormat?: number;
   /** The saved text. Only a single version carries it. */
   htmlContent?: string | null;
   /** Set on the copy a restore made of the text it replaced. */
