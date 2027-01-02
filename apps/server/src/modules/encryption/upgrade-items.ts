@@ -85,19 +85,20 @@ const RULES: Record<UpgradeKind, Rule> = {
   },
 };
 
-/** The items of one kind that are not converted, in the order of their ids. */
+/** The items of one kind that are not converted, in the order of their ids. `id`: only that one. */
 export async function listUnconverted(
   organizationId: string,
   kind: UpgradeKind,
-  { limit, afterId }: { limit: number; afterId?: string },
+  { limit, afterId, id }: { limit: number; afterId?: string; id?: string },
   db: Prisma.TransactionClient = prisma
 ): Promise<UnconvertedItem[]> {
   const { from, exposed, outdated } = RULES[kind];
   const after = afterId === undefined ? Prisma.empty : Prisma.sql`AND i."id" > ${afterId}`;
+  const only = id === undefined ? Prisma.empty : Prisma.sql`AND i."id" = ${id}`;
   return db.$queryRaw<UnconvertedItem[]>`
     SELECT i."id", (${exposed}) AS "exposed"
     FROM ${from}
-    WHERE o."id" = ${organizationId} AND ((${exposed}) OR (${outdated})) ${after}
+    WHERE o."id" = ${organizationId} AND ((${exposed}) OR (${outdated})) ${after} ${only}
     ORDER BY i."id" LIMIT ${limit}`;
 }
 

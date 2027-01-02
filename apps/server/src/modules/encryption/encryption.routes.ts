@@ -13,6 +13,8 @@ import { z } from 'zod';
 import { HYBRID_KEY_BYTES, KEY_SHARE_VERSION, isBase64OfSize } from '@librediary/shared/utils';
 import * as encryptionService from './encryption.service.js';
 import { getUpgradeState, startUpgrade, UpgradeMembersError } from './upgrade.service.js';
+import { listItems, readItem, submitItem } from './upgrade-convert.service.js';
+import { UPGRADE_KINDS } from './upgrade-items.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { requireOrgAccess, requireOrgRole } from '../organizations/organizations.middleware.js';
 import {
@@ -155,6 +157,38 @@ const startUpgradeSchema = z
     lockedOldKey: base64Of(LOCKED_KEY_BYTES),
   })
   .strict();
+
+const listItemsSchema = z
+  .object({ kind: z.enum(UPGRADE_KINDS), after: z.string().min(1).optional() })
+  .strict();
+
+const itemParamsSchema = z.object({
+  organizationId: z.string(),
+  // The bytes of a file are not in the database: files have routes of their own
+  kind: z.enum(UPGRADE_KINDS).exclude(['FILE']),
+  itemId: z.string().min(1),
+});
+
+const base64Bytes = z
+  .string()
+  .min(1)
+  .refine((text) => Buffer.from(text, 'base64').toString('base64') === text, 'Must be base64')
+  .transform((text) => new Uint8Array(Buffer.from(text, 'base64')));
+
+const submitItemSchema = z
+  .object({
+    digest: z.string().regex(/^[0-9a-f]{64}$/),
+    keyEpoch: targetUser.keyEpoch,
+    htmlContent: z.string().min(1).optional(),
+    yjsState: base64Bytes.optional(),
+    needsChoice: z.boolean().optional(),
+    savedTextIsBody: z.boolean().optional(),
+  })
+  .strict();
+
+// A document of the largest size and its saved text, both in base64
+const SUBMIT_BODY_LIMIT =
+  Math.ceil(((env.E2EE_DOCUMENT_MAX_BYTES + env.E2EE_ENTRY_MAX_BYTES) * 4) / 3) + 4096;
 
 const requestChangeSchema = z.object({
   workspaceName: z.string().min(1),
@@ -331,6 +365,37 @@ const upgradeErrorMap: ErrorMap = {
     status: 409,
     code: 'UPGRADE_ALREADY_STARTED',
     message: 'The upgrade of this workspace has already started. Nothing was changed.',
+  },
+  UPGRADE_NOT_RUNNING: {
+    status: 409,
+    code: 'UPGRADE_NOT_RUNNING',
+    message: 'No upgrade of this workspace is running',
+  },
+  ITEM_NOT_FOUND: { status: 404, code: 'ITEM_NOT_FOUND', message: 'Item not found' },
+  ITEM_ALREADY_CONVERTED: {
+    status: 409,
+    code: 'ITEM_ALREADY_CONVERTED',
+    message: 'This item is already converted',
+  },
+  ITEM_CHANGED: {
+    status: 409,
+    code: 'ITEM_CHANGED',
+    message: 'The item changed after you read it. Nothing was saved. Read it again.',
+  },
+  ITEM_REFUSED: {
+    status: 422,
+    code: 'ITEM_REFUSED',
+    message: 'The content is not complete or not encrypted. Nothing was saved.',
+  },
+  ITEM_TOO_LARGE: {
+    status: 413,
+    code: 'ITEM_TOO_LARGE',
+    message: 'The item is larger than this server allows. Nothing was saved.',
+  },
+  PAGE_FLUSH_FAILED: {
+    status: 503,
+    code: 'PAGE_FLUSH_FAILED',
+    message: 'The last edits of this page could not be saved. Try again.',
   },
   'Organisation not found': workspaceErrorMap['Organisation not found']!,
   'Workspace is not encrypted': workspaceErrorMap['Workspace is not encrypted']!,
@@ -779,6 +844,60 @@ export async function encryptionRoutes(app: FastifyInstance) {
             },
           });
         }
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // GET /encryption/workspace/:organizationId/upgrade/items?kind=PAGE&after=ID
+  app.get(
+    '/workspace/:organizationId/upgrade/items',
+    async (
+      request: FastifyRequest<{ Params: { organizationId: string } }>,
+      reply: FastifyReply
+    ) => {
+      const parsed = listItemsSchema.safeParse(request.query);
+      if (!parsed.success) return sendValidationError(reply, parsed.error);
+      try {
+        const { kind, after } = parsed.data;
+        const items = await listItems(request.params.organizationId, kind, after);
+        return reply.header('Cache-Control', 'no-store').send({ success: true, data: { items } });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // GET /encryption/workspace/:organizationId/upgrade/items/:kind/:itemId
+  app.get(
+    '/workspace/:organizationId/upgrade/items/:kind/:itemId',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = itemParamsSchema.safeParse(request.params);
+      if (!params.success) return sendValidationError(reply, params.error);
+      const { organizationId, kind, itemId } = params.data;
+      try {
+        const data = await readItem(organizationId, kind, itemId);
+        return reply.header('Cache-Control', 'no-store').send({ success: true, data });
+      } catch (error) {
+        return mapServiceError(error, reply, upgradeErrorMap);
+      }
+    }
+  );
+
+  // PUT /encryption/workspace/:organizationId/upgrade/items/:kind/:itemId
+  app.put(
+    '/workspace/:organizationId/upgrade/items/:kind/:itemId',
+    { bodyLimit: SUBMIT_BODY_LIMIT },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = itemParamsSchema.safeParse(request.params);
+      if (!params.success) return sendValidationError(reply, params.error);
+      const body = submitItemSchema.safeParse(request.body);
+      if (!body.success) return sendValidationError(reply, body.error);
+      const { organizationId, kind, itemId } = params.data;
+      try {
+        await submitItem(organizationId, getAuthUser(request).id, kind, itemId, body.data);
+        return reply.send({ success: true });
+      } catch (error) {
         return mapServiceError(error, reply, upgradeErrorMap);
       }
     }

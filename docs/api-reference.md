@@ -257,10 +257,13 @@ In content format 2, the server stores the live copy of a page only as entries t
 
 The upgrade is not complete. Use it on a test server only. The server setting `E2EE_UPGRADE_ENABLED` controls the routes. The default is `false`. When it is `false`, each route returns `409 UPGRADE_OFF`. Only the words `true` and `false` are valid. After a change, restart the server. After an upgrade starts, the server cannot go back to an older release.
 
-| Method | Path                                         | Auth  | Description                  |
-| ------ | -------------------------------------------- | ----- | ---------------------------- |
-| GET    | `/encryption/workspace/:orgId/upgrade`       | Admin | Get the state of the upgrade |
-| POST   | `/encryption/workspace/:orgId/upgrade/start` | Admin | Start the upgrade            |
+| Method | Path                                                       | Auth  | Description                           |
+| ------ | ---------------------------------------------------------- | ----- | ------------------------------------- |
+| GET    | `/encryption/workspace/:orgId/upgrade`                     | Admin | Get the state of the upgrade          |
+| POST   | `/encryption/workspace/:orgId/upgrade/start`               | Admin | Start the upgrade                     |
+| GET    | `/encryption/workspace/:orgId/upgrade/items`               | Admin | List the items that are not converted |
+| GET    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId` | Admin | Get one item                          |
+| PUT    | `/encryption/workspace/:orgId/upgrade/items/:kind/:itemId` | Admin | Store the converted item              |
 
 API tokens cannot use these routes.
 
@@ -313,6 +316,49 @@ A member in `waiting` cannot open the workspace. This member must unlock the wor
 | A field is missing, unknown or has a different size           | `400 VALIDATION_ERROR`        |
 
 The error `UPGRADE_MEMBERS_CHANGED` has `details` with `needShare` and `mustWait`. Each one is a list of user IDs. Read the state again. Then make the shares again.
+
+#### Convert the items
+
+`GET .../upgrade/items?kind=PAGE` returns `items`. Each item has `id` and `exposed`. One answer has 200 items at most. For the next items, send the last `id` in `after`. The list includes pages in the trash, and saved copies that only their sender sees.
+
+`GET .../upgrade/items/:kind/:itemId` returns one item that is not converted. It is available for the kinds `PAGE`, `VERSION`, `TEMPLATE` and `SAVED_COPY`. The role in the workspace gives access, not the rights on a page. The app must not show this content to the admin. The response has the header `Cache-Control: no-store`.
+
+| Field             | Description                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `digest`          | The SHA-256 value of the item. Send it back with the converted item                      |
+| `htmlContent`     | The saved text as stored, or `null`. Its key has the number `htmlKeyEpoch`               |
+| `yjsState`        | The state in base64, or `null`. If `yjsFormat` is 1, a browser did not encrypt it        |
+| `yjsKeyEpoch`     | The number of the key for a state with `yjsFormat` 2                                     |
+| `stateUnreadable` | `true` if the server cannot open the state with its own key. If not, the field is absent |
+| `type`            | Pages only: `document` or `canvas`                                                       |
+| `syncState`       | Pages only                                                                               |
+| `payloadFormat`   | Saved copies only. The content is in `htmlContent` or in `yjsState`                      |
+
+Encrypt each body with the present key. Then send this body with `PUT`:
+
+| Field             | Description                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------- |
+| `digest`          | The `digest` of the item that you read                                                                   |
+| `keyEpoch`        | The number of the present key                                                                            |
+| `htmlContent`     | The encrypted saved text. Necessary if the item has one                                                  |
+| `yjsState`        | An envelope document in base64. For a saved copy, the encrypted state. Necessary if the item has a state |
+| `needsChoice`     | `true` if the two bodies of a page that is not live are different                                        |
+| `savedTextIsBody` | `true` if the two bodies of a version or a template are different, and the app shows the text            |
+
+If a page has a saved text and no state, make the state from the text. A page becomes `SYNCED`, or `NEEDS_CHOICE` if a member must choose. The server keeps the two bodies in each case. It deletes the old form in the same step. The times of the last edit do not change.
+
+| Condition                                                     | Answer                       |
+| ------------------------------------------------------------- | ---------------------------- |
+| No upgrade is running                                         | `409 UPGRADE_NOT_RUNNING`    |
+| The workspace has no such item                                | `404 ITEM_NOT_FOUND`         |
+| The item is already converted                                 | `409 ITEM_ALREADY_CONVERTED` |
+| The item changed after you read it                            | `409 ITEM_CHANGED`           |
+| `keyEpoch` is not the present number                          | `409 KEY_EPOCH_OUTDATED`     |
+| A body is missing or not encrypted, or a field does not apply | `422 ITEM_REFUSED`           |
+| The state is larger than the limits for envelope documents    | `413 ITEM_TOO_LARGE`         |
+| The server cannot store the last edits of an open page        | `503 PAGE_FLUSH_FAILED`      |
+
+After `ITEM_CHANGED`, read the item again. If you get no answer to a `PUT`, send it again. `ITEM_ALREADY_CONVERTED` then shows that the first request was successful.
 
 ### Recovery with the recovery key (`POST /encryption/recover`)
 

@@ -84,6 +84,9 @@ const ROUTES: Route[] = [
   { method: 'GET', path: 'pending-members', adminOnly: true },
   { method: 'GET', path: 'upgrade', adminOnly: true },
   { method: 'POST', path: 'upgrade/start', adminOnly: true },
+  { method: 'GET', path: 'upgrade/items', adminOnly: true },
+  { method: 'GET', path: 'upgrade/items/:kind/:itemId', adminOnly: true },
+  { method: 'PUT', path: 'upgrade/items/:kind/:itemId', adminOnly: true },
 ];
 
 describe('workspace encryption route access', () => {
